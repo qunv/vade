@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP_DIR="$(mktemp -d /tmp/vade-release-package.XXXXXX)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+python3 "$ROOT_DIR/scripts/build-release.py" \
+  --api-url 'https://api.vade.example.test' \
+  --output "$TMP_DIR/dist" \
+  --allow-dirty >"$TMP_DIR/build.log"
+python3 "$ROOT_DIR/scripts/build-release.py" \
+  --api-url 'https://api.vade.example.test' \
+  --output "$TMP_DIR/dist-second" \
+  --allow-dirty >"$TMP_DIR/build-second.log"
+cmp "$TMP_DIR/dist/SHA256SUMS" "$TMP_DIR/dist-second/SHA256SUMS"
+if python3 "$ROOT_DIR/scripts/build-release.py" --api-url 'http://api.vade.example.test' --output "$TMP_DIR/invalid" --allow-dirty >"$TMP_DIR/invalid.log" 2>&1; then
+  echo "insecure release API URL unexpectedly accepted" >&2
+  exit 1
+fi
+
+version="$(jq -r '.version' "$TMP_DIR/dist/release-metadata.json")"
+goos="$(jq -r '.goos' "$TMP_DIR/dist/release-metadata.json")"
+goarch="$(jq -r '.goarch' "$TMP_DIR/dist/release-metadata.json")"
+server="$TMP_DIR/dist/vade-server-$version-$goos-$goarch.tar.gz"
+chrome="$TMP_DIR/dist/vade-chrome-$version.zip"
+[[ -s "$server" && -s "$chrome" && -s "$TMP_DIR/dist/SHA256SUMS" ]]
+(cd "$TMP_DIR/dist" && sha256sum -c SHA256SUMS >/dev/null)
+
+tar -xzf "$server" -C "$TMP_DIR"
+server_dir="$TMP_DIR/vade-server-$version-$goos-$goarch"
+[[ -x "$server_dir/bin/vade-api" && -x "$server_dir/bin/vade-migrate" ]]
+[[ -f "$server_dir/config/production.example.yaml" ]]
+[[ "$(find "$server_dir/migrations/auth" -name '*.sql' | wc -l)" -ge 2 ]]
+[[ "$(find "$server_dir/migrations/vocab" -name '*.sql' | wc -l)" -ge 10 ]]
+[[ "$(jq -r '.version' "$server_dir/BUILD.json")" == "$version" ]]
+
+mkdir -p "$TMP_DIR/chrome"
+python3 - "$chrome" "$TMP_DIR/chrome" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    archive.extractall(sys.argv[2])
+PY
+manifest="$TMP_DIR/chrome/manifest.json"
+[[ -f "$manifest" ]]
+[[ "$(jq -r '.version' "$manifest")" == "$version" ]]
+[[ "$(jq -r '.host_permissions | length' "$manifest")" == "1" ]]
+[[ "$(jq -r '.host_permissions[0]' "$manifest")" == 'https://api.vade.example.test/*' ]]
+[[ "$(jq -r '.optional_host_permissions[0]' "$manifest")" == 'https://*/*' ]]
+grep -q 'apiBaseUrl: "https://api.vade.example.test"' "$TMP_DIR/chrome/lib/constants.js"
+for forbidden in tests node_modules package.json package-lock.json README.md .runtime; do
+  if find "$TMP_DIR/chrome" \( -path "*/$forbidden" -o -path "*/$forbidden/*" \) | grep -q .; then
+    echo "forbidden Chrome release content: $forbidden" >&2
+    exit 1
+  fi
+done
+node --check "$TMP_DIR/chrome/service-worker.js"
+node --check "$TMP_DIR/chrome/app.js"
+node --check "$TMP_DIR/chrome/popup.js"
+node --check "$TMP_DIR/chrome/review.js"
+
+echo "RELEASE_PACKAGE_GATE=PASS version=$version platform=$goos/$goarch"

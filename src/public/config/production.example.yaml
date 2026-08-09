@@ -1,0 +1,22 @@
+app:
+  name: vade API
+  environment: production
+  port: 18081
+  http:
+    allowedOrigins:
+      - "chrome-extension://REPLACE_WITH_PUBLISHED_EXTENSION_ID"
+    trustedProxies: []
+    authRateLimitPerMinute: 30
+  observability:
+    opsToken: ""
+  datasource:
+    host: "REPLACE_WITH_POSTGRES_HOST"
+    port: 5432
+    database: vade
+    username: vade
+    password: ""
+    sslmode: verify-full
+  auth:
+    jwtSecret: ""
+    accessTokenTtlMinutes: 60
+    refreshTokenTtlMinutes: 7200

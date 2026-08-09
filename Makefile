@@ -58,3 +58,10 @@ test-db:
 
 test-release-resilience:
 	VADE_CHROME_RUNTIME_SCRIPT=test:resilience bash scripts/test-release-runtime.sh
+
+test-release-package:
+	bash scripts/test-release-package.sh
+
+release:
+	@test -n "$(VADE_RELEASE_API_URL)" || { echo "VADE_RELEASE_API_URL=https://api.example.com is required" >&2; exit 1; }
+	python3 scripts/build-release.py --api-url "$(VADE_RELEASE_API_URL)" $(if $(VADE_RELEASE_VERSION),--version "$(VADE_RELEASE_VERSION)",)
