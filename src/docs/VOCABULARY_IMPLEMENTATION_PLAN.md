@@ -17,7 +17,8 @@ The original capture/review MVP has been expanded through product phases A-E. Th
 11. Progress based on real review history, including streak, remembered-rate, difficult/mature counts and 7-day workload;
 12. persistent offline review outbox, idempotency keys and optimistic schedule-version conflict reconciliation across devices;
 13. optimistic metadata versions so Library edits cannot silently overwrite a concurrent edit;
-14. versioned SQL migrations plus unit, integration, public HTTP, real-Chrome runtime and resilience gates.
+14. versioned SQL migrations plus unit, integration, public HTTP, real-Chrome runtime and resilience gates;
+15. production migration advisory locking/checksum ledger, full-DB backup/restore verification, hardened CORS/proxy/rate-limit configuration, structured observability/readiness, graceful shutdown and deterministic release packaging.
 
 ## Extension UX
 
@@ -41,13 +42,15 @@ Deliberate V1 choices:
 - lexical enrichment uses a replaceable free-provider adapter and remains best-effort/retryable rather than blocking capture;
 - the vanilla ES-module client remains in place because the current component/router split does not justify a framework migration.
 
-## Next production steps
+## Remaining external / product-policy steps
 
-- move JWT secret and database password to a production secret manager;
-- configure explicit production CORS origins;
-- add ingress/global rate limits and structured observability;
-- define URL/context retention and privacy policy;
-- add production backup/restore drills;
-- package/sign the Chrome extension and complete store policy review;
-- add a production migration ledger/locking tool around the numbered SQL migrations;
-- replace or wrap the free lexical providers with controlled production providers, caching, quotas and observability.
+Repository-owned hardening for migrations, backup/restore smoke testing, production config validation, HTTP security, observability/readiness, graceful shutdown, enrichment timeout/cache/retry recovery, and deterministic packaging is implemented.
+
+Remaining work that depends on deployment credentials/policy or further product decisions:
+
+- provision production domain/TLS/PostgreSQL and store/rotate secrets in the deployment platform;
+- add cluster-global ingress rate limits plus production log/metric alerting;
+- execute recurring backup-retention and restore drills on the real production platform;
+- obtain the final Chrome Web Store extension ID, configure its exact CORS origin, sign/publish, and complete store privacy review;
+- define and implement user-facing URL/title/context retention controls and the associated privacy policy;
+- replace/wrap the free lexical sources with a contracted provider when SLA/licensing/quotas require it; the current adapter already has bounded timeouts, cache, retry classification, `Retry-After`, and crash-safe persisted jobs.

@@ -47,6 +47,8 @@ Capture idempotency is keyed by `(user_id, client_capture_id)`. Review idempoten
 
 `review_schedules.introduced_at` separates durable capture from active learning. `NULL` means the word is still in the New/Inbox pool and is excluded from due/reminder queries. The first scored study interaction atomically introduces it into FSRS.
 
+Numbered auth/vocabulary migrations are applied through `vade-migrate`. `public.vade_schema_migrations` stores scope/version/checksum and PostgreSQL advisory locking serializes concurrent deploys. Applied migration SQL is immutable; production schema evolution is forward-only.
+
 ## Spaced repetition
 
 FSRS is isolated behind `core/vocab/srs.Scheduler`. The current adapter uses `github.com/open-spaced-repetition/go-fsrs/v4 v4.0.0`, persists algorithm `FSRS` version `6`, and keeps server-side `due_at` authoritative. Clients never calculate review intervals. The four Again/Hard/Good/Easy values shown before scoring are read-only server simulations through the same scheduler port; productive recall, cloze, listening and typing practice deliberately do not mutate schedules.
@@ -54,6 +56,12 @@ FSRS is isolated behind `core/vocab/srs.Scheduler`. The current adapter uses `gi
 ## Authentication
 
 The standalone API stores local accounts in `auth.users`. Passwords use bcrypt. Access and refresh tokens are HMAC-signed JWTs; only access tokens are accepted by vocabulary endpoints. The Chrome extension keeps token material in `chrome.storage.session`, not local storage.
+
+Production HTTP configuration rejects wildcard CORS, local JWT/DB defaults and disabled DB SSL. Trusted proxies are explicit. Auth endpoints have an in-process fixed-window limiter as defense in depth; multi-replica deployments still require an ingress/global limiter.
+
+## Operations
+
+The API emits structured JSON request logs with request ID, route, status and latency while excluding bodies/tokens/user IDs/client IPs. `/actuator/live` is process-only liveness; `/actuator/ready` checks PostgreSQL plus required migration versions; `/actuator/metrics` exposes in-process request counters/latency and can require an ops token. SIGTERM performs graceful HTTP/worker shutdown.
 
 ## Local ports
 

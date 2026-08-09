@@ -35,6 +35,14 @@ func TestValidateProductionRequiresExplicitCORSAndStrongJWT(t *testing.T) {
 	}
 	cfg.App.Auth.JWTSecret = "0123456789abcdef0123456789abcdef"
 	cfg.App.Observability.OpsToken = "ops-token-0123456789abcdef"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "database password") {
+		t.Fatalf("expected default database password rejection, got %v", err)
+	}
+	cfg.App.Datasource.Password = "production-db-password"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "SSL mode") {
+		t.Fatalf("expected disabled database SSL rejection, got %v", err)
+	}
+	cfg.App.Datasource.SSLMode = "verify-full"
 	if err := validateConfig(cfg); err != nil {
 		t.Fatalf("valid production config rejected: %v", err)
 	}

@@ -69,3 +69,22 @@ For offline/reconnect, browser-restart and multi-profile schedule-conflict cover
 ```bash
 make test-release-resilience
 ```
+
+## Production release
+
+Repository-owned production hardening includes a checksum/lock migration ledger, full-DB backup/restore smoke test, explicit production CORS/proxy/rate-limit validation, liveness/readiness/metrics, structured request logs, bounded/recoverable enrichment jobs, and deterministic release artifacts.
+
+Run the complete go/no-go gate:
+
+```bash
+make test-release
+```
+
+Build from a clean tree with the real HTTPS API URL:
+
+```bash
+VADE_RELEASE_API_URL=https://api.example.com make release
+(cd dist && sha256sum -c SHA256SUMS)
+```
+
+See `src/docs/PRODUCTION_RUNBOOK.md` for production environment variables, forward-only migration/baseline rules, probes, backup/restore, deploy, and rollback procedures.

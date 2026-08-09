@@ -7,13 +7,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/model"
 	"vade.dev/core/vocab/srs"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func TestMVPWorkflowEndToEnd(t *testing.T) {
@@ -30,6 +30,7 @@ func TestMVPWorkflowEndToEnd(t *testing.T) {
 	vocabulary := vocabapp.NewVocabularyService(repository)
 	clients := vocabapp.NewClientService(repository)
 	reviews := vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler())
+	study := vocabapp.NewStudyService(repository, repository, repository)
 	reminders := vocabapp.NewReminderService(repository)
 	ctx := context.Background()
 	userID := uuid.New()
@@ -74,14 +75,18 @@ func TestMVPWorkflowEndToEnd(t *testing.T) {
 	}
 
 	due, err := reviews.Due(ctx, userID, now, 20)
-	if err != nil || len(due) != 1 || due[0].CardID != capture.CardID || due[0].ScheduleVersion != 1 {
-		t.Fatalf("due review: cards=%#v err=%v", due, err)
+	if err != nil || len(due) != 0 {
+		t.Fatalf("new capture unexpectedly entered due queue: cards=%#v err=%v", due, err)
+	}
+	queue, err := study.Queue(ctx, userID, now, 20)
+	if err != nil || len(queue.Items) != 1 || queue.Items[0].CardID != capture.CardID || !queue.Items[0].IsNew || queue.Items[0].ScheduleVersion != 1 {
+		t.Fatalf("study queue: queue=%#v err=%v", queue, err)
 	}
 
 	reviewID := uuid.New()
 	review, err := reviews.Answer(ctx, userID, model.ReviewCommand{
 		CardID: capture.CardID, ClientReviewID: reviewID, InstallationID: &client.ID,
-		Rating: srs.RatingGood, ReviewedAt: now, ScheduleVersion: due[0].ScheduleVersion,
+		Rating: srs.RatingGood, ReviewedAt: now, ScheduleVersion: queue.Items[0].ScheduleVersion,
 		DurationMS: intPtr(1200), ResponseData: []byte(`{}`),
 	})
 	if err != nil {

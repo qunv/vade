@@ -1,0 +1,154 @@
+# vade production runbook
+
+This runbook defines the deploy contract for the standalone vade API, PostgreSQL schema, and Chrome extension. Secret values and provider credentials must stay outside the repository.
+
+## Release gate
+
+Run the repository-owned go/no-go gate from a clean working tree:
+
+```bash
+make test-release
+```
+
+It covers unit/vet/static checks, numbered migrations, migration lock/checksum behavior, DB integration, backup/restore, real HTTP + Chrome, offline/restart/multi-profile resilience, and deterministic packaging.
+
+Build artifacts only from a clean tree:
+
+```bash
+VADE_RELEASE_API_URL=https://api.example.com make release
+```
+
+Optional version override:
+
+```bash
+VADE_RELEASE_API_URL=https://api.example.com VADE_RELEASE_VERSION=0.2.0 make release
+```
+
+`dist/` contains the server tarball, Chrome ZIP, `release-metadata.json`, and `SHA256SUMS`. Verify before deploy:
+
+```bash
+(cd dist && sha256sum -c SHA256SUMS)
+```
+
+## Production configuration
+
+`src/public/config/production.example.yaml` documents the shape only. Prefer a platform secret manager or injected environment variables for secret values.
+
+| Variable | Production rule |
+|---|---|
+| `VADE_ENV` | `production` |
+| `VADE_DB_HOST` | PostgreSQL endpoint |
+| `VADE_DB_PORT` | PostgreSQL port |
+| `VADE_DB_NAME` | database name |
+| `VADE_DB_USER` | application/migration DB user |
+| `VADE_DB_PASSWORD` | required; local default `12345678` is rejected |
+| `VADE_DB_SSLMODE` | `disable` is rejected in production |
+| `VADE_JWT_SECRET` | at least 32 characters; local/change-me values are rejected |
+| `VADE_OPS_TOKEN` | at least 24 characters; protects `/actuator/metrics` |
+| `VADE_CORS_ORIGINS` | comma-separated exact origins; wildcard is rejected |
+| `VADE_TRUSTED_PROXIES` | comma-separated IP/CIDR list; leave empty for direct traffic |
+| `VADE_AUTH_RATE_LIMIT_PER_MINUTE` | per-process auth defense-in-depth; default 30 |
+| `VADE_PORT` | API port, default 18081 |
+
+For a published Chrome extension, include its exact origin in CORS:
+
+```text
+chrome-extension://PUBLISHED_EXTENSION_ID
+```
+
+The packaged extension receives the exact HTTPS API origin as a required host permission. `https://*/*` remains optional so a user can explicitly grant another HTTPS API endpoint.
+
+### Multi-replica deployments
+
+The built-in auth limiter is process-local. Multi-replica deployments must also enforce global/IP abuse controls at ingress or an API gateway.
+
+## Database migration procedure
+
+Production migrations are forward-only. Never modify SQL already recorded in `public.vade_schema_migrations`; checksum validation will reject drift.
+
+From an unpacked server artifact:
+
+```bash
+export DATABASE_URL='postgresql://USER:PASSWORD@HOST:5432/DB?sslmode=verify-full'
+./bin/vade-migrate -root ./migrations -scopes auth,vocab
+```
+
+The runner holds a PostgreSQL advisory lock, records scope/version/checksum, skips matching applied versions, rejects checksum drift, and applies each new migration transactionally.
+
+For an installation that predates the ledger, verify its schema first and baseline exactly once:
+
+```bash
+./bin/vade-migrate -root ./migrations -scopes auth,vocab -baseline
+./bin/vade-migrate -root ./migrations -scopes auth,vocab
+```
+
+Never use baseline to hide a partially applied or unknown schema.
+
+## Deploy sequence
+
+1. Verify artifact checksums.
+2. Take and verify a fresh database backup according to platform policy.
+3. Run `vade-migrate` and require success.
+4. Deploy `vade-api` with production env/secrets.
+5. Wait for `/actuator/ready` to return HTTP 200.
+6. Run a small authenticated smoke flow.
+7. Publish/deploy the matching Chrome package only after API readiness.
+8. Monitor 4xx/5xx rate, latency, enrichment failures, and database health.
+
+The API handles SIGTERM gracefully: it stops HTTP intake, cancels the enrichment worker, waits for shutdown, and leaves interrupted RUNNING enrichment work recoverable through the job lease.
+
+## Health and observability
+
+- `GET /actuator/live` — process liveness only.
+- `GET /actuator/ready` — datasource plus required migration versions.
+- `GET /actuator/health` — readiness-compatible alias.
+- `GET /actuator/metrics` — in-process HTTP counters/latency; use `X-Vade-Ops-Token` when configured.
+
+Use `/actuator/live` for liveness probes and `/actuator/ready` for traffic admission. A transient DB outage should make readiness fail without causing a liveness restart loop.
+
+Request logs are structured JSON with request ID, method, route, status, and duration. Request bodies, authorization tokens, user IDs, and client IPs are deliberately excluded. Propagate `X-Request-ID` through ingress when possible; malformed incoming IDs are replaced.
+
+## Backup and restore
+
+Repository smoke test:
+
+```bash
+bash scripts/test-vocab-backup-restore.sh
+```
+
+Production backups must cover the whole database, not only `vocab`, because auth data and `public.vade_schema_migrations` are part of recoverability.
+
+Example logical backup:
+
+```bash
+pg_dump "$DATABASE_URL" --format=custom --file="$BACKUP_FILE"
+```
+
+Restore into a new empty database first:
+
+```bash
+createdb "$RESTORE_DB"
+pg_restore --exit-on-error --no-owner --no-privileges --dbname="$RESTORE_DATABASE_URL" "$BACKUP_FILE"
+```
+
+Validate auth counts, representative vocabulary/schedules/review events, migration ledger versions/checksums, and `/actuator/ready` against the restored database before switching traffic. Schedule recurring restore drills; an untested backup is not considered verified.
+
+## Rollback and incidents
+
+Database migrations are forward-only. Normal rollback means stop traffic to the bad application release, redeploy a previous compatible artifact if schema compatibility allows, or ship a forward corrective migration/release. Restore a backup only for data loss/corruption, not routine schema rollback.
+
+Enrichment failure never blocks capture. Retryable jobs persist, 429 `Retry-After` is honored, transient failures use bounded backoff, stale RUNNING jobs are reclaimed after their lease, and permanent provider rejections become final/actionable failures.
+
+If PostgreSQL is unavailable, liveness remains UP while readiness becomes DOWN. Preserve structured logs/request IDs and diagnose datasource/platform state before repeatedly restarting the API.
+
+## External responsibilities
+
+These require deployment/store infrastructure or credentials and cannot be completed by repository code alone:
+
+- provision TLS/domain/DNS and production PostgreSQL;
+- store and rotate JWT, DB, and ops secrets;
+- configure ingress/global rate limits, TLS policy, and network access;
+- connect structured logs/metrics to collection and alerting;
+- execute production backup retention and restore drills;
+- obtain the final Chrome Web Store extension ID and add it to API CORS;
+- sign/publish the Chrome package and complete store privacy/policy review.

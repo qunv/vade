@@ -53,6 +53,7 @@ test-db:
 	bash scripts/test-vocab-capture.sh
 	bash scripts/test-vocab-review.sh
 	bash scripts/test-vocab-reminders.sh
+	bash scripts/test-vocab-mvp-e2e.sh
 	bash scripts/test-vocab-pgmodeler.sh
 	bash scripts/test-vocab-backup-restore.sh
 
@@ -61,6 +62,13 @@ test-release-resilience:
 
 test-release-package:
 	bash scripts/test-release-package.sh
+
+test-release:
+	$(MAKE) test
+	$(MAKE) test-db
+	$(MAKE) test-release-runtime
+	$(MAKE) test-release-resilience
+	$(MAKE) test-release-package
 
 release:
 	@test -n "$(VADE_RELEASE_API_URL)" || { echo "VADE_RELEASE_API_URL=https://api.example.com is required" >&2; exit 1; }

@@ -10,7 +10,9 @@ Manifest V3 capture and learning client for the vade API.
 4. Save vocabulary manually in the popup or select text on an HTTP(S) page and use **Save … to vade** from the context menu.
 5. Choose **Open learning app** in the popup to use Home, server-backed Library search/filtering, Word Detail, Review, Progress and Settings.
 
-The default API URL is `http://localhost:18081`. Arbitrary insecure HTTP origins are rejected. HTTPS API origins are optional host permissions and are requested only when the user saves that origin in the popup.
+For an unpacked development build, the default API URL is `http://localhost:18081`. Arbitrary insecure HTTP origins are rejected. HTTPS API origins are optional host permissions and are requested only when the user saves that origin in the popup.
+
+Production ZIPs are created by `scripts/build-release.py`: the requested HTTPS API URL becomes the default, its exact origin becomes the required host permission, localhost permissions are removed, and tests/npm metadata are excluded. The ZIP is reproducible and checked by `make test-release-package`.
 
 ## Save, enrich, then learn
 
@@ -53,6 +55,18 @@ Run offline/reconnect, browser-restart, and two-profile concurrency scenarios on
 
 ```bash
 make test-release-resilience
+```
+
+Validate the production package layout/reproducibility:
+
+```bash
+make test-release-package
+```
+
+For a real release, use the HTTPS API URL from a clean repository:
+
+```bash
+VADE_RELEASE_API_URL=https://api.example.com make release
 ```
 
 The integrated gates use disposable runtime state under `.runtime-gate/` and clean it up automatically.

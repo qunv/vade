@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	vocabapp "vade.dev/core/vocab/app"
-	"vade.dev/core/vocab/model"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	vocabapp "vade.dev/core/vocab/app"
+	"vade.dev/core/vocab/model"
 )
 
 func TestReminderIntegration(t *testing.T) {
@@ -29,6 +29,7 @@ func TestReminderIntegration(t *testing.T) {
 	userID := uuid.New()
 	due := time.Date(2026, 8, 8, 16, 0, 0, 0, time.UTC)
 	capture := mustCaptureForReview(t, repository, userID, nil, "Reminder", nil, due)
+	mustIntroduceForReview(t, db, capture.CardID, due)
 
 	defaults, err := service.Get(ctx, userID)
 	if err != nil {

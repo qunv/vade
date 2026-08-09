@@ -186,11 +186,19 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.App.Environment == "production" {
 		secret := cfg.App.Auth.JWTSecret
-		if len(secret) < 32 || strings.Contains(secret, "local-development-secret") || strings.Contains(secret, "change-me") {
+		if len(secret) < 32 || strings.Contains(strings.ToLower(secret), "local-development-secret") || strings.Contains(strings.ToLower(secret), "change-me") {
 			return fmt.Errorf("production JWT secret must be at least 32 characters and not use the local default")
 		}
 		if len(cfg.App.Observability.OpsToken) < 24 {
 			return fmt.Errorf("production ops token must be at least 24 characters")
+		}
+		password := strings.TrimSpace(cfg.App.Datasource.Password)
+		if password == "" || password == "12345678" {
+			return fmt.Errorf("production database password must be provided outside local defaults")
+		}
+		sslMode := strings.ToLower(strings.TrimSpace(cfg.App.Datasource.SSLMode))
+		if sslMode == "" || sslMode == "disable" {
+			return fmt.Errorf("production database SSL mode must not be disabled")
 		}
 	}
 	return nil

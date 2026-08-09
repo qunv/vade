@@ -20,7 +20,10 @@ trap cleanup EXIT
 initdb -D "$DATA_DIR" -A trust >/dev/null
 pg_ctl -D "$DATA_DIR" -o "-p $PORT -k $SOCKET_DIR" -w start >/dev/null
 createdb -h "$SOCKET_DIR" -p "$PORT" "$DB_NAME"
-psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$DB_NAME" -f "$ROOT_DIR/src/migrations/vocab/000001_init.up.sql" >/dev/null
+(
+  cd "$ROOT_DIR/src/public"
+  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$DB_NAME?sslmode=disable" go run ./cmd/migrate -root ../migrations -scopes vocab >/dev/null
+)
 
 export VOCAB_TEST_DSN="host=$SOCKET_DIR port=$PORT dbname=$DB_NAME sslmode=disable"
 (

@@ -1,27 +1,27 @@
-# vade MVP release checklist
+# vade release checklist
 
 ## Automated gates
 
 ```bash
-make test
-make test-release-runtime
-make test-release-resilience
+make test-release
 ```
 
-`make test` covers core/adapter/public Go tests and vet plus Chrome unit/static tests.
+`make test-release` composes unit/vet/static checks, all DB integration/migration/backup gates, real HTTP + Chrome runtime, resilience scenarios, graceful shutdown, and deterministic package validation.
 
-`make test-release-runtime` is self-contained. It creates disposable PostgreSQL, applies all numbered auth/vocabulary migrations, builds the public API without sibling repositories, runs the HTTP auth/capture/New/Library/review/Progress/preferences flow, and exercises the unpacked Manifest V3 extension in a real Chrome/Chromium process.
-
-`make test-release-resilience` additionally covers offline capture/review, reconnect, browser restart and two-profile optimistic schedule conflicts.
+The database gates use the same advisory-lock/checksum migration runner as production. The package gate builds twice and requires identical checksums, verifies the server bundle contents, and rejects dev-only Chrome files or insecure release API URLs.
 
 Expected runtime markers include:
 
 ```text
+migration_ledger=PASS
+enrichment_claim_lease=PASS
 public_module_build=PASS
 public_api_boot=PASS
 PUBLIC_RUNTIME_HTTP_GATE=PASS
 CHROME_RUNTIME_GATE=PASS
-RELEASE_RUNTIME_GATE=PASS
+structured_observability=PASS
+graceful_shutdown=PASS
+RELEASE_PACKAGE_GATE=PASS
 ```
 
 ## Manual browser checks
@@ -35,10 +35,17 @@ Before publishing:
 - verify Progress and Settings, including reminder quiet hours and unscored practice toggles;
 - verify extension name, icons, descriptions, privacy text, requested permissions and production API origin in the packaged build.
 
-## Production checklist
+## Production go/no-go
 
-- replace local database credentials and JWT secret;
-- restrict CORS;
-- add rate limiting and monitoring;
-- run backup/restore against the production database platform;
-- review Chrome Web Store packaging and privacy requirements.
+Repository controls already implemented: migration advisory lock/checksum ledger, forward-only policy, production config validation, exact CORS, trusted-proxy configuration, auth rate-limit defense, structured request logs, liveness/readiness/metrics, full-DB backup/restore smoke tests, recoverable enrichment leases, graceful shutdown, and deterministic release packaging.
+
+Before an actual production release, the operator must still:
+
+- provision the real HTTPS API/domain and PostgreSQL;
+- inject/rotate DB, JWT, and ops secrets outside Git;
+- configure ingress/global rate limits and log/metric alerting;
+- run a restore drill against the production database platform;
+- obtain the published Chrome extension ID and add its `chrome-extension://...` origin to API CORS;
+- sign/publish the Chrome package and complete Chrome Web Store privacy/policy review.
+
+Follow `PRODUCTION_RUNBOOK.md` for deploy/rollback procedure.

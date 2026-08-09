@@ -17,6 +17,8 @@ vade must not depend on private sibling repositories or organization-specific Go
 - `make run-public`: run the API on port `18081` by default.
 - `make test`: run Go and Chrome extension unit/static gates.
 - `make test-release-runtime`: run disposable PostgreSQL + real HTTP + real Chrome runtime gate.
+- `make test-release`: run the complete DB/runtime/resilience/package go-no-go gate.
+- `VADE_RELEASE_API_URL=https://... make release`: build deterministic server/Chrome artifacts from a clean tree.
 
 ## Development rules
 - Format Go with `gofmt` and run `go vet` for changed packages.
@@ -24,3 +26,4 @@ vade must not depend on private sibling repositories or organization-specific Go
 - Preserve capture/review idempotency and schedule-version conflict handling.
 - Do not persist access/refresh tokens in Chrome local storage.
 - Never commit production credentials. Values in `config/default.yaml` and `docker-compose.yml` are local-development defaults only.
+- Production migrations are forward-only through `vade-migrate`; do not edit an applied migration or bypass the checksum ledger in tests/scripts.

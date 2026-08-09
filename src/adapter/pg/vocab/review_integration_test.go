@@ -10,14 +10,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/model"
 	vocabrepo "vade.dev/core/vocab/repo"
 	"vade.dev/core/vocab/srs"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func TestReviewFlowIntegration(t *testing.T) {
@@ -53,6 +53,7 @@ func TestReviewFlowIntegration(t *testing.T) {
 
 	meaning := "có khả năng phục hồi"
 	first := mustCaptureForReview(t, repository, user1, &client1.ID, "Resilient", &meaning, now)
+	mustIntroduceForReview(t, db, first.CardID, now)
 
 	due, err := service.Due(ctx, user1, now, 20)
 	if err != nil {
@@ -189,6 +190,13 @@ func mustCaptureForReview(t *testing.T, repository *Repository, userID uuid.UUID
 	return result
 }
 
+func mustIntroduceForReview(t *testing.T, db *gorm.DB, cardID uuid.UUID, introducedAt time.Time) {
+	t.Helper()
+	if err := db.Exec(`UPDATE vocab.review_schedules SET introduced_at=? WHERE card_id=?`, introducedAt.UTC(), cardID).Error; err != nil {
+		t.Fatalf("introduce review card %s: %v", cardID, err)
+	}
+}
+
 func assertDueIndexEligible(t *testing.T, db *gorm.DB, userID uuid.UUID, now time.Time) {
 	t.Helper()
 	tx := db.Begin()
@@ -200,7 +208,7 @@ func assertDueIndexEligible(t *testing.T, db *gorm.DB, userID uuid.UUID, now tim
 		t.Fatal(err)
 	}
 	rows, err := tx.Raw(`EXPLAIN SELECT card_id FROM vocab.review_schedules
-		WHERE user_id = ? AND due_at <= ? AND state NOT IN ('SUSPENDED', 'BURIED')
+		WHERE user_id = ? AND introduced_at IS NOT NULL AND due_at <= ? AND state NOT IN ('SUSPENDED', 'BURIED')
 		ORDER BY due_at, card_id LIMIT 20`, userID, now).Rows()
 	if err != nil {
 		t.Fatal(err)
