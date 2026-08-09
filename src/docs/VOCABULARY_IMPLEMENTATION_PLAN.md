@@ -27,6 +27,10 @@ The extension is a compact mini-app with Save, Saved words, Review, and Settings
 
 Only public open-source dependencies are used. No sibling checkout or private module is required.
 
+## Product architecture beyond MVP
+
+The detailed post-MVP learning-product design lives in `VOCABULARY_LEARNING_PRODUCT_ARCHITECTURE.md`. It defines the target Capture -> Enrich -> Learn -> Review loop, lexical/translation model, Save-vs-Learn separation, full-page Library/Home/Progress UX, deterministic navigation contracts, and phased backend/client migrations.
+
 ## Next production steps
 
 - move JWT secret and database password to a production secret manager;
