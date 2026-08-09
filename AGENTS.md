@@ -1,0 +1,26 @@
+# vade repository guidelines
+
+## Architecture
+- `src/core/vocab`: dependency-light vocabulary domain and application services.
+- `src/adapter/pg/vocab`: PostgreSQL repositories.
+- `src/adapter/srs/fsrs`: FSRS scheduler adapter.
+- `src/public`: standalone Gin HTTP API, local auth, JWT middleware, and wiring.
+- `extension/chrome`: Manifest V3 client.
+- `src/migrations/auth` and `src/migrations/vocab`: database migrations.
+
+## Independence
+vade must not depend on private sibling repositories or organization-specific Go packages. Public dependencies must be declared in the module `go.mod` files and resolvable with normal `go mod` tooling.
+
+## Commands
+- `make db-up`: start the local PostgreSQL container on port `55432`.
+- `make db-init`: apply auth and vocabulary schemas.
+- `make run-public`: run the API on port `18081` by default.
+- `make test`: run Go and Chrome extension unit/static gates.
+- `make test-release-runtime`: run disposable PostgreSQL + real HTTP + real Chrome runtime gate.
+
+## Development rules
+- Format Go with `gofmt` and run `go vet` for changed packages.
+- Keep the server authoritative for FSRS scheduling.
+- Preserve capture/review idempotency and schedule-version conflict handling.
+- Do not persist access/refresh tokens in Chrome local storage.
+- Never commit production credentials. Values in `config/default.yaml` and `docker-compose.yml` are local-development defaults only.

@@ -1,0 +1,182 @@
+import { STORAGE } from "./constants.js";
+import { loadSettings } from "./settings.js";
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, retriable = true } = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.retriable = retriable;
+  }
+}
+
+export async function signIn(email, password, { fetchImpl = fetch } = {}) {
+  const settings = await loadSettings();
+  const installationKey = await ensureInstallationKey();
+  const payload = await requestJSON(`${settings.apiBaseUrl}/v1/auth/signin`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, idfa: installationKey })
+  }, fetchImpl);
+  const data = unwrapResponse(payload);
+  if (!data?.access_token || !data?.refresh_token) {
+    throw new ApiError("Sign-in response did not contain tokens", { retriable: false });
+  }
+  await chrome.storage.session.set({
+    [STORAGE.AUTH_ACCESS]: data.access_token,
+    [STORAGE.AUTH_REFRESH]: data.refresh_token,
+    [STORAGE.USER]: data.user || null
+  });
+  return data.user || null;
+}
+
+export async function signOut() {
+  await chrome.storage.session.remove([STORAGE.AUTH_ACCESS, STORAGE.AUTH_REFRESH, STORAGE.USER]);
+}
+
+export async function authStatus() {
+  const state = await chrome.storage.session.get([STORAGE.AUTH_ACCESS, STORAGE.USER]);
+  return { authenticated: Boolean(state[STORAGE.AUTH_ACCESS]), user: state[STORAGE.USER] || null };
+}
+
+export async function apiFetch(path, options = {}, { fetchImpl = fetch, retryAuth = true } = {}) {
+  const settings = await loadSettings();
+  const session = await chrome.storage.session.get(STORAGE.AUTH_ACCESS);
+  const accessToken = session[STORAGE.AUTH_ACCESS];
+  if (!accessToken) {
+    throw new ApiError("Sign in to sync vocabulary", { status: 401, retriable: true });
+  }
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", `Bearer ${accessToken}`);
+  if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+
+  try {
+    const response = await fetchImpl(`${settings.apiBaseUrl}${path}`, { ...options, headers });
+    if (response.status === 401 && retryAuth && await refreshAccessToken(fetchImpl)) {
+      return apiFetch(path, options, { fetchImpl, retryAuth: false });
+    }
+    if (!response.ok) {
+      const body = await safeJSON(response);
+      const message = extractErrorMessage(body) || `API request failed (${response.status})`;
+      throw new ApiError(message, { status: response.status, retriable: isRetriableStatus(response.status) });
+    }
+    if (response.status === 204) return null;
+    return unwrapResponse(await safeJSON(response));
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError("Network error while contacting vade", { retriable: true });
+  }
+}
+
+export async function registerClient() {
+  const installationKey = await ensureInstallationKey();
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const result = await apiFetch("/v1/clients/register", {
+    method: "POST",
+    body: JSON.stringify({
+      installation_key: installationKey,
+      client_type: "CHROME_EXTENSION",
+      timezone,
+      notifications_enabled: true,
+      metadata: { extension_version: chrome.runtime.getManifest().version }
+    })
+  });
+  if (result?.id) await chrome.storage.local.set({ [STORAGE.INSTALLATION_ID]: result.id });
+  return result;
+}
+
+export async function sendCapture(payload) {
+  return apiFetch("/v1/vocabulary/captures", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function getVocabulary(limit = 100) {
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 100));
+  const result = await apiFetch(`/v1/vocabulary?limit=${encodeURIComponent(safeLimit)}`);
+  return {
+    items: Array.isArray(result?.items) ? result.items : [],
+    nextCursor: result?.next_cursor || ""
+  };
+}
+
+export async function getDueReviews(limit = 1) {
+  const result = await apiFetch(`/v1/reviews/due?limit=${encodeURIComponent(limit)}`);
+  return Array.isArray(result?.items) ? result.items : [];
+}
+
+export async function getNextDue() {
+  return apiFetch("/v1/reviews/next-due");
+}
+
+export async function sendReview(cardId, payload) {
+  return apiFetch(`/v1/reviews/${encodeURIComponent(cardId)}/answer`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function ensureInstallationKey() {
+  const state = await chrome.storage.local.get(STORAGE.INSTALLATION_KEY);
+  if (state[STORAGE.INSTALLATION_KEY]) return state[STORAGE.INSTALLATION_KEY];
+  const key = crypto.randomUUID();
+  await chrome.storage.local.set({ [STORAGE.INSTALLATION_KEY]: key });
+  return key;
+}
+
+async function refreshAccessToken(fetchImpl) {
+  const settings = await loadSettings();
+  const session = await chrome.storage.session.get(STORAGE.AUTH_REFRESH);
+  const refreshToken = session[STORAGE.AUTH_REFRESH];
+  if (!refreshToken) return false;
+  try {
+    const payload = await requestJSON(`${settings.apiBaseUrl}/v1/auth/refresh`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${refreshToken}` }
+    }, fetchImpl);
+    const data = unwrapResponse(payload);
+    if (!data?.access_token) return false;
+    await chrome.storage.session.set({ [STORAGE.AUTH_ACCESS]: data.access_token });
+    return true;
+  } catch {
+    await signOut();
+    return false;
+  }
+}
+
+async function requestJSON(url, options, fetchImpl) {
+  let response;
+  try {
+    response = await fetchImpl(url, options);
+  } catch {
+    throw new ApiError("Network error while contacting vade", { retriable: true });
+  }
+  const body = await safeJSON(response);
+  if (!response.ok) {
+    throw new ApiError(extractErrorMessage(body) || `API request failed (${response.status})`, {
+      status: response.status,
+      retriable: isRetriableStatus(response.status)
+    });
+  }
+  return body;
+}
+
+async function safeJSON(response) {
+  const text = await response.text();
+  if (!text) return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+export function unwrapResponse(payload) {
+  if (!payload || typeof payload !== "object") return payload;
+  if (Object.prototype.hasOwnProperty.call(payload, "data")) return payload.data;
+  if (Object.prototype.hasOwnProperty.call(payload, "result")) return payload.result;
+  return payload;
+}
+
+function isRetriableStatus(status) {
+  return status === 401 || status === 408 || status === 429 || status >= 500;
+}
+
+function extractErrorMessage(payload) {
+  if (!payload || typeof payload !== "object") return "";
+  return payload.message || payload.error || payload.code || payload.data?.message || "";
+}

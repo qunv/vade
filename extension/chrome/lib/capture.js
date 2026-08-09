@@ -1,0 +1,56 @@
+export function normalizeSelectedText(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+
+export function inferItemType(text) {
+  return normalizeSelectedText(text).includes(" ") ? "PHRASE" : "WORD";
+}
+
+export function buildCapturePayload({
+  text,
+  sourceLanguage,
+  translationLanguage,
+  customMeaning = null,
+  personalNote = null,
+  sourceType = "MANUAL",
+  pageUrl = null,
+  pageTitle = null,
+  contextSentence = null,
+  contextBefore = null,
+  contextAfter = null,
+  anchorData = {},
+  metadata = {},
+  installationId = null,
+  clientCaptureId = crypto.randomUUID(),
+  capturedAt = new Date().toISOString()
+}) {
+  const displayText = normalizeSelectedText(text);
+  if (!displayText) {
+    throw new Error("Vocabulary text is required");
+  }
+  return {
+    client_capture_id: clientCaptureId,
+    installation_id: installationId || undefined,
+    source_language: String(sourceLanguage || "").trim().toLowerCase(),
+    translation_language: String(translationLanguage || "").trim().toLowerCase(),
+    item_type: inferItemType(displayText),
+    text: displayText,
+    custom_meaning: emptyToNull(customMeaning),
+    personal_note: emptyToNull(personalNote),
+    source_type: sourceType,
+    page_url: emptyToNull(pageUrl),
+    page_title: emptyToNull(pageTitle),
+    context_sentence: emptyToNull(contextSentence),
+    context_before: emptyToNull(contextBefore),
+    context_after: emptyToNull(contextAfter),
+    anchor_data: anchorData || {},
+    metadata: metadata || {},
+    captured_at: capturedAt
+  };
+}
+
+function emptyToNull(value) {
+  if (value == null) return null;
+  const normalized = String(value).trim();
+  return normalized === "" ? null : normalized;
+}

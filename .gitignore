@@ -1,0 +1,6 @@
+.idea/
+.runtime-gate/
+node_modules/
+extension/chrome/node_modules/
+src/public/config/local.yaml
+*.log

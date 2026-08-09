@@ -1,0 +1,167 @@
+import puppeteer from "puppeteer-core";
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const extensionPath = path.resolve(__dirname, "..");
+const chromeBin = process.env.CHROME_BIN || "/usr/bin/google-chrome-stable";
+const apiBaseUrl = required("VADE_RUNTIME_BASE_URL");
+const email = required("VADE_CHROME_GATE_EMAIL");
+const credential = required("VADE_CHROME_GATE_CREDENTIAL");
+const userDataDir = required("VADE_CHROME_USER_DATA_DIR");
+
+const browser = await puppeteer.launch({
+  executablePath: chromeBin,
+  headless: true,
+  userDataDir,
+  enableExtensions: [extensionPath],
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+});
+
+try {
+  const workerTarget = await browser.waitForTarget(
+    (target) => target.type() === "service_worker" && target.url().startsWith("chrome-extension://") && target.url().endsWith("/service-worker.js"),
+    { timeout: 15000 }
+  );
+  const extensionId = new URL(workerTarget.url()).host;
+  console.log(`extension_worker=PASS id=${extensionId}`);
+
+  const popup = await browser.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await popup.waitForSelector("#api-base-url");
+
+  await popup.click("#open-settings");
+  await popup.$eval("#api-base-url", (el, value) => { el.value = value; }, apiBaseUrl);
+  await popup.$eval("#source-language", (el) => { el.value = "en"; });
+  await popup.$eval("#translation-language", (el) => { el.value = "vi"; });
+  await popup.click("#settings-form button[type=submit]");
+  await waitForMessage(popup, "Settings saved");
+  await popup.click("#close-settings");
+  console.log("popup_settings=PASS");
+
+  await popup.type("#email", email);
+  await popup.type("#password", credential);
+  await popup.click("#signin-form button[type=submit]");
+  await waitForMessage(popup, "Signed in");
+  console.log("popup_signin=PASS");
+
+  const storage = await popup.evaluate(async () => {
+    const [local, session] = await Promise.all([chrome.storage.local.get(null), chrome.storage.session.get(null)]);
+    return {
+      localKeys: Object.keys(local).sort(),
+      sessionKeys: Object.keys(session).sort(),
+      localHasAuth: Object.keys(local).some((key) => key.startsWith("auth.")),
+      sessionHasAccess: Boolean(session["auth.access"]),
+      sessionHasRefresh: Boolean(session["auth.refresh"])
+    };
+  });
+  assert(!storage.localHasAuth, "auth material leaked to local storage");
+  assert(storage.sessionHasAccess && storage.sessionHasRefresh, "session auth material missing");
+  console.log(`auth_storage=PASS ${JSON.stringify(storage)}`);
+
+  const word = `ChromeGate${Date.now()}`;
+  await popup.type("#capture-text", word);
+  await popup.type("#custom-meaning", "runtime gate meaning");
+  await popup.click("#capture-form button[type=submit]");
+  await waitForOneOfMessages(popup, ["Vocabulary saved", "Saved locally; sync is pending"]);
+  const captureMessage = await popup.$eval("#message", (el) => el.textContent || "");
+  assert(captureMessage === "Vocabulary saved", `capture did not sync: ${captureMessage}`);
+  console.log(`popup_capture=PASS word=${word}`);
+
+  await popup.click("#open-words");
+  await popup.waitForFunction((expected) =>
+    [...document.querySelectorAll(".word-item strong")].some((el) => el.textContent === expected), {}, word);
+  await popup.type("#words-search", word);
+  await popup.waitForFunction((expected) => {
+    const visible = [...document.querySelectorAll(".word-item")];
+    return visible.length === 1 && visible[0].querySelector("strong")?.textContent === expected;
+  }, {}, word);
+  await popup.click('[data-filter="due"]');
+  await popup.waitForFunction((expected) =>
+    [...document.querySelectorAll(".word-item strong")].some((el) => el.textContent === expected), {}, word);
+  const libraryState = await popup.evaluate(() => ({
+    wordsVisible: !document.querySelector("#words-panel")?.hidden,
+    savedCount: document.querySelector("#saved-count")?.textContent || "",
+    status: document.querySelector(".word-item .word-status")?.textContent || ""
+  }));
+  assert(libraryState.wordsVisible, "saved words view did not open");
+  assert(libraryState.savedCount.includes("saved word"), `saved word count missing: ${JSON.stringify(libraryState)}`);
+  assert(libraryState.status === "Due", `newly captured word was not shown as due: ${JSON.stringify(libraryState)}`);
+
+  await popup.click("#open-settings");
+  await popup.waitForFunction(() => !document.querySelector("#settings-panel")?.hidden);
+  await popup.click("#close-settings");
+  await popup.waitForFunction(() => !document.querySelector("#words-panel")?.hidden);
+  await popup.click("#back-to-save");
+  await popup.waitForFunction(() => !document.querySelector(".save-card")?.hidden);
+  console.log(`saved_words_ui=PASS ${JSON.stringify(libraryState)}`);
+
+  const reviewState = await popup.evaluate(async () => {
+    const send = (type, payload = {}) => new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ type, ...payload }, (response) => {
+        if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+        if (!response?.ok) return reject(new Error(response?.error || "extension message failed"));
+        resolve(response.data);
+      });
+    });
+    await send("review.sync");
+    const [card, alarms, notifications] = await Promise.all([
+      send("review.current"),
+      chrome.alarms.getAll(),
+      chrome.notifications.getAll()
+    ]);
+    return { card, alarms, notificationIds: Object.keys(notifications) };
+  });
+  assert(reviewState.card?.display_text === word, "runtime capture was not delivered as the due review");
+  assert(reviewState.notificationIds.includes("vade-review-due"), "due notification missing");
+  assert(reviewState.alarms.some((alarm) => alarm.name === "vade-review-safety-sync"), "safety alarm missing");
+  console.log(`review_delivery=PASS ${JSON.stringify(reviewState)}`);
+
+  const reviewPage = await browser.newPage();
+  await reviewPage.goto(`chrome-extension://${extensionId}/review.html`);
+  await reviewPage.waitForSelector("#prompt");
+  await reviewPage.waitForFunction((expected) => document.querySelector("#prompt")?.textContent === expected, {}, word);
+  await reviewPage.click("#reveal");
+  await reviewPage.click('[data-rating="3"]');
+  await waitForOneOfMessages(reviewPage, ["Review saved.", "Answer saved offline"]);
+  const reviewMessage = await reviewPage.$eval("#message", (el) => el.textContent || "");
+  assert(reviewMessage === "Review saved.", `review did not sync: ${reviewMessage}`);
+
+  const postReview = await popup.evaluate(async () => {
+    const outbox = await new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ type: "outbox.status" }, (response) => {
+        if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+        if (!response?.ok) return reject(new Error(response?.error || "outbox status failed"));
+        resolve(response.data);
+      });
+    });
+    const [alarms, notifications] = await Promise.all([chrome.alarms.getAll(), chrome.notifications.getAll()]);
+    return { outbox, alarms, notificationIds: Object.keys(notifications) };
+  });
+  assert(postReview.outbox.pending === 0 && postReview.outbox.failed === 0, "runtime outbox is not clean");
+  assert(!postReview.notificationIds.includes("vade-review-due"), "due notification remained after review");
+  assert(postReview.alarms.some((alarm) => alarm.name === "vade-review-due"), "next server-authoritative review alarm missing");
+  console.log(`post_review_schedule=PASS ${JSON.stringify(postReview)}`);
+  console.log(`CHROME_RUNTIME_GATE=PASS extension_id=${extensionId} word=${word}`);
+} finally {
+  await browser.close();
+}
+
+function required(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+async function waitForMessage(page, expected) {
+  await page.waitForFunction((message) => (document.querySelector("#message")?.textContent || "").includes(message), {}, expected);
+}
+
+async function waitForOneOfMessages(page, expected) {
+  await page.waitForFunction((messages) => messages.some((message) => (document.querySelector("#message")?.textContent || "").includes(message)), {}, expected);
+}

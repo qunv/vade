@@ -1,0 +1,14 @@
+app:
+  name: vade API
+  port: 18081
+  datasource:
+    host: 127.0.0.1
+    port: 55432
+    database: vade
+    username: vade
+    password: "12345678"
+    sslmode: disable
+  auth:
+    jwtSecret: "vade-local-development-secret-change-me"
+    accessTokenTtlMinutes: 60
+    refreshTokenTtlMinutes: 7200

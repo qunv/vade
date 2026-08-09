@@ -1,0 +1,20 @@
+export const STORAGE = Object.freeze({
+  SETTINGS: "settings",
+  INSTALLATION_ID: "installationId",
+  INSTALLATION_KEY: "installationKey",
+  OUTBOX: "captureOutbox",
+  FAILED_OUTBOX: "captureFailedOutbox",
+  AUTH_ACCESS: "auth.access",
+  AUTH_REFRESH: "auth.refresh",
+  USER: "user",
+  ACTIVE_REVIEW_CARD: "activeReviewCard"
+});
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  apiBaseUrl: "http://localhost:18081",
+  sourceLanguage: "en",
+  translationLanguage: "vi"
+});
+
+export const MENU_CAPTURE_SELECTION = "vade-capture-selection";
+export const MAX_OUTBOX_ITEMS = 500;

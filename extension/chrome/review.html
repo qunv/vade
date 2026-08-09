@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vade Review</title>
+  <link rel="stylesheet" href="review.css">
+</head>
+<body>
+  <main class="review-shell">
+    <header class="review-topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">O</div>
+        <div><p class="brand-name">vade</p><p class="brand-subtitle">Spaced review</p></div>
+      </div>
+      <span id="status" class="status-pill">Loading…</span>
+    </header>
+
+    <section id="empty" class="empty-card" hidden>
+      <div class="empty-check" aria-hidden="true">✓</div>
+      <span class="eyebrow">All caught up</span>
+      <h1>No review is due</h1>
+      <p id="empty-message">Your next review has not arrived yet.</p>
+      <button id="sync" type="button" class="primary-button">Check again</button>
+    </section>
+
+    <section id="review-card" class="review-card" hidden>
+      <div class="review-card-head">
+        <div>
+          <span class="eyebrow">Recall the meaning</span>
+          <p id="language-pair" class="language-pair"></p>
+        </div>
+        <span class="focus-badge">Focus</span>
+      </div>
+
+      <div class="prompt-zone">
+        <h1 id="prompt"></h1>
+        <p id="context" class="context" hidden></p>
+      </div>
+
+      <div id="answer-area" class="answer" hidden>
+        <span class="eyebrow">Meaning</span>
+        <p id="meaning"></p>
+      </div>
+
+      <button id="reveal" type="button" class="reveal-button">
+        <span>Reveal answer</span><kbd>Space</kbd>
+      </button>
+
+      <div id="ratings" class="ratings" hidden>
+        <p class="rating-prompt">How well did you remember?</p>
+        <div class="rating-grid">
+          <button type="button" class="rating again" data-rating="1"><span class="rating-copy"><strong>Again</strong><small>Forgot it</small></span><kbd>1</kbd></button>
+          <button type="button" class="rating hard" data-rating="2"><span class="rating-copy"><strong>Hard</strong><small>Needed effort</small></span><kbd>2</kbd></button>
+          <button type="button" class="rating good" data-rating="3"><span class="rating-copy"><strong>Good</strong><small>Recalled it</small></span><kbd>3</kbd></button>
+          <button type="button" class="rating easy" data-rating="4"><span class="rating-copy"><strong>Easy</strong><small>Instant recall</small></span><kbd>4</kbd></button>
+        </div>
+      </div>
+    </section>
+
+    <p id="message" class="toast" role="status" aria-live="polite"></p>
+    <footer class="review-footer"><span>One word at a time.</span><span>Server-scheduled with FSRS</span></footer>
+  </main>
+  <script type="module" src="review.js"></script>
+</body>
+</html>

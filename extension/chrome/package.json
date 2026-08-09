@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:runtime": "node tests/runtime-gate.mjs",
+    "test:resilience": "node tests/runtime-resilience.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "25.3.0"
+  },
+  "name": "vade-chrome"
+}

@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${VADE_RUNTIME_BASE_URL:?VADE_RUNTIME_BASE_URL is required}"
+: "${VADE_RUNTIME_EMAIL:?VADE_RUNTIME_EMAIL is required}"
+: "${VADE_RUNTIME_CREDENTIAL:?VADE_RUNTIME_CREDENTIAL is required}"
+: "${VADE_RUNTIME_DIR:?VADE_RUNTIME_DIR is required}"
+
+request() {
+  local name="$1"; shift
+  local out="$VADE_RUNTIME_DIR/${name}.json"
+  local code
+  code=$(curl -sS -o "$out" -w '%{http_code}' "$@")
+  printf '%-18s http=%s\n' "$name" "$code"
+  if [[ ! "$code" =~ ^2 ]]; then
+    cat "$out" >&2
+    echo >&2
+    return 1
+  fi
+}
+
+request health "$VADE_RUNTIME_BASE_URL/actuator/health"
+[[ "$(jq -r '.data.status' "$VADE_RUNTIME_DIR/health.json")" == "UP" ]]
+
+unauth_code=$(curl -sS -o "$VADE_RUNTIME_DIR/unauthorized.json" -w '%{http_code}' "$VADE_RUNTIME_BASE_URL/v1/reviews/due")
+printf '%-18s http=%s\n' unauthorized_due "$unauth_code"
+[[ "$unauth_code" == "401" ]]
+
+request signup -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/signup" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -nc --arg email "$VADE_RUNTIME_EMAIL" --arg credential "$VADE_RUNTIME_CREDENTIAL" '{display_name:"Runtime Gate",email:$email,password:$credential,gender:"UNKNOWN",country_code:"VN",language_code:"vi"}')"
+
+request signin -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/signin" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -nc --arg email "$VADE_RUNTIME_EMAIL" --arg credential "$VADE_RUNTIME_CREDENTIAL" '{email:$email,password:$credential,idfa:"runtime-http-profile"}')"
+access=$(jq -r '.data.access_token' "$VADE_RUNTIME_DIR/signin.json")
+refresh=$(jq -r '.data.refresh_token' "$VADE_RUNTIME_DIR/signin.json")
+[[ -n "$access" && "$access" != null && -n "$refresh" && "$refresh" != null ]]
+
+request refresh "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $refresh"
+access=$(jq -r '.data.access_token' "$VADE_RUNTIME_DIR/refresh.json")
+[[ -n "$access" && "$access" != null ]]
+
+installation_key=$(cat /proc/sys/kernel/random/uuid)
+request client -X POST "$VADE_RUNTIME_BASE_URL/v1/clients/register" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+  --data "$(jq -nc --arg key "$installation_key" '{installation_key:$key,client_type:"CHROME_EXTENSION",timezone:"Asia/Bangkok",notifications_enabled:true,metadata:{runtime_gate:true}}')"
+installation_id=$(jq -r '.data.id' "$VADE_RUNTIME_DIR/client.json")
+[[ -n "$installation_id" && "$installation_id" != null ]]
+
+capture_id=$(cat /proc/sys/kernel/random/uuid)
+captured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+capture_body=$(jq -nc \
+  --arg capture_id "$capture_id" --arg installation_id "$installation_id" --arg captured_at "$captured_at" \
+  '{client_capture_id:$capture_id,installation_id:$installation_id,source_language:"en",translation_language:"vi",item_type:"WORD",text:"RuntimeGate",custom_meaning:"runtime meaning",source_type:"WEB",page_url:"https://example.com/runtime",page_title:"Runtime Gate",context_sentence:"RuntimeGate validates the integrated flow.",anchor_data:{start_offset:0,end_offset:11},metadata:{runtime_gate:true},captured_at:$captured_at}')
+
+request capture -X POST "$VADE_RUNTIME_BASE_URL/v1/vocabulary/captures" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' --data "$capture_body"
+card_id=$(jq -r '.data.card_id' "$VADE_RUNTIME_DIR/capture.json")
+schedule_version=$(jq -r '.data.schedule_version' "$VADE_RUNTIME_DIR/capture.json")
+[[ "$schedule_version" == "1" ]]
+
+request capture_retry -X POST "$VADE_RUNTIME_BASE_URL/v1/vocabulary/captures" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' --data "$capture_body"
+[[ "$(jq -r '.data.idempotent_replay' "$VADE_RUNTIME_DIR/capture_retry.json")" == "true" ]]
+[[ "$(jq -r '.data.save_count' "$VADE_RUNTIME_DIR/capture_retry.json")" == "1" ]]
+
+request vocabulary "$VADE_RUNTIME_BASE_URL/v1/vocabulary?limit=20" -H "Authorization: Bearer $access"
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/vocabulary.json")" == "1" ]]
+
+request due "$VADE_RUNTIME_BASE_URL/v1/reviews/due?limit=20" -H "Authorization: Bearer $access"
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/due.json")" == "1" ]]
+[[ "$(jq -r '.data.items[0].card_id' "$VADE_RUNTIME_DIR/due.json")" == "$card_id" ]]
+
+review_id=$(cat /proc/sys/kernel/random/uuid)
+reviewed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+review_body=$(jq -nc \
+  --arg review_id "$review_id" --arg installation_id "$installation_id" --arg reviewed_at "$reviewed_at" --argjson schedule_version "$schedule_version" \
+  '{client_review_id:$review_id,installation_id:$installation_id,rating:3,reviewed_at:$reviewed_at,schedule_version:$schedule_version,duration_ms:850,response_data:{runtime_gate:true}}')
+
+request answer -X POST "$VADE_RUNTIME_BASE_URL/v1/reviews/$card_id/answer" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' --data "$review_body"
+[[ "$(jq -r '.data.schedule_version' "$VADE_RUNTIME_DIR/answer.json")" == "2" ]]
+
+request answer_retry -X POST "$VADE_RUNTIME_BASE_URL/v1/reviews/$card_id/answer" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' --data "$review_body"
+[[ "$(jq -r '.data.idempotent_replay' "$VADE_RUNTIME_DIR/answer_retry.json")" == "true" ]]
+[[ "$(jq -r '.data.schedule_version' "$VADE_RUNTIME_DIR/answer_retry.json")" == "2" ]]
+
+request next_due "$VADE_RUNTIME_BASE_URL/v1/reviews/next-due" -H "Authorization: Bearer $access"
+next_due=$(jq -r '.data.due_at' "$VADE_RUNTIME_DIR/next_due.json")
+[[ -n "$next_due" && "$next_due" != null ]]
+
+echo "PUBLIC_RUNTIME_HTTP_GATE=PASS card=$card_id version=2 next_due=$next_due"

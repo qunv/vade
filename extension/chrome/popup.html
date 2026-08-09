@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vade</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">O</div>
+        <div><h1>vade</h1><p>Build words that stick.</p></div>
+      </div>
+      <div class="top-actions">
+        <button id="open-settings" type="button" class="header-icon" title="Settings" aria-label="Open settings">⚙</button>
+        <span id="auth-state" class="status-pill"><span class="status-dot"></span><span id="auth-state-text">Signed out</span></span>
+      </div>
+    </header>
+
+    <section id="signin-section" class="auth-card">
+      <div class="section-heading">
+        <span class="eyebrow">Welcome back</span>
+        <h2>Continue learning</h2>
+        <p>Sign in to save vocabulary and keep your review schedule in sync.</p>
+      </div>
+      <form id="signin-form" class="stack-form">
+        <label>Email<input id="email" type="email" autocomplete="username" placeholder="you@example.com" required></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" placeholder="Your password" required></label>
+        <button type="submit" class="primary-button">Sign in</button>
+      </form>
+    </section>
+
+    <section id="signed-in-section" hidden>
+      <div class="welcome-row">
+        <div>
+          <span class="eyebrow">Your vocabulary</span>
+          <h2 id="welcome-title">Ready for a new word?</h2>
+          <p id="user-label" class="muted"></p>
+        </div>
+        <button id="signout" type="button" class="icon-button" title="Sign out" aria-label="Sign out">↗</button>
+      </div>
+
+      <div class="quick-grid">
+        <button id="focus-save" type="button" class="quick-card primary-card">
+          <span class="quick-icon">＋</span>
+          <span><strong>Save a word</strong><small>Add vocabulary manually</small></span>
+        </button>
+        <button id="open-review" type="button" class="quick-card">
+          <span class="quick-icon">↻</span>
+          <span><strong>Review</strong><small>Practice words due now</small></span>
+        </button>
+        <button id="open-words" type="button" class="quick-card words-shortcut">
+          <span class="quick-icon">Aa</span>
+          <span><strong>Saved words</strong><small id="saved-count">Loading vocabulary…</small></span>
+        </button>
+      </div>
+
+      <section class="save-card" aria-labelledby="save-title">
+        <div class="section-heading compact"><span class="eyebrow">Quick capture</span><h3 id="save-title">Save vocabulary</h3></div>
+        <form id="capture-form" class="stack-form">
+          <label>Word or phrase<textarea id="capture-text" rows="2" maxlength="1024" placeholder="e.g. resilient" required></textarea></label>
+          <label>Meaning <span class="optional">Optional</span><textarea id="custom-meaning" rows="2" maxlength="8192" placeholder="e.g. able to recover quickly"></textarea></label>
+          <label>Personal note <span class="optional">Optional</span><textarea id="personal-note" rows="2" maxlength="8192" placeholder="A memory, example, or hint"></textarea></label>
+          <button type="submit" class="primary-button">Save to vade</button>
+        </form>
+        <p class="hint"><span aria-hidden="true">⌁</span> Tip: highlight text on any page, right-click, then choose “Save … to vade”.</p>
+      </section>
+
+      <section id="words-panel" class="words-card" aria-labelledby="words-title" hidden>
+        <div class="words-header">
+          <div><span class="eyebrow">Library</span><h3 id="words-title">Saved words</h3></div>
+          <button id="back-to-save" type="button" class="text-button">＋ Add word</button>
+        </div>
+        <label class="search-box" aria-label="Search saved words"><span aria-hidden="true">⌕</span><input id="words-search" type="search" placeholder="Search word or meaning"></label>
+        <div class="filter-chips" role="group" aria-label="Filter saved words">
+          <button type="button" class="filter-chip active" data-filter="all">All</button>
+          <button type="button" class="filter-chip" data-filter="due">Due</button>
+          <button type="button" class="filter-chip" data-filter="recent">Recent</button>
+        </div>
+        <div id="words-list" class="words-list" aria-live="polite"></div>
+        <div id="words-empty" class="empty-state" hidden>
+          <div class="empty-icon">Aa</div>
+          <strong>No words found</strong>
+          <span>Save a word or try a different search.</span>
+        </div>
+      </section>
+    </section>
+
+    <section id="settings-panel" class="settings-card settings-view" hidden>
+      <div class="settings-header">
+        <div><span class="eyebrow">Preferences</span><h2>Settings</h2><p>Connection and language preferences for this browser.</p></div>
+        <button id="close-settings" type="button" class="text-button">Done</button>
+      </div>
+      <form id="settings-form" class="stack-form settings-form">
+        <label>API URL<input id="api-base-url" type="url" placeholder="http://localhost:18080" required></label>
+        <div class="two-col">
+          <label>Learning language<input id="source-language" maxlength="35" placeholder="en" required></label>
+          <label>Meaning language<input id="translation-language" maxlength="35" placeholder="vi" required></label>
+        </div>
+        <button type="submit" class="primary-button">Save settings</button>
+      </form>
+      <div class="settings-note"><span aria-hidden="true">i</span><p>Authentication stays in Chrome session storage. API settings and your local capture queue persist on this device.</p></div>
+    </section>
+
+    <footer class="sync-bar">
+      <div class="sync-state"><span class="sync-dot"></span><span id="queue-status">0 pending · 0 failed</span></div>
+      <button id="retry-sync" type="button" class="text-button">Sync now</button>
+    </footer>
+    <p id="message" class="toast" role="status" aria-live="polite"></p>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

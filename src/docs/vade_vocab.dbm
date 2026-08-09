@@ -1,0 +1,1082 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+CAUTION: Do not modify this file unless you know what you are doing.
+ Unexpected results may occur if the code is changed deliberately.
+-->
+<dbmodel pgmodeler-ver="1.2.3" use-changelog="false" max-obj-count="21"
+	 gen-disabled-objs-code="false" show-sys-schemas-rects="true"
+	 last-position="0,0" last-zoom="1"
+	 default-schema="vocab"
+	 layers="Default layer"
+	 active-layers="0"
+	 layer-name-colors="#000000"
+	 layer-rect-colors="#b4b4b4"
+	 show-layer-names="false" show-layer-rects="false">
+<database name="vade_vocab" encoding="UTF8" lc-collate="en_US.UTF-8" lc-ctype="en_US.UTF-8" is-template="false" allow-conns="true">
+	<tablespace name="pg_default"/>
+</database>
+
+<schema name="public" layers="0" rect-visible="true" fill-color="#e1e1e1" name-color="#000000" sql-disabled="true">
+</schema>
+
+<schema name="vocab" layers="0" rect-visible="true" fill-color="#fdba6a" name-color="#000000">
+	<comment> <![CDATA[Vocabulary capture and spaced-repetition bounded context]]> </comment>
+</schema>
+
+<extension name="uuid-ossp" cur-version="1.1">
+	<schema name="public"/>
+	<comment> <![CDATA[generate universally unique identifiers (UUIDs)]]> </comment>
+</extension>
+
+<table name="languages" layers="0" collapse-mode="2" max-obj-count="4" z-value="0">
+	<schema name="vocab"/>
+	<position x="50" y="50"/>
+	<column name="code" not-null="true">
+		<type name="character varying" length="35"/>
+	</column>
+	<column name="name" not-null="true">
+		<type name="character varying" length="100"/>
+	</column>
+	<column name="native_name">
+		<type name="character varying" length="100"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="languages_code_not_blank" type="ck-constr" table="vocab.languages">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM code)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="languages_name_not_blank" type="ck-constr" table="vocab.languages">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM name)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="languages_pkey" type="pk-constr" table="vocab.languages">
+		<columns names="code" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<table name="vocabulary_item_types" layers="0" collapse-mode="2" max-obj-count="2" z-value="0">
+	<schema name="vocab"/>
+	<position x="125" y="50"/>
+	<column name="code" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="name" not-null="true">
+		<type name="character varying" length="100"/>
+	</column>
+	<constraint name="vocabulary_item_types_code_not_blank" type="ck-constr" table="vocab.vocabulary_item_types">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM code)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_item_types_pkey" type="pk-constr" table="vocab.vocabulary_item_types">
+		<columns names="code" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<table name="capture_source_types" layers="0" collapse-mode="2" max-obj-count="2" z-value="0">
+	<schema name="vocab"/>
+	<position x="200" y="50"/>
+	<column name="code" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="name" not-null="true">
+		<type name="character varying" length="100"/>
+	</column>
+	<constraint name="capture_source_types_code_not_blank" type="ck-constr" table="vocab.capture_source_types">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM code)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="capture_source_types_pkey" type="pk-constr" table="vocab.capture_source_types">
+		<columns names="code" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<table name="client_types" layers="0" collapse-mode="2" max-obj-count="2" z-value="0">
+	<schema name="vocab"/>
+	<position x="275" y="50"/>
+	<column name="code" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="name" not-null="true">
+		<type name="character varying" length="100"/>
+	</column>
+	<constraint name="client_types_code_not_blank" type="ck-constr" table="vocab.client_types">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM code)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="client_types_pkey" type="pk-constr" table="vocab.client_types">
+		<columns names="code" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<table name="card_types" layers="0" collapse-mode="2" max-obj-count="2" z-value="0">
+	<schema name="vocab"/>
+	<position x="350" y="50"/>
+	<column name="code" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="name" not-null="true">
+		<type name="character varying" length="100"/>
+	</column>
+	<constraint name="card_types_code_not_blank" type="ck-constr" table="vocab.card_types">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM code)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="card_types_pkey" type="pk-constr" table="vocab.card_types">
+		<columns names="code" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<table name="srs_algorithms" layers="0" collapse-mode="2" max-obj-count="3" z-value="0">
+	<schema name="vocab"/>
+	<position x="50" y="125"/>
+	<column name="code" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="name" not-null="true">
+		<type name="character varying" length="100"/>
+	</column>
+	<column name="description">
+		<type name="text" length="0"/>
+	</column>
+	<constraint name="srs_algorithms_code_not_blank" type="ck-constr" table="vocab.srs_algorithms">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM code)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="srs_algorithms_pkey" type="pk-constr" table="vocab.srs_algorithms">
+		<columns names="code" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<table name="vocabulary_items" layers="0" collapse-mode="2" max-obj-count="12" z-value="0">
+	<schema name="vocab"/>
+	<position x="125" y="125"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="language_code" not-null="true">
+		<type name="character varying" length="35"/>
+	</column>
+	<column name="item_type" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="display_text" not-null="true">
+		<type name="text" length="0"/>
+	</column>
+	<column name="normalized_text" not-null="true">
+		<type name="text" length="0"/>
+	</column>
+	<column name="lemma">
+		<type name="text" length="0"/>
+	</column>
+	<column name="phonetic">
+		<type name="text" length="0"/>
+	</column>
+	<column name="metadata" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="vocabulary_items_display_text_not_blank" type="ck-constr" table="vocab.vocabulary_items">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM display_text)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_items_normalized_text_not_blank" type="ck-constr" table="vocab.vocabulary_items">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM normalized_text)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_items_pkey" type="pk-constr" table="vocab.vocabulary_items">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="vocabulary_items_identity_uq" type="uq-constr" table="vocab.vocabulary_items">
+		<columns names="language_code,item_type,normalized_text" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="vocabulary_items_lemma_idx" table="vocab.vocabulary_items"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="language_code"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="lemma"/>
+		</idxelement>
+	<predicate> <![CDATA[lemma IS NOT NULL]]> </predicate>
+</index>
+
+<table name="vocabulary_meanings" layers="0" collapse-mode="2" max-obj-count="18" z-value="0">
+	<schema name="vocab"/>
+	<position x="200" y="125"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="vocabulary_item_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="meaning_language_code" not-null="true">
+		<type name="character varying" length="35"/>
+	</column>
+	<column name="part_of_speech">
+		<type name="character varying" length="50"/>
+	</column>
+	<column name="meaning_text" not-null="true">
+		<type name="text" length="0"/>
+	</column>
+	<column name="definition_text">
+		<type name="text" length="0"/>
+	</column>
+	<column name="example_sentence">
+		<type name="text" length="0"/>
+	</column>
+	<column name="example_translation">
+		<type name="text" length="0"/>
+	</column>
+	<column name="source_name">
+		<type name="character varying" length="100"/>
+	</column>
+	<column name="source_reference">
+		<type name="text" length="0"/>
+	</column>
+	<column name="position" not-null="true" default-value="1">
+		<type name="smallint" length="0"/>
+	</column>
+	<column name="is_verified" not-null="true" default-value="false">
+		<type name="boolean" length="0"/>
+	</column>
+	<column name="metadata" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="vocabulary_meanings_text_not_blank" type="ck-constr" table="vocab.vocabulary_meanings">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM meaning_text)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_meanings_position_positive" type="ck-constr" table="vocab.vocabulary_meanings">
+			<expression> <![CDATA[("position" > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_meanings_pkey" type="pk-constr" table="vocab.vocabulary_meanings">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="vocabulary_meanings_position_uq" type="uq-constr" table="vocab.vocabulary_meanings">
+		<columns names="vocabulary_item_id,meaning_language_code,position" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="vocabulary_meanings_lookup_idx" table="vocab.vocabulary_meanings"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="vocabulary_item_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="meaning_language_code"/>
+		</idxelement>
+</index>
+
+<table name="user_vocabularies" layers="0" collapse-mode="2" max-obj-count="14" z-value="0">
+	<schema name="vocab"/>
+	<position x="275" y="125"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+		<comment> <![CDATA[External identity subject UUID; intentionally not foreign-keyed to the identity database]]> </comment>
+	</column>
+	<column name="vocabulary_item_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="translation_language_code" not-null="true">
+		<type name="character varying" length="35"/>
+	</column>
+	<column name="custom_meaning">
+		<type name="text" length="0"/>
+	</column>
+	<column name="personal_note">
+		<type name="text" length="0"/>
+	</column>
+	<column name="status" not-null="true" default-value="'ACTIVE'">
+		<type name="character varying" length="20"/>
+	</column>
+	<column name="first_saved_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="last_saved_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="save_count" not-null="true" default-value="1">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="user_vocabularies_status_check" type="ck-constr" table="vocab.user_vocabularies">
+			<expression> <![CDATA[((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'ARCHIVED'::character varying, 'IGNORED'::character varying])::text[]))]]> </expression>
+	</constraint>
+	<constraint name="user_vocabularies_save_count_positive" type="ck-constr" table="vocab.user_vocabularies">
+			<expression> <![CDATA[(save_count > 0)]]> </expression>
+	</constraint>
+	<constraint name="user_vocabularies_pkey" type="pk-constr" table="vocab.user_vocabularies">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="user_vocabularies_identity_uq" type="uq-constr" table="vocab.user_vocabularies">
+		<columns names="user_id,vocabulary_item_id,translation_language_code" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="user_vocabularies_owner_uq" type="uq-constr" table="vocab.user_vocabularies">
+		<columns names="id,user_id" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="user_vocabularies_active_idx" table="vocab.user_vocabularies"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+		<idxelement use-sorting="true" nulls-first="true" asc-order="false">
+			<column name="last_saved_at"/>
+		</idxelement>
+	<predicate> <![CDATA[status::text = 'ACTIVE'::text]]> </predicate>
+</index>
+
+<table name="client_installations" layers="0" collapse-mode="2" max-obj-count="12" z-value="0">
+	<schema name="vocab"/>
+	<position x="350" y="125"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="client_type" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="installation_key" not-null="true">
+		<type name="character varying" length="160"/>
+	</column>
+	<column name="timezone" not-null="true" default-value="'UTC'">
+		<type name="character varying" length="64"/>
+	</column>
+	<column name="notifications_enabled" not-null="true" default-value="true">
+		<type name="boolean" length="0"/>
+	</column>
+	<column name="last_seen_at">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="metadata" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="client_installations_key_not_blank" type="ck-constr" table="vocab.client_installations">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM installation_key)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="client_installations_pkey" type="pk-constr" table="vocab.client_installations">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="client_installations_identity_uq" type="uq-constr" table="vocab.client_installations">
+		<columns names="user_id,client_type,installation_key" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="client_installations_owner_uq" type="uq-constr" table="vocab.client_installations">
+		<columns names="id,user_id" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="client_installations_user_idx" table="vocab.client_installations"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+		<idxelement use-sorting="true" nulls-first="true" asc-order="false">
+			<column name="last_seen_at"/>
+		</idxelement>
+</index>
+
+<table name="vocabulary_sources" layers="0" collapse-mode="2" max-obj-count="19" z-value="0">
+	<schema name="vocab"/>
+	<position x="50" y="200"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_vocabulary_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="installation_id">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="client_capture_id" not-null="true">
+		<type name="uuid" length="0"/>
+		<comment> <![CDATA[Client-generated idempotency key for offline/retry-safe capture]]> </comment>
+	</column>
+	<column name="source_type" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="page_url">
+		<type name="text" length="0"/>
+	</column>
+	<column name="page_title">
+		<type name="text" length="0"/>
+	</column>
+	<column name="captured_text" not-null="true">
+		<type name="text" length="0"/>
+	</column>
+	<column name="context_sentence">
+		<type name="text" length="0"/>
+	</column>
+	<column name="context_before">
+		<type name="text" length="0"/>
+	</column>
+	<column name="context_after">
+		<type name="text" length="0"/>
+	</column>
+	<column name="anchor_data" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="metadata" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="captured_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="vocabulary_sources_captured_text_not_blank" type="ck-constr" table="vocab.vocabulary_sources">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM captured_text)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_sources_pkey" type="pk-constr" table="vocab.vocabulary_sources">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="vocabulary_sources_client_capture_uq" type="uq-constr" table="vocab.vocabulary_sources">
+		<columns names="user_id,client_capture_id" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="vocabulary_sources_user_vocab_idx" table="vocab.vocabulary_sources"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_vocabulary_id"/>
+		</idxelement>
+		<idxelement use-sorting="true" nulls-first="true" asc-order="false">
+			<column name="captured_at"/>
+		</idxelement>
+</index>
+
+<index name="vocabulary_sources_user_time_idx" table="vocab.vocabulary_sources"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+		<idxelement use-sorting="true" nulls-first="true" asc-order="false">
+			<column name="captured_at"/>
+		</idxelement>
+</index>
+
+<table name="study_cards" layers="0" collapse-mode="2" max-obj-count="9" z-value="0">
+	<schema name="vocab"/>
+	<position x="125" y="200"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_vocabulary_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="card_type" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="enabled" not-null="true" default-value="true">
+		<type name="boolean" length="0"/>
+	</column>
+	<column name="prompt_config" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="study_cards_pkey" type="pk-constr" table="vocab.study_cards">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="study_cards_identity_uq" type="uq-constr" table="vocab.study_cards">
+		<columns names="user_vocabulary_id,card_type" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="study_cards_owner_uq" type="uq-constr" table="vocab.study_cards">
+		<columns names="id,user_id" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="study_cards_enabled_idx" table="vocab.study_cards"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="user_vocabulary_id"/>
+		</idxelement>
+	<predicate> <![CDATA[enabled = true]]> </predicate>
+</index>
+
+<table name="srs_profiles" layers="0" collapse-mode="2" max-obj-count="12" z-value="0">
+	<schema name="vocab"/>
+	<position x="200" y="200"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="name" not-null="true">
+		<type name="character varying" length="100"/>
+	</column>
+	<column name="algorithm_code" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="algorithm_version" not-null="true">
+		<type name="character varying" length="30"/>
+	</column>
+	<column name="desired_retention" not-null="true" default-value="0.9000">
+		<type name="numeric" length="5" precision="4"/>
+	</column>
+	<column name="parameters" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="is_default" not-null="true" default-value="false">
+		<type name="boolean" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="srs_profiles_name_not_blank" type="ck-constr" table="vocab.srs_profiles">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM name)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="srs_profiles_version_not_blank" type="ck-constr" table="vocab.srs_profiles">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM algorithm_version)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="srs_profiles_retention_range" type="ck-constr" table="vocab.srs_profiles">
+			<expression> <![CDATA[((desired_retention > (0)::numeric) AND (desired_retention < (1)::numeric))]]> </expression>
+	</constraint>
+	<constraint name="srs_profiles_pkey" type="pk-constr" table="vocab.srs_profiles">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="srs_profiles_owner_uq" type="uq-constr" table="vocab.srs_profiles">
+		<columns names="id,user_id" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="srs_profiles_one_default_per_user" table="vocab.srs_profiles"
+	 concurrent="false" unique="true" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+	<predicate> <![CDATA[is_default = true]]> </predicate>
+</index>
+
+<table name="review_schedules" layers="0" collapse-mode="2" max-obj-count="19" z-value="0">
+	<schema name="vocab"/>
+	<position x="275" y="200"/>
+	<column name="card_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="srs_profile_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="state" not-null="true" default-value="'NEW'">
+		<type name="character varying" length="20"/>
+	</column>
+	<column name="due_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="last_review_at">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="difficulty">
+		<type name="numeric" length="8" precision="4"/>
+	</column>
+	<column name="stability">
+		<type name="numeric" length="14" precision="6"/>
+	</column>
+	<column name="repetitions" not-null="true" default-value="0">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="lapses" not-null="true" default-value="0">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="learning_step">
+		<type name="smallint" length="0"/>
+	</column>
+	<column name="scheduled_days">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="algorithm_state" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="version" not-null="true" default-value="1">
+		<type name="bigint" length="0"/>
+		<comment> <![CDATA[Optimistic concurrency version for multi-client review updates]]> </comment>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="review_schedules_state_check" type="ck-constr" table="vocab.review_schedules">
+			<expression> <![CDATA[((state)::text = ANY ((ARRAY['NEW'::character varying, 'LEARNING'::character varying, 'REVIEW'::character varying, 'RELEARNING'::character varying, 'SUSPENDED'::character varying, 'BURIED'::character varying])::text[]))]]> </expression>
+	</constraint>
+	<constraint name="review_schedules_repetitions_nonnegative" type="ck-constr" table="vocab.review_schedules">
+			<expression> <![CDATA[(repetitions >= 0)]]> </expression>
+	</constraint>
+	<constraint name="review_schedules_lapses_nonnegative" type="ck-constr" table="vocab.review_schedules">
+			<expression> <![CDATA[(lapses >= 0)]]> </expression>
+	</constraint>
+	<constraint name="review_schedules_scheduled_days_nonnegative" type="ck-constr" table="vocab.review_schedules">
+			<expression> <![CDATA[((scheduled_days IS NULL) OR (scheduled_days >= 0))]]> </expression>
+	</constraint>
+	<constraint name="review_schedules_version_positive" type="ck-constr" table="vocab.review_schedules">
+			<expression> <![CDATA[(version > 0)]]> </expression>
+	</constraint>
+	<constraint name="review_schedules_pkey" type="pk-constr" table="vocab.review_schedules">
+		<columns names="card_id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="review_schedules_owner_uq" type="uq-constr" table="vocab.review_schedules">
+		<columns names="card_id,user_id" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="review_schedules_due_idx" table="vocab.review_schedules"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="due_at"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="card_id"/>
+		</idxelement>
+	<predicate> <![CDATA[state::text <> ALL (ARRAY['SUSPENDED'::character varying, 'BURIED'::character varying]::text[])]]> </predicate>
+</index>
+
+<table name="review_events" layers="0" collapse-mode="2" max-obj-count="30" z-value="0">
+	<schema name="vocab"/>
+	<comment> <![CDATA[Append-only review history; current scheduler state lives in review_schedules]]> </comment>
+	<position x="350" y="200"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="card_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="srs_profile_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="installation_id">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="client_review_id" not-null="true">
+		<type name="uuid" length="0"/>
+		<comment> <![CDATA[Client-generated idempotency key for offline/retry-safe review submission]]> </comment>
+	</column>
+	<column name="reviewed_at" not-null="true">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="rating" not-null="true">
+		<type name="smallint" length="0"/>
+	</column>
+	<column name="duration_ms">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="previous_state">
+		<type name="character varying" length="20"/>
+	</column>
+	<column name="next_state" not-null="true">
+		<type name="character varying" length="20"/>
+	</column>
+	<column name="previous_due_at">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="next_due_at" not-null="true">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="next_difficulty" not-null="true">
+		<type name="numeric" length="8" precision="4"/>
+	</column>
+	<column name="next_stability" not-null="true">
+		<type name="numeric" length="14" precision="6"/>
+	</column>
+	<column name="next_repetitions" not-null="true">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="next_lapses" not-null="true">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="elapsed_days">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="scheduled_days">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="schedule_version_before" not-null="true">
+		<type name="bigint" length="0"/>
+	</column>
+	<column name="schedule_version_after" not-null="true">
+		<type name="bigint" length="0"/>
+	</column>
+	<column name="response_data" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="algorithm_state_before" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="algorithm_state_after" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="review_events_rating_check" type="ck-constr" table="vocab.review_events">
+			<expression> <![CDATA[((rating >= 1) AND (rating <= 4))]]> </expression>
+	</constraint>
+	<constraint name="review_events_duration_nonnegative" type="ck-constr" table="vocab.review_events">
+			<expression> <![CDATA[((duration_ms IS NULL) OR (duration_ms >= 0))]]> </expression>
+	</constraint>
+	<constraint name="review_events_next_counts_nonnegative" type="ck-constr" table="vocab.review_events">
+			<expression> <![CDATA[((next_repetitions >= 0) AND (next_lapses >= 0))]]> </expression>
+	</constraint>
+	<constraint name="review_events_elapsed_days_nonnegative" type="ck-constr" table="vocab.review_events">
+			<expression> <![CDATA[((elapsed_days IS NULL) OR (elapsed_days >= 0))]]> </expression>
+	</constraint>
+	<constraint name="review_events_scheduled_days_nonnegative" type="ck-constr" table="vocab.review_events">
+			<expression> <![CDATA[((scheduled_days IS NULL) OR (scheduled_days >= 0))]]> </expression>
+	</constraint>
+	<constraint name="review_events_version_transition" type="ck-constr" table="vocab.review_events">
+			<expression> <![CDATA[((schedule_version_before > 0) AND (schedule_version_after > schedule_version_before))]]> </expression>
+	</constraint>
+	<constraint name="review_events_pkey" type="pk-constr" table="vocab.review_events">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="review_events_client_review_uq" type="uq-constr" table="vocab.review_events">
+		<columns names="user_id,client_review_id" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="review_events_card_time_idx" table="vocab.review_events"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="card_id"/>
+		</idxelement>
+		<idxelement use-sorting="true" nulls-first="true" asc-order="false">
+			<column name="reviewed_at"/>
+		</idxelement>
+</index>
+
+<index name="review_events_profile_time_idx" table="vocab.review_events"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="srs_profile_id"/>
+		</idxelement>
+		<idxelement use-sorting="true" nulls-first="true" asc-order="false">
+			<column name="reviewed_at"/>
+		</idxelement>
+</index>
+
+<table name="reminder_preferences" layers="0" collapse-mode="2" max-obj-count="10" z-value="0">
+	<schema name="vocab"/>
+	<position x="50" y="275"/>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="enabled" not-null="true" default-value="true">
+		<type name="boolean" length="0"/>
+	</column>
+	<column name="timezone" not-null="true" default-value="'UTC'">
+		<type name="character varying" length="64"/>
+	</column>
+	<column name="quiet_hours_start">
+		<type name="time" length="0"/>
+	</column>
+	<column name="quiet_hours_end">
+		<type name="time" length="0"/>
+	</column>
+	<column name="max_notifications_per_day" not-null="true" default-value="12">
+		<type name="smallint" length="0"/>
+	</column>
+	<column name="min_interval_minutes" not-null="true" default-value="30">
+		<type name="smallint" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="reminder_preferences_timezone_not_blank" type="ck-constr" table="vocab.reminder_preferences">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM timezone)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="reminder_preferences_max_notifications_positive" type="ck-constr" table="vocab.reminder_preferences">
+			<expression> <![CDATA[(max_notifications_per_day > 0)]]> </expression>
+	</constraint>
+	<constraint name="reminder_preferences_min_interval_positive" type="ck-constr" table="vocab.reminder_preferences">
+			<expression> <![CDATA[(min_interval_minutes > 0)]]> </expression>
+	</constraint>
+	<constraint name="reminder_preferences_pkey" type="pk-constr" table="vocab.reminder_preferences">
+		<columns names="user_id" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<constraint name="vocabulary_items_language_code_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.languages" table="vocab.vocabulary_items">
+	<columns names="language_code" ref-type="src-columns"/>
+	<columns names="code" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="vocabulary_items_item_type_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.vocabulary_item_types" table="vocab.vocabulary_items">
+	<columns names="item_type" ref-type="src-columns"/>
+	<columns names="code" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="vocabulary_meanings_vocabulary_item_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="vocab.vocabulary_items" table="vocab.vocabulary_meanings">
+	<columns names="vocabulary_item_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="vocabulary_meanings_meaning_language_code_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.languages" table="vocab.vocabulary_meanings">
+	<columns names="meaning_language_code" ref-type="src-columns"/>
+	<columns names="code" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="user_vocabularies_vocabulary_item_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.vocabulary_items" table="vocab.user_vocabularies">
+	<columns names="vocabulary_item_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="user_vocabularies_translation_language_code_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.languages" table="vocab.user_vocabularies">
+	<columns names="translation_language_code" ref-type="src-columns"/>
+	<columns names="code" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="client_installations_client_type_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.client_types" table="vocab.client_installations">
+	<columns names="client_type" ref-type="src-columns"/>
+	<columns names="code" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="vocabulary_sources_source_type_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.capture_source_types" table="vocab.vocabulary_sources">
+	<columns names="source_type" ref-type="src-columns"/>
+	<columns names="code" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="vocabulary_sources_user_vocab_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="vocab.user_vocabularies" table="vocab.vocabulary_sources">
+	<columns names="user_vocabulary_id,user_id" ref-type="src-columns"/>
+	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="vocabulary_sources_installation_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="SET NULL" ref-table="vocab.client_installations" table="vocab.vocabulary_sources">
+	<columns names="installation_id,user_id" ref-type="src-columns"/>
+	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="study_cards_card_type_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.card_types" table="vocab.study_cards">
+	<columns names="card_type" ref-type="src-columns"/>
+	<columns names="code" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="study_cards_user_vocab_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="vocab.user_vocabularies" table="vocab.study_cards">
+	<columns names="user_vocabulary_id,user_id" ref-type="src-columns"/>
+	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="srs_profiles_algorithm_code_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.srs_algorithms" table="vocab.srs_profiles">
+	<columns names="algorithm_code" ref-type="src-columns"/>
+	<columns names="code" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="review_schedules_card_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="vocab.study_cards" table="vocab.review_schedules">
+	<columns names="card_id,user_id" ref-type="src-columns"/>
+	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="review_schedules_profile_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.srs_profiles" table="vocab.review_schedules">
+	<columns names="srs_profile_id,user_id" ref-type="src-columns"/>
+	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="review_events_card_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="vocab.study_cards" table="vocab.review_events">
+	<columns names="card_id,user_id" ref-type="src-columns"/>
+	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="review_events_profile_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.srs_profiles" table="vocab.review_events">
+	<columns names="srs_profile_id,user_id" ref-type="src-columns"/>
+	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="review_events_installation_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="SET NULL" ref-table="vocab.client_installations" table="vocab.review_events">
+	<columns names="installation_id,user_id" ref-type="src-columns"/>
+	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<relationship name="rel_vocabulary_items_languages" type="relfk" layers="0"
+	 custom-color="#2e8290"
+	 src-table="vocab.vocabulary_items"
+	 dst-table="vocab.languages" reference-fk="vocabulary_items_language_code_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_vocabulary_items_vocabulary_item_types" type="relfk" layers="0"
+	 custom-color="#c35154"
+	 src-table="vocab.vocabulary_items"
+	 dst-table="vocab.vocabulary_item_types" reference-fk="vocabulary_items_item_type_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_vocabulary_meanings_vocabulary_items" type="relfk" layers="0"
+	 custom-color="#24a6dd"
+	 src-table="vocab.vocabulary_meanings"
+	 dst-table="vocab.vocabulary_items" reference-fk="vocabulary_meanings_vocabulary_item_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_vocabulary_meanings_languages" type="relfk" layers="0"
+	 custom-color="#21d6ad"
+	 src-table="vocab.vocabulary_meanings"
+	 dst-table="vocab.languages" reference-fk="vocabulary_meanings_meaning_language_code_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_user_vocabularies_vocabulary_items" type="relfk" layers="0"
+	 custom-color="#93a94b"
+	 src-table="vocab.user_vocabularies"
+	 dst-table="vocab.vocabulary_items" reference-fk="user_vocabularies_vocabulary_item_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_user_vocabularies_languages" type="relfk" layers="0"
+	 custom-color="#366aff"
+	 src-table="vocab.user_vocabularies"
+	 dst-table="vocab.languages" reference-fk="user_vocabularies_translation_language_code_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_client_installations_client_types" type="relfk" layers="0"
+	 custom-color="#b1c51b"
+	 src-table="vocab.client_installations"
+	 dst-table="vocab.client_types" reference-fk="client_installations_client_type_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_vocabulary_sources_capture_source_types" type="relfk" layers="0"
+	 custom-color="#48865a"
+	 src-table="vocab.vocabulary_sources"
+	 dst-table="vocab.capture_source_types" reference-fk="vocabulary_sources_source_type_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_vocabulary_sources_user_vocabularies" type="relfk" layers="0"
+	 custom-color="#845d3c"
+	 src-table="vocab.vocabulary_sources"
+	 dst-table="vocab.user_vocabularies" reference-fk="vocabulary_sources_user_vocab_fk"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_vocabulary_sources_client_installations" type="relfk" layers="0"
+	 custom-color="#c119b5"
+	 src-table="vocab.vocabulary_sources"
+	 dst-table="vocab.client_installations" reference-fk="vocabulary_sources_installation_fk"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_study_cards_card_types" type="relfk" layers="0"
+	 custom-color="#da4c6b"
+	 src-table="vocab.study_cards"
+	 dst-table="vocab.card_types" reference-fk="study_cards_card_type_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_study_cards_user_vocabularies" type="relfk" layers="0"
+	 custom-color="#2e31aa"
+	 src-table="vocab.study_cards"
+	 dst-table="vocab.user_vocabularies" reference-fk="study_cards_user_vocab_fk"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_srs_profiles_srs_algorithms" type="relfk" layers="0"
+	 custom-color="#553b04"
+	 src-table="vocab.srs_profiles"
+	 dst-table="vocab.srs_algorithms" reference-fk="srs_profiles_algorithm_code_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_review_schedules_study_cards" type="relfk" layers="0"
+	 custom-color="#f275ae"
+	 src-table="vocab.review_schedules"
+	 dst-table="vocab.study_cards" reference-fk="review_schedules_card_fk"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_review_schedules_srs_profiles" type="relfk" layers="0"
+	 custom-color="#d946f5"
+	 src-table="vocab.review_schedules"
+	 dst-table="vocab.srs_profiles" reference-fk="review_schedules_profile_fk"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_review_events_study_cards" type="relfk" layers="0"
+	 custom-color="#a0face"
+	 src-table="vocab.review_events"
+	 dst-table="vocab.study_cards" reference-fk="review_events_card_fk"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_review_events_srs_profiles" type="relfk" layers="0"
+	 custom-color="#cce4b1"
+	 src-table="vocab.review_events"
+	 dst-table="vocab.srs_profiles" reference-fk="review_events_profile_fk"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_review_events_client_installations" type="relfk" layers="0"
+	 custom-color="#8db5fe"
+	 src-table="vocab.review_events"
+	 dst-table="vocab.client_installations" reference-fk="review_events_installation_fk"
+	 src-required="false" dst-required="true"/>
+
+</dbmodel>

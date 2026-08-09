@@ -1,0 +1,325 @@
+import { MENU_CAPTURE_SELECTION, STORAGE } from "./lib/constants.js";
+import { buildCapturePayload } from "./lib/capture.js";
+import {
+  authStatus,
+  getDueReviews,
+  getNextDue,
+  getVocabulary,
+  registerClient,
+  sendCapture,
+  sendReview,
+  signIn,
+  signOut
+} from "./lib/api.js";
+import { enqueueCapture, flushCaptureOutbox, getOutboxStatus } from "./lib/outbox.js";
+import { enqueueReview, flushReviewOutbox, getReviewOutboxStatus } from "./lib/review-outbox.js";
+import {
+  buildReviewSubmission,
+  notificationOptions,
+  REVIEW_ALARM,
+  REVIEW_NOTIFICATION,
+  REVIEW_SAFETY_ALARM,
+  REVIEW_SAFETY_PERIOD_MINUTES,
+  selectReviewAlarmTime
+} from "./lib/review.js";
+import { loadSettings, saveSettings } from "./lib/settings.js";
+
+void restrictStorageAccess();
+
+chrome.runtime.onInstalled.addListener(async () => {
+  await restrictStorageAccess();
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: MENU_CAPTURE_SELECTION,
+      title: "Save “%s” to vade",
+      contexts: ["selection"]
+    });
+  });
+  await ensureSafetyAlarm();
+  await synchronizeReviews();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  void restrictStorageAccess();
+  void flushAllOutboxes();
+  void ensureSafetyAlarm();
+  void synchronizeReviews();
+});
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== MENU_CAPTURE_SELECTION || !info.selectionText) return;
+  void captureFromSelection(info, tab);
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === REVIEW_ALARM || alarm.name === REVIEW_SAFETY_ALARM) {
+    void synchronizeReviews();
+  }
+});
+
+chrome.notifications.onClicked.addListener((notificationId) => {
+  if (notificationId !== REVIEW_NOTIFICATION) return;
+  void chrome.notifications.clear(REVIEW_NOTIFICATION);
+  void openReviewPage();
+});
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  handleMessage(message)
+    .then((data) => sendResponse({ ok: true, data }))
+    .catch((error) => sendResponse({ ok: false, error: String(error?.message || error) }));
+  return true;
+});
+
+async function handleMessage(message) {
+  switch (message?.type) {
+    case "auth.signin": {
+      const user = await signIn(message.email, message.password);
+      let clientRegistered = true;
+      try {
+        await registerClient();
+      } catch {
+        clientRegistered = false;
+      }
+      await flushAllOutboxes();
+      await synchronizeReviews();
+      return { user, clientRegistered };
+    }
+    case "auth.signout":
+      await signOut();
+      await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
+      await chrome.alarms.clear(REVIEW_ALARM);
+      await chrome.notifications.clear(REVIEW_NOTIFICATION);
+      return {};
+    case "auth.status":
+      return authStatus();
+    case "settings.get":
+      return loadSettings();
+    case "settings.save":
+      return saveSettings(message.settings || {});
+    case "capture.manual":
+      return queueManualCapture(message.capture || {});
+    case "capture.status":
+      return getOutboxStatus();
+    case "vocabulary.list":
+      return getVocabulary(message.limit || 100);
+    case "outbox.status":
+      return getCombinedOutboxStatus();
+    case "outbox.flush":
+      return flushAllOutboxes();
+    case "review.current":
+      return getCurrentReviewCard();
+    case "review.answer":
+      return answerReview(message.rating, message.durationMs);
+    case "review.sync":
+      return synchronizeReviews();
+    case "review.status":
+      return getReviewOutboxStatus();
+    default:
+      throw new Error("Unsupported extension message");
+  }
+}
+
+async function queueManualCapture(input) {
+  const settings = await loadSettings();
+  const state = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
+  const payload = buildCapturePayload({
+    ...input,
+    sourceLanguage: input.sourceLanguage || settings.sourceLanguage,
+    translationLanguage: input.translationLanguage || settings.translationLanguage,
+    sourceType: "MANUAL",
+    installationId: state[STORAGE.INSTALLATION_ID] || null,
+    metadata: { extension_version: chrome.runtime.getManifest().version }
+  });
+  await enqueueCapture(payload);
+  await updateOutboxBadge();
+  const result = await flushAllOutboxes();
+  return result.capture;
+}
+
+async function captureFromSelection(info, tab) {
+  const settings = await loadSettings();
+  const state = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
+  let page = {
+    pageUrl: tab?.url || null,
+    pageTitle: tab?.title || null,
+    contextSentence: null,
+    anchorData: { frame_id: info.frameId ?? 0 }
+  };
+
+  if (tab?.id && isScriptableURL(tab.url)) {
+    try {
+      const [result] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id, frameIds: info.frameId != null ? [info.frameId] : undefined },
+        func: extractSelectionContext
+      });
+      if (result?.result) page = { ...page, ...result.result };
+    } catch {
+      // selectionText + tab metadata are still sufficient for capture.
+    }
+  }
+
+  const payload = buildCapturePayload({
+    text: info.selectionText,
+    sourceLanguage: settings.sourceLanguage,
+    translationLanguage: settings.translationLanguage,
+    sourceType: "WEB",
+    installationId: state[STORAGE.INSTALLATION_ID] || null,
+    pageUrl: page.pageUrl,
+    pageTitle: page.pageTitle,
+    contextSentence: page.contextSentence,
+    anchorData: page.anchorData,
+    metadata: { extension_version: chrome.runtime.getManifest().version }
+  });
+  await enqueueCapture(payload);
+  await updateOutboxBadge();
+  await flushAllOutboxes();
+}
+
+async function answerReview(rating, durationMs) {
+  const card = await getCurrentReviewCard();
+  if (!card) throw new Error("No due review card is available");
+  const installation = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
+  const submission = buildReviewSubmission(card, rating, {
+    installationId: installation[STORAGE.INSTALLATION_ID] || null,
+    durationMs,
+    responseData: {}
+  });
+  await enqueueReview(submission);
+  await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
+  await chrome.notifications.clear(REVIEW_NOTIFICATION);
+  const outbox = await flushAllOutboxes();
+  if (outbox.review.pending === 0) {
+    try {
+      await synchronizeReviews();
+    } catch {
+      // The review itself has already synced. A later safety alarm can refresh
+      // delivery state if next-due lookup is temporarily unavailable.
+    }
+  }
+  return {
+    queued: outbox.review.pending > 0,
+    failed: outbox.review.failed > 0,
+    conflict: outbox.review.conflicts > 0
+  };
+}
+
+async function getCurrentReviewCard() {
+  const cached = await chrome.storage.session.get(STORAGE.ACTIVE_REVIEW_CARD);
+  if (cached[STORAGE.ACTIVE_REVIEW_CARD]) return cached[STORAGE.ACTIVE_REVIEW_CARD];
+  const status = await authStatus();
+  if (!status.authenticated) return null;
+  const cards = await getDueReviews(1);
+  const card = cards[0] || null;
+  if (card) await chrome.storage.session.set({ [STORAGE.ACTIVE_REVIEW_CARD]: card });
+  return card;
+}
+
+async function synchronizeReviews() {
+  const status = await authStatus();
+  if (!status.authenticated) {
+    await chrome.alarms.clear(REVIEW_ALARM);
+    await chrome.notifications.clear(REVIEW_NOTIFICATION);
+    return { authenticated: false };
+  }
+
+  const outbox = await flushAllOutboxes();
+  if (outbox.review.pending > 0) {
+    await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
+    await chrome.alarms.clear(REVIEW_ALARM);
+    await chrome.notifications.clear(REVIEW_NOTIFICATION);
+    return { authenticated: true, pendingReview: true };
+  }
+  const cards = await getDueReviews(1);
+  if (cards.length > 0) {
+    await chrome.storage.session.set({ [STORAGE.ACTIVE_REVIEW_CARD]: cards[0] });
+    await chrome.alarms.clear(REVIEW_ALARM);
+    const visibleNotifications = await chrome.notifications.getAll();
+    if (!visibleNotifications[REVIEW_NOTIFICATION]) {
+      await chrome.notifications.create(REVIEW_NOTIFICATION, notificationOptions(chrome.runtime.getURL("icons/icon128.png")));
+    }
+    return { authenticated: true, due: true };
+  }
+
+  await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
+  await chrome.notifications.clear(REVIEW_NOTIFICATION);
+  await scheduleNextReview();
+  return { authenticated: true, due: false };
+}
+
+async function scheduleNextReview() {
+  const nextDue = await getNextDue();
+  const when = selectReviewAlarmTime(nextDue);
+  await chrome.alarms.clear(REVIEW_ALARM);
+  if (when != null) await chrome.alarms.create(REVIEW_ALARM, { when });
+  return { when };
+}
+
+async function ensureSafetyAlarm() {
+  const existing = await chrome.alarms.get(REVIEW_SAFETY_ALARM);
+  if (!existing) {
+    await chrome.alarms.create(REVIEW_SAFETY_ALARM, { periodInMinutes: REVIEW_SAFETY_PERIOD_MINUTES });
+  }
+}
+
+async function flushAllOutboxes() {
+  const capture = await flushCaptureOutbox((payload) => sendCapture(payload));
+  const review = await flushReviewOutbox((cardId, payload) => sendReview(cardId, payload));
+  await updateOutboxBadge({ capture, review });
+  return { capture, review };
+}
+
+async function getCombinedOutboxStatus() {
+  const [capture, review] = await Promise.all([getOutboxStatus(), getReviewOutboxStatus()]);
+  return {
+    capture,
+    review,
+    pending: capture.pending + review.pending,
+    failed: capture.failed + review.failed
+  };
+}
+
+async function updateOutboxBadge(status = null) {
+  const capture = status?.capture || await getOutboxStatus();
+  const review = status?.review || await getReviewOutboxStatus();
+  const pending = capture.pending + review.pending;
+  const failed = capture.failed + review.failed;
+  const count = pending + failed;
+  await chrome.action.setBadgeText({ text: count ? String(Math.min(count, 99)) : "" });
+  if (count) await chrome.action.setBadgeBackgroundColor({ color: failed ? "#b42318" : "#b54708" });
+}
+
+async function openReviewPage() {
+  await chrome.tabs.create({ url: chrome.runtime.getURL("review.html") });
+}
+
+async function restrictStorageAccess() {
+  try {
+    await chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+    await chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+  } catch {
+    // No content script reads storage directly; auth remains in session storage.
+  }
+}
+
+function isScriptableURL(url = "") {
+  return url.startsWith("http://") || url.startsWith("https://");
+}
+
+function extractSelectionContext() {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  let node = range.commonAncestorContainer;
+  if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+  const container = node?.closest?.("p,li,blockquote,article,section,main,div") || node;
+  const context = String(container?.innerText || selection.toString()).replace(/\s+/g, " ").trim().slice(0, 8192);
+  return {
+    pageUrl: location.href,
+    pageTitle: document.title,
+    contextSentence: context || null,
+    anchorData: {
+      start_offset: range.startOffset,
+      end_offset: range.endOffset
+    }
+  };
+}
