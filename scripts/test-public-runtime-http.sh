@@ -80,6 +80,10 @@ request study_queue "$VADE_RUNTIME_BASE_URL/v1/study/queue?limit=20" -H "Authori
 [[ "$(jq -r '.data.items[0].card_id' "$VADE_RUNTIME_DIR/study_queue.json")" == "$card_id" ]]
 [[ "$(jq -r '.data.items[0].is_new' "$VADE_RUNTIME_DIR/study_queue.json")" == "true" ]]
 
+request previews "$VADE_RUNTIME_BASE_URL/v1/reviews/$card_id/previews" -H "Authorization: Bearer $access"
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/previews.json")" == "4" ]]
+[[ "$(jq -r '.data.items[2].rating' "$VADE_RUNTIME_DIR/previews.json")" == "3" ]]
+
 review_id=$(cat /proc/sys/kernel/random/uuid)
 reviewed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 review_body=$(jq -nc \

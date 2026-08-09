@@ -51,6 +51,22 @@ func (s *ReviewService) Due(ctx context.Context, userID uuid.UUID, now time.Time
 	return s.repository.GetDueCards(ctx, userID, now, limit)
 }
 
+func (s *ReviewService) Preview(ctx context.Context, userID, cardID uuid.UUID, reviewedAt time.Time) ([]model.RatingPreview, error) {
+	if userID == uuid.Nil || cardID == uuid.Nil {
+		return nil, ErrInvalidReview
+	}
+	if reviewedAt.IsZero() { reviewedAt = time.Now().UTC() } else { reviewedAt = reviewedAt.UTC() }
+	current, err := s.repository.GetReviewContext(ctx, userID, cardID)
+	if err != nil { return nil, err }
+	previews := make([]model.RatingPreview, 0, 4)
+	for rating := srs.RatingAgain; rating <= srs.RatingEasy; rating++ {
+		transition, nextErr := s.scheduler.Next(ctx, srs.Input{Profile: current.Profile, Current: current.Schedule, Rating: rating, ReviewedAt: reviewedAt})
+		if nextErr != nil { return nil, nextErr }
+		previews = append(previews, model.RatingPreview{Rating: rating, State: transition.Next.State, DueAt: transition.Next.DueAt.UTC(), ScheduledDays: transition.Next.ScheduledDays})
+	}
+	return previews, nil
+}
+
 func (s *ReviewService) Answer(ctx context.Context, userID uuid.UUID, command model.ReviewCommand) (model.ReviewResult, error) {
 	if userID == uuid.Nil || command.CardID == uuid.Nil || command.ClientReviewID == uuid.Nil || command.ScheduleVersion < 1 || !command.Rating.Valid() {
 		return model.ReviewResult{}, ErrInvalidReview

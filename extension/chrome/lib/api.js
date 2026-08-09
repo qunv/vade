@@ -144,6 +144,11 @@ export async function getNextDue() {
   return apiFetch("/v1/reviews/next-due");
 }
 
+export async function getReviewPreviews(cardId) {
+  const result = await apiFetch(`/v1/reviews/${encodeURIComponent(cardId)}/previews`);
+  return Array.isArray(result?.items) ? result.items : [];
+}
+
 export async function sendReview(cardId, payload) {
   return apiFetch(`/v1/reviews/${encodeURIComponent(cardId)}/answer`, {
     method: "POST",

@@ -125,12 +125,18 @@ try {
   await reviewPage.waitForSelector("#prompt");
   await reviewPage.waitForFunction((expected) => document.querySelector("#prompt")?.textContent === expected, {}, word);
   await reviewPage.waitForFunction(() => document.querySelector("#review-mode")?.textContent === "Learn this word");
+  await reviewPage.waitForFunction(() => document.querySelector('[data-preview="3"]')?.textContent !== "—");
+  const previewCopy = await reviewPage.$eval('[data-preview="3"]', (el) => el.textContent || "");
+  assert(previewCopy.length > 0 && previewCopy !== "—", `server interval preview missing: ${previewCopy}`);
   await reviewPage.click("#reveal");
   await reviewPage.click("#reveal");
   await reviewPage.click('[data-rating="3"]');
   await waitForOneOfMessages(reviewPage, ["Review saved.", "Answer saved offline"]);
   const reviewMessage = await reviewPage.$eval("#message", (el) => el.textContent || "");
   assert(reviewMessage === "Review saved.", `review did not sync: ${reviewMessage}`);
+  await reviewPage.waitForFunction(() => !document.querySelector("#summary")?.hidden);
+  const summaryCopy = await reviewPage.$eval("#summary-copy", (el) => el.textContent || "");
+  assert(summaryCopy.includes("1 cards completed"), `session summary missing: ${summaryCopy}`);
 
   const postReview = await popup.evaluate(async () => {
     const outbox = await new Promise((resolve, reject) => {

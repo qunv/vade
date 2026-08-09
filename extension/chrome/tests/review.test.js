@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReviewSubmission, notificationOptions, selectReviewAlarmTime } from "../lib/review.js";
+import { buildReviewSubmission, formatReviewInterval, notificationOptions, selectReviewAlarmTime } from "../lib/review.js";
 
 test("review alarm uses server notify_at and honors disabled delivery", () => {
   const now = Date.parse("2026-08-08T14:00:00Z");
@@ -22,6 +22,12 @@ test("review submission preserves server schedule version", () => {
   assert.equal(submission.payload.rating, 3);
   assert.equal(submission.payload.schedule_version, 7);
   assert.equal(submission.payload.duration_ms, 1234);
+});
+
+test("server preview intervals render compactly without client scheduling", () => {
+  const now = Date.parse("2026-08-09T12:00:00Z");
+  assert.equal(formatReviewInterval({ due_at: "2026-08-09T12:06:00Z" }, now), "6m");
+  assert.equal(formatReviewInterval({ due_at: "2026-08-11T12:00:00Z" }, now), "2d");
 });
 
 test("system notification is privacy generic", () => {

@@ -3,25 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>vade Review</title>
+  <title>vade Study</title>
   <link rel="stylesheet" href="review.css">
 </head>
 <body>
   <main class="review-shell">
     <header class="review-topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">O</div>
-        <div><p class="brand-name">vade</p><p class="brand-subtitle">Spaced review</p></div>
-      </div>
-      <span id="status" class="status-pill">Loading…</span>
+      <button id="back-home" class="brand brand-button" type="button" aria-label="Back to vade home">
+        <div class="brand-mark" aria-hidden="true">V</div>
+        <div><p class="brand-name">vade</p><p class="brand-subtitle">Focused study</p></div>
+      </button>
+      <div class="session-state"><span id="progress">—</span><span id="status" class="status-pill">Loading…</span></div>
     </header>
+
+    <div id="progress-track" class="progress-track"><span id="progress-bar"></span></div>
 
     <section id="empty" class="empty-card" hidden>
       <div class="empty-check" aria-hidden="true">✓</div>
       <span class="eyebrow">All caught up</span>
-      <h1>No review is due</h1>
-      <p id="empty-message">Your next review has not arrived yet.</p>
-      <button id="sync" type="button" class="primary-button">Check again</button>
+      <h1>Nothing to study now</h1>
+      <p id="empty-message">Your next review has not arrived yet and today's new-word quota is complete.</p>
+      <div class="summary-actions"><button id="sync" type="button" class="secondary-button">Check again</button><button id="empty-home" type="button" class="primary-button">Back home</button></div>
+    </section>
+
+    <section id="summary" class="empty-card summary-card" hidden>
+      <div class="empty-check" aria-hidden="true">✓</div>
+      <span class="eyebrow">Session complete</span>
+      <h1>Nice work</h1>
+      <p id="summary-copy"></p>
+      <div id="summary-stats" class="summary-grid"></div>
+      <div class="summary-actions"><button id="study-more" type="button" class="secondary-button">Study more</button><button id="summary-home" type="button" class="primary-button">Back home</button></div>
     </section>
 
     <section id="review-card" class="review-card" hidden>
@@ -30,13 +41,13 @@
           <span id="review-mode" class="eyebrow">Recall the meaning</span>
           <p id="language-pair" class="language-pair"></p>
         </div>
-        <span class="focus-badge">Focus</span>
+        <span id="card-kind" class="focus-badge">Review</span>
       </div>
 
       <div class="prompt-zone">
         <h1 id="prompt"></h1>
         <div class="pronunciation-row"><span id="phonetic"></span><button id="speak" type="button" class="speak-button" aria-label="Play pronunciation">🔊</button></div>
-        <p id="context" class="context" hidden></p>
+        <p id="hint-copy" class="context hint-copy" hidden></p>
       </div>
 
       <div id="answer-area" class="answer" hidden>
@@ -46,23 +57,25 @@
         <p id="example-translation" class="answer-example translation" hidden></p>
       </div>
 
-      <button id="reveal" type="button" class="reveal-button">
-        <span id="reveal-label">Reveal answer</span><kbd>Space</kbd>
-      </button>
+      <div id="recall-actions" class="recall-actions">
+        <button id="hint" type="button" class="secondary-button">Hint <kbd>H</kbd></button>
+        <button id="reveal" type="button" class="reveal-button"><span id="reveal-label">Reveal answer</span><kbd>Space</kbd></button>
+      </div>
 
       <div id="ratings" class="ratings" hidden>
         <p class="rating-prompt">How well did you remember?</p>
         <div class="rating-grid">
-          <button type="button" class="rating again" data-rating="1"><span class="rating-copy"><strong>Again</strong><small>Forgot it</small></span><kbd>1</kbd></button>
-          <button type="button" class="rating hard" data-rating="2"><span class="rating-copy"><strong>Hard</strong><small>Needed effort</small></span><kbd>2</kbd></button>
-          <button type="button" class="rating good" data-rating="3"><span class="rating-copy"><strong>Good</strong><small>Recalled it</small></span><kbd>3</kbd></button>
-          <button type="button" class="rating easy" data-rating="4"><span class="rating-copy"><strong>Easy</strong><small>Instant recall</small></span><kbd>4</kbd></button>
+          <button type="button" class="rating again" data-rating="1"><span class="rating-copy"><strong>Again</strong><small data-preview="1">—</small></span><kbd>1</kbd></button>
+          <button type="button" class="rating hard" data-rating="2"><span class="rating-copy"><strong>Hard</strong><small data-preview="2">—</small></span><kbd>2</kbd></button>
+          <button type="button" class="rating good" data-rating="3"><span class="rating-copy"><strong>Good</strong><small data-preview="3">—</small></span><kbd>3</kbd></button>
+          <button type="button" class="rating easy" data-rating="4"><span class="rating-copy"><strong>Easy</strong><small data-preview="4">—</small></span><kbd>4</kbd></button>
         </div>
+        <p class="server-note">Intervals are previewed by the server's FSRS scheduler.</p>
       </div>
     </section>
 
     <p id="message" class="toast" role="status" aria-live="polite"></p>
-    <footer class="review-footer"><span>One word at a time.</span><span>Server-scheduled with FSRS</span></footer>
+    <footer class="review-footer"><span>Space reveal · H hint · P pronounce · Esc home</span><span>Server-authoritative FSRS</span></footer>
   </main>
   <script type="module" src="review.js"></script>
 </body>

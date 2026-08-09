@@ -81,3 +81,20 @@ kbd { min-width:22px; padding:3px 6px; border:1px solid rgba(255,255,255,.28); b
   .rating.easy { color:#8dddbb; background:#152820; border-color:#285b47; }
   .toast:not(:empty) { background:#1a1e27; }
 }
+.brand-button { border:0; padding:0; color:inherit; background:transparent; text-align:left; cursor:pointer; }
+.session-state { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:10px; font-weight:750; }
+.progress-track { height:4px; margin:-6px 0 18px; overflow:hidden; border-radius:999px; background:rgba(99,91,255,.09); }
+.progress-track span { display:block; width:0; height:100%; border-radius:inherit; background:var(--primary); transition:width .2s ease; }
+.recall-actions { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; }
+.secondary-button { min-height:48px; padding:0 16px; border:1px solid var(--border); border-radius:14px; color:var(--text); background:var(--surface); font-weight:750; }
+.secondary-button kbd { margin-left:6px; border-color:var(--border); color:var(--muted); background:transparent; }
+.hint-copy { border:1px dashed var(--border); background:transparent; }
+.server-note { margin:10px 0 0; color:var(--subtle); text-align:center; font-size:9px; }
+.summary-grid { width:min(440px,100%); display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:8px 0 22px; }
+.summary-stat { padding:12px 8px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.summary-stat strong { display:block; font-size:20px; letter-spacing:-.04em; }
+.summary-stat small { color:var(--subtle); font-size:9px; }
+.summary-actions { display:flex; justify-content:center; gap:9px; }
+.summary-card .primary-button,.summary-card .secondary-button,.empty-card .secondary-button { min-width:120px; }
+@media (max-width:640px) { .recall-actions { grid-template-columns:1fr; } .summary-grid { grid-template-columns:1fr 1fr; } }
+@media (prefers-color-scheme:dark) { .speak-button:hover { background:#1c2029; } .progress-track { background:rgba(99,91,255,.18); } }

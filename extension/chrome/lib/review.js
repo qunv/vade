@@ -37,6 +37,23 @@ export function buildReviewSubmission(card, rating, {
   };
 }
 
+export function formatReviewInterval(preview, now = Date.now()) {
+  if (!preview?.due_at) return "—";
+  const due = Date.parse(preview.due_at);
+  if (!Number.isFinite(due)) return "—";
+  const seconds = Math.max(0, Math.round((due - now) / 1000));
+  if (seconds < 90) return `${Math.max(1, Math.round(seconds / 60))}m`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 90) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return `${hours}h`;
+  const days = Math.max(1, Math.round(hours / 24));
+  if (days < 45) return `${days}d`;
+  const months = Math.round(days / 30);
+  if (months < 18) return `${months}mo`;
+  return `${Math.round(days / 365)}y`;
+}
+
 export function notificationOptions(iconUrl = "icons/icon128.png") {
   return {
     type: "basic",

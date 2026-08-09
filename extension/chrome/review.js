@@ -1,36 +1,49 @@
+import { formatReviewInterval } from "./lib/review.js";
+
 const $ = (id) => document.getElementById(id);
 let currentCard = null;
+let currentSession = null;
 let reviewStartedAt = performance.now();
 let firstExposure = false;
+let hintUsed = false;
 
-$("speak").addEventListener("click", () => speakCurrentWord());
-
-$("reveal").addEventListener("click", () => {
-  if (firstExposure) {
-    firstExposure = false;
-    $("answer-area").hidden = true;
-    $("ratings").hidden = true;
-    $("reveal-label").textContent = "Reveal answer";
-    $("review-mode").textContent = "Recall the meaning";
-    reviewStartedAt = performance.now();
-    return;
-  }
-  $("answer-area").hidden = false;
-  $("ratings").hidden = false;
-  $("reveal").hidden = true;
+$("back-home").addEventListener("click", goHome);
+$("empty-home").addEventListener("click", goHome);
+$("summary-home").addEventListener("click", goHome);
+$("speak").addEventListener("click", speakCurrentWord);
+$("hint").addEventListener("click", revealHint);
+$("reveal").addEventListener("click", revealOrStartRecall);
+$("study-more").addEventListener("click", async () => {
+  setBusy(true);
+  try {
+    await send("review.session.reset");
+    await loadCard();
+  } finally { setBusy(false); }
 });
 
+$("sync").addEventListener("click", async () => {
+  setBusy(true);
+  try {
+    await send("review.sync");
+    await send("review.session.reset");
+    await loadCard();
+  } catch (error) {
+    showMessage(error.message || String(error), "error");
+  } finally { setBusy(false); }
+});
 
 document.addEventListener("keydown", (event) => {
   if (event.repeat) return;
+  if (event.key === "Escape") { event.preventDefault(); goHome(); return; }
+  if (event.key.toLowerCase() === "p") { event.preventDefault(); speakCurrentWord(); return; }
+  if (!$("review-card").hidden && event.key.toLowerCase() === "h" && !$("hint").disabled) {
+    event.preventDefault(); revealHint(); return;
+  }
   if (!$("review-card").hidden && !$("reveal").hidden && (event.code === "Space" || event.key === " ")) {
-    event.preventDefault();
-    $("reveal").click();
-    return;
+    event.preventDefault(); $("reveal").click(); return;
   }
   if (!$("ratings").hidden && /^[1-4]$/.test(event.key)) {
-    event.preventDefault();
-    document.querySelector(`[data-rating="${event.key}"]`)?.click();
+    event.preventDefault(); document.querySelector(`[data-rating="${event.key}"]`)?.click();
   }
 });
 
@@ -38,76 +51,154 @@ for (const button of document.querySelectorAll("[data-rating]")) {
   button.addEventListener("click", async () => {
     const rating = Number(button.dataset.rating);
     const durationMs = Math.round(performance.now() - reviewStartedAt);
-    setBusy(true);
-    showMessage("");
+    setBusy(true); showMessage("");
     try {
-      const result = await send("review.answer", { rating, durationMs });
-      if (result.queued) {
-        showMessage("Answer saved offline. vade will sync it when the API is reachable.", "success");
-        showEmpty("Review queued for sync.");
-        return;
-      }
-      if (result.conflict) {
-        showMessage("This card was already reviewed on another device. vade loaded the latest schedule.", "success");
-      } else if (result.failed) {
-        showMessage("The answer could not be applied. Check the sync status and try again.", "error");
+      const result = await send("review.answer", {
+        rating, durationMs,
+        responseData: { hint_used: hintUsed, first_exposure: Boolean(currentCard?.is_new) }
+      });
+      if (result.failed) {
+        showMessage("The answer could not be applied. Check sync and try again.", "error");
+      } else if (result.conflict) {
+        showMessage("This card changed on another device; vade reconciled the server schedule.", "success");
+      } else if (result.queued) {
+        showMessage("Answer saved offline. It will sync automatically.", "success");
       } else {
         showMessage("Review saved.", "success");
       }
-      await loadCard();
+      if (result.sessionCompleted) await showSummary();
+      else await loadCard();
     } catch (error) {
       showMessage(error.message || String(error), "error");
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   });
 }
-
-$("sync").addEventListener("click", async () => {
-  setBusy(true);
-  try {
-    await send("review.sync");
-    await loadCard();
-  } catch (error) {
-    showMessage(error.message || String(error), "error");
-  } finally {
-    setBusy(false);
-  }
-});
 
 await loadCard();
 
 async function loadCard() {
+  hideAllPanels();
   currentCard = await send("review.current");
+  currentSession = await send("review.session.status");
+  updateProgress(currentSession);
   if (!currentCard) {
+    const summary = await send("review.session.summary");
+    if (summary?.total) { renderSummary(summary); return; }
     const auth = await send("auth.status");
     showEmpty(auth.authenticated ? "No reviews are due and no new words are available today." : "Open the vade extension and sign in first.");
-    $("status").textContent = auth.authenticated ? "Up to date" : "Signed out";
     return;
   }
 
   reviewStartedAt = performance.now();
-  $("empty").hidden = true;
-  $("review-card").hidden = false;
+  hintUsed = false;
   firstExposure = Boolean(currentCard.is_new);
+  $("review-card").hidden = false;
   $("answer-area").hidden = !firstExposure;
   $("ratings").hidden = true;
+  $("recall-actions").hidden = false;
   $("reveal").hidden = false;
+  $("hint-copy").hidden = true;
+  $("hint").disabled = false;
   $("review-mode").textContent = firstExposure ? "Learn this word" : "Recall the meaning";
+  $("card-kind").textContent = firstExposure ? "New" : "Review";
   $("reveal-label").textContent = firstExposure ? "Try to recall" : "Reveal answer";
   $("prompt").textContent = currentCard.display_text || "Vocabulary";
   $("phonetic").textContent = currentCard.phonetic || "";
   $("speak").hidden = !currentCard.display_text;
   $("language-pair").textContent = `${currentCard.source_language || ""} → ${currentCard.translation_language || ""}`;
-  const context = currentCard.context_sentence || "";
-  $("context").textContent = context;
-  $("context").hidden = !context;
   $("meaning").textContent = currentCard.custom_meaning || currentCard.primary_meaning || "Meaning is still being enriched.";
   $("example").textContent = currentCard.example_sentence || "";
   $("example").hidden = !currentCard.example_sentence;
   $("example-translation").textContent = currentCard.example_translation || "";
   $("example-translation").hidden = !currentCard.example_translation;
-  $("status").textContent = currentCard.is_new ? "New word" : `Schedule v${currentCard.schedule_version}`;
+  $("status").textContent = firstExposure ? "First exposure" : `Schedule v${currentCard.schedule_version}`;
+  if (firstExposure) revealHint(true);
+  await loadPreviews();
+}
+
+function revealOrStartRecall() {
+  if (firstExposure) {
+    firstExposure = false;
+    hintUsed = false;
+    $("answer-area").hidden = true;
+    $("hint-copy").hidden = true;
+    $("hint").disabled = false;
+    $("review-mode").textContent = "Recall the meaning";
+    $("reveal-label").textContent = "Reveal answer";
+    reviewStartedAt = performance.now();
+    return;
+  }
+  $("answer-area").hidden = false;
+  $("ratings").hidden = false;
+  $("recall-actions").hidden = true;
+}
+
+function revealHint(firstExposureOnly = false) {
+  if (!currentCard) return;
+  const pieces = [];
+  if (currentCard.part_of_speech) pieces.push(currentCard.part_of_speech);
+  if (currentCard.context_sentence) pieces.push(currentCard.context_sentence);
+  const hint = pieces.join(" · ") || "No additional hint was captured for this word.";
+  $("hint-copy").textContent = hint;
+  $("hint-copy").hidden = false;
+  $("hint").disabled = true;
+  if (!firstExposureOnly) hintUsed = true;
+}
+
+async function loadPreviews() {
+  for (const el of document.querySelectorAll("[data-preview]")) el.textContent = "—";
+  try {
+    const previews = await send("review.previews", { cardId: currentCard.card_id });
+    const now = Date.now();
+    for (const preview of previews || []) {
+      const el = document.querySelector(`[data-preview="${preview.rating}"]`);
+      if (el) el.textContent = formatReviewInterval(preview, now);
+    }
+  } catch {
+    // Preview failure never blocks a review; the scored transition remains server authoritative.
+  }
+}
+
+async function showSummary() {
+  currentCard = null;
+  const summary = await send("review.session.summary");
+  if (summary) renderSummary(summary); else showEmpty("Study session complete.");
+}
+
+function renderSummary(summary) {
+  hideAllPanels();
+  $("summary").hidden = false;
+  $("progress").textContent = `${summary.total}/${summary.total}`;
+  $("progress-bar").style.width = "100%";
+  const seconds = Math.round((summary.durationMs || 0) / 1000);
+  $("summary-copy").textContent = `${summary.total} cards completed${summary.newIntroduced ? ` · ${summary.newIntroduced} new` : ""}${summary.hintsUsed ? ` · ${summary.hintsUsed} hints` : ""} in ${formatDuration(seconds)}.`;
+  const stats = [
+    [summary.again || 0, "Again"], [summary.hard || 0, "Hard"],
+    [summary.good || 0, "Good"], [summary.easy || 0, "Easy"]
+  ];
+  $("summary-stats").innerHTML = stats.map(([value,label]) => `<div class="summary-stat"><strong>${value}</strong><small>${label}</small></div>`).join("");
+  $("status").textContent = "Complete";
+}
+
+function showEmpty(message) {
+  hideAllPanels();
+  $("empty").hidden = false;
+  $("empty-message").textContent = message;
+  $("status").textContent = "Up to date";
+  $("progress").textContent = "0 cards";
+  $("progress-bar").style.width = "0";
+}
+
+function hideAllPanels() {
+  $("review-card").hidden = true;
+  $("empty").hidden = true;
+  $("summary").hidden = true;
+}
+
+function updateProgress(session) {
+  if (!session?.total) { $("progress").textContent = "0 cards"; $("progress-bar").style.width = "0"; return; }
+  $("progress").textContent = `${session.current}/${session.total}`;
+  $("progress-bar").style.width = `${Math.min(100, Math.round((session.index / session.total) * 100))}%`;
 }
 
 function speakCurrentWord() {
@@ -118,29 +209,8 @@ function speakCurrentWord() {
   speechSynthesis.speak(utterance);
 }
 
-function showEmpty(message) {
-  currentCard = null;
-  $("review-card").hidden = true;
-  $("empty").hidden = false;
-  $("empty-message").textContent = message;
-}
-
-function send(type, payload = {}) {
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage({ type, ...payload }, (response) => {
-      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-      if (!response?.ok) return reject(new Error(response?.error || "Extension request failed"));
-      resolve(response.data);
-    });
-  });
-}
-
-function setBusy(busy) {
-  for (const button of document.querySelectorAll("button")) button.disabled = busy;
-}
-
-function showMessage(message, kind = "") {
-  $("message").textContent = message;
-  $("message").className = `toast${kind ? ` ${kind}` : ""}`;
-}
-
+function goHome() { location.href = chrome.runtime.getURL("app.html#/home"); }
+function formatDuration(seconds) { if (seconds < 60) return `${seconds}s`; return `${Math.floor(seconds/60)}m ${seconds%60}s`; }
+function send(type, payload = {}) { return new Promise((resolve,reject) => chrome.runtime.sendMessage({type,...payload}, (response) => { if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message)); if (!response?.ok) return reject(new Error(response?.error || "Extension request failed")); resolve(response.data); })); }
+function setBusy(busy) { for (const button of document.querySelectorAll("button")) button.disabled = busy; }
+function showMessage(message, kind = "") { $("message").textContent = message; $("message").className = `toast${kind ? ` ${kind}` : ""}`; }

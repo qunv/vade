@@ -48,6 +48,13 @@ type ReviewCommand struct {
 	ResponseData    []byte
 }
 
+type RatingPreview struct {
+	Rating        srs.Rating
+	State         srs.State
+	DueAt         time.Time
+	ScheduledDays int
+}
+
 type ReviewResult struct {
 	CardID           uuid.UUID
 	ClientReviewID   uuid.UUID

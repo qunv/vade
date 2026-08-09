@@ -158,6 +158,21 @@ func (s *apiServer) dueReviews(c *gin.Context) {
 	writeOK(c, gin.H{"items": items})
 }
 
+func (s *apiServer) reviewPreviews(c *gin.Context) {
+	cardID, err := uuid.Parse(c.Param("card_id"))
+	if err != nil { writeError(c, 400, errInvalidReview); return }
+	previews, err := s.reviews.Preview(c, currentUser(c), cardID, time.Now().UTC())
+	if err != nil {
+		if !writeDomainError(c, err) { writeError(c, 500, "Internal error") }
+		return
+	}
+	items := make([]gin.H, 0, len(previews))
+	for _, preview := range previews {
+		items = append(items, gin.H{"rating": preview.Rating, "state": preview.State, "due_at": preview.DueAt.UTC().Format(time.RFC3339Nano), "scheduled_days": preview.ScheduledDays})
+	}
+	writeOK(c, gin.H{"items": items, "generated_at": time.Now().UTC().Format(time.RFC3339Nano)})
+}
+
 func (s *apiServer) answerReview(c *gin.Context) {
 	cardID, err := uuid.Parse(c.Param("card_id"))
 	if err != nil {

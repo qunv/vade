@@ -42,6 +42,7 @@ func newRouter(server *apiServer) *gin.Engine {
 	protected.POST("/vocabulary/:id/enrich", limitBody(), server.retryVocabularyEnrichment)
 	protected.PATCH("/vocabulary/:id/meanings", limitBody(), server.selectVocabularyMeanings)
 	protected.GET("/reviews/due", server.dueReviews)
+	protected.GET("/reviews/:card_id/previews", server.reviewPreviews)
 	protected.POST("/reviews/:card_id/answer", limitBody(), server.answerReview)
 	protected.GET("/reviews/next-due", server.nextDue)
 	protected.GET("/home", server.home)

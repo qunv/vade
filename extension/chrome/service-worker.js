@@ -6,6 +6,7 @@ import {
   getHome,
   getLearningPreferences,
   getNextDue,
+  getReviewPreviews,
   getStudyQueue,
   getVocabulary,
   getVocabularyDetail,
@@ -93,7 +94,7 @@ async function handleMessage(message) {
     }
     case "auth.signout":
       await signOut();
-      await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
+      await chrome.storage.session.remove([STORAGE.ACTIVE_REVIEW_CARD, STORAGE.ACTIVE_STUDY_SESSION, STORAGE.LAST_STUDY_SUMMARY]);
       await chrome.alarms.clear(REVIEW_ALARM);
       await chrome.notifications.clear(REVIEW_NOTIFICATION);
       return {};
@@ -129,8 +130,16 @@ async function handleMessage(message) {
       return flushAllOutboxes();
     case "review.current":
       return getCurrentReviewCard();
+    case "review.session.status":
+      return getStudySessionStatus();
+    case "review.session.summary":
+      return getLastStudySummary();
+    case "review.session.reset":
+      return resetStudySession();
+    case "review.previews":
+      return getReviewPreviews(message.cardId);
     case "review.answer":
-      return answerReview(message.rating, message.durationMs);
+      return answerReview(message.rating, message.durationMs, message.responseData || {});
     case "review.sync":
       return synchronizeReviews();
     case "review.status":
@@ -196,43 +205,121 @@ async function captureFromSelection(info, tab) {
   await flushAllOutboxes();
 }
 
-async function answerReview(rating, durationMs) {
+async function answerReview(rating, durationMs, responseData = {}) {
   const card = await getCurrentReviewCard();
-  if (!card) throw new Error("No due review card is available");
+  if (!card) throw new Error("No study card is available");
   const installation = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
   const submission = buildReviewSubmission(card, rating, {
     installationId: installation[STORAGE.INSTALLATION_ID] || null,
     durationMs,
-    responseData: {}
+    responseData
   });
   await enqueueReview(submission);
-  await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
   await chrome.notifications.clear(REVIEW_NOTIFICATION);
   const outbox = await flushAllOutboxes();
-  if (outbox.review.pending === 0) {
+  const session = await advanceStudySession(rating, durationMs, responseData);
+  if (session.completed && outbox.review.pending === 0) {
     try {
       await synchronizeReviews();
     } catch {
-      // The review itself has already synced. A later safety alarm can refresh
-      // delivery state if next-due lookup is temporarily unavailable.
+      // The scored review is durable; the safety alarm will repair delivery state.
     }
   }
   return {
     queued: outbox.review.pending > 0,
     failed: outbox.review.failed > 0,
-    conflict: outbox.review.conflicts > 0
+    conflict: outbox.review.conflicts > 0,
+    sessionCompleted: session.completed,
+    session: session.status
   };
 }
 
 async function getCurrentReviewCard() {
-  const cached = await chrome.storage.session.get(STORAGE.ACTIVE_REVIEW_CARD);
-  if (cached[STORAGE.ACTIVE_REVIEW_CARD]) return cached[STORAGE.ACTIVE_REVIEW_CARD];
-  const status = await authStatus();
-  if (!status.authenticated) return null;
-  const queue = await getStudyQueue(1);
-  const card = queue.items[0] || null;
+  const session = await ensureStudySession();
+  const card = session.cards[session.index] || null;
   if (card) await chrome.storage.session.set({ [STORAGE.ACTIVE_REVIEW_CARD]: card });
+  else await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
   return card;
+}
+
+async function ensureStudySession() {
+  const stored = await chrome.storage.session.get(STORAGE.ACTIVE_STUDY_SESSION);
+  if (stored[STORAGE.ACTIVE_STUDY_SESSION]?.cards) return stored[STORAGE.ACTIVE_STUDY_SESSION];
+  const status = await authStatus();
+  if (!status.authenticated) return { cards: [], index: 0, startedAt: Date.now(), stats: emptyStudyStats() };
+  const queue = await getStudyQueue(30);
+  const session = {
+    cards: queue.items,
+    index: 0,
+    startedAt: Date.now(),
+    dueCount: queue.dueCount,
+    newAvailable: queue.newAvailable,
+    stats: emptyStudyStats()
+  };
+  await chrome.storage.session.set({ [STORAGE.ACTIVE_STUDY_SESSION]: session });
+  return session;
+}
+
+async function getStudySessionStatus() {
+  const session = await ensureStudySession();
+  return studySessionStatus(session);
+}
+
+async function advanceStudySession(rating, durationMs, responseData) {
+  const session = await ensureStudySession();
+  const card = session.cards[session.index] || null;
+  if (!card) return { completed: true, status: studySessionStatus(session) };
+  const key = ["again", "hard", "good", "easy"][Number(rating) - 1];
+  if (key) session.stats[key] += 1;
+  session.stats.answered += 1;
+  session.stats.durationMs += Math.max(0, Number(durationMs) || 0);
+  if (card.is_new) session.stats.newIntroduced += 1;
+  if (responseData?.hint_used) session.stats.hintsUsed += 1;
+  session.index += 1;
+  const completed = session.index >= session.cards.length;
+  if (completed) {
+    const summary = {
+      ...session.stats,
+      total: session.cards.length,
+      startedAt: session.startedAt,
+      completedAt: Date.now()
+    };
+    await chrome.storage.session.set({ [STORAGE.LAST_STUDY_SUMMARY]: summary });
+    await chrome.storage.session.remove([STORAGE.ACTIVE_STUDY_SESSION, STORAGE.ACTIVE_REVIEW_CARD]);
+    return { completed: true, status: { ...studySessionStatus(session), completed: true } };
+  }
+  await chrome.storage.session.set({
+    [STORAGE.ACTIVE_STUDY_SESSION]: session,
+    [STORAGE.ACTIVE_REVIEW_CARD]: session.cards[session.index]
+  });
+  return { completed: false, status: studySessionStatus(session) };
+}
+
+async function getLastStudySummary() {
+  const stored = await chrome.storage.session.get(STORAGE.LAST_STUDY_SUMMARY);
+  return stored[STORAGE.LAST_STUDY_SUMMARY] || null;
+}
+
+async function resetStudySession() {
+  await chrome.storage.session.remove([STORAGE.ACTIVE_STUDY_SESSION, STORAGE.ACTIVE_REVIEW_CARD, STORAGE.LAST_STUDY_SUMMARY]);
+  return getStudySessionStatus();
+}
+
+function studySessionStatus(session) {
+  return {
+    index: session.index,
+    total: session.cards.length,
+    current: Math.min(session.index + 1, session.cards.length),
+    remaining: Math.max(0, session.cards.length - session.index),
+    dueCount: Number(session.dueCount || 0),
+    newAvailable: Number(session.newAvailable || 0),
+    stats: session.stats || emptyStudyStats(),
+    completed: session.cards.length > 0 && session.index >= session.cards.length
+  };
+}
+
+function emptyStudyStats() {
+  return { answered: 0, again: 0, hard: 0, good: 0, easy: 0, hintsUsed: 0, newIntroduced: 0, durationMs: 0 };
 }
 
 async function synchronizeReviews() {

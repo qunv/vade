@@ -7,7 +7,9 @@ export const STORAGE = Object.freeze({
   AUTH_ACCESS: "auth.access",
   AUTH_REFRESH: "auth.refresh",
   USER: "user",
-  ACTIVE_REVIEW_CARD: "activeReviewCard"
+  ACTIVE_REVIEW_CARD: "activeReviewCard",
+  ACTIVE_STUDY_SESSION: "activeStudySession",
+  LAST_STUDY_SUMMARY: "lastStudySummary"
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({
