@@ -1,6 +1,6 @@
 # vade Chrome extension
 
-Manifest V3 capture client for the vade API.
+Manifest V3 capture and learning client for the vade API.
 
 ## Development
 
@@ -8,8 +8,17 @@ Manifest V3 capture client for the vade API.
 2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/chrome`.
 3. Open the extension popup, configure the API URL and language pair, then sign in with an existing vade account.
 4. Save vocabulary manually in the popup or select text on an HTTP(S) page and use **Save … to vade** from the context menu.
+5. Choose **Open learning app** in the popup to use Home, server-backed Library search/filtering, Word Detail, Review, Progress and Settings.
 
-The default API URL is `http://localhost:8080`. Arbitrary insecure HTTP origins are rejected. HTTPS API origins are optional host permissions and are requested only when the user saves that origin in the popup.
+The default API URL is `http://localhost:18081`. Arbitrary insecure HTTP origins are rejected. HTTPS API origins are optional host permissions and are requested only when the user saves that origin in the popup.
+
+## Save, enrich, then learn
+
+Saving is intentionally separate from learning. A new capture is durable immediately (including offline via the local outbox), enters the **New** Inbox and may be lexically enriched in the background. It does **not** trigger an FSRS due notification until the learner explicitly studies it for the first time.
+
+For EN -> VI, Word Detail can show canonical Vietnamese meaning, part of speech, IPA/pronunciation, examples and captured source contexts. The learner can choose the primary sense, add a personal meaning/note, tag or favorite the item, and archive/restore it. Failed enrichment is retryable without losing the capture.
+
+The full app also offers productive recall, cloze, listening and optional typing practice. These exercises are deliberately unscored; only the formal review flow updates the server FSRS schedule.
 
 Authentication tokens are stored only in `chrome.storage.session`; passwords are never persisted. Capture retry entries are stored per idempotency key in `chrome.storage.local`, and storage access is restricted to trusted extension contexts where Chrome supports `setAccessLevel`.
 
@@ -19,9 +28,10 @@ The extension never calculates a spaced-repetition interval. The API remains aut
 
 1. The service worker calls `GET /v1/reviews/next-due` and creates the named `vade-review-due` alarm for the server-provided `notify_at`.
 2. When the alarm fires, the worker calls `GET /v1/reviews/due?limit=1`. A generic system notification is shown only if a card is actually due; vocabulary text and meanings are intentionally excluded from system notification content.
-3. Clicking the notification opens `review.html`, where the user reveals the answer and selects Again/Hard/Good/Easy.
+3. Clicking the notification opens `review.html`. Starting Review explicitly can also include New cards within the daily new-word quota. New cards receive a first-exposure step before recall; due cards start directly with recall.
 4. The review is written to a persistent local outbox *before* network submission. `client_review_id` makes retries safe, and the server validates `schedule_version` for multi-device concurrency.
-5. A 15-minute safety alarm plus startup synchronization repairs delivery state after browser sleep/restart or missed one-shot alarms. If a review is pending offline, the same stale server card is not re-notified until the queued answer syncs.
+5. Rating controls display read-only interval previews calculated by the server's FSRS scheduler; the client never calculates a schedule.
+6. A 15-minute safety alarm plus startup synchronization repairs delivery state after browser sleep/restart or missed one-shot alarms. If a review is pending offline, the same stale server card is not re-notified until the queued answer syncs.
 
 The extension has `alarms` and `notifications` permissions but deliberately does not request the `tabs` permission; opening its own review page with `chrome.tabs.create()` does not require that sensitive permission.
 

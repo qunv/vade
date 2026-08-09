@@ -1,6 +1,6 @@
 # vade
 
-vade is a standalone vocabulary capture and spaced-repetition application. The first client is a Chrome extension; the backend is a Go API backed by PostgreSQL and FSRS-6.
+vade is a standalone English-to-Vietnamese vocabulary learning application. It captures words and source context from the web, enriches them with Vietnamese meanings and pronunciation, keeps newly saved words in a pressure-free Inbox, and uses server-authoritative FSRS-6 scheduling once the learner starts studying them. The first client is a Chrome extension backed by a Go API and PostgreSQL.
 
 ## Local development
 
@@ -18,7 +18,7 @@ Defaults:
 - PostgreSQL: `localhost:55432`
 - database/user/password: `vade` / `vade` / `12345678`
 
-Load `extension/chrome` as an unpacked extension in `chrome://extensions`. Its default API URL is `http://localhost:18081`.
+Load `extension/chrome` as an unpacked extension in `chrome://extensions`. Its default API URL is `http://localhost:18081`. The popup is optimized for capture and quick actions; **Open learning app** launches the full Home / Library / Review / Progress / Settings experience.
 
 Create an account:
 
@@ -27,6 +27,23 @@ curl -X POST http://localhost:18081/v1/auth/signup \
   -H 'Content-Type: application/json' \
   -d '{"display_name":"Local User","email":"local@example.com","password":"LocalPass123!"}'
 ```
+
+## Learning loop
+
+The implemented V1 loop is:
+
+```text
+Capture -> Enrich -> New Inbox -> First exposure -> FSRS Review -> Progress
+```
+
+Important behavior:
+
+- Save and Learn are separate. A captured word does not become an overdue review or create a notification until the learner explicitly studies it.
+- Lexical enrichment is persisted and retryable. EN->VI currently uses a replaceable backend provider adapter; capture remains durable if enrichment is unavailable.
+- Canonical meanings, examples, part of speech and pronunciation are distinct from the learner's personal meaning, note and tags.
+- Study sessions are finite, teach New cards before recall, show server-generated Again/Hard/Good/Easy interval previews, and finish with a summary.
+- Productive recall, cloze, listening and optional typing are unscored practice modes and never silently mutate FSRS state.
+- Capture and review writes keep their offline outboxes, idempotency keys and multi-device optimistic conflict handling.
 
 ## Architecture
 
@@ -45,4 +62,10 @@ make test
 make test-release-runtime
 ```
 
-The release runtime gate builds all modules, boots disposable PostgreSQL, exercises signup/signin/refresh/capture/list/review APIs, then loads the real unpacked Chrome extension and verifies the end-to-end flow.
+The release runtime gate builds all modules, boots disposable PostgreSQL, exercises auth, capture, enrichment-ready data contracts, New/Study behavior, Library edits/conflicts, review previews, Progress and preferences, then loads the real unpacked Chrome extension and verifies the end-to-end flow.
+
+For offline/reconnect, browser-restart and multi-profile schedule-conflict coverage:
+
+```bash
+make test-release-resilience
+```

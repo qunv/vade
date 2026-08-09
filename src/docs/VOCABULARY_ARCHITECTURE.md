@@ -22,22 +22,34 @@ The vocabulary domain does not know about Chrome, Gin, JWT, or GORM. `user_id` i
 
 ## Persistence
 
-The `vocab` schema contains 16 tables. Main aggregates are:
+The current `vocab` schema contains 23 tables after numbered migrations `000001` through `000005`. Main aggregates and supporting structures are:
 
 ```text
 VocabularyItem
+  -> VocabularyMeaning[]
+  -> VocabularyPronunciation[]
+  -> VocabularyEnrichment + EnrichmentJob
   -> UserVocabulary
+      -> selected VocabularyMeaning[]
+      -> Tag[]
       -> VocabularySource[]
       -> StudyCard[]
           -> ReviewSchedule
           -> ReviewEvent[]
+
+User
+  -> LearningPreferences
+  -> ReminderPreferences
+  -> ClientInstallation[]
 ```
 
-Capture idempotency is keyed by `(user_id, client_capture_id)`. Review idempotency is keyed by `(user_id, client_review_id)`. Review schedules use an optimistic `version` so stale multi-client answers return HTTP 409 and the client reconciles against server state.
+Capture idempotency is keyed by `(user_id, client_capture_id)`. Review idempotency is keyed by `(user_id, client_review_id)`. Review schedules use an optimistic `version` so stale multi-client answers return HTTP 409 and the client reconciles against server state. User-owned Library metadata has a separate optimistic `user_vocabularies.version`, so note/tag/favorite/archive edits cannot silently overwrite a concurrent edit.
+
+`review_schedules.introduced_at` separates durable capture from active learning. `NULL` means the word is still in the New/Inbox pool and is excluded from due/reminder queries. The first scored study interaction atomically introduces it into FSRS.
 
 ## Spaced repetition
 
-FSRS is isolated behind `core/vocab/srs.Scheduler`. The current adapter uses `github.com/open-spaced-repetition/go-fsrs/v4 v4.0.0`, persists algorithm `FSRS` version `6`, and keeps server-side `due_at` authoritative. Clients never calculate review intervals.
+FSRS is isolated behind `core/vocab/srs.Scheduler`. The current adapter uses `github.com/open-spaced-repetition/go-fsrs/v4 v4.0.0`, persists algorithm `FSRS` version `6`, and keeps server-side `due_at` authoritative. Clients never calculate review intervals. The four Again/Hard/Good/Easy values shown before scoring are read-only server simulations through the same scheduler port; productive recall, cloze, listening and typing practice deliberately do not mutate schedules.
 
 ## Authentication
 

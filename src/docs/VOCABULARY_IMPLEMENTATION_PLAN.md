@@ -1,23 +1,27 @@
 # vade implementation plan
 
-## Current MVP
+## Current coherent V1
 
-The MVP supports:
+The original capture/review MVP has been expanded through product phases A-E. The implemented V1 supports:
 
-1. local email/password signup, signin, and token refresh;
-2. client installation registration;
-3. manual and selected-text vocabulary capture;
-4. persistent offline capture/review outboxes in the Chrome extension;
-5. saved-word list with search and Due/Recent filters;
-6. FSRS-6 due review scheduling;
-7. review reminders using Chrome alarms and privacy-safe notifications;
-8. optimistic schedule-version conflict reconciliation across clients;
-9. reminder preferences and next-due delivery time;
-10. PostgreSQL migrations, integration tests, and real-Chrome runtime gates.
+1. local email/password signup, signin, token refresh and client registration;
+2. manual/web-selection capture with persistent offline capture outbox and source context;
+3. persisted, retryable lexical enrichment for EN -> VI with canonical meaning, part of speech, pronunciation and examples;
+4. user-selected senses plus personal meaning, note, tags, favorite and archive/restore;
+5. **Save != Learn**: unintroduced New words stay outside due/reminder queries until first scored study;
+6. daily New-card quota, Home due/new summary and an explicit Study Queue that orders Due before New;
+7. first-exposure New UX followed by server-authoritative FSRS-6 review;
+8. finite study sessions, hints, pronunciation, four server-generated rating previews and session summary;
+9. full-page Home, server-backed Library, Word Detail, Review, Progress and Settings navigation;
+10. learning/reminder/pronunciation preferences and unscored productive-recall, cloze, listening and optional typing practice;
+11. Progress based on real review history, including streak, remembered-rate, difficult/mature counts and 7-day workload;
+12. persistent offline review outbox, idempotency keys and optimistic schedule-version conflict reconciliation across devices;
+13. optimistic metadata versions so Library edits cannot silently overwrite a concurrent edit;
+14. versioned SQL migrations plus unit, integration, public HTTP, real-Chrome runtime and resilience gates.
 
 ## Extension UX
 
-The extension is a compact mini-app with Save, Saved words, Review, and Settings views. The extension never schedules cards itself. Offline mutations receive client UUIDs before enqueueing and are retried against the authoritative API.
+The popup is a compact companion for sign-in, quick capture, Saved words, Review and settings access. `app.html` is the full learning surface with deterministic Home / Library / Review / Progress / Settings navigation. The extension never schedules cards itself. Offline mutations receive client UUIDs before enqueueing and are retried against the authoritative API.
 
 ## Backend modules
 
@@ -27,9 +31,15 @@ The extension is a compact mini-app with Save, Saved words, Review, and Settings
 
 Only public open-source dependencies are used. No sibling checkout or private module is required.
 
-## Product architecture beyond MVP
+## Product architecture and implementation status
 
-The detailed post-MVP learning-product design lives in `VOCABULARY_LEARNING_PRODUCT_ARCHITECTURE.md`. It defines the target Capture -> Enrich -> Learn -> Review loop, lexical/translation model, Save-vs-Learn separation, full-page Library/Home/Progress UX, deterministic navigation contracts, and phased backend/client migrations.
+The detailed product design lives in `VOCABULARY_LEARNING_PRODUCT_ARCHITECTURE.md`. Its required implementation phases **A-E are complete**. The target loop is now implemented as Capture -> Enrich -> New Inbox -> Learn -> FSRS Review -> Progress, with deterministic navigation and matching backend/client contracts.
+
+Deliberate V1 choices:
+
+- productive recall, cloze, listening and typing are practice modes rather than automatically multiplying scored FSRS cards;
+- lexical enrichment uses a replaceable free-provider adapter and remains best-effort/retryable rather than blocking capture;
+- the vanilla ES-module client remains in place because the current component/router split does not justify a framework migration.
 
 ## Next production steps
 
@@ -39,4 +49,5 @@ The detailed post-MVP learning-product design lives in `VOCABULARY_LEARNING_PROD
 - define URL/context retention and privacy policy;
 - add production backup/restore drills;
 - package/sign the Chrome extension and complete store policy review;
-- add migrations/version tracking rather than applying the initial schema manually.
+- add a production migration ledger/locking tool around the numbered SQL migrations;
+- replace or wrap the free lexical providers with controlled production providers, caching, quotas and observability.

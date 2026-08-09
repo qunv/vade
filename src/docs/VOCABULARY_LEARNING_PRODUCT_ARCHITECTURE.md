@@ -1287,7 +1287,11 @@ Also keep resilience scenarios for offline capture, offline answer, browser rest
 
 ## 29. Recommended implementation phases
 
-### Phase A — Vocabulary detail + real lexical meaning model
+**Implementation status (2026-08-09): phases A-E are complete for the coherent V1.** Each phase was implemented as a vertical backend/data/client slice and passed unit/static gates plus a disposable PostgreSQL + real Chrome runtime gate. The final system also passes the resilience gate for offline capture/review, reconnect, browser restart and two-profile schedule conflicts.
+
+Two design details were intentionally implemented more conservatively than the brainstorming language below: productive recall/cloze/listening/typing are unscored practice modes instead of automatically creating additional FSRS schedules, and lexical enrichment is best-effort/retryable so external providers can never block capture.
+
+### Phase A — Vocabulary detail + real lexical meaning model — COMPLETE
 
 Highest product value without changing scheduling behavior too much.
 
@@ -1299,7 +1303,7 @@ Highest product value without changing scheduling behavior too much.
 - pronunciation playback;
 - show canonical meanings in current review.
 
-### Phase B — Separate Save from Learn
+### Phase B — Separate Save from Learn — COMPLETE
 
 - `introduced_at` lifecycle;
 - New inbox;
@@ -1309,7 +1313,7 @@ Highest product value without changing scheduling behavior too much.
 - first-exposure UX;
 - reminders exclude unintroduced cards.
 
-### Phase C — Modern review session
+### Phase C — Modern review session — COMPLETE
 
 - fixed session progress;
 - server rating previews;
@@ -1318,7 +1322,7 @@ Highest product value without changing scheduling behavior too much.
 - summary screen;
 - mistakes reinforcement.
 
-### Phase D — Library maturity
+### Phase D — Library maturity — COMPLETE
 
 - server search/filter/sort;
 - tags;
@@ -1326,7 +1330,7 @@ Highest product value without changing scheduling behavior too much.
 - difficult/mature states;
 - source/context history.
 
-### Phase E — Progress + personalization
+### Phase E — Progress + personalization — COMPLETE
 
 - progress dashboard;
 - workload forecast;
@@ -1373,4 +1377,4 @@ A V1 can be considered product-complete when this user story works cleanly:
 13. Offline answers sync safely; another device cannot silently overwrite a newer schedule.
 14. Every back/close/success action has a deterministic destination.
 
-That should be the reference flow against which future features are evaluated.
+This V1 reference flow is now implemented and is the baseline against which future features should be evaluated. Remaining items in section 30 and the production checklist are optional/product-hardening work, not missing pieces of the core learning loop.
