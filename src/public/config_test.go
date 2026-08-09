@@ -34,6 +34,7 @@ func TestValidateProductionRequiresExplicitCORSAndStrongJWT(t *testing.T) {
 		t.Fatalf("expected weak JWT rejection, got %v", err)
 	}
 	cfg.App.Auth.JWTSecret = "0123456789abcdef0123456789abcdef"
+	cfg.App.Observability.OpsToken = "ops-token-0123456789abcdef"
 	if err := validateConfig(cfg); err != nil {
 		t.Fatalf("valid production config rejected: %v", err)
 	}
@@ -53,7 +54,7 @@ func TestValidateConfigAcceptsChromeExtensionOriginAndRejectsBadProxy(t *testing
 }
 
 func TestApplyEnvRejectsMalformedNumericConfiguration(t *testing.T) {
-	for _, key := range []string{"VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_JWT_SECRET", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE"} {
+	for _, key := range []string{"VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE"} {
 		t.Setenv(key, "")
 	}
 	cfg := validConfigForTest()

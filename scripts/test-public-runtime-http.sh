@@ -19,8 +19,15 @@ request() {
   fi
 }
 
+request live "$VADE_RUNTIME_BASE_URL/actuator/live"
+[[ "$(jq -r '.data.status' "$VADE_RUNTIME_DIR/live.json")" == "UP" ]]
+request ready "$VADE_RUNTIME_BASE_URL/actuator/ready"
+[[ "$(jq -r '.data.status' "$VADE_RUNTIME_DIR/ready.json")" == "UP" ]]
+[[ "$(jq -r '.data.components.migrations.status' "$VADE_RUNTIME_DIR/ready.json")" == "UP" ]]
 request health "$VADE_RUNTIME_BASE_URL/actuator/health"
 [[ "$(jq -r '.data.status' "$VADE_RUNTIME_DIR/health.json")" == "UP" ]]
+request metrics "$VADE_RUNTIME_BASE_URL/actuator/metrics"
+[[ "$(jq -r '.data.requests_total' "$VADE_RUNTIME_DIR/metrics.json")" -ge 3 ]]
 
 unauth_code=$(curl -sS -o "$VADE_RUNTIME_DIR/unauthorized.json" -w '%{http_code}' "$VADE_RUNTIME_BASE_URL/v1/reviews/due")
 printf '%-18s http=%s\n' unauthorized_due "$unauth_code"

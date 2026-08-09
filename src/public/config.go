@@ -22,6 +22,9 @@ type Config struct {
 			TrustedProxies         []string `yaml:"trustedProxies"`
 			AuthRateLimitPerMinute int      `yaml:"authRateLimitPerMinute"`
 		} `yaml:"http"`
+		Observability struct {
+			OpsToken string `yaml:"opsToken"`
+		} `yaml:"observability"`
 		Datasource struct {
 			Host     string `yaml:"host"`
 			Port     int    `yaml:"port"`
@@ -114,6 +117,9 @@ func applyEnv(cfg *Config) error {
 	if v := os.Getenv("VADE_JWT_SECRET"); v != "" {
 		cfg.App.Auth.JWTSecret = v
 	}
+	if v := os.Getenv("VADE_OPS_TOKEN"); v != "" {
+		cfg.App.Observability.OpsToken = strings.TrimSpace(v)
+	}
 	if v := strings.TrimSpace(os.Getenv("VADE_CORS_ORIGINS")); v != "" {
 		cfg.App.HTTP.AllowedOrigins = splitCSV(v)
 	}
@@ -182,6 +188,9 @@ func validateConfig(cfg Config) error {
 		secret := cfg.App.Auth.JWTSecret
 		if len(secret) < 32 || strings.Contains(secret, "local-development-secret") || strings.Contains(secret, "change-me") {
 			return fmt.Errorf("production JWT secret must be at least 32 characters and not use the local default")
+		}
+		if len(cfg.App.Observability.OpsToken) < 24 {
+			return fmt.Errorf("production ops token must be at least 24 characters")
 		}
 	}
 	return nil

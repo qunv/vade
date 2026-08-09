@@ -23,9 +23,13 @@ type apiServer struct {
 	study     *vocabapp.StudyService
 	progress  *vocabapp.ProgressService
 	reminders *vocabapp.ReminderService
+	metrics   *httpMetrics
 }
 
 func newRouter(server *apiServer, cfg Config) (*gin.Engine, error) {
+	if cfg.App.Environment == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	}
 	engine := gin.New()
 	trustedProxies := cfg.App.HTTP.TrustedProxies
 	if len(trustedProxies) == 0 {
@@ -34,8 +38,14 @@ func newRouter(server *apiServer, cfg Config) (*gin.Engine, error) {
 	if err := engine.SetTrustedProxies(trustedProxies); err != nil {
 		return nil, err
 	}
-	engine.Use(gin.Recovery(), corsMiddleware(cfg.App.HTTP.AllowedOrigins))
-	engine.GET("/actuator/health", server.health)
+	if server.metrics == nil {
+		server.metrics = newHTTPMetrics()
+	}
+	engine.Use(requestIDMiddleware(), observabilityMiddleware(server.metrics), gin.Recovery(), corsMiddleware(cfg.App.HTTP.AllowedOrigins))
+	engine.GET("/actuator/live", server.liveness)
+	engine.GET("/actuator/ready", server.readiness)
+	engine.GET("/actuator/health", server.readiness)
+	engine.GET("/actuator/metrics", opsAuthMiddleware(cfg.App.Observability.OpsToken), server.httpMetrics)
 
 	authLimiter := newFixedWindowLimiter(cfg.App.HTTP.AuthRateLimitPerMinute, time.Minute)
 	v1 := engine.Group("/v1")
@@ -67,12 +77,33 @@ func newRouter(server *apiServer, cfg Config) (*gin.Engine, error) {
 	return engine, nil
 }
 
-func (s *apiServer) health(c *gin.Context) {
+func (s *apiServer) liveness(c *gin.Context) {
+	writeOK(c, gin.H{"status": "UP"})
+}
+
+func (s *apiServer) readiness(c *gin.Context) {
+	components := gin.H{}
 	if s.db == nil || s.db.PingContext(c) != nil {
-		writeError(c, 503, "Datasource unavailable")
+		components["datasource"] = gin.H{"status": "DOWN"}
+		writeErrorWithData(c, http.StatusServiceUnavailable, "Datasource unavailable", gin.H{"status": "DOWN", "components": components})
 		return
 	}
-	writeOK(c, gin.H{"status": "UP", "components": gin.H{"datasource": gin.H{"status": "UP"}}})
+	components["datasource"] = gin.H{"status": "UP"}
+	var migrationCount int
+	err := s.db.QueryRowContext(c, `
+		SELECT count(*) FROM public.vade_schema_migrations
+		WHERE (scope='auth' AND version=$1) OR (scope='vocab' AND version=$2)`, requiredAuthMigration, requiredVocabMigration).Scan(&migrationCount)
+	if err != nil || migrationCount != 2 {
+		components["migrations"] = gin.H{"status": "DOWN", "required_auth": requiredAuthMigration, "required_vocab": requiredVocabMigration}
+		writeErrorWithData(c, http.StatusServiceUnavailable, "Database migrations unavailable", gin.H{"status": "DOWN", "components": components})
+		return
+	}
+	components["migrations"] = gin.H{"status": "UP", "auth": requiredAuthMigration, "vocab": requiredVocabMigration}
+	writeOK(c, gin.H{"status": "UP", "components": components})
+}
+
+func (s *apiServer) httpMetrics(c *gin.Context) {
+	writeOK(c, s.metrics.snapshot(time.Now().UTC()))
 }
 
 func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {

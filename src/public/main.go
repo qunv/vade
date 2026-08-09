@@ -3,7 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
+	"os"
 	"time"
 
 	"gorm.io/driver/postgres"
@@ -16,20 +17,21 @@ import (
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	cfg, err := loadConfig()
 	if err != nil {
-		log.Fatal(err)
+		fatal("load configuration", err)
 	}
 	db, err := gorm.Open(postgres.Open(cfg.dsn()), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
-		log.Fatalf("connect database: %v", err)
+		fatal("connect database", err)
 	}
 	sqlDB, err := db.DB()
 	if err != nil {
-		log.Fatalf("database handle: %v", err)
+		fatal("database handle", err)
 	}
 	if err := sqlDB.Ping(); err != nil {
-		log.Fatalf("database ping: %v", err)
+		fatal("database ping", err)
 	}
 
 	repository := pgvocab.NewRepository(db)
@@ -53,13 +55,18 @@ func main() {
 
 	router, err := newRouter(server, cfg)
 	if err != nil {
-		log.Fatalf("configure HTTP router: %v", err)
+		fatal("configure HTTP router", err)
 	}
 	address := fmt.Sprintf(":%d", cfg.App.Port)
-	log.Printf("vade API listening on %s environment=%s", address, cfg.App.Environment)
+	slog.Info("api_listening", "address", address, "environment", cfg.App.Environment)
 	if err := router.Run(address); err != nil {
-		log.Fatal(err)
+		fatal("serve HTTP", err)
 	}
+}
+
+func fatal(message string, err error) {
+	slog.Error(message, "error", err)
+	os.Exit(1)
 }
 
 func runEnrichmentWorker(service *vocabapp.LexicalService) {
@@ -67,7 +74,7 @@ func runEnrichmentWorker(service *vocabapp.LexicalService) {
 	for {
 		processed, err := service.ProcessNext(ctx, time.Now().UTC())
 		if err != nil {
-			log.Printf("lexical enrichment worker: %v", err)
+			slog.Error("lexical_enrichment_worker", "error", err)
 			time.Sleep(2 * time.Second)
 			continue
 		}

@@ -129,4 +129,7 @@ export VADE_CHROME_USER_DATA_DIR="$RUNTIME_DIR/chrome-profile"
 chrome_runtime_script="${VADE_CHROME_RUNTIME_SCRIPT:-test:runtime}"
 npm run --silent --prefix "$ROOT_DIR/extension/chrome" "$chrome_runtime_script"
 
+grep -q '"msg":"http_request"' "$RUNTIME_DIR/api.log" || { echo "structured request log missing" >&2; tail -n 120 "$RUNTIME_DIR/api.log" >&2; exit 1; }
+grep -q '"request_id":"' "$RUNTIME_DIR/api.log" || { echo "request_id missing from structured log" >&2; exit 1; }
+echo "structured_observability=PASS"
 echo "RELEASE_RUNTIME_GATE=PASS chrome_script=$chrome_runtime_script"
