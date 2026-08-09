@@ -15,14 +15,17 @@ db-down:
 	docker compose down
 
 db-init:
-	psql -X -v ON_ERROR_STOP=1 "$(DATABASE_URL)" -f src/migrations/auth/000001_init.up.sql
-	DATABASE_URL="$(DATABASE_URL)" bash scripts/apply-vocab-migrations.sh
+	cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab
 
 migrate-up:
-	DATABASE_URL="$(DATABASE_URL)" bash scripts/apply-vocab-migrations.sh
+	cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab
+
+migrate-baseline:
+	cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab -baseline
 
 migrate-down:
-	psql -X -v ON_ERROR_STOP=1 "$(DATABASE_URL)" -f src/migrations/vocab/000001_init.down.sql
+	@echo "migrate-down is intentionally disabled: production migrations are forward-only; use disposable DB tests for down scripts" >&2
+	@exit 1
 
 test-core:
 	cd src/core && go test ./vocab/... && go vet ./vocab/...
@@ -51,6 +54,7 @@ test-db:
 	bash scripts/test-vocab-review.sh
 	bash scripts/test-vocab-reminders.sh
 	bash scripts/test-vocab-pgmodeler.sh
+	bash scripts/test-vocab-backup-restore.sh
 
 test-release-resilience:
 	VADE_CHROME_RUNTIME_SCRIPT=test:resilience bash scripts/test-release-runtime.sh

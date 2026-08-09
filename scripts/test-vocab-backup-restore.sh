@@ -14,21 +14,30 @@ cleanup() {
   rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT
-for command in initdb pg_ctl createdb psql pg_dump pg_restore; do command -v "$command" >/dev/null; done
+for command in initdb pg_ctl createdb psql pg_dump pg_restore go; do command -v "$command" >/dev/null; done
 initdb -D "$DATA_DIR" -A trust >/dev/null
 pg_ctl -D "$DATA_DIR" -o "-p $PORT -k $SOCKET_DIR" -w start >/dev/null
 createdb -h "$SOCKET_DIR" -p "$PORT" "$SOURCE_DB"
-psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" -f "$ROOT_DIR/src/migrations/vocab/000001_init.up.sql" >/dev/null
+(
+  cd "$ROOT_DIR/src/public"
+  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$SOURCE_DB?sslmode=disable" go run ./cmd/migrate -root ../migrations -scopes auth,vocab >/dev/null
+)
 psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" <<'SQL' >/dev/null
+INSERT INTO auth.users(email,display_name,password_hash)
+VALUES ('backup@example.com','Backup User','not-a-real-password-hash');
 INSERT INTO vocab.vocabulary_items(language_code,item_type,display_text,normalized_text)
 VALUES ('en','WORD','Backup','backup');
 SQL
-pg_dump -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" --format=custom --schema=vocab --file="$DUMP_FILE"
+pg_dump -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" --format=custom --file="$DUMP_FILE"
 createdb -h "$SOCKET_DIR" -p "$PORT" "$RESTORE_DB"
 psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' >/dev/null
 pg_restore -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" --no-owner --no-privileges "$DUMP_FILE"
 TABLES="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='vocab';")"
 ITEMS="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM vocab.vocabulary_items WHERE normalized_text='backup';")"
-[[ "$TABLES" == "16" ]] || { echo "restored table count=$TABLES" >&2; exit 1; }
-[[ "$ITEMS" == "1" ]] || { echo "restored fixture count=$ITEMS" >&2; exit 1; }
-echo "vocab backup/restore smoke: ok"
+USERS="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM auth.users WHERE email='backup@example.com';")"
+LEDGER="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM public.vade_schema_migrations;")"
+[[ "$TABLES" == "23" ]] || { echo "restored table count=$TABLES" >&2; exit 1; }
+[[ "$ITEMS" == "1" ]] || { echo "restored vocabulary fixture count=$ITEMS" >&2; exit 1; }
+[[ "$USERS" == "1" ]] || { echo "restored auth fixture count=$USERS" >&2; exit 1; }
+[[ "$LEDGER" == "6" ]] || { echo "restored migration ledger count=$LEDGER" >&2; exit 1; }
+echo "full database backup/restore smoke: ok"

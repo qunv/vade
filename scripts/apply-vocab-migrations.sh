@@ -3,8 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DATABASE_URL="${DATABASE_URL:-postgresql://vade:12345678@127.0.0.1:55432/vade?sslmode=disable}"
+export DATABASE_URL
 
-for migration in "$ROOT_DIR"/src/migrations/vocab/*.up.sql; do
-  echo "applying $(basename "$migration")"
-  psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" -f "$migration"
-done
+cd "$ROOT_DIR/src/public"
+exec go run ./cmd/migrate -root ../migrations -scopes vocab "$@"

@@ -2,14 +2,16 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MIGRATION_DIR="$ROOT_DIR/src/migrations/vocab"
 TMP_DIR="$(mktemp -d /tmp/vade-vocab-migration-test.XXXXXX)"
+MIGRATION_ROOT="$TMP_DIR/migrations"
+MIGRATION_DIR="$MIGRATION_ROOT/vocab"
 SOCKET_DIR="$TMP_DIR/socket"
 DATA_DIR="$TMP_DIR/data"
 DB_NAME="vade_vocab_migration_test"
 PORT="${VOCAB_MIGRATION_TEST_PORT:-55461}"
 
-mkdir -p "$SOCKET_DIR"
+mkdir -p "$SOCKET_DIR" "$MIGRATION_ROOT"
+cp -R "$ROOT_DIR/src/migrations/vocab" "$MIGRATION_DIR"
 
 cleanup() {
   if [[ -f "$DATA_DIR/postmaster.pid" ]]; then
@@ -19,7 +21,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for command in initdb pg_ctl createdb psql; do
+for command in initdb pg_ctl createdb psql go; do
   command -v "$command" >/dev/null || {
     echo "missing required command: $command" >&2
     exit 1
@@ -32,11 +34,21 @@ createdb -h "$SOCKET_DIR" -p "$PORT" "$DB_NAME"
 
 psql_cmd=(psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$DB_NAME")
 
+run_migrate_db() {
+  local database="$1"; shift
+  (
+    cd "$ROOT_DIR/src/public"
+    DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$database?sslmode=disable" \
+      go run ./cmd/migrate -root "$MIGRATION_ROOT" -scopes vocab "$@"
+  )
+}
+
+run_migrate() {
+  run_migrate_db "$DB_NAME" "$@"
+}
+
 apply_up() {
-  local migration
-  for migration in "$MIGRATION_DIR"/*.up.sql; do
-    "${psql_cmd[@]}" -f "$migration" >/dev/null
-  done
+  run_migrate >/dev/null
 }
 
 apply_down() {
@@ -47,10 +59,11 @@ apply_down() {
 }
 
 assert_up() {
-  local table_count due_index_count enrichment_table_count
+  local table_count due_index_count enrichment_table_count ledger_count
   table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab';")"
   due_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname = 'vocab' AND indexname = 'review_schedules_due_idx';")"
   enrichment_table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab' AND table_name IN ('vocabulary_pronunciations','user_vocabulary_meanings','vocabulary_enrichments','enrichment_jobs');")"
+  ledger_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
   [[ "$table_count" == "23" ]] || {
     echo "expected 23 vocab tables, got $table_count" >&2
     exit 1
@@ -61,6 +74,10 @@ assert_up() {
   }
   [[ "$enrichment_table_count" == "4" ]] || {
     echo "expected lexical enrichment tables" >&2
+    exit 1
+  }
+  [[ "$ledger_count" == "5" ]] || {
+    echo "expected 5 vocab migration ledger rows, got $ledger_count" >&2
     exit 1
   }
 }
@@ -76,9 +93,51 @@ assert_down() {
 
 apply_up
 assert_up
+
+# A second run must be a no-op, and an edited already-applied migration must fail
+# before any SQL is executed.
+run_migrate >"$TMP_DIR/rerun.log" 2>&1
+[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "5" ]] || {
+  cat "$TMP_DIR/rerun.log" >&2
+  echo "expected all vocab migrations to be skipped on rerun" >&2
+  exit 1
+}
+checksum_target="$MIGRATION_DIR/000005_progress_and_practice.up.sql"
+cp "$checksum_target" "$TMP_DIR/000005.original"
+printf '\n-- checksum guard probe\n' >> "$checksum_target"
+if run_migrate >"$TMP_DIR/checksum.log" 2>&1; then
+  echo "modified applied migration unexpectedly succeeded" >&2
+  exit 1
+fi
+grep -q 'migration checksum mismatch vocab/000005' "$TMP_DIR/checksum.log" || {
+  cat "$TMP_DIR/checksum.log" >&2
+  echo "checksum mismatch was not reported" >&2
+  exit 1
+}
+cp "$TMP_DIR/000005.original" "$checksum_target"
+
 apply_down
+"${psql_cmd[@]}" -c "DELETE FROM public.vade_schema_migrations WHERE scope='vocab'" >/dev/null
 assert_down
 apply_up
 assert_up
 
-echo "vocab migration up/down/up: ok"
+# Two concurrent migration processes against an empty database must serialize
+# through the database advisory lock and converge on one ledger entry/version.
+CONCURRENT_DB="${DB_NAME}_concurrent"
+createdb -h "$SOCKET_DIR" -p "$PORT" "$CONCURRENT_DB"
+run_migrate_db "$CONCURRENT_DB" >"$TMP_DIR/concurrent-1.log" 2>&1 &
+pid1=$!
+run_migrate_db "$CONCURRENT_DB" >"$TMP_DIR/concurrent-2.log" 2>&1 &
+pid2=$!
+wait "$pid1"
+wait "$pid2"
+concurrent_tables="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='vocab';")"
+concurrent_ledger="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
+[[ "$concurrent_tables" == "23" && "$concurrent_ledger" == "5" ]] || {
+  cat "$TMP_DIR/concurrent-1.log" "$TMP_DIR/concurrent-2.log" >&2
+  echo "concurrent migration convergence failed tables=$concurrent_tables ledger=$concurrent_ledger" >&2
+  exit 1
+}
+
+echo "vocab migration ledger/lock/checksum up/down/up: ok"

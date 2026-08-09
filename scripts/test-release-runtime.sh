@@ -49,6 +49,7 @@ mkdir -p "$PGSOCKET" "$CONFIG_DIR" "$RUNTIME_DIR/bin" "$RUNTIME_DIR/http"
   cd "$ROOT_DIR/src/public"
   go test ./...
   go build -o "$RUNTIME_DIR/bin/vade-public" .
+  go build -o "$RUNTIME_DIR/bin/vade-migrate" ./cmd/migrate
 )
 echo "public_module_build=PASS"
 
@@ -60,10 +61,11 @@ DB_USER="$(id -un)"
 initdb -D "$PGDATA" -A trust >/dev/null
 pg_ctl -D "$PGDATA" -o "-p $PG_PORT -k $PGSOCKET -c listen_addresses=127.0.0.1" -w start >/dev/null
 createdb -h "$PGSOCKET" -p "$PG_PORT" "$DB_NAME"
-psql -X -v ON_ERROR_STOP=1 -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -f "$ROOT_DIR/src/migrations/auth/000001_init.up.sql" >/dev/null
-for migration in "$ROOT_DIR"/src/migrations/vocab/*.up.sql; do
-  psql -X -v ON_ERROR_STOP=1 -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -f "$migration" >/dev/null
-done
+DATABASE_URL="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
+  "$RUNTIME_DIR/bin/vade-migrate" -root "$ROOT_DIR/src/migrations" -scopes auth,vocab >/dev/null
+ledger_count="$(psql -X -At -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -c "SELECT count(*) FROM public.vade_schema_migrations;")"
+[[ "$ledger_count" == "6" ]] || { echo "runtime migration ledger count=$ledger_count" >&2; exit 1; }
+echo "migration_ledger=PASS rows=$ledger_count"
 
 cat > "$CONFIG_DIR/default.yaml" <<EOF_CONFIG
 app:
