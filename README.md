@@ -87,4 +87,6 @@ VADE_RELEASE_API_URL=https://api.example.com make release
 (cd dist && sha256sum -c SHA256SUMS)
 ```
 
-See `src/docs/PRODUCTION_RUNBOOK.md` for production environment variables, forward-only migration/baseline rules, probes, backup/restore, deploy, and rollback procedures.
+See `src/docs/PRODUCTION_RUNBOOK.md` for production environment variables, container contract, forward-only migration/baseline rules, probes, backup/restore, deploy, and rollback procedures.
+
+A production-oriented `Dockerfile` is included. `make test-container` validates its non-root/scratch/healthcheck contract and performs a real image build/inspect whenever a Docker daemon is available.

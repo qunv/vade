@@ -1,0 +1,12 @@
+.git
+.gitignore
+.runtime
+.runtime-gate
+dist
+extension
+scripts
+src/docs
+**/*_test.go
+**/node_modules
+**/__pycache__
+*.log

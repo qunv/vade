@@ -63,12 +63,16 @@ test-release-resilience:
 test-release-package:
 	bash scripts/test-release-package.sh
 
+test-container:
+	bash scripts/test-container-artifact.sh
+
 test-release:
 	$(MAKE) test
 	$(MAKE) test-db
 	$(MAKE) test-release-runtime
 	$(MAKE) test-release-resilience
 	$(MAKE) test-release-package
+	$(MAKE) test-container
 
 release:
 	@test -n "$(VADE_RELEASE_API_URL)" || { echo "VADE_RELEASE_API_URL=https://api.example.com is required" >&2; exit 1; }

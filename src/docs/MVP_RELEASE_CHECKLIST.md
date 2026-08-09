@@ -6,7 +6,7 @@
 make test-release
 ```
 
-`make test-release` composes unit/vet/static checks, all DB integration/migration/backup gates, real HTTP + Chrome runtime, resilience scenarios, graceful shutdown, and deterministic package validation.
+`make test-release` composes unit/vet/static checks, all DB integration/migration/backup gates, real HTTP + Chrome runtime, resilience scenarios, graceful shutdown, deterministic package validation, and the production container contract. The container image build/inspect step runs when a Docker daemon is available and is explicitly marked skipped otherwise.
 
 The database gates use the same advisory-lock/checksum migration runner as production. The package gate builds twice and requires identical checksums, verifies the server bundle contents, and rejects dev-only Chrome files or insecure release API URLs.
 
@@ -22,6 +22,7 @@ CHROME_RUNTIME_GATE=PASS
 structured_observability=PASS
 graceful_shutdown=PASS
 RELEASE_PACKAGE_GATE=PASS
+CONTAINER_ARTIFACT_GATE=PASS
 ```
 
 ## Manual browser checks

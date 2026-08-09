@@ -30,6 +30,27 @@ VADE_RELEASE_API_URL=https://api.example.com VADE_RELEASE_VERSION=0.2.0 make rel
 (cd dist && sha256sum -c SHA256SUMS)
 ```
 
+## Container artifact
+
+`Dockerfile` provides a production-oriented multi-stage image. The final image is `scratch`, runs as numeric non-root user `65532:65532`, and contains only the API, migrator, healthcheck binary, CA certificates, timezone data, config examples, and numbered migrations.
+
+Build and inspect it where a Docker daemon is available:
+
+```bash
+docker build -t vade-api:local .
+docker image inspect vade-api:local
+```
+
+The image healthcheck calls `/actuator/live`. Run migrations as a one-shot command by overriding the entrypoint:
+
+```bash
+docker run --rm --entrypoint /app/bin/vade-migrate \
+  -e DATABASE_URL="$DATABASE_URL" \
+  vade-api:local -root /app/migrations -scopes auth,vocab
+```
+
+Then start the API with production environment/secrets. `make test-container` validates the Dockerfile allowlist/non-root/healthcheck contract and builds/inspects the image automatically when a daemon is available. If no daemon exists, the gate explicitly reports the image-build step as skipped rather than claiming it ran.
+
 ## Production configuration
 
 `src/public/config/production.example.yaml` documents the shape only. Prefer a platform secret manager or injected environment variables for secret values.
@@ -151,6 +172,7 @@ If PostgreSQL is unavailable, liveness remains UP while readiness becomes DOWN. 
 These require deployment/store infrastructure or credentials and cannot be completed by repository code alone:
 
 - provision TLS/domain/DNS and production PostgreSQL;
+- build/scan the production container in the actual CI/container runtime and push it to the chosen registry;
 - store and rotate JWT, DB, and ops secrets;
 - configure ingress/global rate limits, TLS policy, and network access;
 - connect structured logs/metrics to collection and alerting;
