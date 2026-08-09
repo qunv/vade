@@ -429,10 +429,6 @@ function practiceToggle(name, title, copy, checked) { return `<label class="togg
 function formatMillis(value) { const ms=Number(value||0); if (!ms) return "—"; return ms<1000?`${ms}ms`:`${(ms/1000).toFixed(1)}s`; }
 function shortDay(value) { const d=new Date(`${value}T00:00:00`); return Number.isFinite(d.getTime())?new Intl.DateTimeFormat(undefined,{weekday:"short"}).format(d):value; }
 
-function renderPlaceholder(title, copy) {
-  view.innerHTML = `<header class="page-head"><div><span class="eyebrow">vade</span><h1>${escapeText(title)}</h1><p class="muted">${escapeText(copy)}</p></div></header><section class="card empty"><div class="empty-icon">V</div><strong>Foundation ready</strong><span class="muted">This surface is wired into the app navigation and will be filled by the next implementation phase.</span><a class="primary" href="#/home">Back home</a></section>`;
-}
-
 function renderError(error) {
   view.innerHTML = `<section class="card empty"><div class="empty-icon">!</div><strong>Could not load this view</strong><span class="muted"></span><a class="primary" href="#/home">Back home</a></section>`;
   view.querySelector(".muted").textContent = error?.message || String(error);
