@@ -36,6 +36,7 @@ func main() {
 	lexical := vocabapp.NewLexicalService(repository, freeenrich.NewProvider())
 	study := vocabapp.NewStudyService(repository, repository, repository)
 	library := vocabapp.NewLibraryService(repository)
+	progress := vocabapp.NewProgressService(repository, repository)
 	server := &apiServer{
 		db:        sqlDB,
 		auth:      newAuthAPI(db, cfg),
@@ -45,6 +46,7 @@ func main() {
 		clients:   vocabapp.NewClientService(repository),
 		reviews:   vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
 		study:     study,
+		progress:  progress,
 		reminders: vocabapp.NewReminderService(repository),
 	}
 	go runEnrichmentWorker(lexical)

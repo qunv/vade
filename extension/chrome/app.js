@@ -1,4 +1,5 @@
 import { parseRoute, safeReturnRoute } from "./lib/router.js";
+import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
 import { speakText } from "./lib/pronunciation.js";
 
 const view = document.getElementById("view");
@@ -27,8 +28,8 @@ async function render() {
       location.href = chrome.runtime.getURL("review.html");
       return;
     }
-    if (route.name === "progress") return renderPlaceholder("Progress", "Learning analytics will appear here as the next product phase lands.");
-    if (route.name === "settings") return renderPlaceholder("Settings", "Language and learning preferences are still available from the popup while the full settings surface is being expanded.");
+    if (route.name === "progress") return await renderProgress();
+    if (route.name === "settings") return await renderSettings();
     return await renderHome();
   } catch (error) {
     renderError(error);
@@ -157,7 +158,10 @@ function buildWordRow(item) {
 }
 
 async function renderDetail(id) {
-  const detail = await send("vocabulary.detail", { id });
+  const [detail, learningPreferences] = await Promise.all([
+    send("vocabulary.detail", { id }),
+    send("learning.preferences.get").catch(() => null)
+  ]);
   const item = detail.item || {};
   const pronunciation = (item.pronunciations || []).find((x) => x.is_primary) || (item.pronunciations || [])[0];
   const phonetic = pronunciation?.phonetic || "";
@@ -168,6 +172,7 @@ async function renderDetail(id) {
       <div class="stack">
         <section class="card section-card"><h2>Meanings</h2><div id="meaning-list"></div><div class="section-actions"><button id="save-meanings" class="primary" type="button">Save selected meanings</button></div></section>
         <section class="card section-card"><h2>Your contexts</h2><div id="context-list"></div></section>
+        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Unscored</span><h2>Practice this word</h2></div><span class="practice-safe">Does not change FSRS</span></div><div id="practice-modes" class="practice-modes"></div><div id="practice-stage" class="practice-stage muted">Choose a practice mode.</div></section>
       </div>
       <div class="stack">
         <section class="card section-card"><h2>Lexical enrichment</h2><div id="enrichment-state" class="enrichment-state"></div></section>
@@ -186,6 +191,7 @@ async function renderDetail(id) {
   renderMeanings(detail);
   renderContexts(detail.contexts || []);
   renderEnrichment(detail);
+  renderPractice(detail, learningPreferences || {});
   document.getElementById("save-meanings").addEventListener("click", () => void saveMeaningSelection(id, detail));
 }
 
@@ -238,6 +244,93 @@ function renderEnrichment(detail) {
   });
 }
 
+function renderPractice(detail, preferences) {
+  const modes = document.getElementById("practice-modes");
+  const stage = document.getElementById("practice-stage");
+  if (!modes || !stage) return;
+  stage.addEventListener("click", (event) => handlePracticeStageClick(event, detail));
+  stage.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target?.id === "typing-answer") {
+      event.preventDefault();
+      checkTypingPractice(detail);
+    }
+  });
+  const item = detail.item || {};
+  const meaning = primaryPracticeMeaning(detail);
+  const context = (detail.contexts || []).find((entry) => entry.context_sentence)?.context_sentence || "";
+  const available = [];
+  if (preferences.productive_recall_enabled !== false && meaning) available.push(["productive", "Meaning → English"]);
+  if (preferences.cloze_practice_enabled !== false && context) available.push(["cloze", "Cloze context"]);
+  if (preferences.listening_practice_enabled !== false && item.display_text) available.push(["listening", "Listening"]);
+  if (preferences.typing_practice_enabled === true && item.display_text) available.push(["typing", "Typing"]);
+  if (!available.length) {
+    modes.replaceChildren();
+    stage.textContent = "No practice mode is enabled for this word. You can change practice preferences in Settings.";
+    return;
+  }
+  modes.replaceChildren(...available.map(([mode, label]) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "secondary practice-mode"; button.textContent = label;
+    button.addEventListener("click", () => runPracticeMode(mode, detail));
+    return button;
+  }));
+}
+
+function runPracticeMode(mode, detail) {
+  const stage = document.getElementById("practice-stage");
+  if (!stage) return;
+  const item = detail.item || {};
+  const meaning = primaryPracticeMeaning(detail);
+  const context = (detail.contexts || []).find((entry) => entry.context_sentence)?.context_sentence || "";
+  stage.className = "practice-stage";
+  if (mode === "productive") {
+    stage.innerHTML = `<span class="eyebrow">Recall the English term</span><strong class="practice-prompt">${escapeText(meaning)}</strong><button id="practice-reveal" class="primary" type="button">Reveal English</button><div id="practice-answer" class="practice-answer" hidden>${escapeText(item.display_text || "")}</div>`;
+    document.getElementById("practice-reveal").addEventListener("click", () => { document.getElementById("practice-answer").hidden = false; });
+    return;
+  }
+  if (mode === "cloze") {
+    const cloze = buildCloze(context, item.display_text);
+    stage.innerHTML = `<span class="eyebrow">Fill the blank</span><strong class="practice-prompt context-prompt">${escapeText(cloze)}</strong><button id="practice-reveal" class="primary" type="button">Reveal word</button><div id="practice-answer" class="practice-answer" hidden>${escapeText(item.display_text || "")}</div>`;
+    document.getElementById("practice-reveal").addEventListener("click", () => { document.getElementById("practice-answer").hidden = false; });
+    return;
+  }
+  if (mode === "listening") {
+    stage.innerHTML = `<span class="eyebrow">Listen first</span><p class="muted">Play the pronunciation, recall the spelling and meaning, then reveal.</p><div class="practice-actions"><button id="practice-play" class="primary" type="button">🔊 Play</button><button id="practice-reveal" class="secondary" type="button">Reveal</button></div><div id="practice-answer" class="practice-answer" hidden><strong>${escapeText(item.display_text || "")}</strong><span>${escapeText(meaning)}</span></div>`;
+    document.getElementById("practice-play").addEventListener("click", () => speakText(item.display_text, item.language));
+    document.getElementById("practice-reveal").addEventListener("click", () => { document.getElementById("practice-answer").hidden = false; });
+    speakText(item.display_text, item.language);
+    return;
+  }
+  if (mode === "typing") {
+    stage.innerHTML = `<span class="eyebrow">Type the English term</span><strong class="practice-prompt">${escapeText(meaning || "Recall the saved word")}</strong><div id="typing-practice" class="typing-practice"><input id="typing-answer" type="text" autocomplete="off" spellcheck="false" placeholder="Type the word"><button id="typing-check" class="primary" type="button">Check</button></div><div id="typing-result" class="practice-answer" hidden></div>`;
+  }
+}
+
+function handlePracticeStageClick(event, detail) {
+  const target = event.target?.closest?.("button");
+  if (!target) return;
+  if (target.id === "typing-check") checkTypingPractice(detail);
+}
+
+function checkTypingPractice(detail) {
+  const result = document.getElementById("typing-result");
+  const input = document.getElementById("typing-answer");
+  if (!result || !input) return;
+  try {
+    const expected = detail?.item?.display_text || "";
+    const correct = checkPracticeAnswer(input.value, expected);
+    result.hidden = false;
+    result.classList.toggle("correct", correct);
+    result.classList.toggle("incorrect", !correct);
+    result.textContent = correct ? `Correct · ${expected}` : `Try again · answer: ${expected}`;
+  } catch (error) {
+    result.hidden = false;
+    result.classList.remove("correct");
+    result.classList.add("incorrect");
+    result.textContent = `Practice error · ${error?.message || error}`;
+  }
+}
+
 async function updateDetailMetadata(detail, patch, successMessage) {
   try {
     await send("vocabulary.update", { id: detail.id, patch: { version: detail.version, ...patch } });
@@ -274,6 +367,62 @@ function openDetail(id) {
   history.pushState({ returnTo }, "", `#/library/${encodeURIComponent(id)}`);
   void render();
 }
+
+async function renderProgress() {
+  const progress = await send("progress.overview");
+  const rate = Math.round(Number(progress.remembered_rate_30d || 0) * 100);
+  const workload = Array.isArray(progress.workload) ? progress.workload : [];
+  const max = Math.max(1, ...workload.map((day) => Number(day.count || 0)));
+  view.innerHTML = `
+    <header class="page-head"><div><span class="eyebrow">Progress</span><h1>Your learning, in context</h1><p class="muted">Server-calculated activity from real review history · timezone ${escapeText(progress.timezone || "UTC")}</p></div><a class="primary" href="#/review">Study now</a></header>
+    <div class="progress-stats">
+      ${progressStat(progress.reviews_today, "Reviews today")}${progressStat(progress.streak_days, "Day streak")}${progressStat(`${rate}%`, "Remembered · 30d")}${progressStat(progress.active_words, "Active words")}
+      ${progressStat(progress.mature_words, "Mature")}${progressStat(progress.difficult_words, "Difficult")}${progressStat(progress.new_7d, "New · 7d")}${progressStat(formatMillis(progress.average_duration_ms_7d), "Avg. answer · 7d")}
+    </div>
+    <section class="card section-card progress-section"><div class="section-title-row"><div><span class="eyebrow">Next 7 days</span><h2>Review workload</h2></div><span class="muted">${Number(progress.due_now || 0)} due now</span></div><div class="workload-chart">${workload.map((day) => `<div class="workload-day"><div class="workload-bar-wrap"><span class="workload-bar" style="height:${Math.round((Number(day.count || 0) / max) * 100)}%"></span></div><strong>${Number(day.count || 0)}</strong><small>${escapeText(shortDay(day.date))}</small></div>`).join("")}</div></section>
+    <section class="card section-card progress-section"><h2>What the numbers mean</h2><p class="muted">“Remembered” is the share of review events rated Good or Easy in the last 30 days. Mature words have a scheduled interval of at least 21 days; Difficult words have 3 or more lapses. Practice modes do not inflate these review metrics.</p></section>`;
+}
+
+async function renderSettings() {
+  const [learning, reminder] = await Promise.all([send("learning.preferences.get"), send("reminder.preferences.get")]);
+  view.innerHTML = `
+    <header class="page-head"><div><span class="eyebrow">Settings</span><h1>Learning preferences</h1><p class="muted">Tune workload and practice. FSRS interval calculations remain server-authoritative.</p></div></header>
+    <form id="full-settings" class="settings-grid">
+      <section class="card section-card settings-section"><h2>Study workload</h2><div class="settings-fields"><label>New words per day<input name="new_cards_per_day" type="number" min="0" max="100" value="${Number(learning.new_cards_per_day || 0)}"></label><label>Review goal per day<input name="review_goal_per_day" type="number" min="1" max="500" value="${Number(learning.review_goal_per_day || 30)}"></label><label>Learning language<select name="preferred_source_language" class="select-control"><option value="en">English</option></select></label><label>Meaning language<select name="preferred_target_language" class="select-control"><option value="vi">Vietnamese</option></select></label><label>Pronunciation<select name="preferred_pronunciation_locale" class="select-control"><option value="en-US">English · US</option><option value="en-GB">English · UK</option></select></label><label>Desired retention <span class="optional-copy">advanced</span><input name="desired_retention" type="number" min="0.60" max="0.99" step="0.01" value="${Number(learning.desired_retention || 0.9).toFixed(2)}"></label></div><label class="toggle-row"><input name="auto_play_pronunciation" type="checkbox" ${learning.auto_play_pronunciation ? "checked" : ""}><span><strong>Auto-play pronunciation</strong><small>Play the word when a study card opens.</small></span></label></section>
+      <section class="card section-card settings-section"><h2>Unscored practice</h2><p class="muted">These exercises reinforce memory but never update FSRS scheduling.</p>${practiceToggle("productive_recall_enabled","Productive recall","Vietnamese meaning → English term",learning.productive_recall_enabled)}${practiceToggle("cloze_practice_enabled","Cloze context","Recall the missing term inside your source sentence",learning.cloze_practice_enabled)}${practiceToggle("listening_practice_enabled","Listening","Hear pronunciation before revealing the spelling",learning.listening_practice_enabled)}${practiceToggle("typing_practice_enabled","Typing","Type the exact English term and check locally",learning.typing_practice_enabled)}</section>
+      <section class="card section-card settings-section"><h2>Review reminders</h2><label class="toggle-row"><input name="reminder_enabled" type="checkbox" ${reminder.enabled ? "checked" : ""}><span><strong>Due review notifications</strong><small>New Inbox words never generate reminders.</small></span></label><div class="settings-fields"><label>Timezone<input name="timezone" type="text" value="${escapeText(reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}"></label><label>Quiet hours start<input name="quiet_hours_start" type="time" value="${escapeText(reminder.quiet_hours_start || "")}"></label><label>Quiet hours end<input name="quiet_hours_end" type="time" value="${escapeText(reminder.quiet_hours_end || "")}"></label><label>Max notifications/day<input name="max_notifications_per_day" type="number" min="1" max="100" value="${Number(reminder.max_notifications_per_day || 12)}"></label><label>Minimum interval (min)<input name="min_interval_minutes" type="number" min="1" max="1440" value="${Number(reminder.min_interval_minutes || 30)}"></label></div></section>
+      <div class="settings-save"><button class="primary" type="submit">Save settings</button></div>
+    </form>`;
+  const form = document.getElementById("full-settings");
+  form.elements.preferred_pronunciation_locale.value = learning.preferred_pronunciation_locale || "en-US";
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    try {
+      await Promise.all([
+        send("learning.preferences.save", { patch: {
+          new_cards_per_day: Number(data.get("new_cards_per_day")), review_goal_per_day: Number(data.get("review_goal_per_day")),
+          preferred_source_language: data.get("preferred_source_language"), preferred_target_language: data.get("preferred_target_language"),
+          preferred_pronunciation_locale: data.get("preferred_pronunciation_locale"), desired_retention: Number(data.get("desired_retention")),
+          auto_play_pronunciation: form.elements.auto_play_pronunciation.checked,
+          productive_recall_enabled: form.elements.productive_recall_enabled.checked, cloze_practice_enabled: form.elements.cloze_practice_enabled.checked,
+          listening_practice_enabled: form.elements.listening_practice_enabled.checked, typing_practice_enabled: form.elements.typing_practice_enabled.checked
+        }}),
+        send("reminder.preferences.save", { patch: {
+          enabled: form.elements.reminder_enabled.checked, timezone: data.get("timezone"),
+          quiet_hours_start: String(data.get("quiet_hours_start") || ""), quiet_hours_end: String(data.get("quiet_hours_end") || ""),
+          max_notifications_per_day: Number(data.get("max_notifications_per_day")), min_interval_minutes: Number(data.get("min_interval_minutes"))
+        }})
+      ]);
+      showToast("Settings saved", "success");
+    } catch (error) { showToast(error.message || String(error), "error"); }
+  });
+}
+
+function progressStat(value, label) { return `<section class="card progress-stat"><strong>${escapeText(value)}</strong><span>${escapeText(label)}</span></section>`; }
+function practiceToggle(name, title, copy, checked) { return `<label class="toggle-row"><input name="${name}" type="checkbox" ${checked ? "checked" : ""}><span><strong>${escapeText(title)}</strong><small>${escapeText(copy)}</small></span></label>`; }
+function formatMillis(value) { const ms=Number(value||0); if (!ms) return "—"; return ms<1000?`${ms}ms`:`${(ms/1000).toFixed(1)}s`; }
+function shortDay(value) { const d=new Date(`${value}T00:00:00`); return Number.isFinite(d.getTime())?new Intl.DateTimeFormat(undefined,{weekday:"short"}).format(d):value; }
 
 function renderPlaceholder(title, copy) {
   view.innerHTML = `<header class="page-head"><div><span class="eyebrow">vade</span><h1>${escapeText(title)}</h1><p class="muted">${escapeText(copy)}</p></div></header><section class="card empty"><div class="empty-icon">V</div><strong>Foundation ready</strong><span class="muted">This surface is wired into the app navigation and will be filled by the next implementation phase.</span><a class="primary" href="#/home">Back home</a></section>`;

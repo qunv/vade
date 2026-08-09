@@ -29,7 +29,7 @@ func NewStudyService(study repo.StudyRepository, reviews repo.ReviewRepository, 
 }
 
 func DefaultLearningPreferences() model.LearningPreferences {
-	return model.LearningPreferences{NewCardsPerDay: 10, ReviewGoalPerDay: 30, PreferredSourceLanguage: "en", PreferredTargetLanguage: "vi", PreferredPronunciationLocale: "en-US", DesiredRetention: 0.90}
+	return model.LearningPreferences{NewCardsPerDay: 10, ReviewGoalPerDay: 30, PreferredSourceLanguage: "en", PreferredTargetLanguage: "vi", PreferredPronunciationLocale: "en-US", DesiredRetention: 0.90, ProductiveRecallEnabled: true, ClozePracticeEnabled: true, ListeningPracticeEnabled: true}
 }
 
 func (s *StudyService) Preferences(ctx context.Context, userID uuid.UUID) (model.LearningPreferences, error) {
@@ -71,6 +71,18 @@ func (s *StudyService) UpdatePreferences(ctx context.Context, userID uuid.UUID, 
 	}
 	if patch.DesiredRetention != nil {
 		current.DesiredRetention = *patch.DesiredRetention
+	}
+	if patch.ProductiveRecallEnabled != nil {
+		current.ProductiveRecallEnabled = *patch.ProductiveRecallEnabled
+	}
+	if patch.ClozePracticeEnabled != nil {
+		current.ClozePracticeEnabled = *patch.ClozePracticeEnabled
+	}
+	if patch.ListeningPracticeEnabled != nil {
+		current.ListeningPracticeEnabled = *patch.ListeningPracticeEnabled
+	}
+	if patch.TypingPracticeEnabled != nil {
+		current.TypingPracticeEnabled = *patch.TypingPracticeEnabled
 	}
 	if err := validateLearningPreferences(current); err != nil {
 		return model.LearningPreferences{}, err

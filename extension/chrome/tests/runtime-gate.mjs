@@ -118,6 +118,44 @@ try {
   await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
   console.log("full_library_ui=PASS");
 
+  await appPage.evaluate(() => { location.hash = "#/settings"; });
+  await appPage.waitForSelector("#full-settings");
+  await appPage.$eval('[name="typing_practice_enabled"]', (el) => { el.checked = true; });
+  await appPage.$eval('[name="new_cards_per_day"]', (el) => { el.value = "11"; });
+  await appPage.click('#full-settings button[type="submit"]');
+  await appPage.waitForFunction(() => (document.querySelector("#toast")?.textContent || "").includes("Settings saved"));
+  await appPage.evaluate(() => { location.hash = "#/library"; });
+  await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
+  await appPage.evaluate((expected) => {
+    [...document.querySelectorAll(".word-row")].find((el) => el.querySelector(".word-title")?.textContent === expected)?.click();
+  }, word);
+  await appPage.waitForFunction(() => [...document.querySelectorAll(".practice-mode")].some((el) => el.textContent === "Typing"));
+  await appPage.evaluate(() => [...document.querySelectorAll(".practice-mode")].find((el) => el.textContent === "Typing")?.click());
+  await appPage.click("#typing-answer");
+  await appPage.type("#typing-answer", word);
+  const typingHitTest = await appPage.evaluate(() => {
+    const button = document.querySelector("#typing-check");
+    const rect = button?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 : 0;
+    const y = rect ? rect.top + rect.height / 2 : 0;
+    const hit = document.elementFromPoint(x, y);
+    const style = button ? getComputedStyle(button) : null;
+    return { rect: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null, hitId: hit?.id || "", hitClass: hit?.className || "", pointerEvents: style?.pointerEvents || "", visibility: style?.visibility || "", display: style?.display || "", opacity: style?.opacity || "" };
+  });
+  assert(typingHitTest.hitId === "typing-check", `typing check button is covered by another element: ${JSON.stringify(typingHitTest)}`);
+  await appPage.click("#typing-check");
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const typingResult = await appPage.evaluate(() => ({
+    value: document.querySelector("#typing-answer")?.value || "",
+    text: document.querySelector("#typing-result")?.textContent || "",
+    hidden: document.querySelector("#typing-result")?.hidden,
+    correct: document.querySelector("#typing-result")?.classList.contains("correct") || false,
+    buttonDisabled: document.querySelector("#typing-check")?.disabled || false,
+    hash: location.hash
+  }));
+  assert(typingResult.correct, `typing practice did not accept the exact term: hit=${JSON.stringify(typingHitTest)} result=${JSON.stringify(typingResult)}`);
+  console.log(`settings_practice_ui=PASS ${JSON.stringify(typingResult)}`);
+
   const reviewState = await popup.evaluate(async () => {
     const send = (type, payload = {}) => new Promise((resolve, reject) => {
       chrome.runtime.sendMessage({ type, ...payload }, (response) => {
@@ -173,6 +211,18 @@ try {
   assert(!postReview.notificationIds.includes("vade-review-due"), "due notification remained after review");
   assert(postReview.alarms.some((alarm) => alarm.name === "vade-review-due"), "next server-authoritative review alarm missing");
   console.log(`post_review_schedule=PASS ${JSON.stringify(postReview)}`);
+
+  await appPage.evaluate(() => { location.hash = "#/progress"; });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const progressDiagnostic = await appPage.evaluate(() => ({ hash: location.hash, text: document.querySelector("#view")?.textContent?.slice(0, 1200) || "", toast: document.querySelector("#toast")?.textContent || "" }));
+  await appPage.waitForFunction(() => document.querySelector(".progress-stats") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Reviews today"), { timeout: 10000 });
+  const progressUi = await appPage.evaluate(() => ({
+    reviewsToday: [...document.querySelectorAll(".progress-stat")].find((el) => el.querySelector("span")?.textContent === "Reviews today")?.querySelector("strong")?.textContent || "",
+    bars: document.querySelectorAll(".workload-day").length
+  }));
+  assert(progressUi.reviewsToday === "1", `progress UI did not show the completed review: diag=${JSON.stringify(progressDiagnostic)} ui=${JSON.stringify(progressUi)}`);
+  assert(progressUi.bars === 7, `progress workload did not render seven days: ${JSON.stringify(progressUi)}`);
+  console.log(`progress_ui=PASS ${JSON.stringify(progressUi)}`);
   console.log(`CHROME_RUNTIME_GATE=PASS extension_id=${extensionId} word=${word}`);
 } finally {
   await browser.close();

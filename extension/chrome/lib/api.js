@@ -131,6 +131,18 @@ export async function selectVocabularyMeanings(id, meanings) {
   });
 }
 
+export async function getProgressOverview() {
+  return apiFetch("/v1/progress/overview");
+}
+
+export async function getReminderPreferences() {
+  return apiFetch("/v1/reminder-preferences");
+}
+
+export async function updateReminderPreferences(patch) {
+  return apiFetch("/v1/reminder-preferences", { method: "PATCH", body: JSON.stringify(patch || {}) });
+}
+
 export async function getHome() {
   return apiFetch("/v1/home");
 }

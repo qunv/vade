@@ -111,6 +111,16 @@ request home "$VADE_RUNTIME_BASE_URL/v1/home" -H "Authorization: Bearer $access"
 [[ "$(jq -r '.data.due_count' "$VADE_RUNTIME_DIR/home.json")" == "0" ]]
 [[ "$(jq -r '.data.new_available' "$VADE_RUNTIME_DIR/home.json")" == "1" ]]
 
+request learning_preferences "$VADE_RUNTIME_BASE_URL/v1/learning-preferences" -H "Authorization: Bearer $access"
+[[ "$(jq -r '.data.productive_recall_enabled' "$VADE_RUNTIME_DIR/learning_preferences.json")" == "true" ]]
+[[ "$(jq -r '.data.typing_practice_enabled' "$VADE_RUNTIME_DIR/learning_preferences.json")" == "false" ]]
+request learning_preferences_update -X PATCH "$VADE_RUNTIME_BASE_URL/v1/learning-preferences" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+  --data '{"new_cards_per_day":12,"preferred_pronunciation_locale":"en-GB","desired_retention":0.92,"typing_practice_enabled":true}'
+[[ "$(jq -r '.data.new_cards_per_day' "$VADE_RUNTIME_DIR/learning_preferences_update.json")" == "12" ]]
+[[ "$(jq -r '.data.preferred_pronunciation_locale' "$VADE_RUNTIME_DIR/learning_preferences_update.json")" == "en-GB" ]]
+[[ "$(jq -r '.data.typing_practice_enabled' "$VADE_RUNTIME_DIR/learning_preferences_update.json")" == "true" ]]
+
 request study_queue "$VADE_RUNTIME_BASE_URL/v1/study/queue?limit=20" -H "Authorization: Bearer $access"
 [[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/study_queue.json")" == "1" ]]
 [[ "$(jq -r '.data.items[0].card_id' "$VADE_RUNTIME_DIR/study_queue.json")" == "$card_id" ]]
@@ -134,6 +144,14 @@ request answer_retry -X POST "$VADE_RUNTIME_BASE_URL/v1/reviews/$card_id/answer"
   -H "Authorization: Bearer $access" -H 'Content-Type: application/json' --data "$review_body"
 [[ "$(jq -r '.data.idempotent_replay' "$VADE_RUNTIME_DIR/answer_retry.json")" == "true" ]]
 [[ "$(jq -r '.data.schedule_version' "$VADE_RUNTIME_DIR/answer_retry.json")" == "2" ]]
+
+request progress "$VADE_RUNTIME_BASE_URL/v1/progress/overview" -H "Authorization: Bearer $access"
+[[ "$(jq -r '.data.reviews_today' "$VADE_RUNTIME_DIR/progress.json")" == "1" ]]
+[[ "$(jq -r '.data.reviews_7d' "$VADE_RUNTIME_DIR/progress.json")" == "1" ]]
+[[ "$(jq -r '.data.new_today' "$VADE_RUNTIME_DIR/progress.json")" == "1" ]]
+[[ "$(jq -r '.data.active_words' "$VADE_RUNTIME_DIR/progress.json")" == "1" ]]
+[[ "$(jq -r '.data.remembered_rate_30d' "$VADE_RUNTIME_DIR/progress.json")" == "1" ]]
+[[ "$(jq '.data.workload|length' "$VADE_RUNTIME_DIR/progress.json")" == "7" ]]
 
 request next_due "$VADE_RUNTIME_BASE_URL/v1/reviews/next-due" -H "Authorization: Bearer $access"
 next_due=$(jq -r '.data.due_at' "$VADE_RUNTIME_DIR/next_due.json")

@@ -6,6 +6,8 @@ import {
   getHome,
   getLearningPreferences,
   getNextDue,
+  getProgressOverview,
+  getReminderPreferences,
   getReviewPreviews,
   getStudyQueue,
   getVocabulary,
@@ -19,6 +21,7 @@ import {
   signIn,
   signOut,
   updateLearningPreferences,
+  updateReminderPreferences,
   updateVocabulary
 } from "./lib/api.js";
 import { enqueueCapture, flushCaptureOutbox, getOutboxStatus } from "./lib/outbox.js";
@@ -124,6 +127,12 @@ async function handleMessage(message) {
       return selectVocabularyMeanings(message.id, message.meanings || []);
     case "home.get":
       return getHome();
+    case "progress.overview":
+      return getProgressOverview();
+    case "reminder.preferences.get":
+      return getReminderPreferences();
+    case "reminder.preferences.save":
+      return updateReminderPreferences(message.patch || {});
     case "study.queue":
       return getStudyQueue(message.limit || 20);
     case "learning.preferences.get":

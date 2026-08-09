@@ -1,0 +1,110 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"vade.dev/core/vocab/model"
+	"vade.dev/core/vocab/repo"
+)
+
+var ErrInvalidProgressRequest = errors.New("invalid progress request")
+
+type ProgressService struct {
+	progress repo.ProgressRepository
+	study    repo.StudyRepository
+}
+
+func NewProgressService(progress repo.ProgressRepository, study repo.StudyRepository) *ProgressService {
+	return &ProgressService{progress: progress, study: study}
+}
+
+func (s *ProgressService) Overview(ctx context.Context, userID uuid.UUID, now time.Time) (model.ProgressOverview, error) {
+	if userID == uuid.Nil {
+		return model.ProgressOverview{}, ErrInvalidProgressRequest
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
+	timezone, err := s.study.GetStudyTimezone(ctx, userID)
+	if err != nil {
+		return model.ProgressOverview{}, err
+	}
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		location = time.UTC
+		timezone = "UTC"
+	}
+	localNow := now.In(location)
+	todayStartLocal := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), 0, 0, 0, 0, location)
+	todayStart := todayStartLocal.UTC()
+	sevenStart := todayStartLocal.AddDate(0, 0, -6).UTC()
+	thirtyStart := todayStartLocal.AddDate(0, 0, -29).UTC()
+	metrics, err := s.progress.GetProgressMetrics(ctx, userID, now, todayStart, sevenStart, thirtyStart)
+	if err != nil {
+		return model.ProgressOverview{}, err
+	}
+	activity, err := s.progress.GetReviewActivityDates(ctx, userID, todayStartLocal.AddDate(0, 0, -365).UTC(), timezone)
+	if err != nil {
+		return model.ProgressOverview{}, err
+	}
+	workloadEnd := todayStartLocal.AddDate(0, 0, 7).UTC()
+	workload, err := s.progress.GetProgressWorkload(ctx, userID, todayStart, workloadEnd, timezone)
+	if err != nil {
+		return model.ProgressOverview{}, err
+	}
+	rate := 0.0
+	if metrics.TotalReviews30 > 0 {
+		rate = float64(metrics.RememberedReviews30) / float64(metrics.TotalReviews30)
+	}
+	return model.ProgressOverview{
+		DueNow: metrics.DueNow, ReviewsToday: metrics.ReviewsToday, Reviews7Days: metrics.Reviews7Days,
+		NewToday: metrics.NewToday, New7Days: metrics.New7Days, ActiveWords: metrics.ActiveWords,
+		MatureWords: metrics.MatureWords, DifficultWords: metrics.DifficultWords,
+		RememberedRate30: rate, AverageDurationMS7: metrics.AverageDurationMS7,
+		StreakDays: consecutiveStreak(activity, localNow.Format("2006-01-02")), Timezone: timezone,
+		Workload: fillWorkload(workload, todayStartLocal), GeneratedAt: now,
+	}, nil
+}
+
+func consecutiveStreak(activity []string, today string) int {
+	set := make(map[string]struct{}, len(activity))
+	for _, day := range activity {
+		set[day] = struct{}{}
+	}
+	base, err := time.Parse("2006-01-02", today)
+	if err != nil {
+		return 0
+	}
+	// A streak can remain alive when the user has not studied yet today but did yesterday.
+	if _, ok := set[today]; !ok {
+		base = base.AddDate(0, 0, -1)
+	}
+	streak := 0
+	for {
+		key := base.Format("2006-01-02")
+		if _, ok := set[key]; !ok {
+			break
+		}
+		streak++
+		base = base.AddDate(0, 0, -1)
+	}
+	return streak
+}
+
+func fillWorkload(rows []model.ProgressWorkloadDay, start time.Time) []model.ProgressWorkloadDay {
+	counts := map[string]int{}
+	for _, row := range rows {
+		counts[row.Date] = row.Count
+	}
+	out := make([]model.ProgressWorkloadDay, 0, 7)
+	for i := 0; i < 7; i++ {
+		date := start.AddDate(0, 0, i).Format("2006-01-02")
+		out = append(out, model.ProgressWorkloadDay{Date: date, Count: counts[date]})
+	}
+	return out
+}

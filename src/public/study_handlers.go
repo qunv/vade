@@ -15,6 +15,10 @@ type learningPreferencesPatchRequest struct {
 	PreferredPronunciationLocale *string  `json:"preferred_pronunciation_locale"`
 	AutoPlayPronunciation        *bool    `json:"auto_play_pronunciation"`
 	DesiredRetention             *float64 `json:"desired_retention"`
+	ProductiveRecallEnabled      *bool    `json:"productive_recall_enabled"`
+	ClozePracticeEnabled         *bool    `json:"cloze_practice_enabled"`
+	ListeningPracticeEnabled     *bool    `json:"listening_practice_enabled"`
+	TypingPracticeEnabled        *bool    `json:"typing_practice_enabled"`
 }
 
 func (s *apiServer) home(c *gin.Context) {
@@ -86,6 +90,8 @@ func (s *apiServer) updateLearningPreferences(c *gin.Context) {
 		PreferredSourceLanguage: source, PreferredTargetLanguage: target,
 		PreferredPronunciationLocale: req.PreferredPronunciationLocale,
 		AutoPlayPronunciation:        req.AutoPlayPronunciation, DesiredRetention: req.DesiredRetention,
+		ProductiveRecallEnabled: req.ProductiveRecallEnabled, ClozePracticeEnabled: req.ClozePracticeEnabled,
+		ListeningPracticeEnabled: req.ListeningPracticeEnabled, TypingPracticeEnabled: req.TypingPracticeEnabled,
 	})
 	if err != nil {
 		if !writeDomainError(c, err) {
@@ -100,5 +106,7 @@ func learningPreferencesResponse(p model.LearningPreferences) gin.H {
 	return gin.H{"new_cards_per_day": p.NewCardsPerDay, "review_goal_per_day": p.ReviewGoalPerDay,
 		"preferred_source_language": p.PreferredSourceLanguage, "preferred_target_language": p.PreferredTargetLanguage,
 		"preferred_pronunciation_locale": p.PreferredPronunciationLocale, "auto_play_pronunciation": p.AutoPlayPronunciation,
-		"desired_retention": p.DesiredRetention}
+		"desired_retention":         p.DesiredRetention,
+		"productive_recall_enabled": p.ProductiveRecallEnabled, "cloze_practice_enabled": p.ClozePracticeEnabled,
+		"listening_practice_enabled": p.ListeningPracticeEnabled, "typing_practice_enabled": p.TypingPracticeEnabled}
 }

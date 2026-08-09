@@ -10,6 +10,10 @@ type LearningPreferences struct {
 	PreferredPronunciationLocale string
 	AutoPlayPronunciation        bool
 	DesiredRetention             float64
+	ProductiveRecallEnabled      bool
+	ClozePracticeEnabled         bool
+	ListeningPracticeEnabled     bool
+	TypingPracticeEnabled        bool
 }
 
 type LearningPreferencesPatch struct {
@@ -20,6 +24,10 @@ type LearningPreferencesPatch struct {
 	PreferredPronunciationLocale *string
 	AutoPlayPronunciation        *bool
 	DesiredRetention             *float64
+	ProductiveRecallEnabled      *bool
+	ClozePracticeEnabled         *bool
+	ListeningPracticeEnabled     *bool
+	TypingPracticeEnabled        *bool
 }
 
 type StudyCounts struct {

@@ -19,13 +19,18 @@ func (r *Repository) GetLearningPreferences(ctx context.Context, userID uuid.UUI
 		PreferredPronunciationLocale string
 		AutoPlayPronunciation        bool
 		DesiredRetention             float64
+		ProductiveRecallEnabled      bool
+		ClozePracticeEnabled         bool
+		ListeningPracticeEnabled     bool
+		TypingPracticeEnabled        bool
 	}
 	var found row
 	q := r.db.WithContext(ctx).Raw(`
 		SELECT new_cards_per_day, review_goal_per_day,
 		       preferred_source_language, preferred_target_language,
 		       preferred_pronunciation_locale, auto_play_pronunciation,
-		       desired_retention
+		       desired_retention, productive_recall_enabled, cloze_practice_enabled,
+		       listening_practice_enabled, typing_practice_enabled
 		FROM vocab.learning_preferences
 		WHERE user_id=?`, userID).Scan(&found)
 	if q.Error != nil {
@@ -40,6 +45,8 @@ func (r *Repository) GetLearningPreferences(ctx context.Context, userID uuid.UUI
 		PreferredTargetLanguage:      model.LanguageCode(found.PreferredTargetLanguage),
 		PreferredPronunciationLocale: found.PreferredPronunciationLocale,
 		AutoPlayPronunciation:        found.AutoPlayPronunciation, DesiredRetention: found.DesiredRetention,
+		ProductiveRecallEnabled: found.ProductiveRecallEnabled, ClozePracticeEnabled: found.ClozePracticeEnabled,
+		ListeningPracticeEnabled: found.ListeningPracticeEnabled, TypingPracticeEnabled: found.TypingPracticeEnabled,
 	}, true, nil
 }
 
@@ -48,8 +55,9 @@ func (r *Repository) UpsertLearningPreferences(ctx context.Context, userID uuid.
 		if err := tx.Exec(`
 			INSERT INTO vocab.learning_preferences
 			  (user_id,new_cards_per_day,review_goal_per_day,preferred_source_language,
-			   preferred_target_language,preferred_pronunciation_locale,auto_play_pronunciation,desired_retention)
-			VALUES (?,?,?,?,?,?,?,?)
+			   preferred_target_language,preferred_pronunciation_locale,auto_play_pronunciation,desired_retention,
+			   productive_recall_enabled,cloze_practice_enabled,listening_practice_enabled,typing_practice_enabled)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT (user_id) DO UPDATE SET
 			  new_cards_per_day=EXCLUDED.new_cards_per_day,
 			  review_goal_per_day=EXCLUDED.review_goal_per_day,
@@ -58,8 +66,13 @@ func (r *Repository) UpsertLearningPreferences(ctx context.Context, userID uuid.
 			  preferred_pronunciation_locale=EXCLUDED.preferred_pronunciation_locale,
 			  auto_play_pronunciation=EXCLUDED.auto_play_pronunciation,
 			  desired_retention=EXCLUDED.desired_retention,
+			  productive_recall_enabled=EXCLUDED.productive_recall_enabled,
+			  cloze_practice_enabled=EXCLUDED.cloze_practice_enabled,
+			  listening_practice_enabled=EXCLUDED.listening_practice_enabled,
+			  typing_practice_enabled=EXCLUDED.typing_practice_enabled,
 			  updated_at=now()`, userID, p.NewCardsPerDay, p.ReviewGoalPerDay, p.PreferredSourceLanguage,
-			p.PreferredTargetLanguage, p.PreferredPronunciationLocale, p.AutoPlayPronunciation, p.DesiredRetention).Error; err != nil {
+			p.PreferredTargetLanguage, p.PreferredPronunciationLocale, p.AutoPlayPronunciation, p.DesiredRetention,
+			p.ProductiveRecallEnabled, p.ClozePracticeEnabled, p.ListeningPracticeEnabled, p.TypingPracticeEnabled).Error; err != nil {
 			return err
 		}
 		return tx.Exec(`UPDATE vocab.srs_profiles SET desired_retention=?,updated_at=now() WHERE user_id=? AND is_default=true`, p.DesiredRetention, userID).Error

@@ -27,6 +27,7 @@ const (
 	errInvalidLearning      = "VOCAB_INVALID_LEARNING_PREFERENCES"
 	errInvalidLibrary       = "VOCAB_INVALID_LIBRARY_REQUEST"
 	errLibraryConflict      = "VOCAB_LIBRARY_CONFLICT"
+	errInvalidProgress      = "VOCAB_INVALID_PROGRESS_REQUEST"
 )
 
 type captureRequest struct {
@@ -311,6 +312,8 @@ func writeDomainError(c *gin.Context, err error) bool {
 		status, code = 404, errReviewNotFound
 	case errors.Is(err, vocabrepo.ErrScheduleConflict):
 		status, code = 409, errScheduleConflict
+	case errors.Is(err, vocabapp.ErrInvalidProgressRequest):
+		status, code = 400, errInvalidProgress
 	case errors.Is(err, vocabapp.ErrInvalidLibraryRequest):
 		status, code = 400, errInvalidLibrary
 	case errors.Is(err, vocabrepo.ErrLibraryConflict):

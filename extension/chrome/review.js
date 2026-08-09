@@ -6,6 +6,7 @@ let currentSession = null;
 let reviewStartedAt = performance.now();
 let firstExposure = false;
 let hintUsed = false;
+let learningPreferences = null;
 
 $("back-home").addEventListener("click", goHome);
 $("empty-home").addEventListener("click", goHome);
@@ -78,6 +79,7 @@ await loadCard();
 
 async function loadCard() {
   hideAllPanels();
+  if (!learningPreferences) learningPreferences = await send("learning.preferences.get").catch(() => ({}));
   currentCard = await send("review.current");
   currentSession = await send("review.session.status");
   updateProgress(currentSession);
@@ -113,6 +115,7 @@ async function loadCard() {
   $("example-translation").hidden = !currentCard.example_translation;
   $("status").textContent = firstExposure ? "First exposure" : `Schedule v${currentCard.schedule_version}`;
   if (firstExposure) revealHint(true);
+  if (learningPreferences?.auto_play_pronunciation) speakCurrentWord();
   await loadPreviews();
 }
 
@@ -205,7 +208,7 @@ function speakCurrentWord() {
   if (!currentCard?.display_text || !globalThis.speechSynthesis) return;
   speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(currentCard.display_text);
-  utterance.lang = currentCard.source_language === "en" ? "en-US" : currentCard.source_language || "en-US";
+  utterance.lang = currentCard.source_language === "en" ? (learningPreferences?.preferred_pronunciation_locale || "en-US") : currentCard.source_language || "en-US";
   speechSynthesis.speak(utterance);
 }
 
