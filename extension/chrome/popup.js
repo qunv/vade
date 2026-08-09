@@ -21,7 +21,7 @@ settingsForm.addEventListener("submit", async (event) => {
       const granted = await chrome.permissions.request({ origins: [pattern] });
       if (!granted) throw new Error("API host permission was not granted");
     }
-    await send("settings.save", { settings: { apiBaseUrl, sourceLanguage: $("source-language").value, translationLanguage: $("translation-language").value } });
+    await send("settings.save", { settings: { apiBaseUrl, sourceLanguage: $("source-language").value, translationLanguage: $("translation-language").value, savePageUrl: $("save-page-url").checked, savePageTitle: $("save-page-title").checked, saveContext: $("save-context").checked } });
     showMessage("Settings saved", "success");
   });
 });
@@ -122,6 +122,9 @@ async function loadSettings() {
   $("api-base-url").value = settings.apiBaseUrl;
   $("source-language").value = settings.sourceLanguage;
   $("translation-language").value = settings.translationLanguage;
+  $("save-page-url").checked = settings.savePageUrl !== false;
+  $("save-page-title").checked = settings.savePageTitle !== false;
+  $("save-context").checked = settings.saveContext !== false;
 }
 
 async function refreshAuthUI() {

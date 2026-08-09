@@ -1176,13 +1176,13 @@ Minimum expectations:
 
 Preserve current token handling in `chrome.storage.session`.
 
-Add explicit settings for context retention:
+Capture retention controls are implemented as browser-local settings:
 
 - Save page URL: on/off;
 - Save page title: on/off;
 - Save surrounding context: on/off.
 
-The default can remain useful, but users should understand what leaves the browser when an external enrichment provider is enabled.
+Filtering happens before the capture payload enters the persistent outbox. When surrounding context is disabled, the service worker also skips DOM context extraction and clears anchor offsets. Defaults remain enabled for continuity, but the production privacy/store disclosure must explain what leaves the browser when these options or external enrichment are used.
 
 Enrichment adapters should receive the minimum necessary data. A plain dictionary lookup may need only the term/language pair; contextual sense ranking may optionally send the sentence depending on provider/privacy mode.
 

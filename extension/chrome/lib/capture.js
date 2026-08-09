@@ -6,6 +6,21 @@ export function inferItemType(text) {
   return normalizeSelectedText(text).includes(" ") ? "PHRASE" : "WORD";
 }
 
+export function applyCapturePrivacy(source = {}, settings = {}) {
+  const savePageUrl = settings.savePageUrl !== false;
+  const savePageTitle = settings.savePageTitle !== false;
+  const saveContext = settings.saveContext !== false;
+  return {
+    ...source,
+    pageUrl: savePageUrl ? source.pageUrl ?? null : null,
+    pageTitle: savePageTitle ? source.pageTitle ?? null : null,
+    contextSentence: saveContext ? source.contextSentence ?? null : null,
+    contextBefore: saveContext ? source.contextBefore ?? null : null,
+    contextAfter: saveContext ? source.contextAfter ?? null : null,
+    anchorData: saveContext ? source.anchorData || {} : {}
+  };
+}
+
 export function buildCapturePayload({
   text,
   sourceLanguage,

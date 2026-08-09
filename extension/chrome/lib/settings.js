@@ -21,7 +21,10 @@ export async function saveSettings(settings, storage = chrome.storage.local) {
   const next = {
     apiBaseUrl: normalizeApiBaseUrl(settings.apiBaseUrl),
     sourceLanguage: String(settings.sourceLanguage || "").trim().toLowerCase(),
-    translationLanguage: String(settings.translationLanguage || "").trim().toLowerCase()
+    translationLanguage: String(settings.translationLanguage || "").trim().toLowerCase(),
+    savePageUrl: settings.savePageUrl !== false,
+    savePageTitle: settings.savePageTitle !== false,
+    saveContext: settings.saveContext !== false
   };
   if (!next.sourceLanguage || !next.translationLanguage) {
     throw new Error("Source and translation languages are required");

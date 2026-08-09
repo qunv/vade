@@ -15,7 +15,10 @@ export const STORAGE = Object.freeze({
 export const DEFAULT_SETTINGS = Object.freeze({
   apiBaseUrl: "http://localhost:18081",
   sourceLanguage: "en",
-  translationLanguage: "vi"
+  translationLanguage: "vi",
+  savePageUrl: true,
+  savePageTitle: true,
+  saveContext: true
 });
 
 export const MENU_CAPTURE_SELECTION = "vade-capture-selection";

@@ -24,6 +24,8 @@ The full app also offers productive recall, cloze, listening and optional typing
 
 Authentication tokens are stored only in `chrome.storage.session`; passwords are never persisted. Capture retry entries are stored per idempotency key in `chrome.storage.local`, and storage access is restricted to trusted extension contexts where Chrome supports `setAccessLevel`.
 
+Capture Privacy settings independently control whether web captures retain the page URL, page title, and surrounding context. These controls are applied before a payload is written to the local capture outbox; disabling context also prevents the service worker from reading surrounding DOM text for that capture.
+
 ## Review delivery
 
 The extension never calculates a spaced-repetition interval. The API remains authoritative for `due_at` and `notify_at`:

@@ -122,8 +122,12 @@ try {
   await appPage.waitForSelector("#full-settings");
   await appPage.$eval('[name="typing_practice_enabled"]', (el) => { el.checked = true; });
   await appPage.$eval('[name="new_cards_per_day"]', (el) => { el.value = "11"; });
+  await appPage.$eval('[name="save_context"]', (el) => { el.checked = false; });
   await appPage.click('#full-settings button[type="submit"]');
   await appPage.waitForFunction(() => (document.querySelector("#toast")?.textContent || "").includes("Settings saved"));
+  const privacySettings = await appPage.evaluate(async () => (await chrome.storage.local.get("settings")).settings || {});
+  assert(privacySettings.saveContext === false && privacySettings.savePageUrl === true && privacySettings.savePageTitle === true, `privacy settings were not persisted: ${JSON.stringify(privacySettings)}`);
+  console.log(`capture_privacy_settings=PASS ${JSON.stringify({ savePageUrl: privacySettings.savePageUrl, savePageTitle: privacySettings.savePageTitle, saveContext: privacySettings.saveContext })}`);
   await appPage.evaluate(() => { location.hash = "#/library"; });
   await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
   await appPage.evaluate((expected) => {

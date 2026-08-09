@@ -105,6 +105,11 @@ input:focus,textarea:focus { border-color:#9c97ff; background:#fff; box-shadow:0
 .settings-header h2 { margin-bottom: 4px; }
 .settings-header p { margin: 0; max-width: 245px; color: var(--muted); font-size: 10.5px; line-height: 1.45; }
 .settings-view .settings-form { padding: 0; border-top: 0; }
+.privacy-options { display:grid; gap:8px; margin:2px 0 0; padding:11px; border:1px solid var(--border); border-radius:11px; }
+.privacy-options legend { padding:0 4px; color:var(--muted); font-size:9.5px; font-weight:800; }
+.privacy-options label { display:flex; align-items:flex-start; gap:8px; color:var(--text); }
+.privacy-options input[type="checkbox"] { width:15px; height:15px; flex:0 0 15px; margin-top:2px; padding:0; box-shadow:none; }
+.privacy-options label span { display:grid; gap:2px; }.privacy-options strong { font-size:10px; }.privacy-options small { color:var(--muted); font-size:9px; line-height:1.35; }
 .settings-note { display: flex; gap: 8px; margin-top: 14px; padding: 10px 11px; border-radius: 11px; color: var(--muted); background: #f6f7fa; }
 .settings-note > span { display: grid; place-items: center; width: 18px; height: 18px; flex: 0 0 18px; border-radius: 999px; color: var(--primary); background: var(--primary-soft); font-size: 9px; font-weight: 850; }
 .settings-note p { margin: 0; font-size: 9.3px; line-height: 1.45; }

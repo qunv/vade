@@ -1,5 +1,5 @@
 import { MENU_CAPTURE_SELECTION, STORAGE } from "./lib/constants.js";
-import { buildCapturePayload } from "./lib/capture.js";
+import { applyCapturePrivacy, buildCapturePayload } from "./lib/capture.js";
 import {
   authStatus,
   getDueReviews,
@@ -191,7 +191,7 @@ async function captureFromSelection(info, tab) {
     anchorData: { frame_id: info.frameId ?? 0 }
   };
 
-  if (tab?.id && isScriptableURL(tab.url)) {
+  if (settings.saveContext !== false && tab?.id && isScriptableURL(tab.url)) {
     try {
       const [result] = await chrome.scripting.executeScript({
         target: { tabId: tab.id, frameIds: info.frameId != null ? [info.frameId] : undefined },
@@ -203,16 +203,19 @@ async function captureFromSelection(info, tab) {
     }
   }
 
+  const retained = applyCapturePrivacy(page, settings);
   const payload = buildCapturePayload({
     text: info.selectionText,
     sourceLanguage: settings.sourceLanguage,
     translationLanguage: settings.translationLanguage,
     sourceType: "WEB",
     installationId: state[STORAGE.INSTALLATION_ID] || null,
-    pageUrl: page.pageUrl,
-    pageTitle: page.pageTitle,
-    contextSentence: page.contextSentence,
-    anchorData: page.anchorData,
+    pageUrl: retained.pageUrl,
+    pageTitle: retained.pageTitle,
+    contextSentence: retained.contextSentence,
+    contextBefore: retained.contextBefore,
+    contextAfter: retained.contextAfter,
+    anchorData: retained.anchorData,
     metadata: { extension_version: chrome.runtime.getManifest().version }
   });
   await enqueueCapture(payload);

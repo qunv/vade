@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCapturePayload, inferItemType, normalizeSelectedText } from "../lib/capture.js";
-import { normalizeApiBaseUrl, permissionPatternForBaseUrl } from "../lib/settings.js";
+import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizeSelectedText } from "../lib/capture.js";
+import { normalizeApiBaseUrl, permissionPatternForBaseUrl, saveSettings } from "../lib/settings.js";
 import { unwrapResponse } from "../lib/api.js";
 
 test("capture normalization and type inference", () => {
@@ -16,6 +16,32 @@ test("capture normalization and type inference", () => {
   assert.equal(payload.source_language, "en");
   assert.equal(payload.translation_language, "vi");
   assert.equal(payload.item_type, "WORD");
+});
+
+test("capture privacy strips disabled source metadata before queueing", () => {
+  const source = { pageUrl: "https://example.com/private", pageTitle: "Private page", contextSentence: "Sensitive surrounding text", contextBefore: "before", contextAfter: "after", anchorData: { start_offset: 4, end_offset: 12 } };
+  const filtered = applyCapturePrivacy(source, { savePageUrl: false, savePageTitle: false, saveContext: false });
+  assert.equal(filtered.pageUrl, null);
+  assert.equal(filtered.pageTitle, null);
+  assert.equal(filtered.contextSentence, null);
+  assert.equal(filtered.contextBefore, null);
+  assert.equal(filtered.contextAfter, null);
+  assert.deepEqual(filtered.anchorData, {});
+  const payload = buildCapturePayload({ text: "resilient", sourceLanguage: "en", translationLanguage: "vi", sourceType: "WEB", ...filtered });
+  assert.equal(payload.page_url, null);
+  assert.equal(payload.page_title, null);
+  assert.equal(payload.context_sentence, null);
+  assert.deepEqual(payload.anchor_data, {});
+});
+
+test("capture privacy settings persist with backward-compatible defaults", async () => {
+  const state = {};
+  const storage = { async set(values) { Object.assign(state, structuredClone(values)); } };
+  const saved = await saveSettings({ apiBaseUrl: "https://api.example.com", sourceLanguage: "en", translationLanguage: "vi", savePageUrl: false, savePageTitle: true, saveContext: false }, storage);
+  assert.equal(saved.savePageUrl, false);
+  assert.equal(saved.savePageTitle, true);
+  assert.equal(saved.saveContext, false);
+  assert.equal(state.settings.saveContext, false);
 });
 
 test("API base URL allows HTTPS or localhost HTTP only", () => {
