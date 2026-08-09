@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 	"vade.dev/core/vocab/model"
 	vocabrepo "vade.dev/core/vocab/repo"
 	"vade.dev/core/vocab/srs"
-	"gorm.io/gorm"
 )
 
 func NewReviewRepository(db *gorm.DB) vocabrepo.ReviewRepository {
@@ -23,6 +23,11 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 		CardID              uuid.UUID
 		UserVocabularyID    uuid.UUID
 		DisplayText         string
+		Phonetic            *string
+		PartOfSpeech        *string
+		PrimaryMeaning      *string
+		ExampleSentence     *string
+		ExampleTranslation  *string
 		CustomMeaning       *string
 		ContextSentence     *string
 		SourceLanguage      string
@@ -37,6 +42,11 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 			sc.id AS card_id,
 			uv.id AS user_vocabulary_id,
 			vi.display_text,
+			vi.phonetic,
+			primary_meaning.part_of_speech,
+			primary_meaning.meaning_text AS primary_meaning,
+			primary_meaning.example_sentence,
+			primary_meaning.example_translation,
 			uv.custom_meaning,
 			latest_source.context_sentence,
 			vi.language_code AS source_language,
@@ -48,6 +58,16 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 		JOIN vocab.study_cards sc ON sc.id = rs.card_id AND sc.user_id = rs.user_id
 		JOIN vocab.user_vocabularies uv ON uv.id = sc.user_vocabulary_id AND uv.user_id = sc.user_id
 		JOIN vocab.vocabulary_items vi ON vi.id = uv.vocabulary_item_id
+		LEFT JOIN LATERAL (
+			SELECT vm.part_of_speech, vm.meaning_text, vm.example_sentence, vm.example_translation
+			FROM vocab.vocabulary_meanings vm
+			LEFT JOIN vocab.user_vocabulary_meanings uvm
+				ON uvm.vocabulary_meaning_id = vm.id AND uvm.user_vocabulary_id = uv.id
+			WHERE vm.vocabulary_item_id = vi.id AND vm.meaning_language_code = uv.translation_language_code
+			ORDER BY (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
+			         COALESCE(uvm.selected,false) DESC, vm.position, vm.id
+			LIMIT 1
+		) primary_meaning ON true
 		LEFT JOIN LATERAL (
 			SELECT vs.context_sentence
 			FROM vocab.vocabulary_sources vs
@@ -71,6 +91,11 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 			CardID:              row.CardID,
 			UserVocabularyID:    row.UserVocabularyID,
 			DisplayText:         row.DisplayText,
+			Phonetic:            row.Phonetic,
+			PartOfSpeech:        row.PartOfSpeech,
+			PrimaryMeaning:      row.PrimaryMeaning,
+			ExampleSentence:     row.ExampleSentence,
+			ExampleTranslation:  row.ExampleTranslation,
 			CustomMeaning:       row.CustomMeaning,
 			ContextSentence:     row.ContextSentence,
 			SourceLanguage:      model.LanguageCode(row.SourceLanguage),

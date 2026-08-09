@@ -2,8 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-UP="$ROOT_DIR/src/migrations/vocab/000001_init.up.sql"
-DOWN="$ROOT_DIR/src/migrations/vocab/000001_init.down.sql"
+MIGRATION_DIR="$ROOT_DIR/src/migrations/vocab"
 TMP_DIR="$(mktemp -d /tmp/vade-vocab-migration-test.XXXXXX)"
 SOCKET_DIR="$TMP_DIR/socket"
 DATA_DIR="$TMP_DIR/data"
@@ -34,23 +33,34 @@ createdb -h "$SOCKET_DIR" -p "$PORT" "$DB_NAME"
 psql_cmd=(psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$DB_NAME")
 
 apply_up() {
-  "${psql_cmd[@]}" -f "$UP" >/dev/null
+  local migration
+  for migration in "$MIGRATION_DIR"/*.up.sql; do
+    "${psql_cmd[@]}" -f "$migration" >/dev/null
+  done
 }
 
 apply_down() {
-  "${psql_cmd[@]}" -f "$DOWN" >/dev/null
+  local migration
+  while IFS= read -r migration; do
+    "${psql_cmd[@]}" -f "$migration" >/dev/null
+  done < <(find "$MIGRATION_DIR" -maxdepth 1 -name '*.down.sql' -print | sort -r)
 }
 
 assert_up() {
-  local table_count due_index_count
+  local table_count due_index_count enrichment_table_count
   table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab';")"
   due_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname = 'vocab' AND indexname = 'review_schedules_due_idx';")"
-  [[ "$table_count" == "16" ]] || {
-    echo "expected 16 vocab tables, got $table_count" >&2
+  enrichment_table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab' AND table_name IN ('vocabulary_pronunciations','user_vocabulary_meanings','vocabulary_enrichments','enrichment_jobs');")"
+  [[ "$table_count" == "20" ]] || {
+    echo "expected 20 vocab tables, got $table_count" >&2
     exit 1
   }
   [[ "$due_index_count" == "1" ]] || {
     echo "expected review_schedules_due_idx" >&2
+    exit 1
+  }
+  [[ "$enrichment_table_count" == "4" ]] || {
+    echo "expected lexical enrichment tables" >&2
     exit 1
   }
 }

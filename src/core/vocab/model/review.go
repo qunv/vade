@@ -11,6 +11,11 @@ type DueCard struct {
 	CardID              uuid.UUID
 	UserVocabularyID    uuid.UUID
 	DisplayText         string
+	Phonetic            *string
+	PartOfSpeech        *string
+	PrimaryMeaning      *string
+	ExampleSentence     *string
+	ExampleTranslation  *string
 	CustomMeaning       *string
 	ContextSentence     *string
 	SourceLanguage      LanguageCode

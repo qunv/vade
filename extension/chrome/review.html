@@ -35,12 +35,15 @@
 
       <div class="prompt-zone">
         <h1 id="prompt"></h1>
+        <div class="pronunciation-row"><span id="phonetic"></span><button id="speak" type="button" class="speak-button" aria-label="Play pronunciation">🔊</button></div>
         <p id="context" class="context" hidden></p>
       </div>
 
       <div id="answer-area" class="answer" hidden>
         <span class="eyebrow">Meaning</span>
         <p id="meaning"></p>
+        <p id="example" class="answer-example" hidden></p>
+        <p id="example-translation" class="answer-example translation" hidden></p>
       </div>
 
       <button id="reveal" type="button" class="reveal-button">

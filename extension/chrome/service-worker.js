@@ -5,7 +5,10 @@ import {
   getDueReviews,
   getNextDue,
   getVocabulary,
+  getVocabularyDetail,
   registerClient,
+  retryVocabularyEnrichment,
+  selectVocabularyMeanings,
   sendCapture,
   sendReview,
   signIn,
@@ -102,6 +105,12 @@ async function handleMessage(message) {
       return getOutboxStatus();
     case "vocabulary.list":
       return getVocabulary(message.limit || 100);
+    case "vocabulary.detail":
+      return getVocabularyDetail(message.id);
+    case "vocabulary.enrich":
+      return retryVocabularyEnrichment(message.id);
+    case "vocabulary.meanings.select":
+      return selectVocabularyMeanings(message.id, message.meanings || []);
     case "outbox.status":
       return getCombinedOutboxStatus();
     case "outbox.flush":

@@ -112,6 +112,10 @@ type UserVocabulary struct {
 	SourceLanguage      LanguageCode
 	TranslationLanguage LanguageCode
 	ItemType            VocabularyItemType
+	Phonetic            *string
+	PrimaryMeaning      *string
+	PartOfSpeech        *string
+	EnrichmentStatus    EnrichmentStatus
 	CustomMeaning       *string
 	PersonalNote        *string
 	SaveCount           int

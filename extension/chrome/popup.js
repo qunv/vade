@@ -65,6 +65,11 @@ $("open-words").addEventListener("click", async () => {
 
 $("open-settings").addEventListener("click", showSettingsView);
 
+$("open-app").addEventListener("click", async () => {
+  await chrome.tabs.create({ url: chrome.runtime.getURL("app.html#/library") });
+  window.close();
+});
+
 $("close-settings").addEventListener("click", async () => {
   $("settings-panel").hidden = true;
   const auth = await refreshAuthUI();

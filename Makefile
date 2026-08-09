@@ -16,10 +16,10 @@ db-down:
 
 db-init:
 	psql -X -v ON_ERROR_STOP=1 "$(DATABASE_URL)" -f src/migrations/auth/000001_init.up.sql
-	psql -X -v ON_ERROR_STOP=1 "$(DATABASE_URL)" -f src/migrations/vocab/000001_init.up.sql
+	DATABASE_URL="$(DATABASE_URL)" bash scripts/apply-vocab-migrations.sh
 
 migrate-up:
-	psql -X -v ON_ERROR_STOP=1 "$(DATABASE_URL)" -f src/migrations/vocab/000001_init.up.sql
+	DATABASE_URL="$(DATABASE_URL)" bash scripts/apply-vocab-migrations.sh
 
 migrate-down:
 	psql -X -v ON_ERROR_STOP=1 "$(DATABASE_URL)" -f src/migrations/vocab/000001_init.down.sql
@@ -28,7 +28,7 @@ test-core:
 	cd src/core && go test ./vocab/... && go vet ./vocab/...
 
 test-adapter:
-	cd src/adapter && go test ./pg/vocab ./srs/fsrs && go vet ./pg/vocab ./srs/fsrs
+	cd src/adapter && go test ./enrich/free ./pg/vocab ./srs/fsrs && go vet ./enrich/free ./pg/vocab ./srs/fsrs
 
 test-public:
 	cd src/public && go test ./... && go vet ./...

@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 	"vade.dev/core/vocab/model"
 	vocabrepo "vade.dev/core/vocab/repo"
-	"gorm.io/gorm"
 )
 
 const (
@@ -75,6 +75,24 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 				updated_at = now()
 			RETURNING id, save_count`
 		if err := tx.Raw(q, userID, item.ID, capture.TranslationLanguage, capture.CustomMeaning, capture.PersonalNote, capture.CapturedAt, capture.CapturedAt).Scan(&owned).Error; err != nil {
+			return err
+		}
+
+		q = `
+			INSERT INTO vocab.vocabulary_enrichments
+				(vocabulary_item_id, translation_language_code, status, enrichment_version)
+			VALUES (?, ?, 'PENDING', 1)
+			ON CONFLICT (vocabulary_item_id, translation_language_code) DO NOTHING`
+		if err := tx.Exec(q, item.ID, capture.TranslationLanguage).Error; err != nil {
+			return err
+		}
+
+		q = `
+			INSERT INTO vocab.enrichment_jobs
+				(vocabulary_item_id, translation_language_code, job_type, enrichment_version, status, next_attempt_at)
+			VALUES (?, ?, 'LEXICAL', 1, 'PENDING', now())
+			ON CONFLICT (vocabulary_item_id, translation_language_code, job_type, enrichment_version) DO NOTHING`
+		if err := tx.Exec(q, item.ID, capture.TranslationLanguage).Error; err != nil {
 			return err
 		}
 
@@ -162,6 +180,10 @@ func (r *Repository) ListUserVocabulary(ctx context.Context, userID uuid.UUID, l
 		SourceLanguage      string
 		TranslationLanguage string
 		ItemType            string
+		Phonetic            *string
+		PrimaryMeaning      *string
+		PartOfSpeech        *string
+		EnrichmentStatus    *string
 		CustomMeaning       *string
 		PersonalNote        *string
 		SaveCount           int
@@ -180,6 +202,10 @@ func (r *Repository) ListUserVocabulary(ctx context.Context, userID uuid.UUID, l
 			vi.language_code AS source_language,
 			uv.translation_language_code AS translation_language,
 			vi.item_type,
+			vi.phonetic,
+			primary_meaning.meaning_text AS primary_meaning,
+			primary_meaning.part_of_speech,
+			ve.status AS enrichment_status,
 			uv.custom_meaning,
 			uv.personal_note,
 			uv.save_count,
@@ -193,6 +219,18 @@ func (r *Repository) ListUserVocabulary(ctx context.Context, userID uuid.UUID, l
 			ON sc.user_vocabulary_id = uv.id AND sc.user_id = uv.user_id AND sc.card_type = ?
 		LEFT JOIN vocab.review_schedules rs
 			ON rs.card_id = sc.id AND rs.user_id = uv.user_id
+		LEFT JOIN vocab.vocabulary_enrichments ve
+			ON ve.vocabulary_item_id = vi.id AND ve.translation_language_code = uv.translation_language_code
+		LEFT JOIN LATERAL (
+			SELECT vm.meaning_text, vm.part_of_speech
+			FROM vocab.vocabulary_meanings vm
+			LEFT JOIN vocab.user_vocabulary_meanings uvm
+				ON uvm.vocabulary_meaning_id = vm.id AND uvm.user_vocabulary_id = uv.id
+			WHERE vm.vocabulary_item_id = vi.id AND vm.meaning_language_code = uv.translation_language_code
+			ORDER BY (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
+			         COALESCE(uvm.selected,false) DESC, vm.position, vm.id
+			LIMIT 1
+		) primary_meaning ON true
 		WHERE uv.user_id = ? AND uv.status = 'ACTIVE'
 			AND (?::timestamptz IS NULL OR (uv.last_saved_at, uv.id) < (?::timestamptz, ?::uuid))
 		ORDER BY uv.last_saved_at DESC, uv.id DESC
@@ -221,6 +259,10 @@ func (r *Repository) ListUserVocabulary(ctx context.Context, userID uuid.UUID, l
 			SourceLanguage:      model.LanguageCode(r.SourceLanguage),
 			TranslationLanguage: model.LanguageCode(r.TranslationLanguage),
 			ItemType:            model.VocabularyItemType(r.ItemType),
+			Phonetic:            r.Phonetic,
+			PrimaryMeaning:      r.PrimaryMeaning,
+			PartOfSpeech:        r.PartOfSpeech,
+			EnrichmentStatus:    enrichmentStatusOrPending(r.EnrichmentStatus),
 			CustomMeaning:       r.CustomMeaning,
 			PersonalNote:        r.PersonalNote,
 			SaveCount:           r.SaveCount,
@@ -322,6 +364,13 @@ func (r *Repository) findCapture(ctx context.Context, db *gorm.DB, userID, clien
 		SaveCount:        found.SaveCount,
 		CapturedAt:       found.CapturedAt.UTC(),
 	}, true, nil
+}
+
+func enrichmentStatusOrPending(value *string) model.EnrichmentStatus {
+	if value == nil || *value == "" {
+		return model.EnrichmentPending
+	}
+	return model.EnrichmentStatus(*value)
 }
 
 func cursorTime(cursor *model.VocabularyCursor) any {

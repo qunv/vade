@@ -2,6 +2,8 @@ const $ = (id) => document.getElementById(id);
 let currentCard = null;
 let reviewStartedAt = performance.now();
 
+$("speak").addEventListener("click", () => speakCurrentWord());
+
 $("reveal").addEventListener("click", () => {
   $("answer-area").hidden = false;
   $("ratings").hidden = false;
@@ -81,12 +83,26 @@ async function loadCard() {
   $("ratings").hidden = true;
   $("reveal").hidden = false;
   $("prompt").textContent = currentCard.display_text || "Vocabulary";
+  $("phonetic").textContent = currentCard.phonetic || "";
+  $("speak").hidden = !currentCard.display_text;
   $("language-pair").textContent = `${currentCard.source_language || ""} → ${currentCard.translation_language || ""}`;
   const context = currentCard.context_sentence || "";
   $("context").textContent = context;
   $("context").hidden = !context;
-  $("meaning").textContent = currentCard.custom_meaning || "No custom meaning saved for this item.";
+  $("meaning").textContent = currentCard.custom_meaning || currentCard.primary_meaning || "Meaning is still being enriched.";
+  $("example").textContent = currentCard.example_sentence || "";
+  $("example").hidden = !currentCard.example_sentence;
+  $("example-translation").textContent = currentCard.example_translation || "";
+  $("example-translation").hidden = !currentCard.example_translation;
   $("status").textContent = `Schedule v${currentCard.schedule_version}`;
+}
+
+function speakCurrentWord() {
+  if (!currentCard?.display_text || !globalThis.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(currentCard.display_text);
+  utterance.lang = currentCard.source_language === "en" ? "en-US" : currentCard.source_language || "en-US";
+  speechSynthesis.speak(utterance);
 }
 
 function showEmpty(message) {

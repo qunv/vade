@@ -1,0 +1,112 @@
+package main
+
+import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"vade.dev/core/vocab/model"
+)
+
+type meaningSelectionRequest struct {
+	Meanings []struct {
+		ID        string `json:"id" binding:"required"`
+		Selected  bool   `json:"selected"`
+		IsPrimary bool   `json:"is_primary"`
+	} `json:"meanings" binding:"required"`
+}
+
+func (s *apiServer) getVocabularyDetail(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		writeError(c, 400, errInvalidLexical)
+		return
+	}
+	detail, err := s.lexical.Detail(c, currentUser(c), id)
+	if err != nil {
+		if !writeDomainError(c, err) {
+			writeError(c, 500, "Internal error")
+		}
+		return
+	}
+	writeOK(c, vocabularyDetailResponse(detail))
+}
+
+func (s *apiServer) retryVocabularyEnrichment(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		writeError(c, 400, errInvalidLexical)
+		return
+	}
+	if err := s.lexical.Retry(c, currentUser(c), id); err != nil {
+		if !writeDomainError(c, err) {
+			writeError(c, 500, "Internal error")
+		}
+		return
+	}
+	writeOK(c, gin.H{"status": model.EnrichmentPending})
+}
+
+func (s *apiServer) selectVocabularyMeanings(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		writeError(c, 400, errInvalidLexical)
+		return
+	}
+	var req meaningSelectionRequest
+	if c.ShouldBindJSON(&req) != nil {
+		writeError(c, 400, errInvalidLexical)
+		return
+	}
+	selections := make([]model.MeaningSelection, 0, len(req.Meanings))
+	for _, item := range req.Meanings {
+		meaningID, parseErr := uuid.Parse(item.ID)
+		if parseErr != nil {
+			writeError(c, 400, errInvalidLexical)
+			return
+		}
+		selections = append(selections, model.MeaningSelection{MeaningID: meaningID, Selected: item.Selected, IsPrimary: item.IsPrimary})
+	}
+	if err := s.lexical.SelectMeanings(c, currentUser(c), id, selections); err != nil {
+		if !writeDomainError(c, err) {
+			writeError(c, 500, "Internal error")
+		}
+		return
+	}
+	detail, err := s.lexical.Detail(c, currentUser(c), id)
+	if err != nil {
+		if !writeDomainError(c, err) {
+			writeError(c, 500, "Internal error")
+		}
+		return
+	}
+	writeOK(c, vocabularyDetailResponse(detail))
+}
+
+func vocabularyDetailResponse(detail model.VocabularyDetail) gin.H {
+	pronunciations := make([]gin.H, 0, len(detail.Pronunciations))
+	for _, p := range detail.Pronunciations {
+		pronunciations = append(pronunciations, gin.H{"id": p.ID.String(), "locale": p.Locale, "system": p.System, "phonetic": p.Phonetic, "audio_url": p.AudioURL, "source_name": p.SourceName, "is_primary": p.IsPrimary})
+	}
+	meanings := make([]gin.H, 0, len(detail.Meanings))
+	for _, m := range detail.Meanings {
+		meanings = append(meanings, gin.H{"id": m.ID.String(), "meaning_language": m.MeaningLanguage, "part_of_speech": m.PartOfSpeech, "meaning_text": m.MeaningText, "definition_text": m.DefinitionText, "example_sentence": m.ExampleSentence, "example_translation": m.ExampleTranslation, "source_name": m.SourceName, "position": m.Position, "is_verified": m.IsVerified, "selected": m.Selected, "is_primary": m.IsPrimary})
+	}
+	contexts := make([]gin.H, 0, len(detail.Contexts))
+	for _, x := range detail.Contexts {
+		contexts = append(contexts, gin.H{"id": x.ID.String(), "source_type": x.SourceType, "page_url": x.PageURL, "page_title": x.PageTitle, "captured_text": x.CapturedText, "context_sentence": x.ContextSentence, "captured_at": x.CapturedAt.UTC().Format(time.RFC3339Nano)})
+	}
+	item := gin.H{"id": detail.VocabularyItemID.String(), "display_text": detail.DisplayText, "normalized_text": detail.NormalizedText, "lemma": detail.Lemma, "item_type": detail.ItemType, "language": detail.SourceLanguage, "pronunciations": pronunciations}
+	out := gin.H{"id": detail.ID.String(), "item": item, "translation_language": detail.TranslationLanguage, "meanings": meanings, "custom_meaning": detail.CustomMeaning, "personal_note": detail.PersonalNote, "save_count": detail.SaveCount, "first_saved_at": detail.FirstSavedAt.UTC().Format(time.RFC3339Nano), "last_saved_at": detail.LastSavedAt.UTC().Format(time.RFC3339Nano), "contexts": contexts, "enrichment": gin.H{"status": detail.Enrichment.Status, "version": detail.Enrichment.EnrichmentVersion, "provider": detail.Enrichment.Provider, "last_error_code": detail.Enrichment.LastErrorCode, "last_attempt_at": formatTimePtr(detail.Enrichment.LastAttemptAt), "completed_at": formatTimePtr(detail.Enrichment.CompletedAt)}}
+	if detail.CardID != nil {
+		out["learning"] = gin.H{"card_id": detail.CardID.String(), "due_at": formatTimePtr(detail.DueAt), "schedule_version": detail.ScheduleVersion}
+	}
+	return out
+}
+
+func formatTimePtr(value *time.Time) any {
+	if value == nil {
+		return nil
+	}
+	return value.UTC().Format(time.RFC3339Nano)
+}

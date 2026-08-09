@@ -1,0 +1,136 @@
+package model
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type EnrichmentStatus string
+
+const (
+	EnrichmentPending         EnrichmentStatus = "PENDING"
+	EnrichmentReady           EnrichmentStatus = "READY"
+	EnrichmentPartial         EnrichmentStatus = "PARTIAL"
+	EnrichmentFailedRetryable EnrichmentStatus = "FAILED_RETRYABLE"
+	EnrichmentFailedFinal     EnrichmentStatus = "FAILED_FINAL"
+)
+
+type VocabularyPronunciation struct {
+	ID         uuid.UUID
+	Locale     string
+	System     string
+	Phonetic   string
+	AudioURL   *string
+	SourceName *string
+	IsPrimary  bool
+}
+
+type VocabularyMeaning struct {
+	ID                 uuid.UUID
+	MeaningLanguage    LanguageCode
+	PartOfSpeech       *string
+	MeaningText        string
+	DefinitionText     *string
+	ExampleSentence    *string
+	ExampleTranslation *string
+	SourceName         *string
+	SourceReference    *string
+	Position           int
+	IsVerified         bool
+	Metadata           []byte
+	Selected           bool
+	IsPrimary          bool
+}
+
+type VocabularyContext struct {
+	ID              uuid.UUID
+	SourceType      CaptureSourceType
+	PageURL         *string
+	PageTitle       *string
+	CapturedText    string
+	ContextSentence *string
+	CapturedAt      time.Time
+}
+
+type VocabularyEnrichment struct {
+	Status            EnrichmentStatus
+	EnrichmentVersion int
+	Provider          *string
+	LastErrorCode     *string
+	LastAttemptAt     *time.Time
+	CompletedAt       *time.Time
+}
+
+type VocabularyDetail struct {
+	ID                  uuid.UUID
+	VocabularyItemID    uuid.UUID
+	DisplayText         string
+	NormalizedText      string
+	Lemma               *string
+	SourceLanguage      LanguageCode
+	TranslationLanguage LanguageCode
+	ItemType            VocabularyItemType
+	CustomMeaning       *string
+	PersonalNote        *string
+	SaveCount           int
+	FirstSavedAt        time.Time
+	LastSavedAt         time.Time
+	Pronunciations      []VocabularyPronunciation
+	Meanings            []VocabularyMeaning
+	Contexts            []VocabularyContext
+	Enrichment          VocabularyEnrichment
+	CardID              *uuid.UUID
+	DueAt               *time.Time
+	ScheduleVersion     *int64
+}
+
+type EnrichmentJob struct {
+	ID                  uuid.UUID
+	VocabularyItemID    uuid.UUID
+	TranslationLanguage LanguageCode
+	DisplayText         string
+	NormalizedText      string
+	SourceLanguage      LanguageCode
+	ItemType            VocabularyItemType
+	ContextSentence     *string
+	EnrichmentVersion   int
+	Attempts            int
+}
+
+type EnrichedPronunciation struct {
+	Locale     string
+	System     string
+	Phonetic   string
+	AudioURL   *string
+	SourceName *string
+	IsPrimary  bool
+}
+
+type EnrichedMeaning struct {
+	PartOfSpeech       *string
+	MeaningText        string
+	DefinitionText     *string
+	ExampleSentence    *string
+	ExampleTranslation *string
+	SourceName         *string
+	SourceReference    *string
+	Position           int
+	IsVerified         bool
+	Metadata           []byte
+}
+
+type EnrichmentResult struct {
+	Lemma           *string
+	PrimaryPhonetic *string
+	Pronunciations  []EnrichedPronunciation
+	Meanings        []EnrichedMeaning
+	Partial         bool
+	Provider        string
+}
+
+type MeaningSelection struct {
+	MeaningID uuid.UUID
+	Selected  bool
+	IsPrimary bool
+}

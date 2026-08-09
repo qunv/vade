@@ -98,6 +98,21 @@ export async function getVocabulary(limit = 100) {
   };
 }
 
+export async function getVocabularyDetail(id) {
+  return apiFetch(`/v1/vocabulary/${encodeURIComponent(id)}`);
+}
+
+export async function retryVocabularyEnrichment(id) {
+  return apiFetch(`/v1/vocabulary/${encodeURIComponent(id)}/enrich`, { method: "POST" });
+}
+
+export async function selectVocabularyMeanings(id, meanings) {
+  return apiFetch(`/v1/vocabulary/${encodeURIComponent(id)}/meanings`, {
+    method: "PATCH",
+    body: JSON.stringify({ meanings })
+  });
+}
+
 export async function getDueReviews(limit = 1) {
   const result = await apiFetch(`/v1/reviews/due?limit=${encodeURIComponent(limit)}`);
   return Array.isArray(result?.items) ? result.items : [];

@@ -22,6 +22,8 @@ const (
 	errScheduleConflict     = "VOCAB_SCHEDULE_CONFLICT"
 	errInvalidReminder      = "VOCAB_INVALID_REMINDER_PREFERENCES"
 	errUnsupportedScheduler = "VOCAB_UNSUPPORTED_SCHEDULER"
+	errInvalidLexical       = "VOCAB_INVALID_LEXICAL_REQUEST"
+	errVocabularyNotFound   = "VOCAB_NOT_FOUND"
 )
 
 type captureRequest struct {
@@ -131,7 +133,7 @@ func (s *apiServer) listVocabulary(c *gin.Context) {
 	}
 	items := make([]gin.H, 0, len(page.Items))
 	for _, item := range page.Items {
-		row := gin.H{"id": item.ID.String(), "vocabulary_item_id": item.VocabularyItemID.String(), "display_text": item.DisplayText, "normalized_text": item.NormalizedText, "source_language": item.SourceLanguage, "translation_language": item.TranslationLanguage, "item_type": item.ItemType, "custom_meaning": item.CustomMeaning, "personal_note": item.PersonalNote, "save_count": item.SaveCount, "last_saved_at": item.LastSavedAt.UTC().Format(time.RFC3339Nano), "schedule_version": item.ScheduleVersion}
+		row := gin.H{"id": item.ID.String(), "vocabulary_item_id": item.VocabularyItemID.String(), "display_text": item.DisplayText, "normalized_text": item.NormalizedText, "source_language": item.SourceLanguage, "translation_language": item.TranslationLanguage, "item_type": item.ItemType, "phonetic": item.Phonetic, "primary_meaning": item.PrimaryMeaning, "part_of_speech": item.PartOfSpeech, "enrichment_status": item.EnrichmentStatus, "custom_meaning": item.CustomMeaning, "personal_note": item.PersonalNote, "save_count": item.SaveCount, "last_saved_at": item.LastSavedAt.UTC().Format(time.RFC3339Nano), "schedule_version": item.ScheduleVersion}
 		if item.CardID != nil {
 			row["card_id"] = item.CardID.String()
 		}
@@ -157,7 +159,7 @@ func (s *apiServer) dueReviews(c *gin.Context) {
 	}
 	items := make([]gin.H, 0, len(cards))
 	for _, card := range cards {
-		items = append(items, gin.H{"card_id": card.CardID.String(), "user_vocabulary_id": card.UserVocabularyID.String(), "display_text": card.DisplayText, "custom_meaning": card.CustomMeaning, "context_sentence": card.ContextSentence, "source_language": card.SourceLanguage, "translation_language": card.TranslationLanguage, "card_type": card.CardType, "due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion})
+		items = append(items, gin.H{"card_id": card.CardID.String(), "user_vocabulary_id": card.UserVocabularyID.String(), "display_text": card.DisplayText, "phonetic": card.Phonetic, "part_of_speech": card.PartOfSpeech, "primary_meaning": card.PrimaryMeaning, "example_sentence": card.ExampleSentence, "example_translation": card.ExampleTranslation, "custom_meaning": card.CustomMeaning, "context_sentence": card.ContextSentence, "source_language": card.SourceLanguage, "translation_language": card.TranslationLanguage, "card_type": card.CardType, "due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion})
 	}
 	writeOK(c, gin.H{"items": items})
 }
@@ -263,6 +265,10 @@ func writeDomainError(c *gin.Context, err error) bool {
 	switch {
 	case errors.Is(err, vocabapp.ErrInvalidCapture), errors.Is(err, vocabrepo.ErrInvalidReference):
 		status, code = 400, errInvalidCapture
+	case errors.Is(err, vocabapp.ErrInvalidLexicalRequest):
+		status, code = 400, errInvalidLexical
+	case errors.Is(err, vocabrepo.ErrVocabularyNotFound):
+		status, code = 404, errVocabularyNotFound
 	case errors.Is(err, vocabrepo.ErrUnsupportedLanguage):
 		status, code = 400, errUnsupportedLanguage
 	case errors.Is(err, vocabapp.ErrInvalidClientRegistration):

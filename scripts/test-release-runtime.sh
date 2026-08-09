@@ -61,7 +61,9 @@ initdb -D "$PGDATA" -A trust >/dev/null
 pg_ctl -D "$PGDATA" -o "-p $PG_PORT -k $PGSOCKET -c listen_addresses=127.0.0.1" -w start >/dev/null
 createdb -h "$PGSOCKET" -p "$PG_PORT" "$DB_NAME"
 psql -X -v ON_ERROR_STOP=1 -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -f "$ROOT_DIR/src/migrations/auth/000001_init.up.sql" >/dev/null
-psql -X -v ON_ERROR_STOP=1 -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -f "$ROOT_DIR/src/migrations/vocab/000001_init.up.sql" >/dev/null
+for migration in "$ROOT_DIR"/src/migrations/vocab/*.up.sql; do
+  psql -X -v ON_ERROR_STOP=1 -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -f "$migration" >/dev/null
+done
 
 cat > "$CONFIG_DIR/default.yaml" <<EOF_CONFIG
 app:

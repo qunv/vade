@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
+	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	freeenrich "vade.dev/adapter/enrich/free"
 	pgvocab "vade.dev/adapter/pg/vocab"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	vocabapp "vade.dev/core/vocab/app"
@@ -30,17 +33,36 @@ func main() {
 	}
 
 	repository := pgvocab.NewRepository(db)
+	lexical := vocabapp.NewLexicalService(repository, freeenrich.NewProvider())
 	server := &apiServer{
 		db:        sqlDB,
 		auth:      newAuthAPI(db, cfg),
 		vocab:     vocabapp.NewVocabularyService(repository),
+		lexical:   lexical,
 		clients:   vocabapp.NewClientService(repository),
 		reviews:   vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
 		reminders: vocabapp.NewReminderService(repository),
 	}
+	go runEnrichmentWorker(lexical)
+
 	address := fmt.Sprintf(":%d", cfg.App.Port)
 	log.Printf("vade API listening on %s", address)
 	if err := newRouter(server).Run(address); err != nil {
 		log.Fatal(err)
+	}
+}
+
+func runEnrichmentWorker(service *vocabapp.LexicalService) {
+	ctx := context.Background()
+	for {
+		processed, err := service.ProcessNext(ctx, time.Now().UTC())
+		if err != nil {
+			log.Printf("lexical enrichment worker: %v", err)
+			time.Sleep(2 * time.Second)
+			continue
+		}
+		if !processed {
+			time.Sleep(2 * time.Second)
+		}
 	}
 }

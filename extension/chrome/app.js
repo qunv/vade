@@ -1,0 +1,252 @@
+import { parseRoute, safeReturnRoute } from "./lib/router.js";
+import { speakText } from "./lib/pronunciation.js";
+
+const view = document.getElementById("view");
+const toast = document.getElementById("toast");
+let toastTimer = null;
+
+window.addEventListener("hashchange", () => void render());
+if (!location.hash) location.hash = "#/home";
+await render();
+
+async function render() {
+  const auth = await send("auth.status").catch(() => ({ authenticated: false }));
+  if (!auth.authenticated) {
+    renderSignIn();
+    setActiveNav("");
+    return;
+  }
+  const route = parseRoute(location.hash);
+  setActiveNav(route.name === "detail" ? "library" : route.name);
+  try {
+    if (route.name === "library") return await renderLibrary();
+    if (route.name === "detail") return await renderDetail(route.id);
+    if (route.name === "review") {
+      location.href = chrome.runtime.getURL("review.html");
+      return;
+    }
+    if (route.name === "progress") return renderPlaceholder("Progress", "Learning analytics will appear here as the next product phase lands.");
+    if (route.name === "settings") return renderPlaceholder("Settings", "Language and learning preferences are still available from the popup while the full settings surface is being expanded.");
+    return await renderHome();
+  } catch (error) {
+    renderError(error);
+  }
+}
+
+function renderSignIn() {
+  view.innerHTML = `
+    <section class="card signin-card">
+      <span class="eyebrow">Welcome back</span>
+      <h1>Continue learning</h1>
+      <p class="muted">Sign in to open your vocabulary library and study data.</p>
+      <form id="app-signin" class="form">
+        <label>Email<input name="email" type="email" autocomplete="username" required></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit">Sign in</button>
+      </form>
+    </section>`;
+  document.getElementById("app-signin").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    try {
+      await send("auth.signin", { email: data.get("email"), password: data.get("password") });
+      showToast("Signed in", "success");
+      await render();
+    } catch (error) {
+      showToast(error.message || String(error), "error");
+    }
+  });
+}
+
+async function renderHome() {
+  const page = await send("vocabulary.list", { limit: 5 });
+  const items = page?.items || [];
+  view.innerHTML = `
+    <header class="page-head"><div><span class="eyebrow">Today</span><h1>Your learning space</h1><p class="muted">Capture quickly, understand the meaning, then review when it matters.</p></div></header>
+    <div class="home-grid">
+      <section class="card hero"><span class="eyebrow">Vocabulary</span><h2>${items.length ? `${items.length}${page?.nextCursor ? "+" : ""} recent words are ready` : "Start with one useful word"}</h2><p class="muted">Open the Library to inspect Vietnamese meanings, pronunciation and the context where you found each word.</p><div class="hero-actions"><a class="primary" href="#/library">Open Library</a><a class="secondary" href="#/review">Review now</a></div></section>
+      <section class="card stat-card"><span class="eyebrow">Recent</span><span class="stat-number">${items.length}</span><p class="muted">shown from your latest saved vocabulary.</p></section>
+    </div>`;
+}
+
+async function renderLibrary() {
+  const page = await send("vocabulary.list", { limit: 100 });
+  const items = page?.items || [];
+  view.innerHTML = `
+    <header class="page-head"><div><span class="eyebrow">Library</span><h1>Saved vocabulary</h1><p class="muted">English → Vietnamese meanings, context and pronunciation in one place.</p></div><button id="library-review" class="primary">Review</button></header>
+    <div class="search-row"><input id="library-search" class="search" type="search" placeholder="Search word, meaning or note" aria-label="Search vocabulary"></div>
+    <div id="library-list" class="word-list"></div>`;
+  document.getElementById("library-review").addEventListener("click", () => { location.hash = "#/review"; });
+  const input = document.getElementById("library-search");
+  input.addEventListener("input", () => renderRows(filterItems(items, input.value)));
+  renderRows(items);
+}
+
+function filterItems(items, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return items;
+  return items.filter((item) => [item.display_text, item.primary_meaning, item.custom_meaning, item.personal_note, item.part_of_speech].filter(Boolean).join(" ").toLowerCase().includes(q));
+}
+
+function renderRows(items) {
+  const list = document.getElementById("library-list");
+  if (!list) return;
+  if (!items.length) {
+    list.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>No vocabulary found</strong><span class="muted">Save a word from the popup or clear your search.</span></section>`;
+    return;
+  }
+  list.replaceChildren(...items.map(buildWordRow));
+}
+
+function buildWordRow(item) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "word-row";
+  const status = String(item.enrichment_status || "PENDING").toLowerCase();
+  const meaning = item.custom_meaning || item.primary_meaning || (status.includes("failed") ? "Meaning unavailable — open to retry" : "Finding Vietnamese meaning…");
+  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span></span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span></span></span><span class="badge ${status === "ready" || status === "partial" ? "ready" : "pending"}">${escapeText(statusLabel(item.enrichment_status))}</span>`;
+  button.querySelector(".word-title").textContent = item.display_text || "Vocabulary";
+  button.querySelector(".phonetic").textContent = item.phonetic || "";
+  button.querySelector(".word-meaning").textContent = meaning;
+  button.addEventListener("click", () => openDetail(item.id));
+  return button;
+}
+
+async function renderDetail(id) {
+  const detail = await send("vocabulary.detail", { id });
+  const item = detail.item || {};
+  const pronunciation = (item.pronunciations || []).find((x) => x.is_primary) || (item.pronunciations || [])[0];
+  const phonetic = pronunciation?.phonetic || "";
+  const returnTo = safeReturnRoute(history.state?.returnTo || sessionStorage.getItem("vade.detail.returnTo"));
+  view.innerHTML = `
+    <div class="detail-top"><button id="detail-back" class="icon-button back" aria-label="Back">←</button><div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><h1>${escapeText(item.display_text || "Vocabulary")}</h1><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">🔊 Pronounce</button></div></div></div>
+    <div class="detail-grid">
+      <div class="stack">
+        <section class="card section-card"><h2>Meanings</h2><div id="meaning-list"></div><div class="section-actions"><button id="save-meanings" class="primary" type="button">Save selected meanings</button></div></section>
+        <section class="card section-card"><h2>Your contexts</h2><div id="context-list"></div></section>
+      </div>
+      <div class="stack">
+        <section class="card section-card"><h2>Lexical enrichment</h2><div id="enrichment-state" class="enrichment-state"></div></section>
+        <section class="card section-card"><h2>Your memory</h2><p class="muted">${escapeText(detail.personal_note || "No personal note yet.")}</p>${detail.custom_meaning ? `<p><strong>Personal meaning</strong><br>${escapeText(detail.custom_meaning)}</p>` : ""}</section>
+        <section class="card section-card"><h2>Learning</h2><p class="muted">${detail.learning?.due_at ? `Next review ${escapeText(formatDate(detail.learning.due_at))}` : "A study card is ready for review."}</p><a class="primary" href="#/review">Review now</a></section>
+      </div>
+    </div>`;
+  document.getElementById("detail-back").addEventListener("click", () => { location.hash = returnTo; });
+  document.getElementById("detail-speak").addEventListener("click", () => speakText(item.display_text, item.language));
+  renderMeanings(detail);
+  renderContexts(detail.contexts || []);
+  renderEnrichment(detail);
+  document.getElementById("save-meanings").addEventListener("click", () => void saveMeaningSelection(id, detail));
+}
+
+function renderMeanings(detail) {
+  const root = document.getElementById("meaning-list");
+  const meanings = detail.meanings || [];
+  if (!meanings.length) {
+    root.innerHTML = `<p class="muted">${String(detail.enrichment?.status || "").startsWith("FAILED") ? "No automatic meaning is available yet. Retry enrichment below." : "Finding Vietnamese meanings…"}</p>`;
+    document.getElementById("save-meanings").hidden = true;
+    return;
+  }
+  root.replaceChildren(...meanings.map((meaning) => {
+    const row = document.createElement("label");
+    row.className = "meaning-item";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox"; checkbox.checked = Boolean(meaning.selected); checkbox.dataset.meaningId = meaning.id; checkbox.className = "meaning-selected";
+    const copy = document.createElement("span"); copy.className = "meaning-copy";
+    const pos = document.createElement("small"); pos.textContent = meaning.part_of_speech || "meaning";
+    const title = document.createElement("strong"); title.textContent = meaning.meaning_text;
+    copy.append(pos, title);
+    if (meaning.definition_text) { const p = document.createElement("p"); p.textContent = meaning.definition_text; copy.append(p); }
+    if (meaning.example_sentence) { const p = document.createElement("p"); p.textContent = `“${meaning.example_sentence}”`; copy.append(p); }
+    if (meaning.example_translation) { const p = document.createElement("p"); p.textContent = meaning.example_translation; copy.append(p); }
+    const radio = document.createElement("input"); radio.type = "radio"; radio.name = "primary-meaning"; radio.checked = Boolean(meaning.is_primary); radio.dataset.meaningId = meaning.id; radio.className = "primary-radio"; radio.title = "Primary meaning";
+    radio.addEventListener("change", () => { checkbox.checked = true; });
+    row.append(checkbox, copy, radio);
+    return row;
+  }));
+}
+
+function renderContexts(contexts) {
+  const root = document.getElementById("context-list");
+  if (!contexts.length) { root.innerHTML = `<p class="muted">No source context was captured.</p>`; return; }
+  root.replaceChildren(...contexts.map((context) => {
+    const card = document.createElement("article"); card.className = "context-card";
+    const p = document.createElement("p"); p.textContent = context.context_sentence || context.captured_text;
+    const meta = document.createElement("small"); meta.textContent = [context.page_title, formatDate(context.captured_at)].filter(Boolean).join(" · ");
+    card.append(p, meta); return card;
+  }));
+}
+
+function renderEnrichment(detail) {
+  const root = document.getElementById("enrichment-state");
+  const status = String(detail.enrichment?.status || "PENDING");
+  const ready = status === "READY" || status === "PARTIAL";
+  root.innerHTML = `<strong>${escapeText(statusLabel(status))}</strong><p>${ready ? "Vietnamese meaning and lexical data are available." : status.startsWith("FAILED") ? "Automatic lookup failed. Your saved word and contexts are safe." : "vade is looking up translation and pronunciation in the background."}</p>${status.startsWith("FAILED") ? '<button id="retry-enrichment" class="secondary" type="button">Retry enrichment</button>' : ""}`;
+  document.getElementById("retry-enrichment")?.addEventListener("click", async () => {
+    try { await send("vocabulary.enrich", { id: detail.id }); showToast("Enrichment queued"); await renderDetail(detail.id); }
+    catch (error) { showToast(error.message || String(error), "error"); }
+  });
+}
+
+async function saveMeaningSelection(id) {
+  const checks = [...document.querySelectorAll(".meaning-selected")];
+  const primary = document.querySelector(".primary-radio:checked")?.dataset.meaningId || null;
+  const meanings = checks.map((input) => ({ id: input.dataset.meaningId, selected: input.checked, is_primary: input.checked && input.dataset.meaningId === primary }));
+  if (!meanings.some((x) => x.selected)) { showToast("Select at least one meaning", "error"); return; }
+  if (!meanings.some((x) => x.is_primary)) { meanings.find((x) => x.selected).is_primary = true; }
+  try { await send("vocabulary.meanings.select", { id, meanings }); showToast("Meanings saved"); await renderDetail(id); }
+  catch (error) { showToast(error.message || String(error), "error"); }
+}
+
+function openDetail(id) {
+  const returnTo = safeReturnRoute(location.hash, "#/library");
+  sessionStorage.setItem("vade.detail.returnTo", returnTo);
+  history.pushState({ returnTo }, "", `#/library/${encodeURIComponent(id)}`);
+  void render();
+}
+
+function renderPlaceholder(title, copy) {
+  view.innerHTML = `<header class="page-head"><div><span class="eyebrow">vade</span><h1>${escapeText(title)}</h1><p class="muted">${escapeText(copy)}</p></div></header><section class="card empty"><div class="empty-icon">V</div><strong>Foundation ready</strong><span class="muted">This surface is wired into the app navigation and will be filled by the next implementation phase.</span><a class="primary" href="#/home">Back home</a></section>`;
+}
+
+function renderError(error) {
+  view.innerHTML = `<section class="card empty"><div class="empty-icon">!</div><strong>Could not load this view</strong><span class="muted"></span><a class="primary" href="#/home">Back home</a></section>`;
+  view.querySelector(".muted").textContent = error?.message || String(error);
+}
+
+function setActiveNav(name) {
+  for (const link of document.querySelectorAll("[data-route]")) link.classList.toggle("active", link.dataset.route === name);
+}
+
+function primaryPartOfSpeech(meanings = []) {
+  return meanings.find((x) => x.is_primary)?.part_of_speech || meanings.find((x) => x.selected)?.part_of_speech || meanings[0]?.part_of_speech || "";
+}
+
+function statusLabel(status) {
+  return String(status || "PENDING").toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatDate(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function escapeText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+
+function showToast(message, kind = "") {
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  toast.className = `toast show${kind ? ` ${kind}` : ""}`;
+  toastTimer = setTimeout(() => { toast.className = "toast"; }, 2600);
+}
+
+function send(type, payload = {}) {
+  return new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
+    if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+    if (!response?.ok) return reject(new Error(response?.error || "Extension request failed"));
+    resolve(response.data);
+  }));
+}

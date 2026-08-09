@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vade Learning</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <a class="brand" href="#/home" aria-label="vade home"><span class="brand-mark">V</span><span><strong>vade</strong><small>Words that stick</small></span></a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="#/home" data-route="home">⌂ <span>Home</span></a>
+        <a href="#/library" data-route="library">Aa <span>Library</span></a>
+        <a href="#/review" data-route="review">↻ <span>Review</span></a>
+        <a href="#/progress" data-route="progress">◫ <span>Progress</span></a>
+        <a href="#/settings" data-route="settings">⚙ <span>Settings</span></a>
+      </nav>
+      <div id="sidebar-sync" class="sidebar-note">Ready</div>
+    </aside>
+    <main class="main-shell">
+      <div id="view" aria-live="polite"></div>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
