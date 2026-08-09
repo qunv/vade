@@ -12,12 +12,14 @@ import {
   getVocabularyDetail,
   registerClient,
   retryVocabularyEnrichment,
+  searchLibrary,
   selectVocabularyMeanings,
   sendCapture,
   sendReview,
   signIn,
   signOut,
-  updateLearningPreferences
+  updateLearningPreferences,
+  updateVocabulary
 } from "./lib/api.js";
 import { enqueueCapture, flushCaptureOutbox, getOutboxStatus } from "./lib/outbox.js";
 import { enqueueReview, flushReviewOutbox, getReviewOutboxStatus } from "./lib/review-outbox.js";
@@ -110,8 +112,12 @@ async function handleMessage(message) {
       return getOutboxStatus();
     case "vocabulary.list":
       return getVocabulary(message.limit || 100);
+    case "library.search":
+      return searchLibrary(message.query || {});
     case "vocabulary.detail":
       return getVocabularyDetail(message.id);
+    case "vocabulary.update":
+      return updateVocabulary(message.id, message.patch || {});
     case "vocabulary.enrich":
       return retryVocabularyEnrichment(message.id);
     case "vocabulary.meanings.select":

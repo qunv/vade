@@ -98,6 +98,26 @@ try {
   await popup.waitForFunction(() => !document.querySelector(".save-card")?.hidden);
   console.log(`saved_words_ui=PASS ${JSON.stringify(libraryState)}`);
 
+  const appPage = await browser.newPage();
+  await appPage.goto(`chrome-extension://${extensionId}/app.html#/library`);
+  await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
+  await appPage.evaluate((expected) => {
+    const row = [...document.querySelectorAll(".word-row")].find((el) => el.querySelector(".word-title")?.textContent === expected);
+    row?.click();
+  }, word);
+  await appPage.waitForFunction((expected) => document.querySelector(".detail-title h1")?.textContent === expected, {}, word);
+  await appPage.click("#detail-favorite");
+  await appPage.waitForFunction(() => document.querySelector("#detail-favorite")?.classList.contains("active"));
+  await appPage.$eval("#detail-personal-note", (el) => { el.value = "Chrome library note"; });
+  await appPage.$eval("#detail-tags", (el) => { el.value = "Chrome, Runtime"; });
+  await appPage.click('#memory-form button[type="submit"]');
+  await appPage.waitForFunction(() => (document.querySelector("#toast")?.textContent || "").includes("Memory saved"));
+  await appPage.waitForFunction(() => document.querySelector("#detail-tags")?.value.includes("Chrome"));
+  await appPage.click("#detail-back");
+  await appPage.waitForFunction(() => location.hash === "#/library");
+  await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
+  console.log("full_library_ui=PASS");
+
   const reviewState = await popup.evaluate(async () => {
     const send = (type, payload = {}) => new Promise((resolve, reject) => {
       chrome.runtime.sendMessage({ type, ...payload }, (response) => {

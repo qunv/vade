@@ -18,6 +18,10 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		TranslationLanguage, ItemType               string
 		Lemma, CustomMeaning, PersonalNote          *string
 		SaveCount                                   int
+		UserStatus                                  string
+		Favorite                                    bool
+		Version                                     int64
+		ArchivedAt                                  *time.Time
 		FirstSavedAt, LastSavedAt                   time.Time
 		CardID                                      *uuid.UUID
 		DueAt                                       *time.Time
@@ -34,6 +38,7 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		SELECT uv.id, uv.vocabulary_item_id, vi.display_text, vi.normalized_text, vi.lemma,
 		       vi.language_code AS source_language, uv.translation_language_code AS translation_language,
 		       vi.item_type, uv.custom_meaning, uv.personal_note, uv.save_count,
+		       uv.status AS user_status, uv.favorite, uv.version, uv.archived_at,
 		       uv.first_saved_at, uv.last_saved_at, sc.id AS card_id, rs.due_at,
 		       rs.version AS schedule_version, rs.state AS learning_state, rs.introduced_at,
 		       ve.status AS enrichment_status,
@@ -55,7 +60,8 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		NormalizedText: base.NormalizedText, Lemma: base.Lemma,
 		SourceLanguage: model.LanguageCode(base.SourceLanguage), TranslationLanguage: model.LanguageCode(base.TranslationLanguage),
 		ItemType: model.VocabularyItemType(base.ItemType), CustomMeaning: base.CustomMeaning, PersonalNote: base.PersonalNote,
-		SaveCount: base.SaveCount, FirstSavedAt: base.FirstSavedAt.UTC(), LastSavedAt: base.LastSavedAt.UTC(),
+		SaveCount: base.SaveCount, UserStatus: base.UserStatus, Favorite: base.Favorite, Version: base.Version, ArchivedAt: utcTimePtr(base.ArchivedAt),
+		FirstSavedAt: base.FirstSavedAt.UTC(), LastSavedAt: base.LastSavedAt.UTC(),
 		CardID: base.CardID, DueAt: utcTimePtr(base.DueAt), ScheduleVersion: base.ScheduleVersion,
 		LearningState: semanticLearningState(base.LearningState, base.IntroducedAt), IntroducedAt: utcTimePtr(base.IntroducedAt),
 		Enrichment: model.VocabularyEnrichment{Status: model.EnrichmentPending, EnrichmentVersion: 1, Provider: base.Provider, LastErrorCode: base.LastErrorCode, LastAttemptAt: utcTimePtr(base.LastAttemptAt), CompletedAt: utcTimePtr(base.CompletedAt)},
@@ -118,6 +124,20 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 	}
 	for _, row := range contexts {
 		detail.Contexts = append(detail.Contexts, model.VocabularyContext{ID: row.ID, SourceType: model.CaptureSourceType(row.SourceType), PageURL: row.PageURL, PageTitle: row.PageTitle, CapturedText: row.CapturedText, ContextSentence: row.ContextSentence, CapturedAt: row.CapturedAt.UTC()})
+	}
+
+	type tagRow struct{ Name string }
+	var tags []tagRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT t.name
+		FROM vocab.user_vocabulary_tags uvt
+		JOIN vocab.tags t ON t.id=uvt.tag_id
+		WHERE uvt.user_vocabulary_id=? AND t.user_id=?
+		ORDER BY t.normalized_name, t.id`, userVocabularyID, userID).Scan(&tags).Error; err != nil {
+		return model.VocabularyDetail{}, err
+	}
+	for _, row := range tags {
+		detail.Tags = append(detail.Tags, row.Name)
 	}
 	return detail, nil
 }

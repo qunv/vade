@@ -17,6 +17,7 @@ type apiServer struct {
 	auth      *authAPI
 	vocab     *vocabapp.VocabularyService
 	lexical   *vocabapp.LexicalService
+	library   *vocabapp.LibraryService
 	clients   *vocabapp.ClientService
 	reviews   *vocabapp.ReviewService
 	study     *vocabapp.StudyService
@@ -38,7 +39,9 @@ func newRouter(server *apiServer) *gin.Engine {
 	protected.POST("/clients/register", limitBody(), server.registerClient)
 	protected.POST("/vocabulary/captures", limitBody(), server.captureVocabulary)
 	protected.GET("/vocabulary", server.listVocabulary)
+	protected.GET("/library", server.searchLibrary)
 	protected.GET("/vocabulary/:id", server.getVocabularyDetail)
+	protected.PATCH("/vocabulary/:id", limitBody(), server.updateLibraryItem)
 	protected.POST("/vocabulary/:id/enrich", limitBody(), server.retryVocabularyEnrichment)
 	protected.PATCH("/vocabulary/:id/meanings", limitBody(), server.selectVocabularyMeanings)
 	protected.GET("/reviews/due", server.dueReviews)

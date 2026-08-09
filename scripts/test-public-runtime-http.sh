@@ -57,6 +57,7 @@ capture_body=$(jq -nc \
 request capture -X POST "$VADE_RUNTIME_BASE_URL/v1/vocabulary/captures" \
   -H "Authorization: Bearer $access" -H 'Content-Type: application/json' --data "$capture_body"
 card_id=$(jq -r '.data.card_id' "$VADE_RUNTIME_DIR/capture.json")
+user_vocabulary_id=$(jq -r '.data.user_vocabulary_id' "$VADE_RUNTIME_DIR/capture.json")
 schedule_version=$(jq -r '.data.schedule_version' "$VADE_RUNTIME_DIR/capture.json")
 [[ "$schedule_version" == "1" ]]
 
@@ -67,6 +68,41 @@ request capture_retry -X POST "$VADE_RUNTIME_BASE_URL/v1/vocabulary/captures" \
 
 request vocabulary "$VADE_RUNTIME_BASE_URL/v1/vocabulary?limit=20" -H "Authorization: Bearer $access"
 [[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/vocabulary.json")" == "1" ]]
+
+request library_search "$VADE_RUNTIME_BASE_URL/v1/library?q=runtimegate&learning_state=NEW&limit=20" -H "Authorization: Bearer $access"
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/library_search.json")" == "1" ]]
+library_version=$(jq -r '.data.items[0].version' "$VADE_RUNTIME_DIR/library_search.json")
+[[ "$library_version" == "1" ]]
+
+request library_update -X PATCH "$VADE_RUNTIME_BASE_URL/v1/vocabulary/$user_vocabulary_id" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+  --data "$(jq -nc --argjson version "$library_version" '{version:$version,favorite:true,personal_note:"runtime note",tags:["Runtime","News"]}')"
+library_version_2=$(jq -r '.data.version' "$VADE_RUNTIME_DIR/library_update.json")
+[[ "$library_version_2" == "2" ]]
+[[ "$(jq -r '.data.favorite' "$VADE_RUNTIME_DIR/library_update.json")" == "true" ]]
+[[ "$(jq -r '.data.tags|sort|join(",")' "$VADE_RUNTIME_DIR/library_update.json")" == "News,Runtime" ]]
+
+request library_favorite "$VADE_RUNTIME_BASE_URL/v1/library?favorite=true&tag=runtime&limit=20" -H "Authorization: Bearer $access"
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/library_favorite.json")" == "1" ]]
+
+stale_code=$(curl -sS -o "$VADE_RUNTIME_DIR/library_stale.json" -w '%{http_code}' -X PATCH "$VADE_RUNTIME_BASE_URL/v1/vocabulary/$user_vocabulary_id" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+  --data "$(jq -nc --argjson version "$library_version" '{version:$version,favorite:false}')")
+printf '%-18s http=%s\n' library_stale "$stale_code"
+[[ "$stale_code" == "409" ]]
+[[ "$(jq -r '.meta.message // .message // .error // empty' "$VADE_RUNTIME_DIR/library_stale.json")" == "VOCAB_LIBRARY_CONFLICT" || "$(jq -r '.data.message // empty' "$VADE_RUNTIME_DIR/library_stale.json")" == "VOCAB_LIBRARY_CONFLICT" ]]
+
+request library_archive -X PATCH "$VADE_RUNTIME_BASE_URL/v1/vocabulary/$user_vocabulary_id" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+  --data "$(jq -nc --argjson version "$library_version_2" '{version:$version,status:"ARCHIVED"}')"
+library_version_3=$(jq -r '.data.version' "$VADE_RUNTIME_DIR/library_archive.json")
+request library_active_empty "$VADE_RUNTIME_BASE_URL/v1/library?status=ACTIVE&limit=20" -H "Authorization: Bearer $access"
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/library_active_empty.json")" == "0" ]]
+request library_archived "$VADE_RUNTIME_BASE_URL/v1/library?status=ARCHIVED&limit=20" -H "Authorization: Bearer $access"
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/library_archived.json")" == "1" ]]
+request library_restore -X PATCH "$VADE_RUNTIME_BASE_URL/v1/vocabulary/$user_vocabulary_id" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+  --data "$(jq -nc --argjson version "$library_version_3" '{version:$version,status:"ACTIVE"}')"
 
 request due "$VADE_RUNTIME_BASE_URL/v1/reviews/due?limit=20" -H "Authorization: Bearer $access"
 [[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/due.json")" == "0" ]]

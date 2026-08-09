@@ -4,6 +4,8 @@ import { speakText } from "./lib/pronunciation.js";
 const view = document.getElementById("view");
 const toast = document.getElementById("toast");
 let toastTimer = null;
+let libraryState = { query: "", filter: "all", sort: "recent", total: 0 };
+let librarySearchTimer = null;
 
 window.addEventListener("hashchange", () => void render());
 if (!location.hash) location.hash = "#/home";
@@ -76,22 +78,56 @@ async function renderHome() {
 }
 
 async function renderLibrary() {
-  const page = await send("vocabulary.list", { limit: 100 });
-  const items = page?.items || [];
   view.innerHTML = `
-    <header class="page-head"><div><span class="eyebrow">Library</span><h1>Saved vocabulary</h1><p class="muted">English → Vietnamese meanings, context and pronunciation in one place.</p></div><button id="library-review" class="primary">Review</button></header>
-    <div class="search-row"><input id="library-search" class="search" type="search" placeholder="Search word, meaning or note" aria-label="Search vocabulary"></div>
+    <header class="page-head"><div><span class="eyebrow">Library</span><h1>Saved vocabulary</h1><p class="muted">Search and organize English → Vietnamese vocabulary by learning state.</p></div><button id="library-review" class="primary">Review</button></header>
+    <div class="library-toolbar">
+      <div class="search-row"><input id="library-search" class="search" type="search" placeholder="Search word, Vietnamese meaning or note" aria-label="Search vocabulary" value="${escapeText(libraryState.query)}"><select id="library-sort" class="select-control" aria-label="Sort library"><option value="recent">Recently saved</option><option value="alpha">A → Z</option><option value="due">Next due</option></select></div>
+      <div class="filter-chips library-filters" role="group" aria-label="Filter library">
+        ${["all","new","due","learning","difficult","mature","favorites","archived"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}">${statusLabel(name)}</button>`).join("")}
+      </div>
+      <div class="library-result-meta"><span id="library-total">Loading…</span></div>
+    </div>
     <div id="library-list" class="word-list"></div>`;
   document.getElementById("library-review").addEventListener("click", () => { location.hash = "#/review"; });
   const input = document.getElementById("library-search");
-  input.addEventListener("input", () => renderRows(filterItems(items, input.value)));
-  renderRows(items);
+  const sort = document.getElementById("library-sort");
+  sort.value = libraryState.sort;
+  input.addEventListener("input", () => {
+    libraryState.query = input.value;
+    clearTimeout(librarySearchTimer);
+    librarySearchTimer = setTimeout(() => void refreshLibraryRows(), 220);
+  });
+  sort.addEventListener("change", () => { libraryState.sort = sort.value; void refreshLibraryRows(); });
+  for (const chip of document.querySelectorAll("[data-library-filter]")) {
+    chip.addEventListener("click", () => {
+      libraryState.filter = chip.dataset.libraryFilter || "all";
+      for (const candidate of document.querySelectorAll("[data-library-filter]")) candidate.classList.toggle("active", candidate === chip);
+      void refreshLibraryRows();
+    });
+  }
+  await refreshLibraryRows();
 }
 
-function filterItems(items, query) {
-  const q = String(query || "").trim().toLowerCase();
-  if (!q) return items;
-  return items.filter((item) => [item.display_text, item.primary_meaning, item.custom_meaning, item.personal_note, item.part_of_speech].filter(Boolean).join(" ").toLowerCase().includes(q));
+async function refreshLibraryRows() {
+  const query = libraryQueryPayload();
+  const page = await send("library.search", { query });
+  libraryState.total = Number(page?.total || 0);
+  const total = document.getElementById("library-total");
+  if (total) total.textContent = `${libraryState.total} ${libraryState.total === 1 ? "word" : "words"}`;
+  renderRows(page?.items || []);
+}
+
+function libraryQueryPayload() {
+  const filter = libraryState.filter;
+  return {
+    query: libraryState.query,
+    status: filter === "archived" ? "ARCHIVED" : "ACTIVE",
+    learningState: ["new","due","learning","difficult","mature"].includes(filter) ? filter.toUpperCase() : "",
+    favorite: filter === "favorites",
+    sort: libraryState.sort,
+    limit: 100,
+    offset: 0
+  };
 }
 
 function renderRows(items) {
@@ -111,7 +147,8 @@ function buildWordRow(item) {
   const status = String(item.enrichment_status || "PENDING").toLowerCase();
   const meaning = item.custom_meaning || item.primary_meaning || (status.includes("failed") ? "Meaning unavailable — open to retry" : "Finding Vietnamese meaning…");
   const learning = item.learning_state || "NEW";
-  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span></span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span><span>${escapeText(statusLabel(learning))}</span></span></span><span class="badge ${status === "ready" || status === "partial" ? "ready" : "pending"}">${escapeText(statusLabel(item.enrichment_status))}</span>`;
+  const tags = Array.isArray(item.tags) ? item.tags : [];
+  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span><span class="favorite-mark" aria-label="Favorite">${item.favorite ? "★" : ""}</span></span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span><span>${escapeText(statusLabel(learning))}</span>${tags.slice(0, 3).map((tag) => `<span class="tag-chip">${escapeText(tag)}</span>`).join("")}</span></span><span class="badge ${status === "ready" || status === "partial" ? "ready" : "pending"}">${escapeText(statusLabel(item.enrichment_status))}</span>`;
   button.querySelector(".word-title").textContent = item.display_text || "Vocabulary";
   button.querySelector(".phonetic").textContent = item.phonetic || "";
   button.querySelector(".word-meaning").textContent = meaning;
@@ -126,7 +163,7 @@ async function renderDetail(id) {
   const phonetic = pronunciation?.phonetic || "";
   const returnTo = safeReturnRoute(history.state?.returnTo || sessionStorage.getItem("vade.detail.returnTo"));
   view.innerHTML = `
-    <div class="detail-top"><button id="detail-back" class="icon-button back" aria-label="Back">←</button><div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><h1>${escapeText(item.display_text || "Vocabulary")}</h1><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">🔊 Pronounce</button></div></div></div>
+    <div class="detail-top"><button id="detail-back" class="icon-button back" aria-label="Back">←</button><div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><div class="detail-heading-row"><h1>${escapeText(item.display_text || "Vocabulary")}</h1><button id="detail-favorite" class="favorite-button${detail.favorite ? " active" : ""}" type="button" aria-label="${detail.favorite ? "Remove favorite" : "Add favorite"}">${detail.favorite ? "★" : "☆"}</button></div><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">🔊 Pronounce</button>${detail.status === "ARCHIVED" ? '<span class="badge archived">Archived</span>' : ""}</div></div></div>
     <div class="detail-grid">
       <div class="stack">
         <section class="card section-card"><h2>Meanings</h2><div id="meaning-list"></div><div class="section-actions"><button id="save-meanings" class="primary" type="button">Save selected meanings</button></div></section>
@@ -134,12 +171,18 @@ async function renderDetail(id) {
       </div>
       <div class="stack">
         <section class="card section-card"><h2>Lexical enrichment</h2><div id="enrichment-state" class="enrichment-state"></div></section>
-        <section class="card section-card"><h2>Your memory</h2><p class="muted">${escapeText(detail.personal_note || "No personal note yet.")}</p>${detail.custom_meaning ? `<p><strong>Personal meaning</strong><br>${escapeText(detail.custom_meaning)}</p>` : ""}</section>
+        <section class="card section-card"><h2>Your memory</h2><form id="memory-form" class="detail-form"><label>Personal meaning<textarea id="detail-custom-meaning" rows="3" maxlength="8192" placeholder="Your own way to remember this meaning">${escapeText(detail.custom_meaning || "")}</textarea></label><label>Personal note<textarea id="detail-personal-note" rows="4" maxlength="8192" placeholder="Memory hook, nuance or reminder">${escapeText(detail.personal_note || "")}</textarea></label><label>Tags<input id="detail-tags" type="text" maxlength="800" value="${escapeText((detail.tags || []).join(", "))}" placeholder="IELTS, News, Work"></label><div class="section-actions"><button id="archive-word" class="secondary" type="button">${detail.status === "ARCHIVED" ? "Restore" : "Archive"}</button><button class="primary" type="submit">Save memory</button></div></form></section>
         <section class="card section-card"><h2>Learning</h2><p class="muted">${detail.learning?.introduced_at ? `State ${escapeText(detail.learning.state || "Learning")} · next review ${escapeText(formatDate(detail.learning.due_at))}` : "Saved in New. It will not become due until you choose to learn it."}</p><a class="primary" href="#/review">${detail.learning?.introduced_at ? "Review now" : "Learn now"}</a></section>
       </div>
     </div>`;
   document.getElementById("detail-back").addEventListener("click", () => { location.hash = returnTo; });
   document.getElementById("detail-speak").addEventListener("click", () => speakText(item.display_text, item.language));
+  document.getElementById("detail-favorite").addEventListener("click", () => void updateDetailMetadata(detail, { favorite: !detail.favorite }, "Favorite updated"));
+  document.getElementById("memory-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    void updateDetailMetadata(detail, { custom_meaning: document.getElementById("detail-custom-meaning").value, personal_note: document.getElementById("detail-personal-note").value, tags: parseTags(document.getElementById("detail-tags").value) }, "Memory saved");
+  });
+  document.getElementById("archive-word").addEventListener("click", () => void updateDetailMetadata(detail, { status: detail.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED" }, detail.status === "ARCHIVED" ? "Word restored" : "Word archived"));
   renderMeanings(detail);
   renderContexts(detail.contexts || []);
   renderEnrichment(detail);
@@ -193,6 +236,26 @@ function renderEnrichment(detail) {
     try { await send("vocabulary.enrich", { id: detail.id }); showToast("Enrichment queued"); await renderDetail(detail.id); }
     catch (error) { showToast(error.message || String(error), "error"); }
   });
+}
+
+async function updateDetailMetadata(detail, patch, successMessage) {
+  try {
+    await send("vocabulary.update", { id: detail.id, patch: { version: detail.version, ...patch } });
+    showToast(successMessage, "success");
+    await renderDetail(detail.id);
+  } catch (error) {
+    const message = error.message || String(error);
+    if (message.includes("VOCAB_LIBRARY_CONFLICT")) {
+      showToast("This word changed elsewhere. Reloaded the latest version.", "error");
+      await renderDetail(detail.id);
+      return;
+    }
+    showToast(message, "error");
+  }
+}
+
+function parseTags(value) {
+  return String(value || "").split(",").map((tag) => tag.trim()).filter(Boolean);
 }
 
 async function saveMeaningSelection(id) {

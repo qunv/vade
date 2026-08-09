@@ -98,6 +98,24 @@ export async function getVocabulary(limit = 100) {
   };
 }
 
+export async function searchLibrary({ query = "", status = "ACTIVE", learningState = "", favorite = false, tag = "", sort = "recent", limit = 50, offset = 0 } = {}) {
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  if (status) params.set("status", status);
+  if (learningState) params.set("learning_state", learningState);
+  if (favorite) params.set("favorite", "true");
+  if (tag) params.set("tag", tag);
+  if (sort) params.set("sort", sort);
+  params.set("limit", String(limit));
+  params.set("offset", String(offset));
+  const result = await apiFetch(`/v1/library?${params.toString()}`);
+  return { items: Array.isArray(result?.items) ? result.items : [], total: Number(result?.total || 0), limit: Number(result?.limit || limit), offset: Number(result?.offset || offset) };
+}
+
+export async function updateVocabulary(id, patch) {
+  return apiFetch(`/v1/vocabulary/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch || {}) });
+}
+
 export async function getVocabularyDetail(id) {
   return apiFetch(`/v1/vocabulary/${encodeURIComponent(id)}`);
 }

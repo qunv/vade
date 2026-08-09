@@ -51,8 +51,8 @@ assert_up() {
   table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab';")"
   due_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname = 'vocab' AND indexname = 'review_schedules_due_idx';")"
   enrichment_table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab' AND table_name IN ('vocabulary_pronunciations','user_vocabulary_meanings','vocabulary_enrichments','enrichment_jobs');")"
-  [[ "$table_count" == "21" ]] || {
-    echo "expected 21 vocab tables, got $table_count" >&2
+  [[ "$table_count" == "23" ]] || {
+    echo "expected 23 vocab tables, got $table_count" >&2
     exit 1
   }
   [[ "$due_index_count" == "1" ]] || {

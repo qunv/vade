@@ -35,11 +35,13 @@ func main() {
 	repository := pgvocab.NewRepository(db)
 	lexical := vocabapp.NewLexicalService(repository, freeenrich.NewProvider())
 	study := vocabapp.NewStudyService(repository, repository, repository)
+	library := vocabapp.NewLibraryService(repository)
 	server := &apiServer{
 		db:        sqlDB,
 		auth:      newAuthAPI(db, cfg),
 		vocab:     vocabapp.NewVocabularyService(repository),
 		lexical:   lexical,
+		library:   library,
 		clients:   vocabapp.NewClientService(repository),
 		reviews:   vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
 		study:     study,

@@ -74,6 +74,11 @@ type VocabularyDetail struct {
 	CustomMeaning       *string
 	PersonalNote        *string
 	SaveCount           int
+	UserStatus          string
+	Favorite            bool
+	Version             int64
+	Tags                []string
+	ArchivedAt          *time.Time
 	FirstSavedAt        time.Time
 	LastSavedAt         time.Time
 	Pronunciations      []VocabularyPronunciation

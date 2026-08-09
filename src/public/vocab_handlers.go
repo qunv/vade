@@ -25,6 +25,8 @@ const (
 	errInvalidLexical       = "VOCAB_INVALID_LEXICAL_REQUEST"
 	errVocabularyNotFound   = "VOCAB_NOT_FOUND"
 	errInvalidLearning      = "VOCAB_INVALID_LEARNING_PREFERENCES"
+	errInvalidLibrary       = "VOCAB_INVALID_LIBRARY_REQUEST"
+	errLibraryConflict      = "VOCAB_LIBRARY_CONFLICT"
 )
 
 type captureRequest struct {
@@ -160,10 +162,15 @@ func (s *apiServer) dueReviews(c *gin.Context) {
 
 func (s *apiServer) reviewPreviews(c *gin.Context) {
 	cardID, err := uuid.Parse(c.Param("card_id"))
-	if err != nil { writeError(c, 400, errInvalidReview); return }
+	if err != nil {
+		writeError(c, 400, errInvalidReview)
+		return
+	}
 	previews, err := s.reviews.Preview(c, currentUser(c), cardID, time.Now().UTC())
 	if err != nil {
-		if !writeDomainError(c, err) { writeError(c, 500, "Internal error") }
+		if !writeDomainError(c, err) {
+			writeError(c, 500, "Internal error")
+		}
 		return
 	}
 	items := make([]gin.H, 0, len(previews))
@@ -304,6 +311,10 @@ func writeDomainError(c *gin.Context, err error) bool {
 		status, code = 404, errReviewNotFound
 	case errors.Is(err, vocabrepo.ErrScheduleConflict):
 		status, code = 409, errScheduleConflict
+	case errors.Is(err, vocabapp.ErrInvalidLibraryRequest):
+		status, code = 400, errInvalidLibrary
+	case errors.Is(err, vocabrepo.ErrLibraryConflict):
+		status, code = 409, errLibraryConflict
 	case errors.Is(err, vocabapp.ErrInvalidLearningPreferences):
 		status, code = 400, errInvalidLearning
 	case errors.Is(err, vocabapp.ErrInvalidReminderPreferences):
