@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"vade.dev/core/vocab/enrich"
 )
 
 const (
@@ -30,14 +31,15 @@ type httpMetrics struct {
 }
 
 type httpMetricsSnapshot struct {
-	StartedAt         string  `json:"started_at"`
-	UptimeSeconds     int64   `json:"uptime_seconds"`
-	RequestsTotal     uint64  `json:"requests_total"`
-	Responses2xx      uint64  `json:"responses_2xx"`
-	Responses4xx      uint64  `json:"responses_4xx"`
-	Responses5xx      uint64  `json:"responses_5xx"`
-	InFlight          int64   `json:"in_flight"`
-	AverageDurationMS float64 `json:"average_duration_ms"`
+	StartedAt         string                `json:"started_at"`
+	UptimeSeconds     int64                 `json:"uptime_seconds"`
+	RequestsTotal     uint64                `json:"requests_total"`
+	Responses2xx      uint64                `json:"responses_2xx"`
+	Responses4xx      uint64                `json:"responses_4xx"`
+	Responses5xx      uint64                `json:"responses_5xx"`
+	InFlight          int64                 `json:"in_flight"`
+	AverageDurationMS float64               `json:"average_duration_ms"`
+	Enrichment        *enrich.ProviderStats `json:"enrichment,omitempty"`
 }
 
 func newHTTPMetrics() *httpMetrics {

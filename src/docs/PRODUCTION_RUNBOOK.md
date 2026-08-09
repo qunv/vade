@@ -48,6 +48,11 @@ VADE_RELEASE_API_URL=https://api.example.com VADE_RELEASE_VERSION=0.2.0 make rel
 | `VADE_CORS_ORIGINS` | comma-separated exact origins; wildcard is rejected |
 | `VADE_TRUSTED_PROXIES` | comma-separated IP/CIDR list; leave empty for direct traffic |
 | `VADE_AUTH_RATE_LIMIT_PER_MINUTE` | per-process auth defense-in-depth; default 30 |
+| `VADE_ENRICH_DICTIONARY_BASE_URL` | dictionary endpoint; HTTPS required in production |
+| `VADE_ENRICH_TRANSLATION_BASE_URL` | translation endpoint; HTTPS required in production |
+| `VADE_ENRICH_TIMEOUT_MS` | overall enrichment timeout; default 8000 |
+| `VADE_ENRICH_CACHE_TTL_MINUTES` | in-process successful lookup cache TTL; default 360 |
+| `VADE_ENRICH_MAX_REQUESTS_PER_MINUTE` | per-process outbound provider quota; default 120 |
 | `VADE_PORT` | API port, default 18081 |
 
 For a published Chrome extension, include its exact origin in CORS:
@@ -102,7 +107,7 @@ The API handles SIGTERM gracefully: it stops HTTP intake, cancels the enrichment
 - `GET /actuator/live` — process liveness only.
 - `GET /actuator/ready` — datasource plus required migration versions.
 - `GET /actuator/health` — readiness-compatible alias.
-- `GET /actuator/metrics` — in-process HTTP counters/latency; use `X-Vade-Ops-Token` when configured.
+- `GET /actuator/metrics` — in-process HTTP counters/latency plus enrichment requests/success/partial/failure, external calls, cache hits, upstream 429s, local quota rejects, and permanent provider rejects; use `X-Vade-Ops-Token` when configured.
 
 Use `/actuator/live` for liveness probes and `/actuator/ready` for traffic admission. A transient DB outage should make readiness fail without causing a liveness restart loop.
 
@@ -137,7 +142,7 @@ Validate auth counts, representative vocabulary/schedules/review events, migrati
 
 Database migrations are forward-only. Normal rollback means stop traffic to the bad application release, redeploy a previous compatible artifact if schema compatibility allows, or ship a forward corrective migration/release. Restore a backup only for data loss/corruption, not routine schema rollback.
 
-Enrichment failure never blocks capture. Retryable jobs persist, 429 `Retry-After` is honored, transient failures use bounded backoff, stale RUNNING jobs are reclaimed after their lease, and permanent provider rejections become final/actionable failures.
+Enrichment failure never blocks capture. Provider endpoints, timeout, cache TTL, and outbound per-process quota are configurable without changing core domain code. Retryable jobs persist, 429 `Retry-After` is honored, transient failures use bounded backoff, stale RUNNING jobs are reclaimed after their lease, and permanent provider rejections become final/actionable failures.
 
 If PostgreSQL is unavailable, liveness remains UP while readiness becomes DOWN. Preserve structured logs/request IDs and diagnose datasource/platform state before repeatedly restarting the API.
 

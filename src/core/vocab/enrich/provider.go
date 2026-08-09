@@ -50,7 +50,25 @@ type Request struct {
 	ContextSentence     *string
 }
 
+type ProviderStats struct {
+	Provider          string `json:"provider"`
+	EnrichRequests    uint64 `json:"enrich_requests"`
+	Successes         uint64 `json:"successes"`
+	Partials          uint64 `json:"partials"`
+	Failures          uint64 `json:"failures"`
+	ExternalRequests  uint64 `json:"external_requests"`
+	CacheHits         uint64 `json:"cache_hits"`
+	RateLimited       uint64 `json:"rate_limited"`
+	QuotaRejected     uint64 `json:"quota_rejected"`
+	PermanentRejected uint64 `json:"permanent_rejected"`
+}
+
 type Provider interface {
 	Name() string
 	Enrich(ctx context.Context, request Request) (model.EnrichmentResult, error)
+}
+
+type ObservableProvider interface {
+	Provider
+	Stats() ProviderStats
 }

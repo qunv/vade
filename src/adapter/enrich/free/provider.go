@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"vade.dev/core/vocab/enrich"
@@ -26,16 +27,36 @@ const (
 	maxProviderCacheEntries = 2048
 )
 
+type Config struct {
+	DictionaryBaseURL    string
+	TranslationBaseURL   string
+	Timeout              time.Duration
+	CacheTTL             time.Duration
+	MaxRequestsPerMinute int
+}
+
 type Provider struct {
 	client            *http.Client
 	dictionaryBase    string
 	translateBase     string
 	enrichmentTimeout time.Duration
 	cacheTTL          time.Duration
+	maxRequests       int
 	now               func() time.Time
 	mu                sync.Mutex
 	translations      map[string]cachedTranslation
 	dictionaries      map[string]cachedDictionary
+	quotaWindowStart  time.Time
+	quotaCount        int
+	enrichRequests    atomic.Uint64
+	successes         atomic.Uint64
+	partials          atomic.Uint64
+	failures          atomic.Uint64
+	externalRequests  atomic.Uint64
+	cacheHits         atomic.Uint64
+	rateLimited       atomic.Uint64
+	quotaRejected     atomic.Uint64
+	permanentRejected atomic.Uint64
 }
 
 type cachedTranslation struct {
@@ -49,23 +70,43 @@ type cachedDictionary struct {
 }
 
 func NewProvider() *Provider {
-	return newProvider(newProviderHTTPClient(), defaultDictionaryBase, defaultTranslateBase)
+	return NewProviderWithConfig(Config{})
+}
+
+func NewProviderWithConfig(config Config) *Provider {
+	return newProvider(newProviderHTTPClient(), config)
 }
 
 func NewProviderWithClient(client *http.Client, dictionaryBase, translateBase string) *Provider {
 	if client == nil {
 		client = newProviderHTTPClient()
 	}
-	return newProvider(client, dictionaryBase, translateBase)
+	return newProvider(client, Config{DictionaryBaseURL: dictionaryBase, TranslationBaseURL: translateBase})
 }
 
-func newProvider(client *http.Client, dictionaryBase, translateBase string) *Provider {
+func newProvider(client *http.Client, config Config) *Provider {
+	if strings.TrimSpace(config.DictionaryBaseURL) == "" {
+		config.DictionaryBaseURL = defaultDictionaryBase
+	}
+	if strings.TrimSpace(config.TranslationBaseURL) == "" {
+		config.TranslationBaseURL = defaultTranslateBase
+	}
+	if config.Timeout <= 0 {
+		config.Timeout = defaultRequestTimeout
+	}
+	if config.CacheTTL <= 0 {
+		config.CacheTTL = defaultCacheTTL
+	}
+	if config.MaxRequestsPerMinute == 0 {
+		config.MaxRequestsPerMinute = 120
+	}
 	return &Provider{
 		client:            client,
-		dictionaryBase:    strings.TrimRight(dictionaryBase, "/") + "/",
-		translateBase:     translateBase,
-		enrichmentTimeout: defaultRequestTimeout,
-		cacheTTL:          defaultCacheTTL,
+		dictionaryBase:    strings.TrimRight(config.DictionaryBaseURL, "/") + "/",
+		translateBase:     config.TranslationBaseURL,
+		enrichmentTimeout: config.Timeout,
+		cacheTTL:          config.CacheTTL,
+		maxRequests:       config.MaxRequestsPerMinute,
 		now:               time.Now,
 		translations:      make(map[string]cachedTranslation),
 		dictionaries:      make(map[string]cachedDictionary),
@@ -88,7 +129,28 @@ func newProviderHTTPClient() *http.Client {
 
 func (p *Provider) Name() string { return "dictionaryapi+mymemory" }
 
-func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (model.EnrichmentResult, error) {
+func (p *Provider) Stats() enrich.ProviderStats {
+	return enrich.ProviderStats{
+		Provider: p.Name(), EnrichRequests: p.enrichRequests.Load(), Successes: p.successes.Load(),
+		Partials: p.partials.Load(), Failures: p.failures.Load(), ExternalRequests: p.externalRequests.Load(),
+		CacheHits: p.cacheHits.Load(), RateLimited: p.rateLimited.Load(), QuotaRejected: p.quotaRejected.Load(),
+		PermanentRejected: p.permanentRejected.Load(),
+	}
+}
+
+func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result model.EnrichmentResult, err error) {
+	p.enrichRequests.Add(1)
+	defer func() {
+		if err != nil {
+			p.failures.Add(1)
+			return
+		}
+		if result.Partial {
+			p.partials.Add(1)
+		} else {
+			p.successes.Add(1)
+		}
+	}()
 	if request.SourceLanguage != "en" || request.TranslationLanguage != "vi" {
 		return model.EnrichmentResult{}, enrich.ErrUnsupportedPair
 	}
@@ -107,7 +169,7 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (model.En
 		return model.EnrichmentResult{}, err
 	}
 	entry, dictionaryErr := p.dictionary(ctx, term)
-	result := model.EnrichmentResult{Provider: p.Name(), Partial: dictionaryErr != nil}
+	result = model.EnrichmentResult{Provider: p.Name(), Partial: dictionaryErr != nil}
 	lemma := strings.ToLower(term)
 	result.Lemma = &lemma
 	meaning := model.EnrichedMeaning{MeaningText: gloss, Position: 1, IsVerified: false, SourceName: stringPtr(p.Name())}
@@ -150,19 +212,24 @@ type dictionaryEntry struct {
 func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry, error) {
 	cacheKey := strings.ToLower(strings.TrimSpace(term))
 	if cached, ok := p.getDictionary(cacheKey); ok {
+		p.cacheHits.Add(1)
 		return cached, nil
+	}
+	if err := p.reserveExternalRequest(); err != nil {
+		return dictionaryEntry{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.dictionaryBase+url.PathEscape(term), nil)
 	if err != nil {
 		return dictionaryEntry{}, err
 	}
+	p.externalRequests.Add(1)
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return dictionaryEntry{}, fmt.Errorf("%w: dictionary request", enrich.ErrUnavailable)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return dictionaryEntry{}, providerStatusError("dictionary", resp.StatusCode, resp.Header.Get("Retry-After"), p.now())
+		return dictionaryEntry{}, p.providerStatusError("dictionary", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
 	var payload []struct {
 		Phonetic  string `json:"phonetic"`
@@ -205,7 +272,11 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 	cacheKey := strings.TrimSpace(text)
 	if cached, ok := p.getTranslation(cacheKey); ok {
+		p.cacheHits.Add(1)
 		return cached, nil
+	}
+	if err := p.reserveExternalRequest(); err != nil {
+		return "", err
 	}
 	u, err := url.Parse(p.translateBase)
 	if err != nil {
@@ -219,13 +290,14 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	p.externalRequests.Add(1)
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("%w: translation request", enrich.ErrUnavailable)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", providerStatusError("translation", resp.StatusCode, resp.Header.Get("Retry-After"), p.now())
+		return "", p.providerStatusError("translation", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
 	var payload struct {
 		ResponseData struct {
@@ -243,10 +315,34 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 	return translated, nil
 }
 
-func providerStatusError(component string, status int, retryAfterHeader string, now time.Time) error {
+func (p *Provider) reserveExternalRequest() error {
+	if p.maxRequests < 0 {
+		return nil
+	}
+	now := p.now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.quotaWindowStart.IsZero() || now.Sub(p.quotaWindowStart) >= time.Minute {
+		p.quotaWindowStart = now
+		p.quotaCount = 0
+	}
+	if p.quotaCount >= p.maxRequests {
+		p.quotaRejected.Add(1)
+		after := time.Minute - now.Sub(p.quotaWindowStart)
+		if after < time.Second {
+			after = time.Second
+		}
+		return &enrich.RetryAfterError{After: after, Err: fmt.Errorf("%w: local provider quota exceeded", enrich.ErrUnavailable)}
+	}
+	p.quotaCount++
+	return nil
+}
+
+func (p *Provider) providerStatusError(component string, status int, retryAfterHeader string) error {
 	base := fmt.Errorf("%w: %s status %d", enrich.ErrUnavailable, component, status)
 	if status == http.StatusTooManyRequests {
-		if after := parseRetryAfter(retryAfterHeader, now); after > 0 {
+		p.rateLimited.Add(1)
+		if after := parseRetryAfter(retryAfterHeader, p.now()); after > 0 {
 			return &enrich.RetryAfterError{After: after, Err: base}
 		}
 		return base
@@ -255,6 +351,7 @@ func providerStatusError(component string, status int, retryAfterHeader string, 
 		return base
 	}
 	if status >= 400 && status < 500 {
+		p.permanentRejected.Add(1)
 		return fmt.Errorf("%w: %s status %d", enrich.ErrRejected, component, status)
 	}
 	return base

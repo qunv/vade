@@ -53,4 +53,4 @@ Remaining work that depends on deployment credentials/policy or further product 
 - execute recurring backup-retention and restore drills on the real production platform;
 - obtain the final Chrome Web Store extension ID, configure its exact CORS origin, sign/publish, and complete store privacy review;
 - define and implement user-facing URL/title/context retention controls and the associated privacy policy;
-- replace/wrap the free lexical sources with a contracted provider when SLA/licensing/quotas require it; the current adapter already has bounded timeouts, cache, retry classification, `Retry-After`, and crash-safe persisted jobs.
+- replace/wrap the free lexical sources with a contracted provider when SLA/licensing requires it; the current adapter already has configurable HTTPS endpoints, bounded timeouts, cache TTL, per-process outbound quota, provider metrics, retry classification, `Retry-After`, and crash-safe persisted jobs.

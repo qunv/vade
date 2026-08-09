@@ -8,22 +8,24 @@ import (
 
 	"github.com/gin-gonic/gin"
 	vocabapp "vade.dev/core/vocab/app"
+	"vade.dev/core/vocab/enrich"
 )
 
 const maxRequestBodyBytes int64 = 128 * 1024
 
 type apiServer struct {
-	db        *sql.DB
-	auth      *authAPI
-	vocab     *vocabapp.VocabularyService
-	lexical   *vocabapp.LexicalService
-	library   *vocabapp.LibraryService
-	clients   *vocabapp.ClientService
-	reviews   *vocabapp.ReviewService
-	study     *vocabapp.StudyService
-	progress  *vocabapp.ProgressService
-	reminders *vocabapp.ReminderService
-	metrics   *httpMetrics
+	db              *sql.DB
+	auth            *authAPI
+	vocab           *vocabapp.VocabularyService
+	lexical         *vocabapp.LexicalService
+	library         *vocabapp.LibraryService
+	clients         *vocabapp.ClientService
+	reviews         *vocabapp.ReviewService
+	study           *vocabapp.StudyService
+	progress        *vocabapp.ProgressService
+	reminders       *vocabapp.ReminderService
+	metrics         *httpMetrics
+	enrichmentStats func() enrich.ProviderStats
 }
 
 func newRouter(server *apiServer, cfg Config) (*gin.Engine, error) {
@@ -103,7 +105,12 @@ func (s *apiServer) readiness(c *gin.Context) {
 }
 
 func (s *apiServer) httpMetrics(c *gin.Context) {
-	writeOK(c, s.metrics.snapshot(time.Now().UTC()))
+	snapshot := s.metrics.snapshot(time.Now().UTC())
+	if s.enrichmentStats != nil {
+		stats := s.enrichmentStats()
+		snapshot.Enrichment = &stats
+	}
+	writeOK(c, snapshot)
 }
 
 func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {

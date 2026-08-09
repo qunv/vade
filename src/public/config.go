@@ -25,6 +25,13 @@ type Config struct {
 		Observability struct {
 			OpsToken string `yaml:"opsToken"`
 		} `yaml:"observability"`
+		Enrichment struct {
+			DictionaryBaseURL    string `yaml:"dictionaryBaseUrl"`
+			TranslationBaseURL   string `yaml:"translationBaseUrl"`
+			TimeoutMS            int    `yaml:"timeoutMs"`
+			CacheTTLMinutes      int    `yaml:"cacheTtlMinutes"`
+			MaxRequestsPerMinute int    `yaml:"maxRequestsPerMinute"`
+		} `yaml:"enrichment"`
 		Datasource struct {
 			Host     string `yaml:"host"`
 			Port     int    `yaml:"port"`
@@ -78,6 +85,21 @@ func applyConfigDefaults(cfg *Config) {
 	}
 	if strings.TrimSpace(cfg.App.Datasource.SSLMode) == "" {
 		cfg.App.Datasource.SSLMode = "disable"
+	}
+	if strings.TrimSpace(cfg.App.Enrichment.DictionaryBaseURL) == "" {
+		cfg.App.Enrichment.DictionaryBaseURL = "https://api.dictionaryapi.dev/api/v2/entries/en/"
+	}
+	if strings.TrimSpace(cfg.App.Enrichment.TranslationBaseURL) == "" {
+		cfg.App.Enrichment.TranslationBaseURL = "https://api.mymemory.translated.net/get"
+	}
+	if cfg.App.Enrichment.TimeoutMS == 0 {
+		cfg.App.Enrichment.TimeoutMS = 8000
+	}
+	if cfg.App.Enrichment.CacheTTLMinutes == 0 {
+		cfg.App.Enrichment.CacheTTLMinutes = 360
+	}
+	if cfg.App.Enrichment.MaxRequestsPerMinute == 0 {
+		cfg.App.Enrichment.MaxRequestsPerMinute = 120
 	}
 }
 
@@ -133,6 +155,34 @@ func applyEnv(cfg *Config) error {
 		}
 		cfg.App.HTTP.AuthRateLimitPerMinute = n
 	}
+	if v := strings.TrimSpace(os.Getenv("VADE_ENRICH_DICTIONARY_BASE_URL")); v != "" {
+		cfg.App.Enrichment.DictionaryBaseURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_ENRICH_TRANSLATION_BASE_URL")); v != "" {
+		cfg.App.Enrichment.TranslationBaseURL = v
+	}
+	if err := applyPositiveIntEnv("VADE_ENRICH_TIMEOUT_MS", &cfg.App.Enrichment.TimeoutMS); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_ENRICH_CACHE_TTL_MINUTES", &cfg.App.Enrichment.CacheTTLMinutes); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", &cfg.App.Enrichment.MaxRequestsPerMinute); err != nil {
+		return err
+	}
+	return nil
+}
+
+func applyPositiveIntEnv(name string, target *int) error {
+	v := strings.TrimSpace(os.Getenv(name))
+	if v == "" {
+		return nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return fmt.Errorf("invalid %s", name)
+	}
+	*target = n
 	return nil
 }
 
@@ -156,6 +206,18 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.App.Auth.AccessTokenTTLMinutes <= 0 || cfg.App.Auth.RefreshTokenTTLMinutes <= 0 || cfg.App.HTTP.AuthRateLimitPerMinute <= 0 {
 		return fmt.Errorf("invalid vade TTL/rate-limit configuration")
+	}
+	if cfg.App.Enrichment.TimeoutMS < 100 || cfg.App.Enrichment.TimeoutMS > 30000 || cfg.App.Enrichment.CacheTTLMinutes < 1 || cfg.App.Enrichment.CacheTTLMinutes > 10080 || cfg.App.Enrichment.MaxRequestsPerMinute < 1 || cfg.App.Enrichment.MaxRequestsPerMinute > 10000 {
+		return fmt.Errorf("invalid enrichment configuration")
+	}
+	for _, endpoint := range []string{cfg.App.Enrichment.DictionaryBaseURL, cfg.App.Enrichment.TranslationBaseURL} {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return fmt.Errorf("invalid enrichment endpoint %q", endpoint)
+		}
+		if cfg.App.Environment == "production" && u.Scheme != "https" {
+			return fmt.Errorf("production enrichment endpoint must use HTTPS: %q", endpoint)
+		}
 	}
 	switch cfg.App.Environment {
 	case "local", "test", "development", "production":

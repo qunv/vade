@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -101,6 +102,57 @@ func TestProviderClassifiesPermanentTranslationRejection(t *testing.T) {
 	_, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "test", SourceLanguage: "en", TranslationLanguage: "vi"})
 	if !errors.Is(err, enrich.ErrRejected) {
 		t.Fatalf("expected rejected error, got %v", err)
+	}
+}
+
+func TestProviderReportsCacheAndExternalRequestStats(t *testing.T) {
+	var calls atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "/entries/") {
+			_, _ = w.Write([]byte(`[{"meanings":[]}]`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"dịch"}}`))
+	}))
+	defer server.Close()
+	provider := NewProviderWithConfig(Config{DictionaryBaseURL: server.URL + "/entries", TranslationBaseURL: server.URL + "/translate", MaxRequestsPerMinute: 20})
+	provider.client = http.DefaultClient
+	request := enrich.Request{DisplayText: "term", SourceLanguage: "en", TranslationLanguage: "vi"}
+	if _, err := provider.Enrich(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.Enrich(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	stats := provider.Stats()
+	if stats.EnrichRequests != 2 || stats.Successes != 2 || stats.ExternalRequests != 2 || stats.CacheHits != 2 {
+		t.Fatalf("stats=%+v calls=%d", stats, calls.Load())
+	}
+}
+
+func TestProviderLocalQuotaReturnsRetryAfter(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"dịch"}}`))
+	}))
+	defer server.Close()
+	provider := NewProviderWithConfig(Config{DictionaryBaseURL: server.URL + "/dict", TranslationBaseURL: server.URL, MaxRequestsPerMinute: 1})
+	provider.client = http.DefaultClient
+	if _, err := provider.translate(context.Background(), "prime"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "term", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if !errors.Is(err, enrich.ErrUnavailable) {
+		t.Fatalf("expected quota/unavailable, got %v", err)
+	}
+	if _, ok := enrich.RetryAfter(err); !ok {
+		t.Fatalf("expected retry-after, got %v", err)
+	}
+	stats := provider.Stats()
+	if stats.QuotaRejected != 1 || stats.ExternalRequests != 1 || stats.Failures != 1 {
+		t.Fatalf("stats=%+v", stats)
 	}
 }
 

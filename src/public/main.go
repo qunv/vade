@@ -39,21 +39,28 @@ func main() {
 	}
 
 	repository := pgvocab.NewRepository(db)
-	lexical := vocabapp.NewLexicalService(repository, freeenrich.NewProvider())
+	enrichmentProvider := freeenrich.NewProviderWithConfig(freeenrich.Config{
+		DictionaryBaseURL: cfg.App.Enrichment.DictionaryBaseURL, TranslationBaseURL: cfg.App.Enrichment.TranslationBaseURL,
+		Timeout:              time.Duration(cfg.App.Enrichment.TimeoutMS) * time.Millisecond,
+		CacheTTL:             time.Duration(cfg.App.Enrichment.CacheTTLMinutes) * time.Minute,
+		MaxRequestsPerMinute: cfg.App.Enrichment.MaxRequestsPerMinute,
+	})
+	lexical := vocabapp.NewLexicalService(repository, enrichmentProvider)
 	study := vocabapp.NewStudyService(repository, repository, repository)
 	library := vocabapp.NewLibraryService(repository)
 	progress := vocabapp.NewProgressService(repository, repository)
 	server := &apiServer{
-		db:        sqlDB,
-		auth:      newAuthAPI(db, cfg),
-		vocab:     vocabapp.NewVocabularyService(repository),
-		lexical:   lexical,
-		library:   library,
-		clients:   vocabapp.NewClientService(repository),
-		reviews:   vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
-		study:     study,
-		progress:  progress,
-		reminders: vocabapp.NewReminderService(repository),
+		db:              sqlDB,
+		auth:            newAuthAPI(db, cfg),
+		vocab:           vocabapp.NewVocabularyService(repository),
+		lexical:         lexical,
+		library:         library,
+		clients:         vocabapp.NewClientService(repository),
+		reviews:         vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
+		study:           study,
+		progress:        progress,
+		reminders:       vocabapp.NewReminderService(repository),
+		enrichmentStats: enrichmentProvider.Stats,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

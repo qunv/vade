@@ -9,6 +9,12 @@ app:
     authRateLimitPerMinute: 30
   observability:
     opsToken: ""
+  enrichment:
+    dictionaryBaseUrl: "https://api.dictionaryapi.dev/api/v2/entries/en/"
+    translationBaseUrl: "https://api.mymemory.translated.net/get"
+    timeoutMs: 8000
+    cacheTtlMinutes: 360
+    maxRequestsPerMinute: 120
   datasource:
     host: "REPLACE_WITH_POSTGRES_HOST"
     port: 5432
