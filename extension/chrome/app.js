@@ -59,14 +59,20 @@ function renderSignIn() {
 }
 
 async function renderHome() {
-  const page = await send("vocabulary.list", { limit: 5 });
-  const items = page?.items || [];
+  const home = await send("home.get");
+  const recent = Array.isArray(home?.recent) ? home.recent : [];
+  const due = Number(home?.due_count || 0);
+  const newAvailable = Number(home?.new_available || 0);
   view.innerHTML = `
-    <header class="page-head"><div><span class="eyebrow">Today</span><h1>Your learning space</h1><p class="muted">Capture quickly, understand the meaning, then review when it matters.</p></div></header>
+    <header class="page-head"><div><span class="eyebrow">Today</span><h1>Your learning space</h1><p class="muted">Capture freely. Learn a small number of new words, then let FSRS bring them back at the right time.</p></div></header>
     <div class="home-grid">
-      <section class="card hero"><span class="eyebrow">Vocabulary</span><h2>${items.length ? `${items.length}${page?.nextCursor ? "+" : ""} recent words are ready` : "Start with one useful word"}</h2><p class="muted">Open the Library to inspect Vietnamese meanings, pronunciation and the context where you found each word.</p><div class="hero-actions"><a class="primary" href="#/library">Open Library</a><a class="secondary" href="#/review">Review now</a></div></section>
-      <section class="card stat-card"><span class="eyebrow">Recent</span><span class="stat-number">${items.length}</span><p class="muted">shown from your latest saved vocabulary.</p></section>
-    </div>`;
+      <section class="card hero"><span class="eyebrow">Study queue</span><h2>${due} reviews due · ${newAvailable} new available</h2><p class="muted">Saved words stay in your Inbox until you explicitly study them. New words never trigger due notifications by themselves.</p><div class="hero-actions"><a class="primary" href="#/review">${due || newAvailable ? "Start study" : "Check study queue"}</a><a class="secondary" href="#/library">Open Library</a></div></section>
+      <section class="card stat-card"><span class="eyebrow">Daily new words</span><span class="stat-number">${home?.introduced_today || 0}/${home?.preferences?.new_cards_per_day || 0}</span><p class="muted">introduced today · timezone ${escapeText(home?.timezone || "UTC")}</p></section>
+    </div>
+    <section style="margin-top:18px"><div class="page-head"><div><span class="eyebrow">Recent</span><h2>Recently saved</h2></div></div><div id="home-recent" class="word-list"></div></section>`;
+  const target = document.getElementById("home-recent");
+  if (recent.length) target.replaceChildren(...recent.map(buildWordRow));
+  else target.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>No saved vocabulary yet</strong><span class="muted">Use the popup or browser selection menu to capture a useful word.</span></section>`;
 }
 
 async function renderLibrary() {
@@ -104,7 +110,8 @@ function buildWordRow(item) {
   button.className = "word-row";
   const status = String(item.enrichment_status || "PENDING").toLowerCase();
   const meaning = item.custom_meaning || item.primary_meaning || (status.includes("failed") ? "Meaning unavailable — open to retry" : "Finding Vietnamese meaning…");
-  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span></span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span></span></span><span class="badge ${status === "ready" || status === "partial" ? "ready" : "pending"}">${escapeText(statusLabel(item.enrichment_status))}</span>`;
+  const learning = item.learning_state || "NEW";
+  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span></span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span><span>${escapeText(statusLabel(learning))}</span></span></span><span class="badge ${status === "ready" || status === "partial" ? "ready" : "pending"}">${escapeText(statusLabel(item.enrichment_status))}</span>`;
   button.querySelector(".word-title").textContent = item.display_text || "Vocabulary";
   button.querySelector(".phonetic").textContent = item.phonetic || "";
   button.querySelector(".word-meaning").textContent = meaning;
@@ -128,7 +135,7 @@ async function renderDetail(id) {
       <div class="stack">
         <section class="card section-card"><h2>Lexical enrichment</h2><div id="enrichment-state" class="enrichment-state"></div></section>
         <section class="card section-card"><h2>Your memory</h2><p class="muted">${escapeText(detail.personal_note || "No personal note yet.")}</p>${detail.custom_meaning ? `<p><strong>Personal meaning</strong><br>${escapeText(detail.custom_meaning)}</p>` : ""}</section>
-        <section class="card section-card"><h2>Learning</h2><p class="muted">${detail.learning?.due_at ? `Next review ${escapeText(formatDate(detail.learning.due_at))}` : "A study card is ready for review."}</p><a class="primary" href="#/review">Review now</a></section>
+        <section class="card section-card"><h2>Learning</h2><p class="muted">${detail.learning?.introduced_at ? `State ${escapeText(detail.learning.state || "Learning")} · next review ${escapeText(formatDate(detail.learning.due_at))}` : "Saved in New. It will not become due until you choose to learn it."}</p><a class="primary" href="#/review">${detail.learning?.introduced_at ? "Review now" : "Learn now"}</a></section>
       </div>
     </div>`;
   document.getElementById("detail-back").addEventListener("click", () => { location.hash = returnTo; });

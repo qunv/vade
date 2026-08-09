@@ -19,6 +19,7 @@ type apiServer struct {
 	lexical   *vocabapp.LexicalService
 	clients   *vocabapp.ClientService
 	reviews   *vocabapp.ReviewService
+	study     *vocabapp.StudyService
 	reminders *vocabapp.ReminderService
 }
 
@@ -43,6 +44,10 @@ func newRouter(server *apiServer) *gin.Engine {
 	protected.GET("/reviews/due", server.dueReviews)
 	protected.POST("/reviews/:card_id/answer", limitBody(), server.answerReview)
 	protected.GET("/reviews/next-due", server.nextDue)
+	protected.GET("/home", server.home)
+	protected.GET("/study/queue", server.studyQueue)
+	protected.GET("/learning-preferences", server.getLearningPreferences)
+	protected.PATCH("/learning-preferences", limitBody(), server.updateLearningPreferences)
 	protected.GET("/reminder-preferences", server.getReminderPreferences)
 	protected.PATCH("/reminder-preferences", limitBody(), server.updateReminderPreferences)
 	return engine

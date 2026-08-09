@@ -23,6 +23,8 @@ type DueCard struct {
 	CardType            CardType
 	DueAt               time.Time
 	ScheduleVersion     int64
+	IsNew               bool
+	IntroducedAt        *time.Time
 }
 
 type ReviewContext struct {

@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 	"vade.dev/core/vocab/model"
 	vocabrepo "vade.dev/core/vocab/repo"
-	"gorm.io/gorm"
 )
 
 func NewReminderRepository(db *gorm.DB) vocabrepo.ReminderRepository {
@@ -79,7 +79,7 @@ func (r *Repository) GetNextDueAt(ctx context.Context, userID uuid.UUID) (time.T
 	if err := r.db.WithContext(ctx).Raw(`
 		SELECT min(due_at) AS due_at
 		FROM vocab.review_schedules
-		WHERE user_id = ? AND state NOT IN ('SUSPENDED', 'BURIED')`, userID).Scan(&found).Error; err != nil {
+		WHERE user_id = ? AND introduced_at IS NOT NULL AND state NOT IN ('SUSPENDED', 'BURIED')`, userID).Scan(&found).Error; err != nil {
 		return time.Time{}, false, err
 	}
 	if found.DueAt == nil {

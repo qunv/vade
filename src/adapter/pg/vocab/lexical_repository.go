@@ -22,6 +22,8 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		CardID                                      *uuid.UUID
 		DueAt                                       *time.Time
 		ScheduleVersion                             *int64
+		LearningState                               *string
+		IntroducedAt                                *time.Time
 		EnrichmentStatus                            sql.NullString
 		EnrichmentVersion                           sql.NullInt64
 		Provider, LastErrorCode                     *string
@@ -33,7 +35,8 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		       vi.language_code AS source_language, uv.translation_language_code AS translation_language,
 		       vi.item_type, uv.custom_meaning, uv.personal_note, uv.save_count,
 		       uv.first_saved_at, uv.last_saved_at, sc.id AS card_id, rs.due_at,
-		       rs.version AS schedule_version, ve.status AS enrichment_status,
+		       rs.version AS schedule_version, rs.state AS learning_state, rs.introduced_at,
+		       ve.status AS enrichment_status,
 		       ve.enrichment_version, ve.provider, ve.last_error_code, ve.last_attempt_at, ve.completed_at
 		FROM vocab.user_vocabularies uv
 		JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
@@ -54,6 +57,7 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		ItemType: model.VocabularyItemType(base.ItemType), CustomMeaning: base.CustomMeaning, PersonalNote: base.PersonalNote,
 		SaveCount: base.SaveCount, FirstSavedAt: base.FirstSavedAt.UTC(), LastSavedAt: base.LastSavedAt.UTC(),
 		CardID: base.CardID, DueAt: utcTimePtr(base.DueAt), ScheduleVersion: base.ScheduleVersion,
+		LearningState: semanticLearningState(base.LearningState, base.IntroducedAt), IntroducedAt: utcTimePtr(base.IntroducedAt),
 		Enrichment: model.VocabularyEnrichment{Status: model.EnrichmentPending, EnrichmentVersion: 1, Provider: base.Provider, LastErrorCode: base.LastErrorCode, LastAttemptAt: utcTimePtr(base.LastAttemptAt), CompletedAt: utcTimePtr(base.CompletedAt)},
 	}
 	if base.EnrichmentStatus.Valid {

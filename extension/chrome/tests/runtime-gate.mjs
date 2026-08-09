@@ -77,9 +77,6 @@ try {
     const visible = [...document.querySelectorAll(".word-item")];
     return visible.length === 1 && visible[0].querySelector("strong")?.textContent === expected;
   }, {}, word);
-  await popup.click('[data-filter="due"]');
-  await popup.waitForFunction((expected) =>
-    [...document.querySelectorAll(".word-item strong")].some((el) => el.textContent === expected), {}, word);
   const libraryState = await popup.evaluate(() => ({
     wordsVisible: !document.querySelector("#words-panel")?.hidden,
     savedCount: document.querySelector("#saved-count")?.textContent || "",
@@ -87,7 +84,11 @@ try {
   }));
   assert(libraryState.wordsVisible, "saved words view did not open");
   assert(libraryState.savedCount.includes("saved word"), `saved word count missing: ${JSON.stringify(libraryState)}`);
-  assert(libraryState.status === "Due", `newly captured word was not shown as due: ${JSON.stringify(libraryState)}`);
+  assert(libraryState.status === "New", `newly captured word was not shown as New: ${JSON.stringify(libraryState)}`);
+  await popup.click('[data-filter="due"]');
+  await popup.waitForFunction(() => document.querySelectorAll(".word-item").length === 0);
+  await popup.click('[data-filter="all"]');
+  await popup.waitForFunction((expected) => [...document.querySelectorAll(".word-item strong")].some((el) => el.textContent === expected), {}, word);
 
   await popup.click("#open-settings");
   await popup.waitForFunction(() => !document.querySelector("#settings-panel")?.hidden);
@@ -113,15 +114,18 @@ try {
     ]);
     return { card, alarms, notificationIds: Object.keys(notifications) };
   });
-  assert(reviewState.card?.display_text === word, "runtime capture was not delivered as the due review");
-  assert(reviewState.notificationIds.includes("vade-review-due"), "due notification missing");
+  assert(reviewState.card?.display_text === word, "runtime capture was not delivered to the explicit study queue");
+  assert(reviewState.card?.is_new === true, "runtime capture was not marked as a new study card");
+  assert(!reviewState.notificationIds.includes("vade-review-due"), "new card incorrectly created a due notification");
   assert(reviewState.alarms.some((alarm) => alarm.name === "vade-review-safety-sync"), "safety alarm missing");
-  console.log(`review_delivery=PASS ${JSON.stringify(reviewState)}`);
+  console.log(`study_queue_delivery=PASS ${JSON.stringify(reviewState)}`);
 
   const reviewPage = await browser.newPage();
   await reviewPage.goto(`chrome-extension://${extensionId}/review.html`);
   await reviewPage.waitForSelector("#prompt");
   await reviewPage.waitForFunction((expected) => document.querySelector("#prompt")?.textContent === expected, {}, word);
+  await reviewPage.waitForFunction(() => document.querySelector("#review-mode")?.textContent === "Learn this word");
+  await reviewPage.click("#reveal");
   await reviewPage.click("#reveal");
   await reviewPage.click('[data-rating="3"]');
   await waitForOneOfMessages(reviewPage, ["Review saved.", "Answer saved offline"]);

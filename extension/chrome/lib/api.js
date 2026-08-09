@@ -113,6 +113,28 @@ export async function selectVocabularyMeanings(id, meanings) {
   });
 }
 
+export async function getHome() {
+  return apiFetch("/v1/home");
+}
+
+export async function getStudyQueue(limit = 20) {
+  const result = await apiFetch(`/v1/study/queue?limit=${encodeURIComponent(limit)}`);
+  return {
+    items: Array.isArray(result?.items) ? result.items : [],
+    dueCount: Number(result?.due_count || 0),
+    newAvailable: Number(result?.new_available || 0),
+    generatedAt: result?.generated_at || null
+  };
+}
+
+export async function getLearningPreferences() {
+  return apiFetch("/v1/learning-preferences");
+}
+
+export async function updateLearningPreferences(patch) {
+  return apiFetch("/v1/learning-preferences", { method: "PATCH", body: JSON.stringify(patch || {}) });
+}
+
 export async function getDueReviews(limit = 1) {
   const result = await apiFetch(`/v1/reviews/due?limit=${encodeURIComponent(limit)}`);
   return Array.isArray(result?.items) ? result.items : [];

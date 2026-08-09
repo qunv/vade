@@ -1,10 +1,20 @@
 const $ = (id) => document.getElementById(id);
 let currentCard = null;
 let reviewStartedAt = performance.now();
+let firstExposure = false;
 
 $("speak").addEventListener("click", () => speakCurrentWord());
 
 $("reveal").addEventListener("click", () => {
+  if (firstExposure) {
+    firstExposure = false;
+    $("answer-area").hidden = true;
+    $("ratings").hidden = true;
+    $("reveal-label").textContent = "Reveal answer";
+    $("review-mode").textContent = "Recall the meaning";
+    reviewStartedAt = performance.now();
+    return;
+  }
   $("answer-area").hidden = false;
   $("ratings").hidden = false;
   $("reveal").hidden = true;
@@ -71,7 +81,7 @@ async function loadCard() {
   currentCard = await send("review.current");
   if (!currentCard) {
     const auth = await send("auth.status");
-    showEmpty(auth.authenticated ? "No vocabulary is due right now." : "Open the vade extension and sign in first.");
+    showEmpty(auth.authenticated ? "No reviews are due and no new words are available today." : "Open the vade extension and sign in first.");
     $("status").textContent = auth.authenticated ? "Up to date" : "Signed out";
     return;
   }
@@ -79,9 +89,12 @@ async function loadCard() {
   reviewStartedAt = performance.now();
   $("empty").hidden = true;
   $("review-card").hidden = false;
-  $("answer-area").hidden = true;
+  firstExposure = Boolean(currentCard.is_new);
+  $("answer-area").hidden = !firstExposure;
   $("ratings").hidden = true;
   $("reveal").hidden = false;
+  $("review-mode").textContent = firstExposure ? "Learn this word" : "Recall the meaning";
+  $("reveal-label").textContent = firstExposure ? "Try to recall" : "Reveal answer";
   $("prompt").textContent = currentCard.display_text || "Vocabulary";
   $("phonetic").textContent = currentCard.phonetic || "";
   $("speak").hidden = !currentCard.display_text;
@@ -94,7 +107,7 @@ async function loadCard() {
   $("example").hidden = !currentCard.example_sentence;
   $("example-translation").textContent = currentCard.example_translation || "";
   $("example-translation").hidden = !currentCard.example_translation;
-  $("status").textContent = `Schedule v${currentCard.schedule_version}`;
+  $("status").textContent = currentCard.is_new ? "New word" : `Schedule v${currentCard.schedule_version}`;
 }
 
 function speakCurrentWord() {

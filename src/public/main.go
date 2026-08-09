@@ -34,6 +34,7 @@ func main() {
 
 	repository := pgvocab.NewRepository(db)
 	lexical := vocabapp.NewLexicalService(repository, freeenrich.NewProvider())
+	study := vocabapp.NewStudyService(repository, repository, repository)
 	server := &apiServer{
 		db:        sqlDB,
 		auth:      newAuthAPI(db, cfg),
@@ -41,6 +42,7 @@ func main() {
 		lexical:   lexical,
 		clients:   vocabapp.NewClientService(repository),
 		reviews:   vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
+		study:     study,
 		reminders: vocabapp.NewReminderService(repository),
 	}
 	go runEnrichmentWorker(lexical)

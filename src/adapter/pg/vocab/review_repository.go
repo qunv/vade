@@ -76,6 +76,7 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 			LIMIT 1
 		) latest_source ON true
 		WHERE rs.user_id = ?
+		  AND rs.introduced_at IS NOT NULL
 		  AND rs.due_at <= ?
 		  AND rs.state NOT IN ('SUSPENDED', 'BURIED')
 		  AND sc.enabled = true
@@ -264,12 +265,13 @@ func (r *Repository) CommitReview(ctx context.Context, userID uuid.UUID, command
 				learning_step = ?,
 				scheduled_days = ?,
 				algorithm_state = CAST(? AS jsonb),
+				introduced_at = COALESCE(introduced_at, ?),
 				version = version + 1,
 				updated_at = now()
 			WHERE card_id = ? AND user_id = ? AND version = ?`,
 			next.State, next.DueAt.UTC(), command.ReviewedAt.UTC(), next.Difficulty, next.Stability,
 			next.Repetitions, next.Lapses, next.RemainingSteps, next.ScheduledDays, jsonOrEmpty(next.AlgorithmState),
-			command.CardID, userID, command.ScheduleVersion)
+			command.ReviewedAt.UTC(), command.CardID, userID, command.ScheduleVersion)
 		if update.Error != nil {
 			return update.Error
 		}

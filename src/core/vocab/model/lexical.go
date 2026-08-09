@@ -83,6 +83,8 @@ type VocabularyDetail struct {
 	CardID              *uuid.UUID
 	DueAt               *time.Time
 	ScheduleVersion     *int64
+	LearningState       string
+	IntroducedAt        *time.Time
 }
 
 type EnrichmentJob struct {

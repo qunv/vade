@@ -15,9 +15,9 @@ test("saved vocabulary filters by query and review status", () => {
 });
 
 test("saved vocabulary status uses server due time and schedule version", () => {
-  assert.deepEqual(vocabularyStatus(items[0], now), { label: "Due", className: "due" });
-  assert.deepEqual(vocabularyStatus(items[1], now), { label: "Learning", className: "learning" });
-  assert.deepEqual(vocabularyStatus({ schedule_version: 1, due_at: "2026-08-10T12:00:00Z" }, now), { label: "New", className: "new" });
+  assert.deepEqual(vocabularyStatus({ ...items[0], learning_state: "REVIEW", introduced_at: "2026-08-01T12:00:00Z" }, now), { label: "Due", className: "due" });
+  assert.deepEqual(vocabularyStatus({ ...items[1], learning_state: "REVIEW", introduced_at: "2026-08-01T12:00:00Z" }, now), { label: "Learning", className: "learning" });
+  assert.deepEqual(vocabularyStatus({ schedule_version: 1, learning_state: "NEW", introduced_at: null, due_at: "2026-08-09T11:00:00Z" }, now), { label: "New", className: "new" });
 });
 
 test("saved time copy is compact", () => {

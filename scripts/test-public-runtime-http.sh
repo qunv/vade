@@ -69,8 +69,16 @@ request vocabulary "$VADE_RUNTIME_BASE_URL/v1/vocabulary?limit=20" -H "Authoriza
 [[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/vocabulary.json")" == "1" ]]
 
 request due "$VADE_RUNTIME_BASE_URL/v1/reviews/due?limit=20" -H "Authorization: Bearer $access"
-[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/due.json")" == "1" ]]
-[[ "$(jq -r '.data.items[0].card_id' "$VADE_RUNTIME_DIR/due.json")" == "$card_id" ]]
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/due.json")" == "0" ]]
+
+request home "$VADE_RUNTIME_BASE_URL/v1/home" -H "Authorization: Bearer $access"
+[[ "$(jq -r '.data.due_count' "$VADE_RUNTIME_DIR/home.json")" == "0" ]]
+[[ "$(jq -r '.data.new_available' "$VADE_RUNTIME_DIR/home.json")" == "1" ]]
+
+request study_queue "$VADE_RUNTIME_BASE_URL/v1/study/queue?limit=20" -H "Authorization: Bearer $access"
+[[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/study_queue.json")" == "1" ]]
+[[ "$(jq -r '.data.items[0].card_id' "$VADE_RUNTIME_DIR/study_queue.json")" == "$card_id" ]]
+[[ "$(jq -r '.data.items[0].is_new' "$VADE_RUNTIME_DIR/study_queue.json")" == "true" ]]
 
 review_id=$(cat /proc/sys/kernel/random/uuid)
 reviewed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)

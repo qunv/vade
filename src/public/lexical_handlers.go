@@ -99,7 +99,7 @@ func vocabularyDetailResponse(detail model.VocabularyDetail) gin.H {
 	item := gin.H{"id": detail.VocabularyItemID.String(), "display_text": detail.DisplayText, "normalized_text": detail.NormalizedText, "lemma": detail.Lemma, "item_type": detail.ItemType, "language": detail.SourceLanguage, "pronunciations": pronunciations}
 	out := gin.H{"id": detail.ID.String(), "item": item, "translation_language": detail.TranslationLanguage, "meanings": meanings, "custom_meaning": detail.CustomMeaning, "personal_note": detail.PersonalNote, "save_count": detail.SaveCount, "first_saved_at": detail.FirstSavedAt.UTC().Format(time.RFC3339Nano), "last_saved_at": detail.LastSavedAt.UTC().Format(time.RFC3339Nano), "contexts": contexts, "enrichment": gin.H{"status": detail.Enrichment.Status, "version": detail.Enrichment.EnrichmentVersion, "provider": detail.Enrichment.Provider, "last_error_code": detail.Enrichment.LastErrorCode, "last_attempt_at": formatTimePtr(detail.Enrichment.LastAttemptAt), "completed_at": formatTimePtr(detail.Enrichment.CompletedAt)}}
 	if detail.CardID != nil {
-		out["learning"] = gin.H{"card_id": detail.CardID.String(), "due_at": formatTimePtr(detail.DueAt), "schedule_version": detail.ScheduleVersion}
+		out["learning"] = gin.H{"card_id": detail.CardID.String(), "state": detail.LearningState, "introduced_at": formatTimePtr(detail.IntroducedAt), "due_at": formatTimePtr(detail.DueAt), "schedule_version": detail.ScheduleVersion}
 	}
 	return out
 }

@@ -24,6 +24,7 @@ const (
 	errUnsupportedScheduler = "VOCAB_UNSUPPORTED_SCHEDULER"
 	errInvalidLexical       = "VOCAB_INVALID_LEXICAL_REQUEST"
 	errVocabularyNotFound   = "VOCAB_NOT_FOUND"
+	errInvalidLearning      = "VOCAB_INVALID_LEARNING_PREFERENCES"
 )
 
 type captureRequest struct {
@@ -133,14 +134,7 @@ func (s *apiServer) listVocabulary(c *gin.Context) {
 	}
 	items := make([]gin.H, 0, len(page.Items))
 	for _, item := range page.Items {
-		row := gin.H{"id": item.ID.String(), "vocabulary_item_id": item.VocabularyItemID.String(), "display_text": item.DisplayText, "normalized_text": item.NormalizedText, "source_language": item.SourceLanguage, "translation_language": item.TranslationLanguage, "item_type": item.ItemType, "phonetic": item.Phonetic, "primary_meaning": item.PrimaryMeaning, "part_of_speech": item.PartOfSpeech, "enrichment_status": item.EnrichmentStatus, "custom_meaning": item.CustomMeaning, "personal_note": item.PersonalNote, "save_count": item.SaveCount, "last_saved_at": item.LastSavedAt.UTC().Format(time.RFC3339Nano), "schedule_version": item.ScheduleVersion}
-		if item.CardID != nil {
-			row["card_id"] = item.CardID.String()
-		}
-		if item.DueAt != nil {
-			row["due_at"] = item.DueAt.UTC().Format(time.RFC3339Nano)
-		}
-		items = append(items, row)
+		items = append(items, vocabularyListItemResponse(item))
 	}
 	writeOK(c, gin.H{"items": items, "next_cursor": cursor})
 }
@@ -159,7 +153,7 @@ func (s *apiServer) dueReviews(c *gin.Context) {
 	}
 	items := make([]gin.H, 0, len(cards))
 	for _, card := range cards {
-		items = append(items, gin.H{"card_id": card.CardID.String(), "user_vocabulary_id": card.UserVocabularyID.String(), "display_text": card.DisplayText, "phonetic": card.Phonetic, "part_of_speech": card.PartOfSpeech, "primary_meaning": card.PrimaryMeaning, "example_sentence": card.ExampleSentence, "example_translation": card.ExampleTranslation, "custom_meaning": card.CustomMeaning, "context_sentence": card.ContextSentence, "source_language": card.SourceLanguage, "translation_language": card.TranslationLanguage, "card_type": card.CardType, "due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion})
+		items = append(items, reviewCardResponse(card))
 	}
 	writeOK(c, gin.H{"items": items})
 }
@@ -240,6 +234,22 @@ func (s *apiServer) nextDue(c *gin.Context) {
 	writeOK(c, out)
 }
 
+func vocabularyListItemResponse(item model.UserVocabulary) gin.H {
+	row := gin.H{"id": item.ID.String(), "vocabulary_item_id": item.VocabularyItemID.String(), "display_text": item.DisplayText, "normalized_text": item.NormalizedText, "source_language": item.SourceLanguage, "translation_language": item.TranslationLanguage, "item_type": item.ItemType, "phonetic": item.Phonetic, "primary_meaning": item.PrimaryMeaning, "part_of_speech": item.PartOfSpeech, "enrichment_status": item.EnrichmentStatus, "learning_state": item.LearningState, "introduced_at": formatTimePtr(item.IntroducedAt), "custom_meaning": item.CustomMeaning, "personal_note": item.PersonalNote, "save_count": item.SaveCount, "last_saved_at": item.LastSavedAt.UTC().Format(time.RFC3339Nano), "schedule_version": item.ScheduleVersion}
+	if item.CardID != nil {
+		row["card_id"] = item.CardID.String()
+	}
+	if item.DueAt != nil {
+		row["due_at"] = item.DueAt.UTC().Format(time.RFC3339Nano)
+	}
+	return row
+}
+
+func reviewCardResponse(card model.DueCard) gin.H {
+	row := gin.H{"card_id": card.CardID.String(), "user_vocabulary_id": card.UserVocabularyID.String(), "display_text": card.DisplayText, "phonetic": card.Phonetic, "part_of_speech": card.PartOfSpeech, "primary_meaning": card.PrimaryMeaning, "example_sentence": card.ExampleSentence, "example_translation": card.ExampleTranslation, "custom_meaning": card.CustomMeaning, "context_sentence": card.ContextSentence, "source_language": card.SourceLanguage, "translation_language": card.TranslationLanguage, "card_type": card.CardType, "due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion, "is_new": card.IsNew, "introduced_at": formatTimePtr(card.IntroducedAt)}
+	return row
+}
+
 func reminderResponse(p model.ReminderPreferences) gin.H {
 	return gin.H{"enabled": p.Enabled, "timezone": p.Timezone, "quiet_hours_start": p.QuietHoursStart, "quiet_hours_end": p.QuietHoursEnd, "max_notifications_per_day": p.MaxNotificationsPerDay, "min_interval_minutes": p.MinIntervalMinutes}
 }
@@ -279,6 +289,8 @@ func writeDomainError(c *gin.Context, err error) bool {
 		status, code = 404, errReviewNotFound
 	case errors.Is(err, vocabrepo.ErrScheduleConflict):
 		status, code = 409, errScheduleConflict
+	case errors.Is(err, vocabapp.ErrInvalidLearningPreferences):
+		status, code = 400, errInvalidLearning
 	case errors.Is(err, vocabapp.ErrInvalidReminderPreferences):
 		status, code = 400, errInvalidReminder
 	case errors.Is(err, srs.ErrUnsupportedAlgorithm):

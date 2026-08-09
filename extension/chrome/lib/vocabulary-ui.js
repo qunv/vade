@@ -1,9 +1,10 @@
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function vocabularyStatus(item, now = Date.now()) {
+  if (item?.learning_state === "NEW" || item?.introduced_at === null) return { label: "New", className: "new" };
   const dueAt = item?.due_at ? Date.parse(item.due_at) : NaN;
   if (Number.isFinite(dueAt) && dueAt <= now) return { label: "Due", className: "due" };
-  if (Number(item?.schedule_version || 0) <= 1) return { label: "New", className: "new" };
+  if (Number(item?.schedule_version || 0) <= 1 && !item?.introduced_at) return { label: "New", className: "new" };
   return { label: "Learning", className: "learning" };
 }
 

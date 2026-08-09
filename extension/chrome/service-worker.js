@@ -3,7 +3,10 @@ import { buildCapturePayload } from "./lib/capture.js";
 import {
   authStatus,
   getDueReviews,
+  getHome,
+  getLearningPreferences,
   getNextDue,
+  getStudyQueue,
   getVocabulary,
   getVocabularyDetail,
   registerClient,
@@ -12,7 +15,8 @@ import {
   sendCapture,
   sendReview,
   signIn,
-  signOut
+  signOut,
+  updateLearningPreferences
 } from "./lib/api.js";
 import { enqueueCapture, flushCaptureOutbox, getOutboxStatus } from "./lib/outbox.js";
 import { enqueueReview, flushReviewOutbox, getReviewOutboxStatus } from "./lib/review-outbox.js";
@@ -111,6 +115,14 @@ async function handleMessage(message) {
       return retryVocabularyEnrichment(message.id);
     case "vocabulary.meanings.select":
       return selectVocabularyMeanings(message.id, message.meanings || []);
+    case "home.get":
+      return getHome();
+    case "study.queue":
+      return getStudyQueue(message.limit || 20);
+    case "learning.preferences.get":
+      return getLearningPreferences();
+    case "learning.preferences.save":
+      return updateLearningPreferences(message.patch || {});
     case "outbox.status":
       return getCombinedOutboxStatus();
     case "outbox.flush":
@@ -217,8 +229,8 @@ async function getCurrentReviewCard() {
   if (cached[STORAGE.ACTIVE_REVIEW_CARD]) return cached[STORAGE.ACTIVE_REVIEW_CARD];
   const status = await authStatus();
   if (!status.authenticated) return null;
-  const cards = await getDueReviews(1);
-  const card = cards[0] || null;
+  const queue = await getStudyQueue(1);
+  const card = queue.items[0] || null;
   if (card) await chrome.storage.session.set({ [STORAGE.ACTIVE_REVIEW_CARD]: card });
   return card;
 }

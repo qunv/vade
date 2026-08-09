@@ -125,11 +125,11 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 		q = `
 			INSERT INTO vocab.srs_profiles
 				(user_id, name, algorithm_code, algorithm_version, desired_retention, parameters, is_default)
-			VALUES (?, 'Default', ?, ?, 0.9000, '{}'::jsonb, true)
+			VALUES (?, 'Default', ?, ?, COALESCE((SELECT desired_retention FROM vocab.learning_preferences WHERE user_id = ?), 0.9000), '{}'::jsonb, true)
 			ON CONFLICT (user_id) WHERE is_default = true
 			DO UPDATE SET updated_at = now()
 			RETURNING id`
-		if err := tx.Raw(q, userID, defaultSRSAlgorithm, defaultSRSVersion).Scan(&profile).Error; err != nil {
+		if err := tx.Raw(q, userID, defaultSRSAlgorithm, defaultSRSVersion, userID).Scan(&profile).Error; err != nil {
 			return err
 		}
 
@@ -191,6 +191,8 @@ func (r *Repository) ListUserVocabulary(ctx context.Context, userID uuid.UUID, l
 		CardID              *uuid.UUID
 		DueAt               *time.Time
 		ScheduleVersion     *int64
+		LearningState       *string
+		IntroducedAt        *time.Time
 	}
 
 	query := r.db.WithContext(ctx).Raw(`
@@ -212,7 +214,9 @@ func (r *Repository) ListUserVocabulary(ctx context.Context, userID uuid.UUID, l
 			uv.last_saved_at,
 			sc.id AS card_id,
 			rs.due_at,
-			rs.version AS schedule_version
+			rs.version AS schedule_version,
+			rs.state AS learning_state,
+			rs.introduced_at
 		FROM vocab.user_vocabularies uv
 		JOIN vocab.vocabulary_items vi ON vi.id = uv.vocabulary_item_id
 		LEFT JOIN vocab.study_cards sc
@@ -270,6 +274,8 @@ func (r *Repository) ListUserVocabulary(ctx context.Context, userID uuid.UUID, l
 			CardID:              r.CardID,
 			DueAt:               r.DueAt,
 			ScheduleVersion:     r.ScheduleVersion,
+			LearningState:       semanticLearningState(r.LearningState, r.IntroducedAt),
+			IntroducedAt:        utcTimePtr(r.IntroducedAt),
 		})
 	}
 
@@ -364,6 +370,16 @@ func (r *Repository) findCapture(ctx context.Context, db *gorm.DB, userID, clien
 		SaveCount:        found.SaveCount,
 		CapturedAt:       found.CapturedAt.UTC(),
 	}, true, nil
+}
+
+func semanticLearningState(state *string, introducedAt *time.Time) string {
+	if introducedAt == nil {
+		return "NEW"
+	}
+	if state == nil || *state == "" {
+		return "REVIEW"
+	}
+	return *state
 }
 
 func enrichmentStatusOrPending(value *string) model.EnrichmentStatus {
