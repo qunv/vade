@@ -66,6 +66,12 @@ DATABASE_URL="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable"
 ledger_count="$(psql -X -At -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -c "SELECT count(*) FROM public.vade_schema_migrations;")"
 [[ "$ledger_count" == "6" ]] || { echo "runtime migration ledger count=$ledger_count" >&2; exit 1; }
 echo "migration_ledger=PASS rows=$ledger_count"
+(
+  cd "$ROOT_DIR/src/adapter"
+  VOCAB_TEST_DSN="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
+    go test ./pg/vocab -run '^TestEnrichmentClaimLeaseRecoversStaleRunningJob$' -count=1
+)
+echo "enrichment_claim_lease=PASS"
 
 cat > "$CONFIG_DIR/default.yaml" <<EOF_CONFIG
 app:
@@ -87,13 +93,14 @@ EOF_CONFIG
 echo "runtime_db name=$DB_NAME user=$DB_USER port=$PG_PORT api=$API_PORT"
 (
   cd "$RUNTIME_DIR"
-  VADE_PORT="$API_PORT" \
-  VADE_DB_HOST="127.0.0.1" \
-  VADE_DB_PORT="$PG_PORT" \
-  VADE_DB_NAME="$DB_NAME" \
-  VADE_DB_USER="$DB_USER" \
-  VADE_JWT_SECRET="$(openssl rand -hex 32)" \
-  "$RUNTIME_DIR/bin/vade-public" >"$RUNTIME_DIR/api.log" 2>&1
+  exec env \
+    VADE_PORT="$API_PORT" \
+    VADE_DB_HOST="127.0.0.1" \
+    VADE_DB_PORT="$PG_PORT" \
+    VADE_DB_NAME="$DB_NAME" \
+    VADE_DB_USER="$DB_USER" \
+    VADE_JWT_SECRET="$(openssl rand -hex 32)" \
+    "$RUNTIME_DIR/bin/vade-public" >"$RUNTIME_DIR/api.log" 2>&1
 ) &
 API_PID=$!
 BASE_URL="http://127.0.0.1:$API_PORT"
@@ -132,4 +139,18 @@ npm run --silent --prefix "$ROOT_DIR/extension/chrome" "$chrome_runtime_script"
 grep -q '"msg":"http_request"' "$RUNTIME_DIR/api.log" || { echo "structured request log missing" >&2; tail -n 120 "$RUNTIME_DIR/api.log" >&2; exit 1; }
 grep -q '"request_id":"' "$RUNTIME_DIR/api.log" || { echo "request_id missing from structured log" >&2; exit 1; }
 echo "structured_observability=PASS"
+kill -TERM "$API_PID"
+for _ in $(seq 1 50); do
+  if ! kill -0 "$API_PID" >/dev/null 2>&1; then break; fi
+  sleep 0.1
+done
+if kill -0 "$API_PID" >/dev/null 2>&1; then
+  echo "API did not stop after SIGTERM" >&2
+  exit 1
+fi
+wait "$API_PID" || true
+API_PID=""
+grep -q '"msg":"shutdown_started"' "$RUNTIME_DIR/api.log" || { echo "graceful shutdown start log missing" >&2; exit 1; }
+grep -q '"msg":"shutdown_complete"' "$RUNTIME_DIR/api.log" || { echo "graceful shutdown completion log missing" >&2; exit 1; }
+echo "graceful_shutdown=PASS"
 echo "RELEASE_RUNTIME_GATE=PASS chrome_script=$chrome_runtime_script"

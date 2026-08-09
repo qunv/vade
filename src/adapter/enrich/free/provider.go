@@ -4,9 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"vade.dev/core/vocab/enrich"
@@ -14,29 +18,72 @@ import (
 )
 
 const (
-	defaultDictionaryBase = "https://api.dictionaryapi.dev/api/v2/entries/en/"
-	defaultTranslateBase  = "https://api.mymemory.translated.net/get"
+	defaultDictionaryBase   = "https://api.dictionaryapi.dev/api/v2/entries/en/"
+	defaultTranslateBase    = "https://api.mymemory.translated.net/get"
+	defaultRequestTimeout   = 8 * time.Second
+	defaultCacheTTL         = 6 * time.Hour
+	maxProviderResponse     = 1 << 20
+	maxProviderCacheEntries = 2048
 )
 
 type Provider struct {
-	client         *http.Client
-	dictionaryBase string
-	translateBase  string
+	client            *http.Client
+	dictionaryBase    string
+	translateBase     string
+	enrichmentTimeout time.Duration
+	cacheTTL          time.Duration
+	now               func() time.Time
+	mu                sync.Mutex
+	translations      map[string]cachedTranslation
+	dictionaries      map[string]cachedDictionary
+}
+
+type cachedTranslation struct {
+	value     string
+	expiresAt time.Time
+}
+
+type cachedDictionary struct {
+	value     dictionaryEntry
+	expiresAt time.Time
 }
 
 func NewProvider() *Provider {
-	return &Provider{
-		client:         &http.Client{Timeout: 6 * time.Second},
-		dictionaryBase: defaultDictionaryBase,
-		translateBase:  defaultTranslateBase,
-	}
+	return newProvider(newProviderHTTPClient(), defaultDictionaryBase, defaultTranslateBase)
 }
 
 func NewProviderWithClient(client *http.Client, dictionaryBase, translateBase string) *Provider {
 	if client == nil {
-		client = &http.Client{Timeout: 6 * time.Second}
+		client = newProviderHTTPClient()
 	}
-	return &Provider{client: client, dictionaryBase: strings.TrimRight(dictionaryBase, "/") + "/", translateBase: translateBase}
+	return newProvider(client, dictionaryBase, translateBase)
+}
+
+func newProvider(client *http.Client, dictionaryBase, translateBase string) *Provider {
+	return &Provider{
+		client:            client,
+		dictionaryBase:    strings.TrimRight(dictionaryBase, "/") + "/",
+		translateBase:     translateBase,
+		enrichmentTimeout: defaultRequestTimeout,
+		cacheTTL:          defaultCacheTTL,
+		now:               time.Now,
+		translations:      make(map[string]cachedTranslation),
+		dictionaries:      make(map[string]cachedDictionary),
+	}
+}
+
+func newProviderHTTPClient() *http.Client {
+	transport := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   3 * time.Second,
+		ResponseHeaderTimeout: 4 * time.Second,
+	}
+	return &http.Client{Transport: transport, Timeout: defaultRequestTimeout}
 }
 
 func (p *Provider) Name() string { return "dictionaryapi+mymemory" }
@@ -47,7 +94,12 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (model.En
 	}
 	term := strings.TrimSpace(request.DisplayText)
 	if term == "" {
-		return model.EnrichmentResult{}, fmt.Errorf("%w: empty term", enrich.ErrUnavailable)
+		return model.EnrichmentResult{}, fmt.Errorf("%w: empty term", enrich.ErrRejected)
+	}
+	if p.enrichmentTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, p.enrichmentTimeout)
+		defer cancel()
 	}
 
 	gloss, err := p.translate(ctx, term)
@@ -96,6 +148,10 @@ type dictionaryEntry struct {
 }
 
 func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry, error) {
+	cacheKey := strings.ToLower(strings.TrimSpace(term))
+	if cached, ok := p.getDictionary(cacheKey); ok {
+		return cached, nil
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.dictionaryBase+url.PathEscape(term), nil)
 	if err != nil {
 		return dictionaryEntry{}, err
@@ -106,7 +162,7 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return dictionaryEntry{}, fmt.Errorf("%w: dictionary status %d", enrich.ErrUnavailable, resp.StatusCode)
+		return dictionaryEntry{}, providerStatusError("dictionary", resp.StatusCode, resp.Header.Get("Retry-After"), p.now())
 	}
 	var payload []struct {
 		Phonetic  string `json:"phonetic"`
@@ -121,7 +177,7 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 			} `json:"definitions"`
 		} `json:"meanings"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil || len(payload) == 0 {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil || len(payload) == 0 {
 		return dictionaryEntry{}, fmt.Errorf("%w: invalid dictionary response", enrich.ErrUnavailable)
 	}
 	entry := dictionaryEntry{Phonetic: payload[0].Phonetic}
@@ -142,10 +198,15 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 		entry.Example = meaning.Definitions[0].Example
 		break
 	}
+	p.putDictionary(cacheKey, entry)
 	return entry, nil
 }
 
 func (p *Provider) translate(ctx context.Context, text string) (string, error) {
+	cacheKey := strings.TrimSpace(text)
+	if cached, ok := p.getTranslation(cacheKey); ok {
+		return cached, nil
+	}
 	u, err := url.Parse(p.translateBase)
 	if err != nil {
 		return "", err
@@ -164,21 +225,130 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%w: translation status %d", enrich.ErrUnavailable, resp.StatusCode)
+		return "", providerStatusError("translation", resp.StatusCode, resp.Header.Get("Retry-After"), p.now())
 	}
 	var payload struct {
 		ResponseData struct {
 			TranslatedText string `json:"translatedText"`
 		} `json:"responseData"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil {
 		return "", fmt.Errorf("%w: invalid translation response", enrich.ErrUnavailable)
 	}
 	translated := strings.TrimSpace(payload.ResponseData.TranslatedText)
 	if translated == "" {
 		return "", fmt.Errorf("%w: empty translation", enrich.ErrUnavailable)
 	}
+	p.putTranslation(cacheKey, translated)
 	return translated, nil
+}
+
+func providerStatusError(component string, status int, retryAfterHeader string, now time.Time) error {
+	base := fmt.Errorf("%w: %s status %d", enrich.ErrUnavailable, component, status)
+	if status == http.StatusTooManyRequests {
+		if after := parseRetryAfter(retryAfterHeader, now); after > 0 {
+			return &enrich.RetryAfterError{After: after, Err: base}
+		}
+		return base
+	}
+	if status == http.StatusRequestTimeout || status == http.StatusTooEarly || status >= 500 {
+		return base
+	}
+	if status >= 400 && status < 500 {
+		return fmt.Errorf("%w: %s status %d", enrich.ErrRejected, component, status)
+	}
+	return base
+}
+
+func parseRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		return time.Duration(seconds) * time.Second
+	}
+	if retryAt, err := http.ParseTime(value); err == nil && retryAt.After(now) {
+		return retryAt.Sub(now)
+	}
+	return 0
+}
+
+func (p *Provider) getTranslation(key string) (string, bool) {
+	if key == "" || p.cacheTTL <= 0 {
+		return "", false
+	}
+	now := p.now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry, ok := p.translations[key]
+	if !ok || !entry.expiresAt.After(now) {
+		if ok {
+			delete(p.translations, key)
+		}
+		return "", false
+	}
+	return entry.value, true
+}
+
+func (p *Provider) putTranslation(key, value string) {
+	if key == "" || value == "" || p.cacheTTL <= 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.pruneCachesLocked(p.now())
+	p.translations[key] = cachedTranslation{value: value, expiresAt: p.now().Add(p.cacheTTL)}
+}
+
+func (p *Provider) getDictionary(key string) (dictionaryEntry, bool) {
+	if key == "" || p.cacheTTL <= 0 {
+		return dictionaryEntry{}, false
+	}
+	now := p.now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry, ok := p.dictionaries[key]
+	if !ok || !entry.expiresAt.After(now) {
+		if ok {
+			delete(p.dictionaries, key)
+		}
+		return dictionaryEntry{}, false
+	}
+	return entry.value, true
+}
+
+func (p *Provider) putDictionary(key string, value dictionaryEntry) {
+	if key == "" || p.cacheTTL <= 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.pruneCachesLocked(p.now())
+	p.dictionaries[key] = cachedDictionary{value: value, expiresAt: p.now().Add(p.cacheTTL)}
+}
+
+func (p *Provider) pruneCachesLocked(now time.Time) {
+	if len(p.translations) >= maxProviderCacheEntries {
+		for key, entry := range p.translations {
+			if !entry.expiresAt.After(now) {
+				delete(p.translations, key)
+			}
+		}
+		if len(p.translations) >= maxProviderCacheEntries {
+			clear(p.translations)
+		}
+	}
+	if len(p.dictionaries) >= maxProviderCacheEntries {
+		for key, entry := range p.dictionaries {
+			if !entry.expiresAt.After(now) {
+				delete(p.dictionaries, key)
+			}
+		}
+		if len(p.dictionaries) >= maxProviderCacheEntries {
+			clear(p.dictionaries)
+		}
+	}
 }
 
 func stringPtr(value string) *string { return &value }

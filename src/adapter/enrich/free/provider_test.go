@@ -2,9 +2,12 @@ package free
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"vade.dev/core/vocab/enrich"
 )
@@ -42,5 +45,77 @@ func TestProviderBuildsEnglishVietnameseLexicalResult(t *testing.T) {
 	}
 	if result.Meanings[0].PartOfSpeech == nil || *result.Meanings[0].PartOfSpeech != "adjective" {
 		t.Fatalf("part of speech=%v", result.Meanings[0].PartOfSpeech)
+	}
+}
+
+func TestProviderCachesSuccessfulExternalLookups(t *testing.T) {
+	var dictionaryCalls, translationCalls atomic.Int64
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dictionaryCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"phonetic":"/test/","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"a definition","example":"A test example."}]}]}]`))
+	}))
+	defer dictionary.Close()
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		translationCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"bản dịch"}}`))
+	}))
+	defer translator.Close()
+
+	provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+	request := enrich.Request{DisplayText: "test", SourceLanguage: "en", TranslationLanguage: "vi"}
+	for i := 0; i < 2; i++ {
+		if _, err := provider.Enrich(context.Background(), request); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if dictionaryCalls.Load() != 1 || translationCalls.Load() != 3 {
+		t.Fatalf("cache miss counts dictionary=%d translation=%d", dictionaryCalls.Load(), translationCalls.Load())
+	}
+}
+
+func TestProviderSurfacesRetryAfterForRateLimit(t *testing.T) {
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "120")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer translator.Close()
+	provider := NewProviderWithClient(http.DefaultClient, "http://127.0.0.1:1", translator.URL)
+	_, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "test", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if !errors.Is(err, enrich.ErrUnavailable) {
+		t.Fatalf("expected unavailable error, got %v", err)
+	}
+	after, ok := enrich.RetryAfter(err)
+	if !ok || after != 2*time.Minute {
+		t.Fatalf("retry-after=%s ok=%v", after, ok)
+	}
+}
+
+func TestProviderClassifiesPermanentTranslationRejection(t *testing.T) {
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer translator.Close()
+	provider := NewProviderWithClient(http.DefaultClient, "http://127.0.0.1:1", translator.URL)
+	_, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "test", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if !errors.Is(err, enrich.ErrRejected) {
+		t.Fatalf("expected rejected error, got %v", err)
+	}
+}
+
+func TestProviderEnforcesOverallEnrichmentTimeout(t *testing.T) {
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(100 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"bản dịch"}}`))
+	}))
+	defer translator.Close()
+	provider := NewProviderWithClient(http.DefaultClient, "http://127.0.0.1:1", translator.URL)
+	provider.enrichmentTimeout = 20 * time.Millisecond
+	started := time.Now()
+	_, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "test", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err == nil || time.Since(started) > 80*time.Millisecond {
+		t.Fatalf("timeout err=%v duration=%s", err, time.Since(started))
 	}
 }

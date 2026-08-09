@@ -142,6 +142,8 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 	return detail, nil
 }
 
+const enrichmentClaimLease = 2 * time.Minute
+
 func (r *Repository) ClaimEnrichmentJob(ctx context.Context, now time.Time) (model.EnrichmentJob, bool, error) {
 	var job model.EnrichmentJob
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -151,13 +153,16 @@ func (r *Repository) ClaimEnrichmentJob(ctx context.Context, now time.Time) (mod
 			EnrichmentVersion, Attempts                                                int
 		}
 		var found row
+		staleBefore := now.UTC().Add(-enrichmentClaimLease)
 		result := tx.Raw(`
 			SELECT ej.id,ej.vocabulary_item_id,ej.translation_language_code AS translation_language,
 			       vi.display_text,vi.normalized_text,vi.language_code AS source_language,vi.item_type,
 			       ej.enrichment_version,ej.attempts
 			FROM vocab.enrichment_jobs ej JOIN vocab.vocabulary_items vi ON vi.id=ej.vocabulary_item_id
-			WHERE ej.status IN ('PENDING','FAILED') AND ej.next_attempt_at<=?
-			ORDER BY ej.next_attempt_at,ej.created_at,ej.id FOR UPDATE OF ej SKIP LOCKED LIMIT 1`, now.UTC()).Scan(&found)
+			WHERE (ej.status IN ('PENDING','FAILED') AND ej.next_attempt_at<=?)
+			   OR (ej.status='RUNNING' AND ej.claimed_at IS NOT NULL AND ej.claimed_at<=?)
+			ORDER BY CASE WHEN ej.status='RUNNING' THEN 0 ELSE 1 END,ej.next_attempt_at,ej.created_at,ej.id
+			FOR UPDATE OF ej SKIP LOCKED LIMIT 1`, now.UTC(), staleBefore).Scan(&found)
 		if result.Error != nil {
 			return result.Error
 		}

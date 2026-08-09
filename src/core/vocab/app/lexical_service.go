@@ -85,8 +85,20 @@ func (s *LexicalService) ProcessNext(ctx context.Context, now time.Time) (bool, 
 		ItemType: job.ItemType, ContextSentence: job.ContextSentence,
 	})
 	if err != nil {
-		retryable := job.Attempts < maxEnrichmentAttempts && !errors.Is(err, enrich.ErrUnsupportedPair)
-		next := now.Add(backoff(job.Attempts))
+		if ctx.Err() != nil {
+			// Leave the claimed job RUNNING. The repository lease will reclaim it
+			// after a process shutdown/crash instead of consuming a retry attempt.
+			return true, ctx.Err()
+		}
+		retryable := job.Attempts < maxEnrichmentAttempts && !errors.Is(err, enrich.ErrUnsupportedPair) && !errors.Is(err, enrich.ErrRejected)
+		delay := backoff(job.Attempts)
+		if retryAfter, ok := enrich.RetryAfter(err); ok && retryAfter > delay {
+			delay = retryAfter
+		}
+		if delay > 24*time.Hour {
+			delay = 24 * time.Hour
+		}
+		next := now.Add(delay)
 		code := sanitizeEnrichmentError(err)
 		if failErr := s.repository.FailEnrichment(ctx, job, code, retryable, next); failErr != nil {
 			return true, failErr
@@ -116,6 +128,9 @@ func backoff(attempt int) time.Duration {
 func sanitizeEnrichmentError(err error) string {
 	if errors.Is(err, enrich.ErrUnsupportedPair) {
 		return "UNSUPPORTED_LANGUAGE_PAIR"
+	}
+	if errors.Is(err, enrich.ErrRejected) {
+		return "PROVIDER_REJECTED"
 	}
 	if errors.Is(err, enrich.ErrUnavailable) {
 		return "PROVIDER_UNAVAILABLE"

@@ -16,6 +16,8 @@ type fakeLexicalRepo struct {
 	found     bool
 	completed model.EnrichmentResult
 	failed    string
+	retryable bool
+	next      time.Time
 	requeued  uuid.UUID
 	selected  []model.MeaningSelection
 }
@@ -30,8 +32,10 @@ func (f *fakeLexicalRepo) CompleteEnrichment(_ context.Context, _ model.Enrichme
 	f.completed = result
 	return nil
 }
-func (f *fakeLexicalRepo) FailEnrichment(_ context.Context, _ model.EnrichmentJob, code string, _ bool, _ time.Time) error {
+func (f *fakeLexicalRepo) FailEnrichment(_ context.Context, _ model.EnrichmentJob, code string, retryable bool, next time.Time) error {
 	f.failed = code
+	f.retryable = retryable
+	f.next = next
 	return nil
 }
 func (f *fakeLexicalRepo) RequeueEnrichment(_ context.Context, _ uuid.UUID, id uuid.UUID) error {
@@ -75,6 +79,46 @@ func TestLexicalServiceMarksUnsupportedPairFinal(t *testing.T) {
 	}
 	if repo.failed != "UNSUPPORTED_LANGUAGE_PAIR" {
 		t.Fatalf("failure code=%q", repo.failed)
+	}
+}
+
+func TestLexicalServiceHonorsProviderRetryAfter(t *testing.T) {
+	now := time.Date(2026, 8, 9, 16, 0, 0, 0, time.UTC)
+	repo := &fakeLexicalRepo{found: true, job: model.EnrichmentJob{ID: uuid.New(), VocabularyItemID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", DisplayText: "rate", Attempts: 1}}
+	providerErr := &enrich.RetryAfterError{After: 45 * time.Minute, Err: enrich.ErrUnavailable}
+	service := NewLexicalService(repo, fakeEnricher{err: providerErr})
+	processed, err := service.ProcessNext(context.Background(), now)
+	if err != nil || !processed {
+		t.Fatalf("processed=%v err=%v", processed, err)
+	}
+	if !repo.retryable || !repo.next.Equal(now.Add(45*time.Minute)) {
+		t.Fatalf("retryable=%v next=%s", repo.retryable, repo.next)
+	}
+}
+
+func TestLexicalServiceMarksRejectedProviderRequestFinal(t *testing.T) {
+	repo := &fakeLexicalRepo{found: true, job: model.EnrichmentJob{ID: uuid.New(), VocabularyItemID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", DisplayText: "bad", Attempts: 1}}
+	service := NewLexicalService(repo, fakeEnricher{err: enrich.ErrRejected})
+	processed, err := service.ProcessNext(context.Background(), time.Now())
+	if err != nil || !processed {
+		t.Fatalf("processed=%v err=%v", processed, err)
+	}
+	if repo.retryable || repo.failed != "PROVIDER_REJECTED" {
+		t.Fatalf("retryable=%v failure=%q", repo.retryable, repo.failed)
+	}
+}
+
+func TestLexicalServiceLeavesClaimForLeaseRecoveryOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	repo := &fakeLexicalRepo{found: true, job: model.EnrichmentJob{ID: uuid.New(), VocabularyItemID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", DisplayText: "shutdown", Attempts: 1}}
+	service := NewLexicalService(repo, fakeEnricher{err: context.Canceled})
+	processed, err := service.ProcessNext(ctx, time.Now())
+	if !processed || !errors.Is(err, context.Canceled) {
+		t.Fatalf("processed=%v err=%v", processed, err)
+	}
+	if repo.failed != "" {
+		t.Fatalf("cancelled job was mutated as failure=%q", repo.failed)
 	}
 }
 

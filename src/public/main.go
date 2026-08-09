@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"gorm.io/driver/postgres"
@@ -51,16 +55,48 @@ func main() {
 		progress:  progress,
 		reminders: vocabapp.NewReminderService(repository),
 	}
-	go runEnrichmentWorker(lexical)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		runEnrichmentWorker(ctx, lexical)
+	}()
 
 	router, err := newRouter(server, cfg)
 	if err != nil {
 		fatal("configure HTTP router", err)
 	}
 	address := fmt.Sprintf(":%d", cfg.App.Port)
+	httpServer := &http.Server{
+		Addr:              address,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      20 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	slog.Info("api_listening", "address", address, "environment", cfg.App.Environment)
-	if err := router.Run(address); err != nil {
-		fatal("serve HTTP", err)
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- httpServer.ListenAndServe() }()
+	select {
+	case err := <-serveErr:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fatal("serve HTTP", err)
+		}
+	case <-ctx.Done():
+		slog.Info("shutdown_started")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			slog.Error("http_shutdown", "error", err)
+		}
+		select {
+		case <-workerDone:
+		case <-shutdownCtx.Done():
+			slog.Warn("enrichment_worker_shutdown_timeout")
+		}
+		slog.Info("shutdown_complete")
 	}
 }
 
@@ -69,17 +105,32 @@ func fatal(message string, err error) {
 	os.Exit(1)
 }
 
-func runEnrichmentWorker(service *vocabapp.LexicalService) {
-	ctx := context.Background()
-	for {
+func runEnrichmentWorker(ctx context.Context, service *vocabapp.LexicalService) {
+	for ctx.Err() == nil {
 		processed, err := service.ProcessNext(ctx, time.Now().UTC())
 		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
 			slog.Error("lexical_enrichment_worker", "error", err)
-			time.Sleep(2 * time.Second)
+			if !waitForWorker(ctx, 2*time.Second) {
+				return
+			}
 			continue
 		}
-		if !processed {
-			time.Sleep(2 * time.Second)
+		if !processed && !waitForWorker(ctx, 2*time.Second) {
+			return
 		}
+	}
+}
+
+func waitForWorker(ctx context.Context, duration time.Duration) bool {
+	timer := time.NewTimer(duration)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
