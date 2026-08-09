@@ -51,9 +51,13 @@ func main() {
 	}
 	go runEnrichmentWorker(lexical)
 
+	router, err := newRouter(server, cfg)
+	if err != nil {
+		log.Fatalf("configure HTTP router: %v", err)
+	}
 	address := fmt.Sprintf(":%d", cfg.App.Port)
-	log.Printf("vade API listening on %s", address)
-	if err := newRouter(server).Run(address); err != nil {
+	log.Printf("vade API listening on %s environment=%s", address, cfg.App.Environment)
+	if err := router.Run(address); err != nil {
 		log.Fatal(err)
 	}
 }

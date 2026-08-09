@@ -1,6 +1,12 @@
 app:
   name: vade API
+  environment: local
   port: 18081
+  http:
+    allowedOrigins:
+      - "*"
+    trustedProxies: []
+    authRateLimitPerMinute: 30
   datasource:
     host: 127.0.0.1
     port: 55432

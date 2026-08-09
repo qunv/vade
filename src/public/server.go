@@ -25,15 +25,23 @@ type apiServer struct {
 	reminders *vocabapp.ReminderService
 }
 
-func newRouter(server *apiServer) *gin.Engine {
+func newRouter(server *apiServer, cfg Config) (*gin.Engine, error) {
 	engine := gin.New()
-	engine.Use(gin.Recovery(), corsMiddleware())
+	trustedProxies := cfg.App.HTTP.TrustedProxies
+	if len(trustedProxies) == 0 {
+		trustedProxies = nil
+	}
+	if err := engine.SetTrustedProxies(trustedProxies); err != nil {
+		return nil, err
+	}
+	engine.Use(gin.Recovery(), corsMiddleware(cfg.App.HTTP.AllowedOrigins))
 	engine.GET("/actuator/health", server.health)
 
+	authLimiter := newFixedWindowLimiter(cfg.App.HTTP.AuthRateLimitPerMinute, time.Minute)
 	v1 := engine.Group("/v1")
-	v1.POST("/auth/signup", server.auth.signup)
-	v1.POST("/auth/signin", server.auth.signin)
-	v1.GET("/auth/refresh", server.auth.refresh)
+	v1.POST("/auth/signup", limitBody(), rateLimitMiddleware(authLimiter), server.auth.signup)
+	v1.POST("/auth/signin", limitBody(), rateLimitMiddleware(authLimiter), server.auth.signin)
+	v1.GET("/auth/refresh", rateLimitMiddleware(authLimiter), server.auth.refresh)
 
 	protected := v1.Group("")
 	protected.Use(server.auth.middleware())
@@ -56,7 +64,7 @@ func newRouter(server *apiServer) *gin.Engine {
 	protected.PATCH("/learning-preferences", limitBody(), server.updateLearningPreferences)
 	protected.GET("/reminder-preferences", server.getReminderPreferences)
 	protected.PATCH("/reminder-preferences", limitBody(), server.updateReminderPreferences)
-	return engine
+	return engine, nil
 }
 
 func (s *apiServer) health(c *gin.Context) {
@@ -67,11 +75,35 @@ func (s *apiServer) health(c *gin.Context) {
 	writeOK(c, gin.H{"status": "UP", "components": gin.H{"datasource": gin.H{"status": "UP"}}})
 }
 
-func corsMiddleware() gin.HandlerFunc {
+func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(allowedOrigins))
+	wildcard := false
+	for _, origin := range allowedOrigins {
+		if origin == "*" {
+			wildcard = true
+			continue
+		}
+		allowed[origin] = struct{}{}
+	}
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+		origin := c.GetHeader("Origin")
+		if origin != "" {
+			_, exact := allowed[origin]
+			if !wildcard && !exact {
+				writeError(c, http.StatusForbidden, "Origin not allowed")
+				c.Abort()
+				return
+			}
+			c.Header("Vary", "Origin")
+			if wildcard {
+				c.Header("Access-Control-Allow-Origin", "*")
+			} else {
+				c.Header("Access-Control-Allow-Origin", origin)
+			}
+			c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+			c.Header("Access-Control-Max-Age", "600")
+		}
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)
 			return
