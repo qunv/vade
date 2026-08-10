@@ -10,7 +10,7 @@ cleanup() {
 trap cleanup EXIT
 
 for pattern in \
-  '^FROM golang:1\.26\.3-bookworm AS build$' \
+  '^FROM golang:1\.26\.5-bookworm AS build$' \
   '^FROM scratch$' \
   '^USER 65532:65532$' \
   'HEALTHCHECK .*vade-healthcheck' \
@@ -40,9 +40,14 @@ PY
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$TMP_DIR/http" >"$TMP_DIR/http.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:$PORT/actuator/live" >/dev/null 2>&1 && break; sleep 0.1; done
-VADE_HEALTHCHECK_URL="http://127.0.0.1:$PORT/actuator/live" "$TMP_DIR/vade-healthcheck"
-if VADE_HEALTHCHECK_URL="http://127.0.0.1:$PORT/missing" "$TMP_DIR/vade-healthcheck" >/dev/null 2>&1; then
-  echo "healthcheck accepted a non-2xx endpoint" >&2
+VADE_PORT="$PORT" "$TMP_DIR/vade-healthcheck"
+BAD_PORT="$(python3 - <<'PY'
+import socket
+s=socket.socket(); s.bind(('127.0.0.1',0)); print(s.getsockname()[1]); s.close()
+PY
+)"
+if VADE_PORT="$BAD_PORT" "$TMP_DIR/vade-healthcheck" >/dev/null 2>&1; then
+  echo "healthcheck accepted an unavailable loopback endpoint" >&2
   exit 1
 fi
 echo "container_healthcheck_binary=PASS"

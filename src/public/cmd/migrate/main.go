@@ -196,9 +196,19 @@ func parseScopes(raw string) ([]string, error) {
 }
 
 func discoverMigrations(root string, scopes []string) ([]migration, error) {
+	migrationRoot, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("open migration root: %w", err)
+	}
+	defer migrationRoot.Close()
 	var out []migration
 	for _, scope := range scopes {
-		entries, err := os.ReadDir(filepath.Join(root, scope))
+		directory, err := migrationRoot.Open(scope)
+		if err != nil {
+			return nil, fmt.Errorf("open migration scope %s: %w", scope, err)
+		}
+		entries, err := directory.ReadDir(-1)
+		_ = directory.Close()
 		if err != nil {
 			return nil, fmt.Errorf("read migration scope %s: %w", scope, err)
 		}
@@ -216,13 +226,13 @@ func discoverMigrations(root string, scopes []string) ([]migration, error) {
 				return nil, fmt.Errorf("duplicate migration version %s/%s: %s and %s", scope, version, previous, entry.Name())
 			}
 			versions[version] = entry.Name()
-			path := filepath.Join(root, scope, entry.Name())
-			body, err := os.ReadFile(path)
+			relativePath := filepath.Join(scope, entry.Name())
+			body, err := migrationRoot.ReadFile(relativePath)
 			if err != nil {
-				return nil, fmt.Errorf("read migration %s: %w", path, err)
+				return nil, fmt.Errorf("read migration %s: %w", relativePath, err)
 			}
 			sum := sha256.Sum256(body)
-			out = append(out, migration{Scope: scope, Version: version, Name: name, Path: path, SQL: string(body), Checksum: hex.EncodeToString(sum[:])})
+			out = append(out, migration{Scope: scope, Version: version, Name: name, Path: filepath.Join(root, relativePath), SQL: string(body), Checksum: hex.EncodeToString(sum[:])})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

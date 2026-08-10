@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	coresrs "vade.dev/core/vocab/srs"
 	upstream "github.com/open-spaced-repetition/go-fsrs/v4"
+	coresrs "vade.dev/core/vocab/srs"
 )
 
 const PackageVersion = "v4.0.0"
@@ -53,10 +53,14 @@ func (s *Scheduler) Next(_ context.Context, input coresrs.Input) (coresrs.Transi
 		return coresrs.Transition{}, fmt.Errorf("fsrs transition: %w", err)
 	}
 
+	next, err := fromUpstreamCard(info.Card)
+	if err != nil {
+		return coresrs.Transition{}, err
+	}
 	return coresrs.Transition{
 		AlgorithmCode:    coresrs.AlgorithmFSRS,
 		AlgorithmVersion: coresrs.FSRSVersion6,
-		Next:             fromUpstreamCard(info.Card),
+		Next:             next,
 	}, nil
 }
 
@@ -128,7 +132,19 @@ func toUpstreamCard(current coresrs.Schedule) (upstream.Card, error) {
 	}, nil
 }
 
-func fromUpstreamCard(card upstream.Card) coresrs.Schedule {
+func fromUpstreamCard(card upstream.Card) (coresrs.Schedule, error) {
+	repetitions, ok := uint64ToInt(card.Reps)
+	if !ok {
+		return coresrs.Schedule{}, coresrs.ErrInvalidState
+	}
+	lapses, ok := uint64ToInt(card.Lapses)
+	if !ok {
+		return coresrs.Schedule{}, coresrs.ErrInvalidState
+	}
+	scheduledDays, ok := uint64ToInt(card.ScheduledDays)
+	if !ok {
+		return coresrs.Schedule{}, coresrs.ErrInvalidState
+	}
 	var lastReview *time.Time
 	if !card.LastReview.IsZero() {
 		value := card.LastReview.UTC()
@@ -140,12 +156,20 @@ func fromUpstreamCard(card upstream.Card) coresrs.Schedule {
 		LastReviewAt:   lastReview,
 		Difficulty:     card.Difficulty,
 		Stability:      card.Stability,
-		Repetitions:    int(card.Reps),
-		Lapses:         int(card.Lapses),
-		ScheduledDays:  int(card.ScheduledDays),
+		Repetitions:    repetitions,
+		Lapses:         lapses,
+		ScheduledDays:  scheduledDays,
 		RemainingSteps: card.RemainingSteps,
 		AlgorithmState: []byte("{}"),
+	}, nil
+}
+
+func uint64ToInt(value uint64) (int, bool) {
+	maxInt := uint64(^uint(0) >> 1)
+	if value > maxInt {
+		return 0, false
 	}
+	return int(value), true
 }
 
 func toUpstreamRating(rating coresrs.Rating) upstream.Rating {

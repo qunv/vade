@@ -1,0 +1,87 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Unit and static quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.5'
+          cache-dependency-path: |
+            src/core/go.sum
+            src/adapter/go.sum
+            src/public/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: extension/chrome/package-lock.json
+      - run: npm ci --prefix extension/chrome --ignore-scripts --no-audit --no-fund
+      - run: make test
+      - run: git diff --check
+
+  security:
+    name: Security scanners
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.5'
+          cache-dependency-path: |
+            src/core/go.sum
+            src/adapter/go.sum
+            src/public/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: extension/chrome/package-lock.json
+      - run: make test-security
+
+  release-contract:
+    name: Database, runtime and package gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.5'
+          cache-dependency-path: |
+            src/core/go.sum
+            src/adapter/go.sum
+            src/public/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: extension/chrome/package-lock.json
+      - name: Install runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-client jq
+          echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+          command -v google-chrome-stable || command -v google-chrome || command -v chromium
+      - run: npm ci --prefix extension/chrome --ignore-scripts --no-audit --no-fund
+      - run: make test-db
+      - run: make test-release-runtime
+      - run: make test-release-resilience
+      - run: make test-release-package
+      - run: make test-container

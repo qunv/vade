@@ -10,7 +10,7 @@ Run the repository-owned go/no-go gate from a clean working tree:
 make test-release
 ```
 
-It covers unit/vet/static checks, numbered migrations, migration lock/checksum behavior, DB integration, backup/restore, real HTTP + Chrome, offline/restart/multi-profile resilience, and deterministic packaging.
+It covers unit/vet/static checks, numbered migrations, migration lock/checksum behavior, DB integration, backup/restore, real HTTP + Chrome, offline/restart/multi-profile resilience, and deterministic packaging. `make test-security` separately pins and runs staticcheck, gosec, govulncheck, and npm audit; the repository CI blocks on both quality/security and the database/runtime/package contracts.
 
 Build artifacts only from a clean tree:
 
@@ -32,7 +32,7 @@ VADE_RELEASE_API_URL=https://api.example.com VADE_RELEASE_VERSION=0.2.0 make rel
 
 ## Container artifact
 
-`Dockerfile` provides a production-oriented multi-stage image. The final image is `scratch`, runs as numeric non-root user `65532:65532`, and contains only the API, migrator, healthcheck binary, CA certificates, timezone data, config examples, and numbered migrations.
+`Dockerfile` provides a production-oriented multi-stage image built with the patched Go 1.26.5 toolchain. The final image is `scratch`, runs as numeric non-root user `65532:65532`, and contains only the API, migrator, healthcheck binary, CA certificates, timezone data, config examples, and numbered migrations. The healthcheck binary accepts only `VADE_PORT` and always calls the fixed loopback `/actuator/live` path; it does not accept an arbitrary healthcheck URL.
 
 Build and inspect it where a Docker daemon is available:
 

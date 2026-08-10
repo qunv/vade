@@ -5,7 +5,6 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -50,9 +49,13 @@ type Config struct {
 
 func loadConfig() (Config, error) {
 	var cfg Config
+	configRoot, err := os.OpenRoot("config")
+	if err != nil {
+		return cfg, err
+	}
+	defer configRoot.Close()
 	for _, name := range []string{"default.yaml", "local.yaml"} {
-		path := filepath.Join("config", name)
-		data, err := os.ReadFile(path)
+		data, err := configRoot.ReadFile(name)
 		if err != nil {
 			if os.IsNotExist(err) && name == "local.yaml" {
 				continue

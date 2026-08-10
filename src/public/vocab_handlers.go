@@ -198,11 +198,12 @@ func (s *apiServer) answerReview(c *gin.Context) {
 		return
 	}
 	installationID, ok := optionalUUID(req.InstallationID)
-	if !ok {
+	if !ok || req.Rating < int(srs.RatingAgain) || req.Rating > int(srs.RatingEasy) {
 		writeError(c, 400, errInvalidReview)
 		return
 	}
-	result, err := s.reviews.Answer(c, currentUser(c), model.ReviewCommand{CardID: cardID, ClientReviewID: reviewID, InstallationID: installationID, Rating: srs.Rating(req.Rating), ReviewedAt: parseTimeOrNow(req.ReviewedAt), ScheduleVersion: req.ScheduleVersion, DurationMS: req.DurationMS, ResponseData: jsonOrEmpty(req.ResponseData)})
+	rating := srs.Rating(req.Rating)
+	result, err := s.reviews.Answer(c, currentUser(c), model.ReviewCommand{CardID: cardID, ClientReviewID: reviewID, InstallationID: installationID, Rating: rating, ReviewedAt: parseTimeOrNow(req.ReviewedAt), ScheduleVersion: req.ScheduleVersion, DurationMS: req.DurationMS, ResponseData: jsonOrEmpty(req.ResponseData)})
 	if err != nil {
 		if !writeDomainError(c, err) {
 			writeError(c, 500, "Internal error")

@@ -16,13 +16,14 @@ vade must not depend on private sibling repositories or organization-specific Go
 - `make db-init`: apply auth and vocabulary schemas.
 - `make run-public`: run the API on port `18081` by default.
 - `make test`: run Go and Chrome extension unit/static gates.
+- `make test-security`: run pinned staticcheck, gosec, govulncheck and npm audit security gates.
 - `make test-release-runtime`: run disposable PostgreSQL + real HTTP + real Chrome runtime gate.
 - `make test-release`: run the complete DB/runtime/resilience/package/container go-no-go gate.
 - `make test-container`: validate the production container contract and build/inspect the image when Docker daemon access exists.
 - `VADE_RELEASE_API_URL=https://... make release`: build deterministic server/Chrome artifacts from a clean tree.
 
 ## Development rules
-- Format Go with `gofmt` and run `go vet` for changed packages.
+- Format Go with `gofmt` and run `go vet` for changed packages. Security-sensitive/dependency changes must also pass `make test-security`.
 - Keep the server authoritative for FSRS scheduling.
 - Preserve capture/review idempotency and schedule-version conflict handling.
 - Do not persist access/refresh tokens in Chrome local storage.

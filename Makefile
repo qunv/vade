@@ -39,6 +39,9 @@ test-public:
 test-extension:
 	bash scripts/test-chrome-extension.sh
 
+test-security:
+	bash scripts/test-security-static.sh
+
 test:
 	$(MAKE) test-core
 	$(MAKE) test-adapter
