@@ -59,10 +59,12 @@ apply_down() {
 }
 
 assert_up() {
-  local table_count due_index_count enrichment_table_count ledger_count
+  local table_count due_index_count enrichment_table_count library_search_index_count trigram_extension_count ledger_count
   table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab';")"
   due_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname = 'vocab' AND indexname = 'review_schedules_due_idx';")"
   enrichment_table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab' AND table_name IN ('vocabulary_pronunciations','user_vocabulary_meanings','vocabulary_enrichments','enrichment_jobs');")"
+  library_search_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='vocab' AND indexname IN ('vocabulary_items_display_text_trgm_idx','vocabulary_items_normalized_text_trgm_idx','user_vocabularies_custom_meaning_trgm_idx','user_vocabularies_personal_note_trgm_idx','vocabulary_meanings_text_trgm_idx','user_vocabularies_recent_page_idx');")"
+  trigram_extension_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_extension WHERE extname='pg_trgm';")"
   ledger_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
   [[ "$table_count" == "23" ]] || {
     echo "expected 23 vocab tables, got $table_count" >&2
@@ -76,8 +78,12 @@ assert_up() {
     echo "expected lexical enrichment tables" >&2
     exit 1
   }
-  [[ "$ledger_count" == "7" ]] || {
-    echo "expected 7 vocab migration ledger rows, got $ledger_count" >&2
+  [[ "$library_search_index_count" == "6" && "$trigram_extension_count" == "1" ]] || {
+    echo "expected pg_trgm plus 6 Library search/page indexes, got indexes=$library_search_index_count extension=$trigram_extension_count" >&2
+    exit 1
+  }
+  [[ "$ledger_count" == "8" ]] || {
+    echo "expected 8 vocab migration ledger rows, got $ledger_count" >&2
     exit 1
   }
 }
@@ -97,24 +103,24 @@ assert_up
 # A second run must be a no-op, and an edited already-applied migration must fail
 # before any SQL is executed.
 run_migrate >"$TMP_DIR/rerun.log" 2>&1
-[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "7" ]] || {
+[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "8" ]] || {
   cat "$TMP_DIR/rerun.log" >&2
   echo "expected all vocab migrations to be skipped on rerun" >&2
   exit 1
 }
-checksum_target="$MIGRATION_DIR/000007_adaptive_learning_cards.up.sql"
-cp "$checksum_target" "$TMP_DIR/000007.original"
+checksum_target="$MIGRATION_DIR/000008_library_search_scale.up.sql"
+cp "$checksum_target" "$TMP_DIR/000008.original"
 printf '\n-- checksum guard probe\n' >> "$checksum_target"
 if run_migrate >"$TMP_DIR/checksum.log" 2>&1; then
   echo "modified applied migration unexpectedly succeeded" >&2
   exit 1
 fi
-grep -q 'migration checksum mismatch vocab/000007' "$TMP_DIR/checksum.log" || {
+grep -q 'migration checksum mismatch vocab/000008' "$TMP_DIR/checksum.log" || {
   cat "$TMP_DIR/checksum.log" >&2
   echo "checksum mismatch was not reported" >&2
   exit 1
 }
-cp "$TMP_DIR/000007.original" "$checksum_target"
+cp "$TMP_DIR/000008.original" "$checksum_target"
 
 apply_down
 "${psql_cmd[@]}" -c "DELETE FROM public.vade_schema_migrations WHERE scope='vocab'" >/dev/null
@@ -134,7 +140,7 @@ wait "$pid1"
 wait "$pid2"
 concurrent_tables="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='vocab';")"
 concurrent_ledger="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
-[[ "$concurrent_tables" == "23" && "$concurrent_ledger" == "7" ]] || {
+[[ "$concurrent_tables" == "23" && "$concurrent_ledger" == "8" ]] || {
   cat "$TMP_DIR/concurrent-1.log" "$TMP_DIR/concurrent-2.log" >&2
   echo "concurrent migration convergence failed tables=$concurrent_tables ledger=$concurrent_ledger" >&2
   exit 1

@@ -188,6 +188,31 @@ request next_due "$VADE_RUNTIME_BASE_URL/v1/reviews/next-due" -H "Authorization:
 next_due=$(jq -r '.data.due_at' "$VADE_RUNTIME_DIR/next_due.json")
 [[ -n "$next_due" && "$next_due" != null ]]
 
+for suffix in PageA PageB; do
+  paging_capture_id=$(cat /proc/sys/kernel/random/uuid)
+  paging_captured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  request "library_capture_${suffix}" -X POST "$VADE_RUNTIME_BASE_URL/v1/vocabulary/captures" \
+    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    --data "$(jq -nc --arg capture_id "$paging_capture_id" --arg installation_id "$installation_id" --arg captured_at "$paging_captured_at" --arg text "Runtime${suffix}" '{client_capture_id:$capture_id,installation_id:$installation_id,source_language:"en",translation_language:"vi",item_type:"WORD",text:$text,source_type:"MANUAL",anchor_data:{},metadata:{runtime_paging:true},captured_at:$captured_at}')"
+done
+
+request library_page_1 "$VADE_RUNTIME_BASE_URL/v1/library?status=ACTIVE&sort=recent&limit=1" -H "Authorization: Bearer $access"
+[[ "$(jq -r '.data.total' "$VADE_RUNTIME_DIR/library_page_1.json")" == "3" ]]
+page_1_id=$(jq -r '.data.items[0].id' "$VADE_RUNTIME_DIR/library_page_1.json")
+library_cursor=$(jq -r '.data.next_cursor' "$VADE_RUNTIME_DIR/library_page_1.json")
+[[ -n "$library_cursor" && "$library_cursor" != null ]]
+request library_page_2 --get "$VADE_RUNTIME_BASE_URL/v1/library" \
+  -H "Authorization: Bearer $access" \
+  --data-urlencode 'status=ACTIVE' --data-urlencode 'sort=recent' --data-urlencode 'limit=1' --data-urlencode "cursor=$library_cursor"
+[[ "$(jq -r '.data.total' "$VADE_RUNTIME_DIR/library_page_2.json")" == "3" ]]
+page_2_id=$(jq -r '.data.items[0].id' "$VADE_RUNTIME_DIR/library_page_2.json")
+[[ -n "$page_2_id" && "$page_2_id" != "$page_1_id" ]]
+invalid_cursor_code=$(curl -sS -o "$VADE_RUNTIME_DIR/library_cursor_invalid.json" -w '%{http_code}' --get "$VADE_RUNTIME_BASE_URL/v1/library" \
+  -H "Authorization: Bearer $access" \
+  --data-urlencode 'status=ACTIVE' --data-urlencode 'sort=alpha' --data-urlencode 'limit=1' --data-urlencode "cursor=$library_cursor")
+printf '%-18s http=%s\n' library_cursor_bad "$invalid_cursor_code"
+[[ "$invalid_cursor_code" == "400" ]]
+
 request logout -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/logout" -H "Authorization: Bearer $refresh"
 logout_refresh_code=$(curl -sS -o "$VADE_RUNTIME_DIR/logout_refresh.json" -w '%{http_code}' -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $refresh")
 printf '%-18s http=%s\n' logout_refresh "$logout_refresh_code"

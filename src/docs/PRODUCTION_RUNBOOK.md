@@ -10,7 +10,7 @@ Run the repository-owned go/no-go gate from a clean working tree:
 make test-release
 ```
 
-It covers unit/vet/static checks, numbered migrations, migration lock/checksum behavior, DB integration, backup/restore, real HTTP + Chrome, offline/restart/multi-profile resilience, and deterministic packaging. `make test-security` separately pins and runs staticcheck, gosec, govulncheck, and npm audit; the repository CI blocks on both quality/security and the database/runtime/package contracts.
+It covers unit/vet/static checks, pinned staticcheck/gosec/govulncheck/npm-audit security scans, numbered migrations, migration lock/checksum behavior, DB integration, backup/restore, real HTTP + Chrome, offline/restart/multi-profile resilience, and deterministic packaging. `make test-security` remains available as the focused scanner gate; both the local release aggregate and repository CI block on it.
 
 Build artifacts only from a clean tree:
 
@@ -99,7 +99,7 @@ export DATABASE_URL='postgresql://USER:PASSWORD@HOST:5432/DB?sslmode=verify-full
 ./bin/vade-migrate -root ./migrations -scopes auth,vocab
 ```
 
-The runner holds a PostgreSQL advisory lock, records scope/version/checksum, skips matching applied versions, rejects checksum drift, and applies each new migration transactionally.
+The runner holds a PostgreSQL advisory lock, records scope/version/checksum, skips matching applied versions, rejects checksum drift, and applies each new migration transactionally. Vocabulary migration `000008` enables the standard PostgreSQL `pg_trgm` extension for indexed substring Library search; the production database/migration role must therefore be allowed to create/enable that extension (or the platform operator must enable it before the migration runs).
 
 For an installation that predates the ledger, verify its schema first and baseline exactly once:
 

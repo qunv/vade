@@ -16,6 +16,7 @@ type LibraryQuery struct {
 	Sort          string
 	Limit         int
 	Offset        int
+	Cursor        string
 	Now           time.Time
 }
 
@@ -31,8 +32,9 @@ type LibraryItem struct {
 }
 
 type LibraryPage struct {
-	Items []LibraryItem
-	Total int
+	Items      []LibraryItem
+	Total      int
+	NextCursor string
 }
 
 type LibraryUpdate struct {

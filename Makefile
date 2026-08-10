@@ -71,6 +71,7 @@ test-container:
 
 test-release:
 	$(MAKE) test
+	$(MAKE) test-security
 	$(MAKE) test-db
 	$(MAKE) test-release-runtime
 	$(MAKE) test-release-resilience

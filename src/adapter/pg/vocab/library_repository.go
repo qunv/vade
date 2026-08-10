@@ -43,6 +43,14 @@ type libraryRow struct {
 }
 
 func (r *Repository) SearchLibrary(ctx context.Context, userID uuid.UUID, query model.LibraryQuery) (model.LibraryPage, error) {
+	cursor, err := decodeLibraryCursor(query.Cursor, query)
+	if err != nil {
+		return model.LibraryPage{}, err
+	}
+	if cursor != nil {
+		query.Now = cursor.AsOf
+	}
+
 	where := []string{"uv.user_id = ?"}
 	args := []any{userID}
 	if query.ID != nil {
@@ -62,7 +70,7 @@ func (r *Repository) SearchLibrary(ctx context.Context, userID uuid.UUID, query 
 	}
 	if query.Query != "" {
 		like := "%" + strings.ToLower(query.Query) + "%"
-		where = append(where, `(lower(vi.display_text) LIKE ? OR lower(vi.normalized_text) LIKE ? OR lower(COALESCE(uv.custom_meaning,'')) LIKE ? OR lower(COALESCE(uv.personal_note,'')) LIKE ? OR EXISTS (SELECT 1 FROM vocab.vocabulary_meanings svm WHERE svm.vocabulary_item_id=vi.id AND svm.meaning_language_code=uv.translation_language_code AND lower(svm.meaning_text) LIKE ?))`)
+		where = append(where, `(lower(vi.display_text) LIKE ? OR lower(vi.normalized_text) LIKE ? OR lower(uv.custom_meaning) LIKE ? OR lower(uv.personal_note) LIKE ? OR EXISTS (SELECT 1 FROM vocab.vocabulary_meanings svm WHERE svm.vocabulary_item_id=vi.id AND svm.meaning_language_code=uv.translation_language_code AND lower(svm.meaning_text) LIKE ?))`)
 		args = append(args, like, like, like, like, like)
 	}
 	switch query.LearningState {
@@ -79,16 +87,48 @@ func (r *Repository) SearchLibrary(ctx context.Context, userID uuid.UUID, query 
 		where = append(where, "rs.introduced_at IS NOT NULL AND rs.due_at > ? AND COALESCE(rs.lapses,0) < 3 AND COALESCE(rs.scheduled_days,0) < 21")
 		args = append(args, query.Now.UTC())
 	}
+
+	baseWhere := strings.Join(where, " AND ")
+	var total int
+	countSQL := fmt.Sprintf(`
+		SELECT count(*)
+		FROM vocab.user_vocabularies uv
+		JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
+		LEFT JOIN vocab.study_cards sc ON sc.user_vocabulary_id=uv.id AND sc.user_id=uv.user_id AND sc.card_type=?
+		LEFT JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=uv.user_id
+		WHERE %s`, baseWhere)
+	countArgs := append([]any{model.CardTypeRecallMeaning}, args...)
+	if err := r.db.WithContext(ctx).Raw(countSQL, countArgs...).Scan(&total).Error; err != nil {
+		return model.LibraryPage{}, err
+	}
+
 	order := "uv.last_saved_at DESC, uv.id DESC"
 	switch query.Sort {
 	case "alpha":
 		order = "vi.normalized_text, uv.id"
 	case "due":
-		order = "CASE WHEN rs.introduced_at IS NULL THEN 1 ELSE 0 END, rs.due_at, uv.last_saved_at DESC"
+		order = "CASE WHEN rs.introduced_at IS NULL THEN 1 ELSE 0 END, COALESCE(rs.due_at, TIMESTAMPTZ '9999-12-31 23:59:59+00'), uv.last_saved_at DESC, uv.id DESC"
 	}
-	args = append(args, query.Limit, query.Offset)
-	sql := fmt.Sprintf(`
-		SELECT count(*) OVER() AS total, uv.id,uv.vocabulary_item_id,vi.display_text,vi.normalized_text,
+
+	dataWhere := append([]string(nil), where...)
+	dataArgs := append([]any(nil), args...)
+	cursorPredicate, cursorArgs, err := libraryCursorPredicate(cursor)
+	if err != nil {
+		return model.LibraryPage{}, err
+	}
+	if cursorPredicate != "" {
+		dataWhere = append(dataWhere, cursorPredicate)
+		dataArgs = append(dataArgs, cursorArgs...)
+	}
+
+	pagination := "LIMIT ?"
+	dataArgs = append(dataArgs, query.Limit+1)
+	if cursor == nil {
+		pagination += " OFFSET ?"
+		dataArgs = append(dataArgs, query.Offset)
+	}
+	dataSQL := fmt.Sprintf(`
+		SELECT uv.id,uv.vocabulary_item_id,vi.display_text,vi.normalized_text,
 		 vi.language_code AS source_language,uv.translation_language_code AS translation_language,vi.item_type,vi.phonetic,
 		 primary_meaning.meaning_text AS primary_meaning,primary_meaning.part_of_speech,ve.status AS enrichment_status,
 		 uv.custom_meaning,uv.personal_note,uv.save_count,uv.last_saved_at,sc.id AS card_id,rs.due_at,
@@ -100,18 +140,26 @@ func (r *Repository) SearchLibrary(ctx context.Context, userID uuid.UUID, query 
 		LEFT JOIN vocab.vocabulary_enrichments ve ON ve.vocabulary_item_id=vi.id AND ve.translation_language_code=uv.translation_language_code
 		LEFT JOIN LATERAL (SELECT vm.meaning_text,vm.part_of_speech FROM vocab.vocabulary_meanings vm LEFT JOIN vocab.user_vocabulary_meanings uvm ON uvm.vocabulary_meaning_id=vm.id AND uvm.user_vocabulary_id=uv.id WHERE vm.vocabulary_item_id=vi.id AND vm.meaning_language_code=uv.translation_language_code ORDER BY (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,COALESCE(uvm.selected,false) DESC,vm.position,vm.id LIMIT 1) primary_meaning ON true
 		LEFT JOIN LATERAL (SELECT string_agg(t.name,E'\x1f' ORDER BY t.normalized_name) AS tag_list FROM vocab.user_vocabulary_tags uvt JOIN vocab.tags t ON t.id=uvt.tag_id WHERE uvt.user_vocabulary_id=uv.id AND t.user_id=uv.user_id) tags ON true
-		WHERE %s ORDER BY %s LIMIT ? OFFSET ?`, strings.Join(where, " AND "), order)
-	args = append([]any{model.CardTypeRecallMeaning}, args...)
+		WHERE %s ORDER BY %s %s`, strings.Join(dataWhere, " AND "), order, pagination)
+	dataArgs = append([]any{model.CardTypeRecallMeaning}, dataArgs...)
 	var rows []libraryRow
-	if err := r.db.WithContext(ctx).Raw(sql, args...).Scan(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(dataSQL, dataArgs...).Scan(&rows).Error; err != nil {
 		return model.LibraryPage{}, err
 	}
-	page := model.LibraryPage{Items: make([]model.LibraryItem, 0, len(rows))}
-	if len(rows) > 0 {
-		page.Total = rows[0].Total
+
+	hasMore := len(rows) > query.Limit
+	if hasMore {
+		rows = rows[:query.Limit]
 	}
+	page := model.LibraryPage{Items: make([]model.LibraryItem, 0, len(rows)), Total: total}
 	for _, row := range rows {
 		page.Items = append(page.Items, libraryItemFromRow(row, query.Now))
+	}
+	if hasMore && len(rows) > 0 {
+		page.NextCursor, err = encodeLibraryCursor(query, rows[len(rows)-1])
+		if err != nil {
+			return model.LibraryPage{}, err
+		}
 	}
 	return page, nil
 }

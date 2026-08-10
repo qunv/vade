@@ -6,7 +6,7 @@ import { renderProgressView, renderSettingsView } from "./lib/app-secondary-view
 const view = document.getElementById("view");
 const toast = document.getElementById("toast");
 let toastTimer = null;
-let libraryState = { query: "", filter: "all", sort: "recent", total: 0 };
+let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [] };
 let librarySearchTimer = null;
 
 window.addEventListener("hashchange", () => void render());
@@ -87,7 +87,7 @@ async function renderLibrary() {
       <div class="filter-chips library-filters" role="group" aria-label="Filter library">
         ${["all","new","due","learning","difficult","mature","favorites","archived"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}">${statusLabel(name)}</button>`).join("")}
       </div>
-      <div class="library-result-meta"><span id="library-total">Loading…</span></div>
+      <div class="library-result-meta"><span id="library-total">Loading…</span><button id="library-more" class="secondary" type="button" hidden>Load more</button></div>
     </div>
     <div id="library-list" class="word-list"></div>`;
   document.getElementById("library-review").addEventListener("click", () => { location.hash = "#/review"; });
@@ -100,6 +100,7 @@ async function renderLibrary() {
     librarySearchTimer = setTimeout(() => void refreshLibraryRows(), 220);
   });
   sort.addEventListener("change", () => { libraryState.sort = sort.value; void refreshLibraryRows(); });
+  document.getElementById("library-more").addEventListener("click", () => void refreshLibraryRows({ append: true }));
   for (const chip of document.querySelectorAll("[data-library-filter]")) {
     chip.addEventListener("click", () => {
       libraryState.filter = chip.dataset.libraryFilter || "all";
@@ -110,16 +111,22 @@ async function renderLibrary() {
   await refreshLibraryRows();
 }
 
-async function refreshLibraryRows() {
-  const query = libraryQueryPayload();
+async function refreshLibraryRows({ append = false } = {}) {
+  const cursor = append ? libraryState.nextCursor : "";
+  if (append && !cursor) return;
+  const query = libraryQueryPayload(cursor);
   const page = await send("library.search", { query });
   libraryState.total = Number(page?.total || 0);
+  libraryState.nextCursor = page?.nextCursor || "";
+  libraryState.items = append ? [...libraryState.items, ...(page?.items || [])] : (page?.items || []);
   const total = document.getElementById("library-total");
   if (total) total.textContent = `${libraryState.total} ${libraryState.total === 1 ? "word" : "words"}`;
-  renderRows(page?.items || []);
+  const more = document.getElementById("library-more");
+  if (more) more.hidden = !libraryState.nextCursor;
+  renderRows(libraryState.items);
 }
 
-function libraryQueryPayload() {
+function libraryQueryPayload(cursor = "") {
   const filter = libraryState.filter;
   return {
     query: libraryState.query,
@@ -127,8 +134,9 @@ function libraryQueryPayload() {
     learningState: ["new","due","learning","difficult","mature"].includes(filter) ? filter.toUpperCase() : "",
     favorite: filter === "favorites",
     sort: libraryState.sort,
-    limit: 100,
-    offset: 0
+    limit: 50,
+    offset: 0,
+    cursor
   };
 }
 

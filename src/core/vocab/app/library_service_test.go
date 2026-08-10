@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"vade.dev/core/vocab/model"
+	vocabrepo "vade.dev/core/vocab/repo"
 )
 
 type fakeLibraryRepo struct {
@@ -51,6 +52,18 @@ func TestLibraryUpdateNormalizesAndDeduplicatesTags(t *testing.T) {
 	}
 	if repo.update.Tags == nil || len(*repo.update.Tags) != 2 || (*repo.update.Tags)[0] != "IELTS" || (*repo.update.Tags)[1] != "news" {
 		t.Fatalf("tags=%v", repo.update.Tags)
+	}
+}
+
+func TestLibraryRejectsAmbiguousOrRepositoryInvalidCursor(t *testing.T) {
+	svc := NewLibraryService(&fakeLibraryRepo{})
+	if _, err := svc.Search(context.Background(), uuid.New(), model.LibraryQuery{Cursor: "opaque", Offset: 10}); !errors.Is(err, ErrInvalidLibraryRequest) {
+		t.Fatalf("cursor+offset err=%v", err)
+	}
+	repository := &fakeLibraryRepo{err: vocabrepo.ErrInvalidLibraryCursor}
+	svc = NewLibraryService(repository)
+	if _, err := svc.Search(context.Background(), uuid.New(), model.LibraryQuery{Cursor: "opaque"}); !errors.Is(err, ErrInvalidLibraryRequest) {
+		t.Fatalf("repository cursor err=%v", err)
 	}
 }
 

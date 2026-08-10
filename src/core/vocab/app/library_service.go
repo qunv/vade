@@ -17,6 +17,7 @@ const (
 	DefaultLibraryLimit = 50
 	MaxLibraryLimit     = 100
 	MaxLibraryQuery     = 256
+	MaxLibraryCursor    = 2048
 	MaxLibraryTags      = 20
 	MaxTagBytes         = 40
 )
@@ -36,6 +37,7 @@ func (s *LibraryService) Search(ctx context.Context, userID uuid.UUID, query mod
 	query.LearningState = strings.ToUpper(strings.TrimSpace(query.LearningState))
 	query.Sort = strings.ToLower(strings.TrimSpace(query.Sort))
 	query.Tag = strings.TrimSpace(query.Tag)
+	query.Cursor = strings.TrimSpace(query.Cursor)
 	if query.Status == "" {
 		query.Status = "ACTIVE"
 	}
@@ -50,10 +52,14 @@ func (s *LibraryService) Search(ctx context.Context, userID uuid.UUID, query mod
 	} else {
 		query.Now = query.Now.UTC()
 	}
-	if len(query.Query) > MaxLibraryQuery || query.Limit < 1 || query.Limit > MaxLibraryLimit || query.Offset < 0 || !validLibraryStatus(query.Status) || !validLibraryState(query.LearningState) || !validLibrarySort(query.Sort) {
+	if len(query.Query) > MaxLibraryQuery || len(query.Cursor) > MaxLibraryCursor || query.Limit < 1 || query.Limit > MaxLibraryLimit || query.Offset < 0 || (query.Cursor != "" && query.Offset != 0) || !validLibraryStatus(query.Status) || !validLibraryState(query.LearningState) || !validLibrarySort(query.Sort) {
 		return model.LibraryPage{}, ErrInvalidLibraryRequest
 	}
-	return s.repository.SearchLibrary(ctx, userID, query)
+	page, err := s.repository.SearchLibrary(ctx, userID, query)
+	if errors.Is(err, repo.ErrInvalidLibraryCursor) {
+		return model.LibraryPage{}, ErrInvalidLibraryRequest
+	}
+	return page, err
 }
 
 func (s *LibraryService) Update(ctx context.Context, userID, userVocabularyID uuid.UUID, update model.LibraryUpdate) (model.LibraryItem, error) {

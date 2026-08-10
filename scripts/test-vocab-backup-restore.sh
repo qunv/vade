@@ -39,5 +39,5 @@ LEDGER="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT co
 [[ "$TABLES" == "23" ]] || { echo "restored table count=$TABLES" >&2; exit 1; }
 [[ "$ITEMS" == "1" ]] || { echo "restored vocabulary fixture count=$ITEMS" >&2; exit 1; }
 [[ "$USERS" == "1" ]] || { echo "restored auth fixture count=$USERS" >&2; exit 1; }
-[[ "$LEDGER" == "9" ]] || { echo "restored migration ledger count=$LEDGER" >&2; exit 1; }
+[[ "$LEDGER" == "10" ]] || { echo "restored migration ledger count=$LEDGER" >&2; exit 1; }
 echo "full database backup/restore smoke: ok"

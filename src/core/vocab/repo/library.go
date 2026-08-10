@@ -8,7 +8,10 @@ import (
 	"vade.dev/core/vocab/model"
 )
 
-var ErrLibraryConflict = errors.New("library item version conflict")
+var (
+	ErrLibraryConflict      = errors.New("library item version conflict")
+	ErrInvalidLibraryCursor = errors.New("invalid library cursor")
+)
 
 type LibraryRepository interface {
 	SearchLibrary(ctx context.Context, userID uuid.UUID, query model.LibraryQuery) (model.LibraryPage, error)

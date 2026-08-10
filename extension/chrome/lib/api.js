@@ -113,7 +113,7 @@ export async function getVocabulary(limit = 100) {
   };
 }
 
-export async function searchLibrary({ query = "", status = "ACTIVE", learningState = "", favorite = false, tag = "", sort = "recent", limit = 50, offset = 0 } = {}) {
+export async function searchLibrary({ query = "", status = "ACTIVE", learningState = "", favorite = false, tag = "", sort = "recent", limit = 50, offset = 0, cursor = "" } = {}) {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   if (status) params.set("status", status);
@@ -122,9 +122,14 @@ export async function searchLibrary({ query = "", status = "ACTIVE", learningSta
   if (tag) params.set("tag", tag);
   if (sort) params.set("sort", sort);
   params.set("limit", String(limit));
-  params.set("offset", String(offset));
+  if (cursor) params.set("cursor", cursor);
+  else params.set("offset", String(offset));
   const result = await apiFetch(`/v1/library?${params.toString()}`);
-  return { items: Array.isArray(result?.items) ? result.items : [], total: Number(result?.total || 0), limit: Number(result?.limit || limit), offset: Number(result?.offset || offset) };
+  return {
+    items: Array.isArray(result?.items) ? result.items : [],
+    total: Number(result?.total || 0), limit: Number(result?.limit || limit), offset: Number(result?.offset || offset),
+    nextCursor: result?.next_cursor || ""
+  };
 }
 
 export async function updateVocabulary(id, patch) {

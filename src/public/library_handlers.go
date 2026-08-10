@@ -43,7 +43,7 @@ func (s *apiServer) searchLibrary(c *gin.Context) {
 	}
 	page, err := s.library.Search(c, currentUser(c), model.LibraryQuery{
 		Query: c.Query("q"), Status: c.Query("status"), LearningState: c.Query("learning_state"),
-		FavoriteOnly: favorite, Tag: c.Query("tag"), Sort: c.Query("sort"), Limit: limit, Offset: offset,
+		FavoriteOnly: favorite, Tag: c.Query("tag"), Sort: c.Query("sort"), Limit: limit, Offset: offset, Cursor: c.Query("cursor"),
 		Now: time.Now().UTC(),
 	})
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *apiServer) searchLibrary(c *gin.Context) {
 	for _, item := range page.Items {
 		items = append(items, libraryItemResponse(item))
 	}
-	writeOK(c, gin.H{"items": items, "total": page.Total, "limit": limitOrDefault(limit), "offset": offset})
+	writeOK(c, gin.H{"items": items, "total": page.Total, "limit": limitOrDefault(limit), "offset": offset, "next_cursor": page.NextCursor})
 }
 
 func (s *apiServer) updateLibraryItem(c *gin.Context) {
