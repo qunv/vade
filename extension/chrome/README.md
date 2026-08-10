@@ -20,7 +20,7 @@ Saving is intentionally separate from learning. A new capture is durable immedia
 
 For EN -> VI, Word Detail can show canonical Vietnamese meaning, part of speech, IPA/pronunciation, examples and captured source contexts. The learner can choose the primary sense, add a personal meaning/note, tag or favorite the item, and archive/restore it. Failed enrichment is retryable without losing the capture.
 
-The full app also offers productive recall, cloze, listening and optional typing practice. These exercises are deliberately unscored; only the formal review flow updates the server FSRS schedule.
+The full app also offers productive recall, cloze, listening and optional typing practice. These exercises are deliberately unscored; only the formal review flow updates the server FSRS schedule. Frontend orchestration remains framework-free but is split by responsibility: `lib/study-session.js` owns the persisted study-session state machine, `lib/app-secondary-views.js` owns Progress/Settings rendering and form behavior, and the service-worker/app entry files stay focused on browser event routing and primary navigation/detail orchestration.
 
 Authentication tokens are stored only in `chrome.storage.session`; passwords are never persisted. Refresh is serialized inside the extension so concurrent 401 responses cannot race a rotating refresh token. The API persists only a SHA-256 refresh-token hash, rotates refresh tokens on use, detects replay, and the extension best-effort revokes its server session before clearing local session auth. Capture retry entries are stored per idempotency key in `chrome.storage.local`, and storage access is restricted to trusted extension contexts where Chrome supports `setAccessLevel`.
 

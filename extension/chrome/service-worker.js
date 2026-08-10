@@ -36,6 +36,7 @@ import {
   selectReviewAlarmTime
 } from "./lib/review.js";
 import { loadSettings, saveSettings } from "./lib/settings.js";
+import { createStudySessionController } from "./lib/study-session.js";
 import {
   buildSmartIndex,
   findSmartIndexItem,
@@ -44,6 +45,12 @@ import {
   SMART_CAPTURE_LOCAL_MATCHES,
   SMART_CAPTURE_SCRIPT_ID
 } from "./lib/smart-capture.js";
+
+const studySessions = createStudySessionController({
+  storage: chrome.storage.session,
+  authStatus,
+  getStudyQueue
+});
 
 void restrictStorageAccess();
 
@@ -167,13 +174,13 @@ async function handleMessage(message) {
     case "outbox.flush":
       return flushAllOutboxes();
     case "review.current":
-      return getCurrentReviewCard();
+      return studySessions.current();
     case "review.session.status":
-      return getStudySessionStatus();
+      return studySessions.status();
     case "review.session.summary":
-      return getLastStudySummary();
+      return studySessions.summary();
     case "review.session.reset":
-      return resetStudySession();
+      return studySessions.reset();
     case "review.previews":
       return getReviewPreviews(message.cardId);
     case "review.answer":
@@ -348,7 +355,7 @@ async function openSmartCaptureTarget(id = null) {
 }
 
 async function answerReview(rating, durationMs, responseData = {}) {
-  const card = await getCurrentReviewCard();
+  const card = await studySessions.current();
   if (!card) throw new Error("No study card is available");
   const installation = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
   const submission = buildReviewSubmission(card, rating, {
@@ -359,7 +366,7 @@ async function answerReview(rating, durationMs, responseData = {}) {
   await enqueueReview(submission);
   await chrome.notifications.clear(REVIEW_NOTIFICATION);
   const outbox = await flushAllOutboxes();
-  const session = await advanceStudySession(rating, durationMs, responseData);
+  const session = await studySessions.advance(rating, durationMs, responseData);
   if (session.completed && outbox.review.pending === 0) {
     try {
       await synchronizeReviews();
@@ -374,94 +381,6 @@ async function answerReview(rating, durationMs, responseData = {}) {
     sessionCompleted: session.completed,
     session: session.status
   };
-}
-
-async function getCurrentReviewCard() {
-  const session = await ensureStudySession();
-  const card = session.cards[session.index] || null;
-  if (card) await chrome.storage.session.set({ [STORAGE.ACTIVE_REVIEW_CARD]: card });
-  else await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
-  return card;
-}
-
-async function ensureStudySession() {
-  const stored = await chrome.storage.session.get(STORAGE.ACTIVE_STUDY_SESSION);
-  if (stored[STORAGE.ACTIVE_STUDY_SESSION]?.cards) return stored[STORAGE.ACTIVE_STUDY_SESSION];
-  const status = await authStatus();
-  if (!status.authenticated) return { cards: [], index: 0, startedAt: Date.now(), stats: emptyStudyStats() };
-  const queue = await getStudyQueue(30);
-  const session = {
-    cards: queue.items,
-    index: 0,
-    startedAt: Date.now(),
-    dueCount: queue.dueCount,
-    newAvailable: queue.newAvailable,
-    stats: emptyStudyStats()
-  };
-  await chrome.storage.session.set({ [STORAGE.ACTIVE_STUDY_SESSION]: session });
-  return session;
-}
-
-async function getStudySessionStatus() {
-  const session = await ensureStudySession();
-  return studySessionStatus(session);
-}
-
-async function advanceStudySession(rating, durationMs, responseData) {
-  const session = await ensureStudySession();
-  const card = session.cards[session.index] || null;
-  if (!card) return { completed: true, status: studySessionStatus(session) };
-  const key = ["again", "hard", "good", "easy"][Number(rating) - 1];
-  if (key) session.stats[key] += 1;
-  session.stats.answered += 1;
-  session.stats.durationMs += Math.max(0, Number(durationMs) || 0);
-  if (card.is_new) session.stats.newIntroduced += 1;
-  if (responseData?.hint_used) session.stats.hintsUsed += 1;
-  session.index += 1;
-  const completed = session.index >= session.cards.length;
-  if (completed) {
-    const summary = {
-      ...session.stats,
-      total: session.cards.length,
-      startedAt: session.startedAt,
-      completedAt: Date.now()
-    };
-    await chrome.storage.session.set({ [STORAGE.LAST_STUDY_SUMMARY]: summary });
-    await chrome.storage.session.remove([STORAGE.ACTIVE_STUDY_SESSION, STORAGE.ACTIVE_REVIEW_CARD]);
-    return { completed: true, status: { ...studySessionStatus(session), completed: true } };
-  }
-  await chrome.storage.session.set({
-    [STORAGE.ACTIVE_STUDY_SESSION]: session,
-    [STORAGE.ACTIVE_REVIEW_CARD]: session.cards[session.index]
-  });
-  return { completed: false, status: studySessionStatus(session) };
-}
-
-async function getLastStudySummary() {
-  const stored = await chrome.storage.session.get(STORAGE.LAST_STUDY_SUMMARY);
-  return stored[STORAGE.LAST_STUDY_SUMMARY] || null;
-}
-
-async function resetStudySession() {
-  await chrome.storage.session.remove([STORAGE.ACTIVE_STUDY_SESSION, STORAGE.ACTIVE_REVIEW_CARD, STORAGE.LAST_STUDY_SUMMARY]);
-  return getStudySessionStatus();
-}
-
-function studySessionStatus(session) {
-  return {
-    index: session.index,
-    total: session.cards.length,
-    current: Math.min(session.index + 1, session.cards.length),
-    remaining: Math.max(0, session.cards.length - session.index),
-    dueCount: Number(session.dueCount || 0),
-    newAvailable: Number(session.newAvailable || 0),
-    stats: session.stats || emptyStudyStats(),
-    completed: session.cards.length > 0 && session.index >= session.cards.length
-  };
-}
-
-function emptyStudyStats() {
-  return { answered: 0, again: 0, hard: 0, good: 0, easy: 0, hintsUsed: 0, newIntroduced: 0, durationMs: 0 };
 }
 
 async function synchronizeReviews() {

@@ -1,0 +1,110 @@
+import { STORAGE } from "./constants.js";
+
+export function createStudySessionController({ storage, authStatus, getStudyQueue, now = () => Date.now() }) {
+  if (!storage || typeof storage.get !== "function" || typeof storage.set !== "function" || typeof storage.remove !== "function") {
+    throw new TypeError("study session storage is required");
+  }
+  if (typeof authStatus !== "function" || typeof getStudyQueue !== "function") {
+    throw new TypeError("study session auth and queue dependencies are required");
+  }
+
+  async function ensure() {
+    const stored = await storage.get(STORAGE.ACTIVE_STUDY_SESSION);
+    if (stored[STORAGE.ACTIVE_STUDY_SESSION]?.cards) return stored[STORAGE.ACTIVE_STUDY_SESSION];
+    const status = await authStatus();
+    if (!status.authenticated) return newSession([], {}, now());
+    const queue = await getStudyQueue(30);
+    const session = newSession(queue.items || [], {
+      dueCount: queue.dueCount,
+      newAvailable: queue.newAvailable
+    }, now());
+    await storage.set({ [STORAGE.ACTIVE_STUDY_SESSION]: session });
+    return session;
+  }
+
+  async function current() {
+    const session = await ensure();
+    const card = session.cards[session.index] || null;
+    if (card) await storage.set({ [STORAGE.ACTIVE_REVIEW_CARD]: card });
+    else await storage.remove(STORAGE.ACTIVE_REVIEW_CARD);
+    return card;
+  }
+
+  async function status() {
+    return studySessionStatus(await ensure());
+  }
+
+  async function advance(rating, durationMs, responseData = {}) {
+    const session = await ensure();
+    const card = session.cards[session.index] || null;
+    if (!card) return { completed: true, status: studySessionStatus(session) };
+    const key = ["again", "hard", "good", "easy"][Number(rating) - 1];
+    if (key) session.stats[key] += 1;
+    session.stats.answered += 1;
+    session.stats.durationMs += Math.max(0, Number(durationMs) || 0);
+    if (card.is_new) session.stats.newIntroduced += 1;
+    if (responseData?.hint_used) session.stats.hintsUsed += 1;
+    session.index += 1;
+
+    const completed = session.index >= session.cards.length;
+    if (completed) {
+      const summary = {
+        ...session.stats,
+        total: session.cards.length,
+        startedAt: session.startedAt,
+        completedAt: now()
+      };
+      await storage.set({ [STORAGE.LAST_STUDY_SUMMARY]: summary });
+      await storage.remove([STORAGE.ACTIVE_STUDY_SESSION, STORAGE.ACTIVE_REVIEW_CARD]);
+      return { completed: true, status: { ...studySessionStatus(session), completed: true } };
+    }
+
+    await storage.set({
+      [STORAGE.ACTIVE_STUDY_SESSION]: session,
+      [STORAGE.ACTIVE_REVIEW_CARD]: session.cards[session.index]
+    });
+    return { completed: false, status: studySessionStatus(session) };
+  }
+
+  async function summary() {
+    const stored = await storage.get(STORAGE.LAST_STUDY_SUMMARY);
+    return stored[STORAGE.LAST_STUDY_SUMMARY] || null;
+  }
+
+  async function reset() {
+    await storage.remove([STORAGE.ACTIVE_STUDY_SESSION, STORAGE.ACTIVE_REVIEW_CARD, STORAGE.LAST_STUDY_SUMMARY]);
+    return status();
+  }
+
+  return { current, status, advance, summary, reset };
+}
+
+export function studySessionStatus(session) {
+  const cards = Array.isArray(session?.cards) ? session.cards : [];
+  const index = Math.max(0, Number(session?.index || 0));
+  return {
+    index,
+    total: cards.length,
+    current: Math.min(index + 1, cards.length),
+    remaining: Math.max(0, cards.length - index),
+    dueCount: Number(session?.dueCount || 0),
+    newAvailable: Number(session?.newAvailable || 0),
+    stats: session?.stats || emptyStudyStats(),
+    completed: cards.length > 0 && index >= cards.length
+  };
+}
+
+export function emptyStudyStats() {
+  return { answered: 0, again: 0, hard: 0, good: 0, easy: 0, hintsUsed: 0, newIntroduced: 0, durationMs: 0 };
+}
+
+function newSession(cards, counts, startedAt) {
+  return {
+    cards: Array.isArray(cards) ? cards : [],
+    index: 0,
+    startedAt,
+    dueCount: Number(counts?.dueCount || 0),
+    newAvailable: Number(counts?.newAvailable || 0),
+    stats: emptyStudyStats()
+  };
+}
