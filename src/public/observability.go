@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	requiredAuthMigration  = "000001"
+	requiredAuthMigration  = "000002"
 	requiredVocabMigration = "000007"
 )
 

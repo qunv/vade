@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"time"
@@ -17,6 +20,8 @@ const (
 	tokenRefresh = "refresh"
 )
 
+var errInvalidRefreshSession = errors.New("invalid refresh session")
+
 type authUser struct {
 	ID           uuid.UUID
 	Email        string
@@ -25,7 +30,8 @@ type authUser struct {
 }
 
 type tokenClaims struct {
-	Type string `json:"typ"`
+	Type      string `json:"typ"`
+	SessionID string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -36,9 +42,26 @@ type signupRequest struct {
 }
 
 type signinRequest struct {
-	Email    string `json:"email" binding:"required,email,max=320"`
-	Password string `json:"password" binding:"required,max=72"`
-	IDFA     string `json:"idfa"`
+	Email      string `json:"email" binding:"required,email,max=320"`
+	Password   string `json:"password" binding:"required,max=72"`
+	IDFA       string `json:"idfa" binding:"omitempty,max=256"`
+	ClientType string `json:"client_type" binding:"omitempty,max=40"`
+}
+
+type authSession struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	ClientKey        *string
+	ClientType       *string
+	UserAgent        *string
+	RefreshTokenHash string
+	RotationCount    int
+	CreatedAt        time.Time
+	LastUsedAt       time.Time
+	ExpiresAt        time.Time
+	RevokedAt        *time.Time
+	RevokeReason     *string
+	UserActive       bool
 }
 
 type authAPI struct {
@@ -88,17 +111,37 @@ func (a *authAPI) signin(c *gin.Context) {
 		writeError(c, 401, "Invalid email or password")
 		return
 	}
-	access, err := a.issue(user.ID, tokenAccess, a.accessTTL)
+
+	now := time.Now().UTC()
+	sessionID := uuid.New()
+	expiresAt := now.Add(a.refreshTTL)
+	access, err := a.issueAt(user.ID, sessionID, tokenAccess, now, now.Add(a.accessTTL))
 	if err != nil {
 		writeError(c, 500, "Could not create access token")
 		return
 	}
-	refresh, err := a.issue(user.ID, tokenRefresh, a.refreshTTL)
+	refresh, err := a.issueAt(user.ID, sessionID, tokenRefresh, now, expiresAt)
 	if err != nil {
 		writeError(c, 500, "Could not create refresh token")
 		return
 	}
-	writeOK(c, gin.H{"access_token": access, "refresh_token": refresh, "user": gin.H{"id": user.ID.String(), "display_name": user.DisplayName}})
+	clientKey := nullableSessionMetadata(req.IDFA, 256)
+	clientType := nullableSessionMetadata(strings.ToUpper(req.ClientType), 40)
+	userAgent := nullableSessionMetadata(c.Request.UserAgent(), 512)
+	if err := a.db.WithContext(c).Exec(`
+		INSERT INTO auth.sessions
+			(id,user_id,client_key,client_type,user_agent,refresh_token_hash,created_at,last_used_at,expires_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`,
+		sessionID, user.ID, clientKey, clientType, userAgent, refreshTokenHash(refresh), now, now, expiresAt,
+	).Error; err != nil {
+		writeError(c, 500, "Could not create session")
+		return
+	}
+	writeOK(c, gin.H{
+		"access_token": access, "refresh_token": refresh, "session_id": sessionID.String(),
+		"refresh_expires_at": expiresAt.Format(time.RFC3339Nano),
+		"user":               gin.H{"id": user.ID.String(), "email": user.Email, "display_name": user.DisplayName},
+	})
 }
 
 func (a *authAPI) refresh(c *gin.Context) {
@@ -108,17 +151,129 @@ func (a *authAPI) refresh(c *gin.Context) {
 		writeError(c, 401, "Invalid refresh token")
 		return
 	}
-	userID, err := uuid.Parse(claims.Subject)
-	if err != nil {
+	userID, sessionID, ok := refreshIdentity(claims)
+	if !ok {
 		writeError(c, 401, "Invalid refresh token")
 		return
 	}
-	access, err := a.issue(userID, tokenAccess, a.accessTTL)
-	if err != nil {
-		writeError(c, 500, "Could not create access token")
+
+	now := time.Now().UTC()
+	var access, rotatedRefresh string
+	var expiresAt time.Time
+	reuseDetected := false
+	err = a.db.WithContext(c).Transaction(func(tx *gorm.DB) error {
+		var session authSession
+		result := tx.Raw(`
+			SELECT s.id,s.user_id,s.client_key,s.client_type,s.user_agent,s.refresh_token_hash,
+			       s.rotation_count,s.created_at,s.last_used_at,s.expires_at,s.revoked_at,s.revoke_reason,
+			       u.active AS user_active
+			FROM auth.sessions s
+			JOIN auth.users u ON u.id=s.user_id
+			WHERE s.id=? AND s.user_id=?
+			FOR UPDATE OF s`, sessionID, userID).Scan(&session)
+		if result.Error != nil || result.RowsAffected == 0 || session.RevokedAt != nil || !session.UserActive || !now.Before(session.ExpiresAt) {
+			return errInvalidRefreshSession
+		}
+		providedHash := refreshTokenHash(raw)
+		if len(providedHash) != len(session.RefreshTokenHash) || subtle.ConstantTimeCompare([]byte(providedHash), []byte(session.RefreshTokenHash)) != 1 {
+			reuseDetected = true
+			if err := tx.Exec(`UPDATE auth.sessions SET revoked_at=?, revoke_reason='REFRESH_REUSE' WHERE id=? AND revoked_at IS NULL`, now, sessionID).Error; err != nil {
+				return err
+			}
+			return nil
+		}
+
+		expiresAt = session.ExpiresAt.UTC()
+		access, err = a.issueAt(userID, sessionID, tokenAccess, now, now.Add(a.accessTTL))
+		if err != nil {
+			return err
+		}
+		rotatedRefresh, err = a.issueAt(userID, sessionID, tokenRefresh, now, expiresAt)
+		if err != nil {
+			return err
+		}
+		return tx.Exec(`
+			UPDATE auth.sessions
+			SET refresh_token_hash=?, last_used_at=?, rotation_count=rotation_count+1
+			WHERE id=?`, refreshTokenHash(rotatedRefresh), now, sessionID).Error
+	})
+	if err != nil || reuseDetected {
+		writeError(c, 401, "Invalid refresh token")
 		return
 	}
-	writeOK(c, gin.H{"access_token": access})
+	writeOK(c, gin.H{
+		"access_token": access, "refresh_token": rotatedRefresh, "session_id": sessionID.String(),
+		"refresh_expires_at": expiresAt.Format(time.RFC3339Nano),
+	})
+}
+
+func (a *authAPI) logout(c *gin.Context) {
+	claims, err := a.parse(bearer(c), tokenRefresh)
+	if err == nil {
+		if userID, sessionID, ok := refreshIdentity(claims); ok {
+			now := time.Now().UTC()
+			_ = a.db.WithContext(c).Exec(`
+				UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,?), revoke_reason=COALESCE(revoke_reason,'LOGOUT')
+				WHERE id=? AND user_id=?`, now, sessionID, userID).Error
+		}
+	}
+	writeOK(c, gin.H{"message": "Signed out"})
+}
+
+func (a *authAPI) logoutAll(c *gin.Context) {
+	now := time.Now().UTC()
+	if err := a.db.WithContext(c).Exec(`
+		UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,?), revoke_reason=COALESCE(revoke_reason,'LOGOUT_ALL')
+		WHERE user_id=? AND revoked_at IS NULL`, now, currentUser(c)).Error; err != nil {
+		writeError(c, 500, "Could not revoke sessions")
+		return
+	}
+	writeOK(c, gin.H{"message": "All sessions revoked"})
+}
+
+func (a *authAPI) sessions(c *gin.Context) {
+	var sessions []authSession
+	if err := a.db.WithContext(c).Raw(`
+		SELECT id,user_id,client_key,client_type,user_agent,rotation_count,created_at,last_used_at,expires_at,revoked_at,revoke_reason
+		FROM auth.sessions WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100`, currentUser(c)).Scan(&sessions).Error; err != nil {
+		writeError(c, 500, "Could not list sessions")
+		return
+	}
+	current := currentSession(c)
+	now := time.Now().UTC()
+	items := make([]gin.H, 0, len(sessions))
+	for _, session := range sessions {
+		items = append(items, gin.H{
+			"id": session.ID.String(), "client_key": session.ClientKey, "client_type": session.ClientType,
+			"user_agent": session.UserAgent, "rotation_count": session.RotationCount,
+			"created_at": session.CreatedAt.UTC().Format(time.RFC3339Nano), "last_used_at": session.LastUsedAt.UTC().Format(time.RFC3339Nano),
+			"expires_at": session.ExpiresAt.UTC().Format(time.RFC3339Nano), "revoked_at": formatTimePtr(session.RevokedAt),
+			"revoke_reason": session.RevokeReason, "active": session.RevokedAt == nil && now.Before(session.ExpiresAt),
+			"current": session.ID == current,
+		})
+	}
+	writeOK(c, gin.H{"items": items})
+}
+
+func (a *authAPI) revokeSession(c *gin.Context) {
+	sessionID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		writeError(c, 400, "Invalid session")
+		return
+	}
+	now := time.Now().UTC()
+	result := a.db.WithContext(c).Exec(`
+		UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,?), revoke_reason=COALESCE(revoke_reason,'USER_REVOKED')
+		WHERE id=? AND user_id=?`, now, sessionID, currentUser(c))
+	if result.Error != nil {
+		writeError(c, 500, "Could not revoke session")
+		return
+	}
+	if result.RowsAffected == 0 {
+		writeError(c, 404, "Session not found")
+		return
+	}
+	writeOK(c, gin.H{"id": sessionID.String(), "revoked": true})
 }
 
 func (a *authAPI) middleware() gin.HandlerFunc {
@@ -136,13 +291,21 @@ func (a *authAPI) middleware() gin.HandlerFunc {
 			return
 		}
 		c.Set("user_id", userID)
+		if sessionID, err := uuid.Parse(claims.SessionID); err == nil {
+			c.Set("session_id", sessionID)
+		}
 		c.Next()
 	}
 }
 
-func (a *authAPI) issue(userID uuid.UUID, tokenType string, ttl time.Duration) (string, error) {
-	now := time.Now().UTC()
-	claims := tokenClaims{Type: tokenType, RegisteredClaims: jwt.RegisteredClaims{Subject: userID.String(), IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(ttl))}}
+func (a *authAPI) issueAt(userID, sessionID uuid.UUID, tokenType string, issuedAt, expiresAt time.Time) (string, error) {
+	claims := tokenClaims{
+		Type: tokenType, SessionID: sessionID.String(),
+		RegisteredClaims: jwt.RegisteredClaims{
+			ID: uuid.NewString(), Subject: userID.String(),
+			IssuedAt: jwt.NewNumericDate(issuedAt.UTC()), ExpiresAt: jwt.NewNumericDate(expiresAt.UTC()),
+		},
+	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(a.secret)
 }
 
@@ -157,10 +320,35 @@ func (a *authAPI) parse(raw, wantType string) (*tokenClaims, error) {
 		}
 		return a.secret, nil
 	})
-	if err != nil || !token.Valid || claims.Type != wantType {
+	if err != nil || !token.Valid || claims.Type != wantType || strings.TrimSpace(claims.Subject) == "" {
 		return nil, errors.New("invalid token")
 	}
 	return claims, nil
+}
+
+func refreshIdentity(claims *tokenClaims) (uuid.UUID, uuid.UUID, bool) {
+	if claims == nil {
+		return uuid.Nil, uuid.Nil, false
+	}
+	userID, userErr := uuid.Parse(claims.Subject)
+	sessionID, sessionErr := uuid.Parse(claims.SessionID)
+	return userID, sessionID, userErr == nil && sessionErr == nil
+}
+
+func refreshTokenHash(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func nullableSessionMetadata(value string, max int) any {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	if len(value) > max {
+		value = value[:max]
+	}
+	return value
 }
 
 func bearer(c *gin.Context) string {
@@ -173,6 +361,15 @@ func bearer(c *gin.Context) string {
 
 func currentUser(c *gin.Context) uuid.UUID {
 	value, ok := c.Get("user_id")
+	if !ok {
+		return uuid.Nil
+	}
+	id, _ := value.(uuid.UUID)
+	return id
+}
+
+func currentSession(c *gin.Context) uuid.UUID {
+	value, ok := c.Get("session_id")
 	if !ok {
 		return uuid.Nil
 	}

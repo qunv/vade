@@ -22,7 +22,7 @@ For EN -> VI, Word Detail can show canonical Vietnamese meaning, part of speech,
 
 The full app also offers productive recall, cloze, listening and optional typing practice. These exercises are deliberately unscored; only the formal review flow updates the server FSRS schedule.
 
-Authentication tokens are stored only in `chrome.storage.session`; passwords are never persisted. Capture retry entries are stored per idempotency key in `chrome.storage.local`, and storage access is restricted to trusted extension contexts where Chrome supports `setAccessLevel`.
+Authentication tokens are stored only in `chrome.storage.session`; passwords are never persisted. Refresh is serialized inside the extension so concurrent 401 responses cannot race a rotating refresh token. The API persists only a SHA-256 refresh-token hash, rotates refresh tokens on use, detects replay, and the extension best-effort revokes its server session before clearing local session auth. Capture retry entries are stored per idempotency key in `chrome.storage.local`, and storage access is restricted to trusted extension contexts where Chrome supports `setAccessLevel`.
 
 Capture Privacy settings independently control whether web captures retain the page URL, page title, and surrounding context. These controls are applied before a payload is written to the local capture outbox; disabling context also prevents Smart Capture and the service worker from reading surrounding DOM text for that capture.
 

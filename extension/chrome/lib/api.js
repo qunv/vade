@@ -1,6 +1,8 @@
 import { STORAGE } from "./constants.js";
 import { loadSettings } from "./settings.js";
 
+let refreshPromise = null;
+
 export class ApiError extends Error {
   constructor(message, { status = 0, retriable = true } = {}) {
     super(message);
@@ -16,7 +18,7 @@ export async function signIn(email, password, { fetchImpl = fetch } = {}) {
   const payload = await requestJSON(`${settings.apiBaseUrl}/v1/auth/signin`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password, idfa: installationKey })
+    body: JSON.stringify({ email, password, idfa: installationKey, client_type: "CHROME_EXTENSION" })
   }, fetchImpl);
   const data = unwrapResponse(payload);
   if (!data?.access_token || !data?.refresh_token) {
@@ -30,7 +32,20 @@ export async function signIn(email, password, { fetchImpl = fetch } = {}) {
   return data.user || null;
 }
 
-export async function signOut() {
+export async function signOut({ fetchImpl = fetch } = {}) {
+  const settings = await loadSettings();
+  const session = await chrome.storage.session.get(STORAGE.AUTH_REFRESH);
+  const refreshToken = session[STORAGE.AUTH_REFRESH];
+  if (refreshToken) {
+    try {
+      await requestJSON(`${settings.apiBaseUrl}/v1/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${refreshToken}` }
+      }, fetchImpl);
+    } catch {
+      // Local sign-out must always succeed; server-side expiry/revocation is best effort when offline.
+    }
+  }
   await chrome.storage.session.remove([STORAGE.AUTH_ACCESS, STORAGE.AUTH_REFRESH, STORAGE.USER]);
 }
 
@@ -195,21 +210,29 @@ export async function ensureInstallationKey() {
 }
 
 async function refreshAccessToken(fetchImpl) {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = performRefresh(fetchImpl).finally(() => { refreshPromise = null; });
+  return refreshPromise;
+}
+
+async function performRefresh(fetchImpl) {
   const settings = await loadSettings();
   const session = await chrome.storage.session.get(STORAGE.AUTH_REFRESH);
   const refreshToken = session[STORAGE.AUTH_REFRESH];
   if (!refreshToken) return false;
   try {
     const payload = await requestJSON(`${settings.apiBaseUrl}/v1/auth/refresh`, {
-      method: "GET",
+      method: "POST",
       headers: { Authorization: `Bearer ${refreshToken}` }
     }, fetchImpl);
     const data = unwrapResponse(payload);
     if (!data?.access_token) return false;
-    await chrome.storage.session.set({ [STORAGE.AUTH_ACCESS]: data.access_token });
+    const values = { [STORAGE.AUTH_ACCESS]: data.access_token };
+    if (data.refresh_token) values[STORAGE.AUTH_REFRESH] = data.refresh_token;
+    await chrome.storage.session.set(values);
     return true;
   } catch {
-    await signOut();
+    await signOut({ fetchImpl });
     return false;
   }
 }

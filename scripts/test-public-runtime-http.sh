@@ -44,11 +44,31 @@ request signin -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/signin" \
   --data "$(jq -nc --arg email "$VADE_RUNTIME_EMAIL" --arg credential "$VADE_RUNTIME_CREDENTIAL" '{email:$email,password:$credential,idfa:"runtime-http-profile"}')"
 access=$(jq -r '.data.access_token' "$VADE_RUNTIME_DIR/signin.json")
 refresh=$(jq -r '.data.refresh_token' "$VADE_RUNTIME_DIR/signin.json")
-[[ -n "$access" && "$access" != null && -n "$refresh" && "$refresh" != null ]]
+session_id=$(jq -r '.data.session_id' "$VADE_RUNTIME_DIR/signin.json")
+[[ -n "$access" && "$access" != null && -n "$refresh" && "$refresh" != null && -n "$session_id" && "$session_id" != null ]]
 
-request refresh "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $refresh"
+request sessions "$VADE_RUNTIME_BASE_URL/v1/auth/sessions" -H "Authorization: Bearer $access"
+[[ "$(jq -r --arg id "$session_id" '.data.items[] | select(.id==$id) | .active' "$VADE_RUNTIME_DIR/sessions.json")" == "true" ]]
+
+original_refresh="$refresh"
+request refresh -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $refresh"
 access=$(jq -r '.data.access_token' "$VADE_RUNTIME_DIR/refresh.json")
-[[ -n "$access" && "$access" != null ]]
+refresh=$(jq -r '.data.refresh_token' "$VADE_RUNTIME_DIR/refresh.json")
+[[ -n "$access" && "$access" != null && -n "$refresh" && "$refresh" != null && "$refresh" != "$original_refresh" ]]
+
+reuse_code=$(curl -sS -o "$VADE_RUNTIME_DIR/refresh_reuse.json" -w '%{http_code}' -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $original_refresh")
+printf '%-18s http=%s\n' refresh_reuse "$reuse_code"
+[[ "$reuse_code" == "401" ]]
+revoked_current_code=$(curl -sS -o "$VADE_RUNTIME_DIR/refresh_revoked.json" -w '%{http_code}' -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $refresh")
+printf '%-18s http=%s\n' refresh_revoked "$revoked_current_code"
+[[ "$revoked_current_code" == "401" ]]
+
+request signin_recover -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/signin" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -nc --arg email "$VADE_RUNTIME_EMAIL" --arg credential "$VADE_RUNTIME_CREDENTIAL" '{email:$email,password:$credential,idfa:"runtime-http-profile",client_type:"HTTP_GATE"}')"
+access=$(jq -r '.data.access_token' "$VADE_RUNTIME_DIR/signin_recover.json")
+refresh=$(jq -r '.data.refresh_token' "$VADE_RUNTIME_DIR/signin_recover.json")
+[[ -n "$access" && "$access" != null && -n "$refresh" && "$refresh" != null ]]
 
 installation_key=$(cat /proc/sys/kernel/random/uuid)
 request client -X POST "$VADE_RUNTIME_BASE_URL/v1/clients/register" \
@@ -168,4 +188,9 @@ request next_due "$VADE_RUNTIME_BASE_URL/v1/reviews/next-due" -H "Authorization:
 next_due=$(jq -r '.data.due_at' "$VADE_RUNTIME_DIR/next_due.json")
 [[ -n "$next_due" && "$next_due" != null ]]
 
-echo "PUBLIC_RUNTIME_HTTP_GATE=PASS card=$card_id version=2 next_due=$next_due"
+request logout -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/logout" -H "Authorization: Bearer $refresh"
+logout_refresh_code=$(curl -sS -o "$VADE_RUNTIME_DIR/logout_refresh.json" -w '%{http_code}' -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $refresh")
+printf '%-18s http=%s\n' logout_refresh "$logout_refresh_code"
+[[ "$logout_refresh_code" == "401" ]]
+
+echo "PUBLIC_RUNTIME_HTTP_GATE=PASS card=$card_id version=2 next_due=$next_due auth_v2=rotation+reuse+logout"

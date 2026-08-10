@@ -4,7 +4,7 @@
 
 The original capture/review MVP has been expanded through product phases A-E. The implemented V1 supports:
 
-1. local email/password signup, signin, token refresh and client registration;
+1. local email/password signup/signin with rotating, revocable hashed refresh-token sessions plus client registration;
 2. manual/web-selection capture with persistent offline capture outbox and source context;
 3. persisted, retryable lexical enrichment for EN -> VI with canonical meaning, part of speech, pronunciation and examples;
 4. user-selected senses plus personal meaning, note, tags, favorite and archive/restore;

@@ -53,10 +53,15 @@ func newRouter(server *apiServer, cfg Config) (*gin.Engine, error) {
 	v1 := engine.Group("/v1")
 	v1.POST("/auth/signup", limitBody(), rateLimitMiddleware(authLimiter), server.auth.signup)
 	v1.POST("/auth/signin", limitBody(), rateLimitMiddleware(authLimiter), server.auth.signin)
-	v1.GET("/auth/refresh", rateLimitMiddleware(authLimiter), server.auth.refresh)
+	v1.POST("/auth/refresh", rateLimitMiddleware(authLimiter), server.auth.refresh)
+	v1.GET("/auth/refresh", rateLimitMiddleware(authLimiter), server.auth.refresh) // backward compatibility for pre-V2 clients
+	v1.POST("/auth/logout", rateLimitMiddleware(authLimiter), server.auth.logout)
 
 	protected := v1.Group("")
 	protected.Use(server.auth.middleware())
+	protected.GET("/auth/sessions", server.auth.sessions)
+	protected.POST("/auth/sessions/:id/revoke", server.auth.revokeSession)
+	protected.POST("/auth/logout-all", server.auth.logoutAll)
 	protected.POST("/clients/register", limitBody(), server.registerClient)
 	protected.POST("/vocabulary/captures", limitBody(), server.captureVocabulary)
 	protected.GET("/vocabulary", server.listVocabulary)
