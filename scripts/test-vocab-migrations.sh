@@ -76,8 +76,8 @@ assert_up() {
     echo "expected lexical enrichment tables" >&2
     exit 1
   }
-  [[ "$ledger_count" == "6" ]] || {
-    echo "expected 6 vocab migration ledger rows, got $ledger_count" >&2
+  [[ "$ledger_count" == "7" ]] || {
+    echo "expected 7 vocab migration ledger rows, got $ledger_count" >&2
     exit 1
   }
 }
@@ -97,24 +97,24 @@ assert_up
 # A second run must be a no-op, and an edited already-applied migration must fail
 # before any SQL is executed.
 run_migrate >"$TMP_DIR/rerun.log" 2>&1
-[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "6" ]] || {
+[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "7" ]] || {
   cat "$TMP_DIR/rerun.log" >&2
   echo "expected all vocab migrations to be skipped on rerun" >&2
   exit 1
 }
-checksum_target="$MIGRATION_DIR/000006_contextual_lexical_intelligence.up.sql"
-cp "$checksum_target" "$TMP_DIR/000006.original"
+checksum_target="$MIGRATION_DIR/000007_adaptive_learning_cards.up.sql"
+cp "$checksum_target" "$TMP_DIR/000007.original"
 printf '\n-- checksum guard probe\n' >> "$checksum_target"
 if run_migrate >"$TMP_DIR/checksum.log" 2>&1; then
   echo "modified applied migration unexpectedly succeeded" >&2
   exit 1
 fi
-grep -q 'migration checksum mismatch vocab/000006' "$TMP_DIR/checksum.log" || {
+grep -q 'migration checksum mismatch vocab/000007' "$TMP_DIR/checksum.log" || {
   cat "$TMP_DIR/checksum.log" >&2
   echo "checksum mismatch was not reported" >&2
   exit 1
 }
-cp "$TMP_DIR/000006.original" "$checksum_target"
+cp "$TMP_DIR/000007.original" "$checksum_target"
 
 apply_down
 "${psql_cmd[@]}" -c "DELETE FROM public.vade_schema_migrations WHERE scope='vocab'" >/dev/null
@@ -134,7 +134,7 @@ wait "$pid1"
 wait "$pid2"
 concurrent_tables="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='vocab';")"
 concurrent_ledger="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
-[[ "$concurrent_tables" == "23" && "$concurrent_ledger" == "6" ]] || {
+[[ "$concurrent_tables" == "23" && "$concurrent_ledger" == "7" ]] || {
   cat "$TMP_DIR/concurrent-1.log" "$TMP_DIR/concurrent-2.log" >&2
   echo "concurrent migration convergence failed tables=$concurrent_tables ledger=$concurrent_ledger" >&2
   exit 1

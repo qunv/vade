@@ -55,7 +55,7 @@ func (f *fakeStudyReviewRepo) GetReviewContext(context.Context, uuid.UUID, uuid.
 func (f *fakeStudyReviewRepo) GetReviewResult(context.Context, uuid.UUID, uuid.UUID) (model.ReviewResult, bool, error) {
 	panic("unused")
 }
-func (f *fakeStudyReviewRepo) CommitReview(context.Context, uuid.UUID, model.ReviewCommand, model.ReviewContext, srs.Transition) (model.ReviewResult, error) {
+func (f *fakeStudyReviewRepo) CommitReview(context.Context, uuid.UUID, model.ReviewCommand, model.ReviewContext, srs.Transition, []model.CardType) (model.ReviewResult, error) {
 	panic("unused")
 }
 

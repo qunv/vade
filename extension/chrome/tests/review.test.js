@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReviewSubmission, formatReviewInterval, notificationOptions, selectReviewAlarmTime } from "../lib/review.js";
+import { buildReviewPresentation, buildReviewSubmission, clozePrompt, formatReviewInterval, notificationOptions, selectReviewAlarmTime } from "../lib/review.js";
 
 test("review alarm uses server notify_at and honors disabled delivery", () => {
   const now = Date.parse("2026-08-08T14:00:00Z");
@@ -28,6 +28,29 @@ test("server preview intervals render compactly without client scheduling", () =
   const now = Date.parse("2026-08-09T12:00:00Z");
   assert.equal(formatReviewInterval({ due_at: "2026-08-09T12:06:00Z" }, now), "6m");
   assert.equal(formatReviewInterval({ due_at: "2026-08-11T12:00:00Z" }, now), "2d");
+});
+
+test("adaptive review presentations hide English answers before reveal", () => {
+  const base = { display_text: "resilient", primary_meaning: "kiên cường", phonetic: "/rɪˈzɪliənt/", part_of_speech: "adjective", context_sentence: "The economy remained resilient during the crisis." };
+  const recognition = buildReviewPresentation({ ...base, card_type: "RECALL_MEANING" });
+  assert.equal(recognition.prompt, "resilient");
+  assert.equal(recognition.answer, "kiên cường");
+  assert.equal(recognition.canPronounceBeforeReveal, true);
+  const productive = buildReviewPresentation({ ...base, card_type: "RECALL_TERM" });
+  assert.equal(productive.prompt, "kiên cường");
+  assert.equal(productive.answer, "resilient");
+  assert.equal(productive.canPronounceBeforeReveal, false);
+  assert.doesNotMatch(productive.hint, /resilient/i);
+  const cloze = buildReviewPresentation({ ...base, card_type: "CLOZE" });
+  assert.equal(cloze.answer, "resilient");
+  assert.match(cloze.prompt, /______/);
+  assert.doesNotMatch(cloze.prompt, /\bresilient\b/i);
+  assert.equal(cloze.canPronounceBeforeReveal, false);
+});
+
+test("cloze prompt is deterministic when source context is incomplete", () => {
+  assert.equal(clozePrompt("No exact token here.", "resilient"), "______ · No exact token here.");
+  assert.equal(clozePrompt(null, "resilient"), "Recall the missing term: ______");
 });
 
 test("system notification is privacy generic", () => {

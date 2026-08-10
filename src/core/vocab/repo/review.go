@@ -19,5 +19,5 @@ type ReviewRepository interface {
 	GetDueCards(ctx context.Context, userID uuid.UUID, now time.Time, limit int) ([]model.DueCard, error)
 	GetReviewContext(ctx context.Context, userID, cardID uuid.UUID) (model.ReviewContext, error)
 	GetReviewResult(ctx context.Context, userID, clientReviewID uuid.UUID) (model.ReviewResult, bool, error)
-	CommitReview(ctx context.Context, userID uuid.UUID, command model.ReviewCommand, current model.ReviewContext, transition srs.Transition) (model.ReviewResult, error)
+	CommitReview(ctx context.Context, userID uuid.UUID, command model.ReviewCommand, current model.ReviewContext, transition srs.Transition, unlockCardTypes []model.CardType) (model.ReviewResult, error)
 }

@@ -97,9 +97,13 @@ func vocabularyDetailResponse(detail model.VocabularyDetail) gin.H {
 		contexts = append(contexts, gin.H{"id": x.ID.String(), "source_type": x.SourceType, "page_url": x.PageURL, "page_title": x.PageTitle, "captured_text": x.CapturedText, "context_sentence": x.ContextSentence, "captured_at": x.CapturedAt.UTC().Format(time.RFC3339Nano)})
 	}
 	item := gin.H{"id": detail.VocabularyItemID.String(), "display_text": detail.DisplayText, "normalized_text": detail.NormalizedText, "lemma": detail.Lemma, "item_type": detail.ItemType, "language": detail.SourceLanguage, "pronunciations": pronunciations}
+	learningCards := make([]gin.H, 0, len(detail.LearningCards))
+	for _, card := range detail.LearningCards {
+		learningCards = append(learningCards, gin.H{"card_id": card.CardID.String(), "card_type": card.CardType, "state": card.State, "introduced_at": formatTimePtr(card.IntroducedAt), "due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion})
+	}
 	out := gin.H{"id": detail.ID.String(), "item": item, "translation_language": detail.TranslationLanguage, "meanings": meanings, "custom_meaning": detail.CustomMeaning, "personal_note": detail.PersonalNote, "save_count": detail.SaveCount, "status": detail.UserStatus, "favorite": detail.Favorite, "version": detail.Version, "tags": detail.Tags, "archived_at": formatTimePtr(detail.ArchivedAt), "first_saved_at": detail.FirstSavedAt.UTC().Format(time.RFC3339Nano), "last_saved_at": detail.LastSavedAt.UTC().Format(time.RFC3339Nano), "contexts": contexts, "enrichment": gin.H{"status": detail.Enrichment.Status, "version": detail.Enrichment.EnrichmentVersion, "provider": detail.Enrichment.Provider, "last_error_code": detail.Enrichment.LastErrorCode, "last_attempt_at": formatTimePtr(detail.Enrichment.LastAttemptAt), "completed_at": formatTimePtr(detail.Enrichment.CompletedAt)}}
 	if detail.CardID != nil {
-		out["learning"] = gin.H{"card_id": detail.CardID.String(), "state": detail.LearningState, "introduced_at": formatTimePtr(detail.IntroducedAt), "due_at": formatTimePtr(detail.DueAt), "schedule_version": detail.ScheduleVersion}
+		out["learning"] = gin.H{"card_id": detail.CardID.String(), "state": detail.LearningState, "introduced_at": formatTimePtr(detail.IntroducedAt), "due_at": formatTimePtr(detail.DueAt), "schedule_version": detail.ScheduleVersion, "cards": learningCards}
 	}
 	return out
 }

@@ -111,31 +111,39 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 
 func (r *Repository) GetReviewContext(ctx context.Context, userID, cardID uuid.UUID) (model.ReviewContext, error) {
 	type row struct {
-		CardID           uuid.UUID
-		UserID           uuid.UUID
-		ProfileID        uuid.UUID
-		AlgorithmCode    string
-		AlgorithmVersion string
-		DesiredRetention float64
-		Parameters       []byte
-		State            string
-		DueAt            time.Time
-		LastReviewAt     *time.Time
-		Difficulty       sql.NullFloat64
-		Stability        sql.NullFloat64
-		Repetitions      int
-		Lapses           int
-		LearningStep     sql.NullInt64
-		ScheduledDays    sql.NullInt64
-		AlgorithmState   []byte
-		Version          int64
+		CardID               uuid.UUID
+		UserID               uuid.UUID
+		UserVocabularyID     uuid.UUID
+		CardType             string
+		ProfileID            uuid.UUID
+		AdaptiveCardsEnabled bool
+		HasContext           bool
+		AlgorithmCode        string
+		AlgorithmVersion     string
+		DesiredRetention     float64
+		Parameters           []byte
+		State                string
+		DueAt                time.Time
+		LastReviewAt         *time.Time
+		Difficulty           sql.NullFloat64
+		Stability            sql.NullFloat64
+		Repetitions          int
+		Lapses               int
+		LearningStep         sql.NullInt64
+		ScheduledDays        sql.NullInt64
+		AlgorithmState       []byte
+		Version              int64
 	}
 	var found row
 	result := r.db.WithContext(ctx).Raw(`
 		SELECT
 			rs.card_id,
 			rs.user_id,
+			sc.user_vocabulary_id,
+			sc.card_type,
 			rs.srs_profile_id AS profile_id,
+			COALESCE(lp.adaptive_cards_enabled,true) AS adaptive_cards_enabled,
+			EXISTS (SELECT 1 FROM vocab.vocabulary_sources vs WHERE vs.user_vocabulary_id=uv.id AND vs.user_id=uv.user_id AND vs.context_sentence IS NOT NULL AND length(trim(vs.context_sentence))>0) AS has_context,
 			sp.algorithm_code,
 			sp.algorithm_version,
 			sp.desired_retention,
@@ -155,6 +163,7 @@ func (r *Repository) GetReviewContext(ctx context.Context, userID, cardID uuid.U
 		JOIN vocab.study_cards sc ON sc.id = rs.card_id AND sc.user_id = rs.user_id
 		JOIN vocab.user_vocabularies uv ON uv.id = sc.user_vocabulary_id AND uv.user_id = sc.user_id
 		JOIN vocab.srs_profiles sp ON sp.id = rs.srs_profile_id AND sp.user_id = rs.user_id
+		LEFT JOIN vocab.learning_preferences lp ON lp.user_id=rs.user_id
 		WHERE rs.user_id = ? AND rs.card_id = ? AND sc.enabled = true AND uv.status = 'ACTIVE'
 		LIMIT 1`, userID, cardID).Scan(&found)
 	if result.Error != nil {
@@ -170,9 +179,13 @@ func (r *Repository) GetReviewContext(ctx context.Context, userID, cardID uuid.U
 		lastReviewAt = &value
 	}
 	return model.ReviewContext{
-		CardID:    found.CardID,
-		UserID:    found.UserID,
-		ProfileID: found.ProfileID,
+		CardID:               found.CardID,
+		UserID:               found.UserID,
+		UserVocabularyID:     found.UserVocabularyID,
+		CardType:             model.CardType(found.CardType),
+		ProfileID:            found.ProfileID,
+		AdaptiveCardsEnabled: found.AdaptiveCardsEnabled,
+		HasContext:           found.HasContext,
 		Profile: srs.Profile{
 			AlgorithmCode:    found.AlgorithmCode,
 			AlgorithmVersion: found.AlgorithmVersion,
@@ -244,7 +257,7 @@ func (r *Repository) GetReviewResult(ctx context.Context, userID, clientReviewID
 	}, true, nil
 }
 
-func (r *Repository) CommitReview(ctx context.Context, userID uuid.UUID, command model.ReviewCommand, current model.ReviewContext, transition srs.Transition) (model.ReviewResult, error) {
+func (r *Repository) CommitReview(ctx context.Context, userID uuid.UUID, command model.ReviewCommand, current model.ReviewContext, transition srs.Transition, unlockCardTypes []model.CardType) (model.ReviewResult, error) {
 	next := transition.Next
 	versionAfter := command.ScheduleVersion + 1
 	elapsedDays := 0
@@ -297,6 +310,28 @@ func (r *Repository) CommitReview(ctx context.Context, userID uuid.UUID, command
 			jsonOrEmpty(command.ResponseData), jsonOrEmpty(current.Schedule.AlgorithmState), jsonOrEmpty(next.AlgorithmState),
 		).Error; err != nil {
 			return err
+		}
+		for _, cardType := range unlockCardTypes {
+			if cardType != model.CardTypeRecallTerm && cardType != model.CardTypeCloze {
+				continue
+			}
+			var unlocked struct{ ID uuid.UUID }
+			if err := tx.Raw(`
+				INSERT INTO vocab.study_cards (user_id,user_vocabulary_id,card_type,enabled)
+				VALUES (?,?,?,true)
+				ON CONFLICT (user_vocabulary_id,card_type) DO UPDATE SET enabled=true,updated_at=now()
+				RETURNING id`, userID, current.UserVocabularyID, cardType).Scan(&unlocked).Error; err != nil {
+				return err
+			}
+			if unlocked.ID == uuid.Nil {
+				return errors.New("adaptive card unlock returned no card id")
+			}
+			if err := tx.Exec(`
+				INSERT INTO vocab.review_schedules (card_id,user_id,srs_profile_id,state,due_at,introduced_at)
+				VALUES (?, ?, ?, 'NEW', ?, NULL)
+				ON CONFLICT (card_id) DO NOTHING`, unlocked.ID, userID, current.ProfileID, command.ReviewedAt.UTC()).Error; err != nil {
+				return err
+			}
 		}
 		return nil
 	})

@@ -28,13 +28,17 @@ type DueCard struct {
 }
 
 type ReviewContext struct {
-	CardID         uuid.UUID
-	UserID         uuid.UUID
-	ProfileID      uuid.UUID
-	InstallationID *uuid.UUID
-	Profile        srs.Profile
-	Schedule       srs.Schedule
-	Version        int64
+	CardID               uuid.UUID
+	UserID               uuid.UUID
+	UserVocabularyID     uuid.UUID
+	CardType             CardType
+	ProfileID            uuid.UUID
+	InstallationID       *uuid.UUID
+	AdaptiveCardsEnabled bool
+	HasContext           bool
+	Profile              srs.Profile
+	Schedule             srs.Schedule
+	Version              int64
 }
 
 type ReviewCommand struct {

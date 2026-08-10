@@ -14,6 +14,7 @@ type LearningPreferences struct {
 	ClozePracticeEnabled         bool
 	ListeningPracticeEnabled     bool
 	TypingPracticeEnabled        bool
+	AdaptiveCardsEnabled         bool
 }
 
 type LearningPreferencesPatch struct {
@@ -28,6 +29,7 @@ type LearningPreferencesPatch struct {
 	ClozePracticeEnabled         *bool
 	ListeningPracticeEnabled     *bool
 	TypingPracticeEnabled        *bool
+	AdaptiveCardsEnabled         *bool
 }
 
 type StudyCounts struct {

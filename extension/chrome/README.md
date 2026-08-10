@@ -35,8 +35,8 @@ The extension never calculates a spaced-repetition interval. The API remains aut
 1. The service worker calls `GET /v1/reviews/next-due` and creates the named `vade-review-due` alarm for the server-provided `notify_at`.
 2. When the alarm fires, the worker calls `GET /v1/reviews/due?limit=1`. A generic system notification is shown only if a card is actually due; vocabulary text and meanings are intentionally excluded from system notification content.
 3. Clicking the notification opens `review.html`. Starting Review explicitly can also include New cards within the daily new-word quota. New cards receive a first-exposure step before recall; due cards start directly with recall.
-4. The review is written to a persistent local outbox *before* network submission. `client_review_id` makes retries safe, and the server validates `schedule_version` for multi-device concurrency.
-5. Rating controls display read-only interval previews calculated by the server's FSRS scheduler; the client never calculates a schedule.
+4. The review is written to a persistent local outbox *before* network submission. `client_review_id` makes retries safe, and the server validates `schedule_version` for multi-device concurrency. After recognition mastery, optional adaptive scored cards can unlock; they remain New until explicitly studied and keep an independent schedule/version per card type.
+5. Rating controls display read-only interval previews calculated by the server's FSRS scheduler; the client never calculates a schedule. `RECALL_TERM` reverses the prompt direction and `CLOZE` removes the English target from source context; pronunciation/IPA/context hints stay hidden whenever they would reveal the answer.
 6. A 15-minute safety alarm plus startup synchronization repairs delivery state after browser sleep/restart or missed one-shot alarms. If a review is pending offline, the same stale server card is not re-notified until the queued answer syncs.
 
 The extension has `alarms` and `notifications` permissions but deliberately does not request the `tabs` permission; opening its own review page with `chrome.tabs.create()` does not require that sensitive permission.

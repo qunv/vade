@@ -132,6 +132,27 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		detail.Contexts = append(detail.Contexts, model.VocabularyContext{ID: row.ID, SourceType: model.CaptureSourceType(row.SourceType), PageURL: row.PageURL, PageTitle: row.PageTitle, CapturedText: row.CapturedText, ContextSentence: row.ContextSentence, CapturedAt: row.CapturedAt.UTC()})
 	}
 
+	type learningCardRow struct {
+		CardID          uuid.UUID
+		CardType        string
+		State           string
+		DueAt           time.Time
+		ScheduleVersion int64
+		IntroducedAt    *time.Time
+	}
+	var learningCards []learningCardRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT sc.id AS card_id,sc.card_type,rs.state,rs.due_at,rs.version AS schedule_version,rs.introduced_at
+		FROM vocab.study_cards sc
+		JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=sc.user_id
+		WHERE sc.user_vocabulary_id=? AND sc.user_id=? AND sc.enabled=true
+		ORDER BY CASE sc.card_type WHEN 'RECALL_MEANING' THEN 1 WHEN 'RECALL_TERM' THEN 2 WHEN 'CLOZE' THEN 3 ELSE 9 END,sc.card_type`, userVocabularyID, userID).Scan(&learningCards).Error; err != nil {
+		return model.VocabularyDetail{}, err
+	}
+	for _, row := range learningCards {
+		detail.LearningCards = append(detail.LearningCards, model.LearningCardStatus{CardID: row.CardID, CardType: model.CardType(row.CardType), State: row.State, DueAt: row.DueAt.UTC(), ScheduleVersion: row.ScheduleVersion, IntroducedAt: utcTimePtr(row.IntroducedAt)})
+	}
+
 	type tagRow struct{ Name string }
 	var tags []tagRow
 	if err := r.db.WithContext(ctx).Raw(`

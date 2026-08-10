@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"vade.dev/core/vocab/adaptive"
 	"vade.dev/core/vocab/model"
 	"vade.dev/core/vocab/repo"
 	"vade.dev/core/vocab/srs"
@@ -55,13 +56,21 @@ func (s *ReviewService) Preview(ctx context.Context, userID, cardID uuid.UUID, r
 	if userID == uuid.Nil || cardID == uuid.Nil {
 		return nil, ErrInvalidReview
 	}
-	if reviewedAt.IsZero() { reviewedAt = time.Now().UTC() } else { reviewedAt = reviewedAt.UTC() }
+	if reviewedAt.IsZero() {
+		reviewedAt = time.Now().UTC()
+	} else {
+		reviewedAt = reviewedAt.UTC()
+	}
 	current, err := s.repository.GetReviewContext(ctx, userID, cardID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	previews := make([]model.RatingPreview, 0, 4)
 	for rating := srs.RatingAgain; rating <= srs.RatingEasy; rating++ {
 		transition, nextErr := s.scheduler.Next(ctx, srs.Input{Profile: current.Profile, Current: current.Schedule, Rating: rating, ReviewedAt: reviewedAt})
-		if nextErr != nil { return nil, nextErr }
+		if nextErr != nil {
+			return nil, nextErr
+		}
 		previews = append(previews, model.RatingPreview{Rating: rating, State: transition.Next.State, DueAt: transition.Next.DueAt.UTC(), ScheduledDays: transition.Next.ScheduledDays})
 	}
 	return previews, nil
@@ -114,7 +123,11 @@ func (s *ReviewService) Answer(ctx context.Context, userID uuid.UUID, command mo
 		return model.ReviewResult{}, err
 	}
 
-	result, err := s.repository.CommitReview(ctx, userID, command, current, transition)
+	unlockCardTypes := adaptive.Unlocks(adaptive.Input{
+		SourceCardType: current.CardType, AdaptiveEnabled: current.AdaptiveCardsEnabled, HasContext: current.HasContext,
+		NextState: transition.Next.State, NextRepetitions: transition.Next.Repetitions, NextScheduledDays: transition.Next.ScheduledDays,
+	})
+	result, err := s.repository.CommitReview(ctx, userID, command, current, transition, unlockCardTypes)
 	if err == nil {
 		return result, nil
 	}

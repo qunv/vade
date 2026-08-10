@@ -54,6 +54,39 @@ export function formatReviewInterval(preview, now = Date.now()) {
   return `${Math.round(days / 365)}y`;
 }
 
+export function buildReviewPresentation(card) {
+  const type = String(card?.card_type || "RECALL_MEANING").toUpperCase();
+  const term = String(card?.display_text || "Vocabulary").trim();
+  const meaning = String(card?.custom_meaning || card?.primary_meaning || "Meaning is still being enriched.").trim();
+  const partOfSpeech = String(card?.part_of_speech || "").trim();
+  if (type === "RECALL_TERM") {
+    return {
+      type, mode: "Recall the English term", prompt: meaning, answer: term, answerLabel: "English term", direction: "reverse",
+      hint: partOfSpeech || "Recall the English term from its meaning.", canPronounceBeforeReveal: false
+    };
+  }
+  if (type === "CLOZE") {
+    return {
+      type, mode: "Complete the context", prompt: clozePrompt(card?.context_sentence, term), answer: term, answerLabel: "Missing term", direction: "context",
+      hint: partOfSpeech || "Recall the missing English term from the sentence.", canPronounceBeforeReveal: false
+    };
+  }
+  return {
+    type: "RECALL_MEANING", mode: "Recall the meaning", prompt: term, answer: meaning, answerLabel: "Meaning", direction: "forward",
+    hint: [partOfSpeech, card?.context_sentence].filter(Boolean).join(" · ") || "No additional hint was captured for this word.",
+    canPronounceBeforeReveal: true
+  };
+}
+
+export function clozePrompt(context, term) {
+  const sentence = String(context || "").trim();
+  const target = String(term || "").trim();
+  if (!sentence || !target) return "Recall the missing term: ______";
+  const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const replaced = sentence.replace(new RegExp(`\\b${escaped}\\b`, "i"), "______");
+  return replaced === sentence ? `______ · ${sentence}` : replaced;
+}
+
 export function notificationOptions(iconUrl = "icons/icon128.png") {
   return {
     type: "basic",

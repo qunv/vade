@@ -19,6 +19,7 @@ type learningPreferencesPatchRequest struct {
 	ClozePracticeEnabled         *bool    `json:"cloze_practice_enabled"`
 	ListeningPracticeEnabled     *bool    `json:"listening_practice_enabled"`
 	TypingPracticeEnabled        *bool    `json:"typing_practice_enabled"`
+	AdaptiveCardsEnabled         *bool    `json:"adaptive_cards_enabled"`
 }
 
 func (s *apiServer) home(c *gin.Context) {
@@ -92,6 +93,7 @@ func (s *apiServer) updateLearningPreferences(c *gin.Context) {
 		AutoPlayPronunciation:        req.AutoPlayPronunciation, DesiredRetention: req.DesiredRetention,
 		ProductiveRecallEnabled: req.ProductiveRecallEnabled, ClozePracticeEnabled: req.ClozePracticeEnabled,
 		ListeningPracticeEnabled: req.ListeningPracticeEnabled, TypingPracticeEnabled: req.TypingPracticeEnabled,
+		AdaptiveCardsEnabled: req.AdaptiveCardsEnabled,
 	})
 	if err != nil {
 		if !writeDomainError(c, err) {
@@ -108,5 +110,6 @@ func learningPreferencesResponse(p model.LearningPreferences) gin.H {
 		"preferred_pronunciation_locale": p.PreferredPronunciationLocale, "auto_play_pronunciation": p.AutoPlayPronunciation,
 		"desired_retention":         p.DesiredRetention,
 		"productive_recall_enabled": p.ProductiveRecallEnabled, "cloze_practice_enabled": p.ClozePracticeEnabled,
-		"listening_practice_enabled": p.ListeningPracticeEnabled, "typing_practice_enabled": p.TypingPracticeEnabled}
+		"listening_practice_enabled": p.ListeningPracticeEnabled, "typing_practice_enabled": p.TypingPracticeEnabled,
+		"adaptive_cards_enabled": p.AdaptiveCardsEnabled}
 }

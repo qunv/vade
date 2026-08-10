@@ -107,6 +107,13 @@ try {
     row?.click();
   }, word);
   await appPage.waitForFunction((expected) => document.querySelector(".detail-title h1")?.textContent === expected, {}, word);
+  const learningCards = await appPage.evaluate(() => [...document.querySelectorAll(".learning-card-row")].map((row) => ({ title: row.querySelector("strong")?.textContent || "", badge: row.querySelector(".badge")?.textContent || "" })));
+  assert(JSON.stringify(learningCards) === JSON.stringify([
+    { title: "Meaning recall", badge: "New" },
+    { title: "Productive recall", badge: "Locked" },
+    { title: "Context cloze", badge: "Locked" }
+  ]), `unexpected adaptive learning-card detail state: ${JSON.stringify(learningCards)}`);
+  console.log(`adaptive_learning_detail=PASS ${JSON.stringify(learningCards)}`);
   await appPage.click("#detail-favorite");
   await appPage.waitForFunction(() => document.querySelector("#detail-favorite")?.classList.contains("active"));
   await appPage.$eval("#detail-personal-note", (el) => { el.value = "Chrome library note"; });
@@ -187,7 +194,7 @@ try {
   await reviewPage.goto(`chrome-extension://${extensionId}/review.html`);
   await reviewPage.waitForSelector("#prompt");
   await reviewPage.waitForFunction((expected) => document.querySelector("#prompt")?.textContent === expected, {}, word);
-  await reviewPage.waitForFunction(() => document.querySelector("#review-mode")?.textContent === "Learn this word");
+  await reviewPage.waitForFunction(() => document.querySelector("#review-mode")?.textContent === "Learn · Recall the meaning");
   await reviewPage.waitForFunction(() => document.querySelector('[data-preview="3"]')?.textContent !== "—");
   const previewCopy = await reviewPage.$eval('[data-preview="3"]', (el) => el.textContent || "");
   assert(previewCopy.length > 0 && previewCopy !== "—", `server interval preview missing: ${previewCopy}`);

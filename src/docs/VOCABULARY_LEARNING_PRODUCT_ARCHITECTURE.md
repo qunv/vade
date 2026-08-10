@@ -1287,7 +1287,7 @@ Also keep resilience scenarios for offline capture, offline answer, browser rest
 
 ## 29. Recommended implementation phases
 
-**Implementation status (2026-08-10): phases A-E are complete for the coherent V1; roadmap phases O and P are also complete.** Each phase is implemented as a vertical backend/data/client slice and reviewed against unit/static gates plus disposable PostgreSQL and real Chrome runtime gates. The system also passes the resilience gate for offline capture/review, reconnect, browser restart and two-profile schedule conflicts.
+**Implementation status (2026-08-10): phases A-E are complete for the coherent V1; roadmap phases O-Q are also complete.** Each phase is implemented as a vertical backend/data/client slice and reviewed against unit/static gates plus disposable PostgreSQL and real Chrome runtime gates. The system also passes the resilience gate for offline capture/review, reconnect, browser restart and two-profile schedule conflicts.
 
 Two design details were intentionally implemented more conservatively than the brainstorming language below: productive recall/cloze/listening/typing are unscored practice modes instead of automatically creating additional FSRS schedules, and lexical enrichment is best-effort/retryable so external providers can never block capture.
 
@@ -1357,12 +1357,17 @@ Highest product value without changing scheduling behavior too much.
 - explicit user meaning selection is never overwritten by later captures;
 - Word Detail marks the context-recommended sense.
 
-### Phase Q — Adaptive learning cards — NEXT
+### Phase Q — Adaptive learning cards — COMPLETE
 
-- unlock productive scored card types only after evidence of mastery;
-- keep each additional card as New until explicitly introduced;
-- preserve separate FSRS schedule/version per card type;
-- never multiply workload at capture time.
+- capture still creates only `RECALL_MEANING`;
+- `RECALL_TERM` unlocks only when recognition reaches `REVIEW`, at least 3 repetitions and a scheduled interval of at least 7 days;
+- `CLOZE` requires saved context plus at least 5 repetitions and a scheduled interval of at least 21 days;
+- unlock policy runs in core and card creation occurs atomically inside the successful review transaction;
+- every adaptive card has its own FSRS schedule/version and starts `NEW` with `introduced_at=NULL`;
+- adaptive New cards consume the normal daily new-card quota and cannot generate reminders before explicit study;
+- `adaptive_cards_enabled` provides learner opt-out;
+- Review UI renders card-specific prompt directions and prevents audio/IPA/context hints from leaking a hidden English answer;
+- Word Detail shows Meaning recall / Productive recall / Context cloze as New, learning, or Locked states.
 
 ---
 

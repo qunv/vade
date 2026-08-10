@@ -123,12 +123,14 @@ request home "$VADE_RUNTIME_BASE_URL/v1/home" -H "Authorization: Bearer $access"
 request learning_preferences "$VADE_RUNTIME_BASE_URL/v1/learning-preferences" -H "Authorization: Bearer $access"
 [[ "$(jq -r '.data.productive_recall_enabled' "$VADE_RUNTIME_DIR/learning_preferences.json")" == "true" ]]
 [[ "$(jq -r '.data.typing_practice_enabled' "$VADE_RUNTIME_DIR/learning_preferences.json")" == "false" ]]
+[[ "$(jq -r '.data.adaptive_cards_enabled' "$VADE_RUNTIME_DIR/learning_preferences.json")" == "true" ]]
 request learning_preferences_update -X PATCH "$VADE_RUNTIME_BASE_URL/v1/learning-preferences" \
   -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
-  --data '{"new_cards_per_day":12,"preferred_pronunciation_locale":"en-GB","desired_retention":0.92,"typing_practice_enabled":true}'
+  --data '{"new_cards_per_day":12,"preferred_pronunciation_locale":"en-GB","desired_retention":0.92,"typing_practice_enabled":true,"adaptive_cards_enabled":false}'
 [[ "$(jq -r '.data.new_cards_per_day' "$VADE_RUNTIME_DIR/learning_preferences_update.json")" == "12" ]]
 [[ "$(jq -r '.data.preferred_pronunciation_locale' "$VADE_RUNTIME_DIR/learning_preferences_update.json")" == "en-GB" ]]
 [[ "$(jq -r '.data.typing_practice_enabled' "$VADE_RUNTIME_DIR/learning_preferences_update.json")" == "true" ]]
+[[ "$(jq -r '.data.adaptive_cards_enabled' "$VADE_RUNTIME_DIR/learning_preferences_update.json")" == "false" ]]
 
 request study_queue "$VADE_RUNTIME_BASE_URL/v1/study/queue?limit=20" -H "Authorization: Bearer $access"
 [[ "$(jq '.data.items|length' "$VADE_RUNTIME_DIR/study_queue.json")" == "1" ]]

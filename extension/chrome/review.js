@@ -1,4 +1,4 @@
-import { formatReviewInterval } from "./lib/review.js";
+import { buildReviewPresentation, formatReviewInterval } from "./lib/review.js";
 
 const $ = (id) => document.getElementById(id);
 let currentCard = null;
@@ -7,6 +7,7 @@ let reviewStartedAt = performance.now();
 let firstExposure = false;
 let hintUsed = false;
 let learningPreferences = null;
+let currentPresentation = null;
 
 $("back-home").addEventListener("click", goHome);
 $("empty-home").addEventListener("click", goHome);
@@ -36,7 +37,7 @@ $("sync").addEventListener("click", async () => {
 document.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   if (event.key === "Escape") { event.preventDefault(); goHome(); return; }
-  if (event.key.toLowerCase() === "p") { event.preventDefault(); speakCurrentWord(); return; }
+  if (event.key.toLowerCase() === "p" && !$("speak").hidden) { event.preventDefault(); speakCurrentWord(); return; }
   if (!$("review-card").hidden && event.key.toLowerCase() === "h" && !$("hint").disabled) {
     event.preventDefault(); revealHint(); return;
   }
@@ -94,6 +95,7 @@ async function loadCard() {
   reviewStartedAt = performance.now();
   hintUsed = false;
   firstExposure = Boolean(currentCard.is_new);
+  currentPresentation = buildReviewPresentation(currentCard);
   $("review-card").hidden = false;
   $("answer-area").hidden = !firstExposure;
   $("ratings").hidden = true;
@@ -101,21 +103,24 @@ async function loadCard() {
   $("reveal").hidden = false;
   $("hint-copy").hidden = true;
   $("hint").disabled = false;
-  $("review-mode").textContent = firstExposure ? "Learn this word" : "Recall the meaning";
-  $("card-kind").textContent = firstExposure ? "New" : "Review";
+  $("review-mode").textContent = firstExposure ? `Learn · ${currentPresentation.mode}` : currentPresentation.mode;
+  $("card-kind").textContent = firstExposure ? `New · ${cardTypeLabel(currentPresentation.type)}` : cardTypeLabel(currentPresentation.type);
   $("reveal-label").textContent = firstExposure ? "Try to recall" : "Reveal answer";
-  $("prompt").textContent = currentCard.display_text || "Vocabulary";
+  $("prompt").textContent = currentPresentation.prompt;
   $("phonetic").textContent = currentCard.phonetic || "";
-  $("speak").hidden = !currentCard.display_text;
-  $("language-pair").textContent = `${currentCard.source_language || ""} → ${currentCard.translation_language || ""}`;
-  $("meaning").textContent = currentCard.custom_meaning || currentCard.primary_meaning || "Meaning is still being enriched.";
+  const canSpeakNow = firstExposure || currentPresentation.canPronounceBeforeReveal;
+  $("speak").hidden = !currentCard.display_text || !canSpeakNow;
+  $("phonetic").hidden = !currentCard.phonetic || !canSpeakNow;
+  $("language-pair").textContent = reviewDirectionLabel(currentCard, currentPresentation);
+  $("answer-label").textContent = currentPresentation.answerLabel;
+  $("meaning").textContent = currentPresentation.answer;
   $("example").textContent = currentCard.example_sentence || "";
   $("example").hidden = !currentCard.example_sentence;
   $("example-translation").textContent = currentCard.example_translation || "";
   $("example-translation").hidden = !currentCard.example_translation;
   $("status").textContent = firstExposure ? "First exposure" : `Schedule v${currentCard.schedule_version}`;
   if (firstExposure) revealHint(true);
-  if (learningPreferences?.auto_play_pronunciation) speakCurrentWord();
+  if (learningPreferences?.auto_play_pronunciation && canSpeakNow) speakCurrentWord();
   await loadPreviews();
 }
 
@@ -126,23 +131,23 @@ function revealOrStartRecall() {
     $("answer-area").hidden = true;
     $("hint-copy").hidden = true;
     $("hint").disabled = false;
-    $("review-mode").textContent = "Recall the meaning";
+    $("review-mode").textContent = currentPresentation.mode;
     $("reveal-label").textContent = "Reveal answer";
+    $("speak").hidden = !currentPresentation.canPronounceBeforeReveal;
+    $("phonetic").hidden = !currentPresentation.canPronounceBeforeReveal || !currentCard.phonetic;
     reviewStartedAt = performance.now();
     return;
   }
   $("answer-area").hidden = false;
   $("ratings").hidden = false;
   $("recall-actions").hidden = true;
+  $("speak").hidden = !currentCard?.display_text;
+  $("phonetic").hidden = !currentCard?.phonetic;
 }
 
 function revealHint(firstExposureOnly = false) {
   if (!currentCard) return;
-  const pieces = [];
-  if (currentCard.part_of_speech) pieces.push(currentCard.part_of_speech);
-  if (currentCard.context_sentence) pieces.push(currentCard.context_sentence);
-  const hint = pieces.join(" · ") || "No additional hint was captured for this word.";
-  $("hint-copy").textContent = hint;
+  $("hint-copy").textContent = currentPresentation?.hint || "No additional hint is available for this card.";
   $("hint-copy").hidden = false;
   $("hint").disabled = true;
   if (!firstExposureOnly) hintUsed = true;
@@ -210,6 +215,20 @@ function speakCurrentWord() {
   const utterance = new SpeechSynthesisUtterance(currentCard.display_text);
   utterance.lang = currentCard.source_language === "en" ? (learningPreferences?.preferred_pronunciation_locale || "en-US") : currentCard.source_language || "en-US";
   speechSynthesis.speak(utterance);
+}
+
+function reviewDirectionLabel(card, presentation) {
+  const source = String(card?.source_language || "").toUpperCase();
+  const target = String(card?.translation_language || "").toUpperCase();
+  if (presentation?.direction === "reverse") return `${target} → ${source}`;
+  if (presentation?.direction === "context") return `${source} context → ${source}`;
+  return `${source} → ${target}`;
+}
+
+function cardTypeLabel(type) {
+  if (type === "RECALL_TERM") return "Productive recall";
+  if (type === "CLOZE") return "Context cloze";
+  return "Meaning recall";
 }
 
 function goHome() { location.href = chrome.runtime.getURL("app.html#/home"); }

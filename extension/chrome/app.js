@@ -177,7 +177,7 @@ async function renderDetail(id) {
       <div class="stack">
         <section class="card section-card"><h2>Lexical enrichment</h2><div id="enrichment-state" class="enrichment-state"></div></section>
         <section class="card section-card"><h2>Your memory</h2><form id="memory-form" class="detail-form"><label>Personal meaning<textarea id="detail-custom-meaning" rows="3" maxlength="8192" placeholder="Your own way to remember this meaning">${escapeText(detail.custom_meaning || "")}</textarea></label><label>Personal note<textarea id="detail-personal-note" rows="4" maxlength="8192" placeholder="Memory hook, nuance or reminder">${escapeText(detail.personal_note || "")}</textarea></label><label>Tags<input id="detail-tags" type="text" maxlength="800" value="${escapeText((detail.tags || []).join(", "))}" placeholder="IELTS, News, Work"></label><div class="section-actions"><button id="archive-word" class="secondary" type="button">${detail.status === "ARCHIVED" ? "Restore" : "Archive"}</button><button class="primary" type="submit">Save memory</button></div></form></section>
-        <section class="card section-card"><h2>Learning</h2><p class="muted">${detail.learning?.introduced_at ? `State ${escapeText(detail.learning.state || "Learning")} · next review ${escapeText(formatDate(detail.learning.due_at))}` : "Saved in New. It will not become due until you choose to learn it."}</p><a class="primary" href="#/review">${detail.learning?.introduced_at ? "Review now" : "Learn now"}</a></section>
+        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Adaptive FSRS</span><h2>Learning cards</h2></div><a class="primary" href="#/review">Study</a></div><div id="learning-cards" class="learning-card-list"></div></section>
       </div>
     </div>`;
   document.getElementById("detail-back").addEventListener("click", () => { location.hash = returnTo; });
@@ -192,6 +192,7 @@ async function renderDetail(id) {
   renderContexts(detail.contexts || []);
   renderEnrichment(detail);
   renderPractice(detail, learningPreferences || {});
+  renderLearningCards(detail);
   document.getElementById("save-meanings").addEventListener("click", () => void saveMeaningSelection(id, detail));
 }
 
@@ -231,6 +232,37 @@ function renderContexts(contexts) {
     const p = document.createElement("p"); p.textContent = context.context_sentence || context.captured_text;
     const meta = document.createElement("small"); meta.textContent = [context.page_title, formatDate(context.captured_at)].filter(Boolean).join(" · ");
     card.append(p, meta); return card;
+  }));
+}
+
+function renderLearningCards(detail) {
+  const root = document.getElementById("learning-cards");
+  if (!root) return;
+  const cards = Array.isArray(detail.learning?.cards) ? detail.learning.cards : [];
+  const byType = new Map(cards.map((card) => [String(card.card_type || ""), card]));
+  const hasContext = (detail.contexts || []).some((context) => context.context_sentence);
+  const definitions = [
+    ["RECALL_MEANING", "Meaning recall", "English term → Vietnamese meaning", "Available from capture"],
+    ["RECALL_TERM", "Productive recall", "Vietnamese meaning → English term", "Unlocks after recognition is stable"],
+    ["CLOZE", "Context cloze", "Source sentence → missing English term", hasContext ? "Unlocks at stronger mastery" : "Needs a saved context"]
+  ];
+  root.replaceChildren(...definitions.map(([type, title, copy, lockedCopy]) => {
+    const card = byType.get(type);
+    const row = document.createElement("article");
+    row.className = `learning-card-row${card ? "" : " locked"}`;
+    const body = document.createElement("span");
+    body.className = "learning-card-copy";
+    const strong = document.createElement("strong"); strong.textContent = title;
+    const small = document.createElement("small"); small.textContent = card ? copy : lockedCopy;
+    body.append(strong, small);
+    const badge = document.createElement("span");
+    badge.className = `badge ${card && card.introduced_at ? "ready" : "pending"}`;
+    badge.textContent = card ? (card.introduced_at ? statusLabel(card.state || "Learning") : "New") : "Locked";
+    row.append(body, badge);
+    if (card?.introduced_at && card?.due_at) {
+      const due = document.createElement("small"); due.className = "learning-card-due"; due.textContent = `Next ${formatDate(card.due_at)}`; row.append(due);
+    }
+    return row;
   }));
 }
 
@@ -390,6 +422,7 @@ async function renderSettings() {
     <header class="page-head"><div><span class="eyebrow">Settings</span><h1>Learning preferences</h1><p class="muted">Tune workload and practice. FSRS interval calculations remain server-authoritative.</p></div></header>
     <form id="full-settings" class="settings-grid">
       <section class="card section-card settings-section"><h2>Study workload</h2><div class="settings-fields"><label>New words per day<input name="new_cards_per_day" type="number" min="0" max="100" value="${Number(learning.new_cards_per_day || 0)}"></label><label>Review goal per day<input name="review_goal_per_day" type="number" min="1" max="500" value="${Number(learning.review_goal_per_day || 30)}"></label><label>Learning language<select name="preferred_source_language" class="select-control"><option value="en">English</option></select></label><label>Meaning language<select name="preferred_target_language" class="select-control"><option value="vi">Vietnamese</option></select></label><label>Pronunciation<select name="preferred_pronunciation_locale" class="select-control"><option value="en-US">English · US</option><option value="en-GB">English · UK</option></select></label><label>Desired retention <span class="optional-copy">advanced</span><input name="desired_retention" type="number" min="0.60" max="0.99" step="0.01" value="${Number(learning.desired_retention || 0.9).toFixed(2)}"></label></div><label class="toggle-row"><input name="auto_play_pronunciation" type="checkbox" ${learning.auto_play_pronunciation ? "checked" : ""}><span><strong>Auto-play pronunciation</strong><small>Play the word when a study card opens.</small></span></label></section>
+      <section class="card section-card settings-section"><h2>Adaptive scored cards</h2><p class="muted">After a recognition card becomes stable, vade can unlock harder Recall term and Context cloze cards. They start as New, have independent FSRS schedules, consume the daily new-card quota, and never notify before you study them.</p>${practiceToggle("adaptive_cards_enabled","Unlock harder cards automatically","Use mastery evidence to add scored productive recall and cloze cards",learning.adaptive_cards_enabled !== false)}</section>
       <section class="card section-card settings-section"><h2>Unscored practice</h2><p class="muted">These exercises reinforce memory but never update FSRS scheduling.</p>${practiceToggle("productive_recall_enabled","Productive recall","Vietnamese meaning → English term",learning.productive_recall_enabled)}${practiceToggle("cloze_practice_enabled","Cloze context","Recall the missing term inside your source sentence",learning.cloze_practice_enabled)}${practiceToggle("listening_practice_enabled","Listening","Hear pronunciation before revealing the spelling",learning.listening_practice_enabled)}${practiceToggle("typing_practice_enabled","Typing","Type the exact English term and check locally",learning.typing_practice_enabled)}</section>
       <section class="card section-card settings-section"><h2>Review reminders</h2><label class="toggle-row"><input name="reminder_enabled" type="checkbox" ${reminder.enabled ? "checked" : ""}><span><strong>Due review notifications</strong><small>New Inbox words never generate reminders.</small></span></label><div class="settings-fields"><label>Timezone<input name="timezone" type="text" value="${escapeText(reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}"></label><label>Quiet hours start<input name="quiet_hours_start" type="time" value="${escapeText(reminder.quiet_hours_start || "")}"></label><label>Quiet hours end<input name="quiet_hours_end" type="time" value="${escapeText(reminder.quiet_hours_end || "")}"></label><label>Max notifications/day<input name="max_notifications_per_day" type="number" min="1" max="100" value="${Number(reminder.max_notifications_per_day || 12)}"></label><label>Minimum interval (min)<input name="min_interval_minutes" type="number" min="1" max="1440" value="${Number(reminder.min_interval_minutes || 30)}"></label></div></section>
       <section class="card section-card settings-section"><h2>Smart Capture</h2><p class="muted">Zero-friction capture from highlighted text. The bubble checks only a browser-local saved-word index until you press Save.</p>${practiceToggle("smart_capture_enabled","Selection bubble","Show vade after highlighting text; HTTPS access is requested only when enabled",local.smartCaptureEnabled === true)}</section>
@@ -410,7 +443,8 @@ async function renderSettings() {
           preferred_pronunciation_locale: data.get("preferred_pronunciation_locale"), desired_retention: Number(data.get("desired_retention")),
           auto_play_pronunciation: form.elements.auto_play_pronunciation.checked,
           productive_recall_enabled: form.elements.productive_recall_enabled.checked, cloze_practice_enabled: form.elements.cloze_practice_enabled.checked,
-          listening_practice_enabled: form.elements.listening_practice_enabled.checked, typing_practice_enabled: form.elements.typing_practice_enabled.checked
+          listening_practice_enabled: form.elements.listening_practice_enabled.checked, typing_practice_enabled: form.elements.typing_practice_enabled.checked,
+          adaptive_cards_enabled: form.elements.adaptive_cards_enabled.checked
         }}),
         send("reminder.preferences.save", { patch: {
           enabled: form.elements.reminder_enabled.checked, timezone: data.get("timezone"),

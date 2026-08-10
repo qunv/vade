@@ -42,7 +42,8 @@ Important behavior:
 - Lexical enrichment is persisted and retryable. EN->VI currently uses a replaceable backend provider adapter; capture remains durable if enrichment is unavailable.
 - Canonical meanings, examples, part of speech and pronunciation are distinct from the learner's personal meaning, note and tags.
 - Study sessions are finite, teach New cards before recall, show server-generated Again/Hard/Good/Easy interval previews, and finish with a summary.
-- Productive recall, cloze, listening and optional typing are unscored practice modes and never silently mutate FSRS state.
+- Adaptive scored cards are optional: after `RECALL_MEANING` becomes stable, vade can unlock `RECALL_TERM` and then `CLOZE`. Each unlocked card starts as New with its own FSRS schedule/version, consumes the daily new-card quota, and cannot create a reminder before explicit study.
+- Productive recall, cloze, listening and optional typing also remain available as separate **unscored practice** modes; those practice actions never silently mutate FSRS state.
 - Capture and review writes keep their offline outboxes, idempotency keys and multi-device optimistic conflict handling.
 
 ## Architecture

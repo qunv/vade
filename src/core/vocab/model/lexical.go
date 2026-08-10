@@ -73,6 +73,15 @@ type VocabularyEnrichment struct {
 	CompletedAt       *time.Time
 }
 
+type LearningCardStatus struct {
+	CardID          uuid.UUID
+	CardType        CardType
+	State           string
+	DueAt           time.Time
+	ScheduleVersion int64
+	IntroducedAt    *time.Time
+}
+
 type VocabularyDetail struct {
 	ID                  uuid.UUID
 	VocabularyItemID    uuid.UUID
@@ -101,6 +110,7 @@ type VocabularyDetail struct {
 	ScheduleVersion     *int64
 	LearningState       string
 	IntroducedAt        *time.Time
+	LearningCards       []LearningCardStatus
 }
 
 type EnrichmentJob struct {

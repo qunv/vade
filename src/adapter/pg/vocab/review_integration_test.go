@@ -126,7 +126,7 @@ func TestReviewFlowIntegration(t *testing.T) {
 			_, commitErr := repository.CommitReview(ctx, user1, model.ReviewCommand{
 				CardID: concurrent.CardID, ClientReviewID: uuid.New(), InstallationID: &client1.ID,
 				Rating: srs.RatingGood, ReviewedAt: now, ScheduleVersion: 1, ResponseData: []byte(`{}`),
-			}, current, transition)
+			}, current, transition, nil)
 			errs <- commitErr
 		}()
 	}
@@ -161,7 +161,7 @@ func TestReviewFlowIntegration(t *testing.T) {
 	_, err = repository.CommitReview(ctx, user1, model.ReviewCommand{
 		CardID: rollbackCard.CardID, ClientReviewID: uuid.New(), InstallationID: &client2.ID,
 		Rating: srs.RatingGood, ReviewedAt: now, ScheduleVersion: 1, ResponseData: []byte(`{}`),
-	}, rollbackContext, rollbackTransition)
+	}, rollbackContext, rollbackTransition, nil)
 	if err == nil {
 		t.Fatal("expected foreign installation FK failure")
 	}
@@ -174,6 +174,153 @@ func TestReviewFlowIntegration(t *testing.T) {
 	}
 
 	assertDueIndexEligible(t, db, user1, now.Add(365*24*time.Hour))
+}
+
+type fixedReviewScheduler struct{ transition srs.Transition }
+
+func (s fixedReviewScheduler) Next(context.Context, srs.Input) (srs.Transition, error) {
+	return s.transition, nil
+}
+
+func TestAdaptiveCardUnlockIntegration(t *testing.T) {
+	dsn := os.Getenv("VOCAB_TEST_DSN")
+	if dsn == "" {
+		t.Skip("VOCAB_TEST_DSN is not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := &Repository{db: db}
+	ctx := context.Background()
+	now := time.Date(2026, 8, 10, 15, 0, 0, 0, time.UTC)
+	userID := uuid.New()
+	meaning := "cuộc tấn công"
+	captured := mustCaptureForReview(t, repository, userID, nil, "attack", &meaning, now)
+	defer func() {
+		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.learning_preferences WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, captured.VocabularyItemID).Error
+	}()
+	if err := db.Exec(`UPDATE vocab.vocabulary_sources SET context_sentence='The army launched an attack on the city at dawn.' WHERE user_vocabulary_id=?`, captured.UserVocabularyID).Error; err != nil {
+		t.Fatal(err)
+	}
+	current, err := repository.GetReviewContext(ctx, userID, captured.CardID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !current.HasContext || !current.AdaptiveCardsEnabled || current.CardType != model.CardTypeRecallMeaning {
+		t.Fatalf("review context not adaptive-ready: %+v", current)
+	}
+	transition := srs.Transition{Next: srs.Schedule{
+		State: srs.StateReview, DueAt: now.Add(21 * 24 * time.Hour), LastReviewAt: &now,
+		Difficulty: 3.2, Stability: 18, Repetitions: 5, Lapses: 0, ScheduledDays: 21, AlgorithmState: []byte(`{}`),
+	}}
+	service := vocabapp.NewReviewService(repository, fixedReviewScheduler{transition: transition})
+	command := model.ReviewCommand{CardID: captured.CardID, ClientReviewID: uuid.New(), Rating: srs.RatingGood, ReviewedAt: now, ScheduleVersion: 1, ResponseData: []byte(`{}`)}
+	result, err := service.Answer(ctx, userID, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.State != srs.StateReview || result.ScheduledDays != 21 {
+		t.Fatalf("result=%+v", result)
+	}
+
+	type adaptiveRow struct {
+		CardType     string
+		State        string
+		Version      int64
+		IntroducedAt *time.Time
+	}
+	var adaptiveRows []adaptiveRow
+	if err := db.Raw(`
+		SELECT sc.card_type,rs.state,rs.version,rs.introduced_at
+		FROM vocab.study_cards sc JOIN vocab.review_schedules rs ON rs.card_id=sc.id
+		WHERE sc.user_vocabulary_id=? AND sc.card_type IN ('RECALL_TERM','CLOZE')
+		ORDER BY sc.card_type`, captured.UserVocabularyID).Scan(&adaptiveRows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(adaptiveRows) != 2 {
+		t.Fatalf("adaptive rows=%+v", adaptiveRows)
+	}
+	for _, row := range adaptiveRows {
+		if row.State != "NEW" || row.Version != 1 || row.IntroducedAt != nil {
+			t.Fatalf("adaptive card not pressure-free New: %+v", row)
+		}
+	}
+	newCards, err := repository.GetNewCards(ctx, userID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(newCards) != 2 || !newCards[0].IsNew || !newCards[1].IsNew {
+		t.Fatalf("new adaptive cards=%+v", newCards)
+	}
+	due, err := repository.GetDueCards(ctx, userID, now.Add(365*24*time.Hour), 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(due) != 1 || due[0].CardID != captured.CardID {
+		t.Fatalf("unintroduced adaptive cards leaked into due=%+v", due)
+	}
+	replay, err := service.Answer(ctx, userID, command)
+	if err != nil || !replay.IdempotentReplay {
+		t.Fatalf("replay=%+v err=%v", replay, err)
+	}
+	var cardCount int64
+	if err := db.Raw(`SELECT count(*) FROM vocab.study_cards WHERE user_vocabulary_id=?`, captured.UserVocabularyID).Scan(&cardCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if cardCount != 3 {
+		t.Fatalf("adaptive replay duplicated cards count=%d", cardCount)
+	}
+}
+
+func TestAdaptiveCardPreferenceDisablesUnlockIntegration(t *testing.T) {
+	dsn := os.Getenv("VOCAB_TEST_DSN")
+	if dsn == "" {
+		t.Skip("VOCAB_TEST_DSN is not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := &Repository{db: db}
+	ctx := context.Background()
+	now := time.Now().UTC().Add(-time.Minute)
+	userID := uuid.New()
+	captured := mustCaptureForReview(t, repository, userID, nil, "durable", nil, now)
+	defer func() {
+		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.learning_preferences WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, captured.VocabularyItemID).Error
+	}()
+	prefs := vocabapp.DefaultLearningPreferences()
+	prefs.AdaptiveCardsEnabled = false
+	if _, err := repository.UpsertLearningPreferences(ctx, userID, prefs); err != nil {
+		t.Fatal(err)
+	}
+	current, err := repository.GetReviewContext(ctx, userID, captured.CardID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.AdaptiveCardsEnabled {
+		t.Fatalf("review context ignored adaptive opt-out: %+v", current)
+	}
+	transition := srs.Transition{Next: srs.Schedule{State: srs.StateReview, DueAt: now.Add(30 * 24 * time.Hour), LastReviewAt: &now, Difficulty: 3, Stability: 20, Repetitions: 6, ScheduledDays: 30, AlgorithmState: []byte(`{}`)}}
+	service := vocabapp.NewReviewService(repository, fixedReviewScheduler{transition: transition})
+	_, err = service.Answer(ctx, userID, model.ReviewCommand{CardID: captured.CardID, ClientReviewID: uuid.New(), Rating: srs.RatingGood, ReviewedAt: now, ScheduleVersion: 1, ResponseData: []byte(`{}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	if err := db.Raw(`SELECT count(*) FROM vocab.study_cards WHERE user_vocabulary_id=?`, captured.UserVocabularyID).Scan(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("adaptive opt-out still unlocked cards count=%d", count)
+	}
 }
 
 func mustCaptureForReview(t *testing.T, repository *Repository, userID uuid.UUID, installationID *uuid.UUID, text string, meaning *string, now time.Time) model.CaptureResult {

@@ -21,7 +21,7 @@ func (*fakeReviewRepo) GetReviewContext(context.Context, uuid.UUID, uuid.UUID) (
 func (*fakeReviewRepo) GetReviewResult(context.Context, uuid.UUID, uuid.UUID) (model.ReviewResult, bool, error) {
 	return model.ReviewResult{}, false, nil
 }
-func (*fakeReviewRepo) CommitReview(context.Context, uuid.UUID, model.ReviewCommand, model.ReviewContext, srs.Transition) (model.ReviewResult, error) {
+func (*fakeReviewRepo) CommitReview(context.Context, uuid.UUID, model.ReviewCommand, model.ReviewContext, srs.Transition, []model.CardType) (model.ReviewResult, error) {
 	return model.ReviewResult{}, nil
 }
 
@@ -71,7 +71,7 @@ func (r *previewReviewRepo) GetReviewContext(context.Context, uuid.UUID, uuid.UU
 func (r *previewReviewRepo) GetReviewResult(context.Context, uuid.UUID, uuid.UUID) (model.ReviewResult, bool, error) {
 	return model.ReviewResult{}, false, nil
 }
-func (r *previewReviewRepo) CommitReview(context.Context, uuid.UUID, model.ReviewCommand, model.ReviewContext, srs.Transition) (model.ReviewResult, error) {
+func (r *previewReviewRepo) CommitReview(context.Context, uuid.UUID, model.ReviewCommand, model.ReviewContext, srs.Transition, []model.CardType) (model.ReviewResult, error) {
 	r.commits++
 	return model.ReviewResult{}, nil
 }

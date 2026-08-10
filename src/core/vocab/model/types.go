@@ -33,6 +33,8 @@ const (
 	ClientTypeDesktopApp      ClientType = "DESKTOP_APP"
 
 	CardTypeRecallMeaning CardType = "RECALL_MEANING"
+	CardTypeRecallTerm    CardType = "RECALL_TERM"
+	CardTypeCloze         CardType = "CLOZE"
 )
 
 func (c LanguageCode) Valid() bool {
