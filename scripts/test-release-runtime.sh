@@ -72,6 +72,12 @@ echo "migration_ledger=PASS rows=$ledger_count"
     go test ./pg/vocab -run '^(TestEnrichmentClaimLeaseRecoversStaleRunningJob|TestLibraryKeysetPaginationPreservesOrderAndTotal)$' -count=1
 )
 echo "enrichment_claim_lease_and_library_pagination=PASS"
+(
+  cd "$ROOT_DIR/src/public"
+  VADE_AUTH_TEST_DSN="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
+    go test . -run '^TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession$' -count=1
+)
+echo "legacy_refresh_upgrade=PASS"
 
 cat > "$CONFIG_DIR/default.yaml" <<EOF_CONFIG
 app:

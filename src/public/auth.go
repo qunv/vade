@@ -151,10 +151,23 @@ func (a *authAPI) refresh(c *gin.Context) {
 		writeError(c, 401, "Invalid refresh token")
 		return
 	}
-	userID, sessionID, ok := refreshIdentity(claims)
-	if !ok {
+	userID, err := uuid.Parse(claims.Subject)
+	if err != nil {
 		writeError(c, 401, "Invalid refresh token")
 		return
+	}
+	sessionID, sessionErr := uuid.Parse(claims.SessionID)
+	legacyRefresh := sessionErr != nil && strings.TrimSpace(claims.SessionID) == ""
+	if sessionErr != nil && !legacyRefresh {
+		writeError(c, 401, "Invalid refresh token")
+		return
+	}
+	if legacyRefresh {
+		if claims.ExpiresAt == nil || claims.ExpiresAt.Time.IsZero() {
+			writeError(c, 401, "Invalid refresh token")
+			return
+		}
+		sessionID = legacyRefreshSessionID(raw)
 	}
 
 	now := time.Now().UTC()
@@ -162,6 +175,20 @@ func (a *authAPI) refresh(c *gin.Context) {
 	var expiresAt time.Time
 	reuseDetected := false
 	err = a.db.WithContext(c).Transaction(func(tx *gorm.DB) error {
+		if legacyRefresh {
+			legacyExpiry := claims.ExpiresAt.Time.UTC()
+			if !now.Before(legacyExpiry) {
+				return errInvalidRefreshSession
+			}
+			if err := tx.Exec(`
+				INSERT INTO auth.sessions (id,user_id,client_type,user_agent,refresh_token_hash,created_at,last_used_at,expires_at)
+				VALUES (?,?,?,?,?,?,?,?)
+				ON CONFLICT (id) DO NOTHING`,
+				sessionID, userID, "LEGACY_UPGRADE", nullableSessionMetadata(c.Request.UserAgent(), 512), refreshTokenHash(raw), now, now, legacyExpiry,
+			).Error; err != nil {
+				return err
+			}
+		}
 		var session authSession
 		result := tx.Raw(`
 			SELECT s.id,s.user_id,s.client_key,s.client_type,s.user_agent,s.refresh_token_hash,
@@ -208,13 +235,25 @@ func (a *authAPI) refresh(c *gin.Context) {
 }
 
 func (a *authAPI) logout(c *gin.Context) {
-	claims, err := a.parse(bearer(c), tokenRefresh)
+	raw := bearer(c)
+	claims, err := a.parse(raw, tokenRefresh)
 	if err == nil {
-		if userID, sessionID, ok := refreshIdentity(claims); ok {
+		userID, userErr := uuid.Parse(claims.Subject)
+		if userErr == nil {
 			now := time.Now().UTC()
-			_ = a.db.WithContext(c).Exec(`
-				UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,?), revoke_reason=COALESCE(revoke_reason,'LOGOUT')
-				WHERE id=? AND user_id=?`, now, sessionID, userID).Error
+			if sessionID, sessionErr := uuid.Parse(claims.SessionID); sessionErr == nil {
+				_ = a.db.WithContext(c).Exec(`
+					UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,?), revoke_reason=COALESCE(revoke_reason,'LOGOUT')
+					WHERE id=? AND user_id=?`, now, sessionID, userID).Error
+			} else if strings.TrimSpace(claims.SessionID) == "" && claims.ExpiresAt != nil && now.Before(claims.ExpiresAt.Time) {
+				sessionID := legacyRefreshSessionID(raw)
+				_ = a.db.WithContext(c).Exec(`
+					INSERT INTO auth.sessions (id,user_id,client_type,user_agent,refresh_token_hash,created_at,last_used_at,expires_at,revoked_at,revoke_reason)
+					VALUES (?,?,?,?,?,?,?,?,?,'LOGOUT')
+					ON CONFLICT (id) DO UPDATE SET revoked_at=COALESCE(auth.sessions.revoked_at,EXCLUDED.revoked_at), revoke_reason=COALESCE(auth.sessions.revoke_reason,'LOGOUT')`,
+					sessionID, userID, "LEGACY_UPGRADE", nullableSessionMetadata(c.Request.UserAgent(), 512), refreshTokenHash(raw), now, now, claims.ExpiresAt.Time.UTC(), now,
+				).Error
+			}
 		}
 	}
 	writeOK(c, gin.H{"message": "Signed out"})
@@ -338,6 +377,15 @@ func refreshIdentity(claims *tokenClaims) (uuid.UUID, uuid.UUID, bool) {
 func refreshTokenHash(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
+}
+
+func legacyRefreshSessionID(raw string) uuid.UUID {
+	sum := sha256.Sum256([]byte("vade-legacy-refresh-session:" + raw))
+	var id uuid.UUID
+	copy(id[:], sum[:16])
+	id[6] = (id[6] & 0x0f) | 0x40
+	id[8] = (id[8] & 0x3f) | 0x80
+	return id
 }
 
 func nullableSessionMetadata(value string, max int) any {
