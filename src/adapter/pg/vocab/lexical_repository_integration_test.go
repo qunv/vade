@@ -10,7 +10,85 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	"vade.dev/core/vocab/model"
 )
+
+func TestContextualSenseRankingAndManualLock(t *testing.T) {
+	dsn := os.Getenv("VOCAB_TEST_DSN")
+	if dsn == "" {
+		t.Skip("VOCAB_TEST_DSN is not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := NewRepository(db)
+	ctx := context.Background()
+	userID := uuid.New()
+	capturedAt := time.Now().UTC().Add(-time.Minute)
+	contextSentence := "The army launched a military assault and attacked the city overnight."
+	capture := model.Capture{
+		ClientCaptureID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", ItemType: model.ItemTypeWord,
+		DisplayText: "attack", NormalizedText: "attack", SourceType: model.SourceTypeWeb, ContextSentence: &contextSentence,
+		AnchorData: []byte("{}"), Metadata: []byte("{}"), CapturedAt: capturedAt,
+	}
+	result, err := repository.SaveCapture(ctx, userID, capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, result.VocabularyItemID).Error
+	}()
+	var military, illness struct{ ID uuid.UUID }
+	if err := db.Raw(`INSERT INTO vocab.vocabulary_meanings(vocabulary_item_id,meaning_language_code,meaning_text,position,metadata) VALUES (?,'vi','cuộc tấn công',1,'{"definition_en":"an aggressive military assault against an enemy","example_en":"The army began its attack at dawn."}'::jsonb) RETURNING id`, result.VocabularyItemID).Scan(&military).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw(`INSERT INTO vocab.vocabulary_meanings(vocabulary_item_id,meaning_language_code,meaning_text,position,metadata) VALUES (?,'vi','cơn đau',2,'{"definition_en":"a sudden episode of illness or pain","example_en":"He suffered a heart attack."}'::jsonb) RETURNING id`, result.VocabularyItemID).Scan(&illness).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return repository.rerankContextualMeaningsTx(ctx, tx, result.UserVocabularyID, result.VocabularyItemID, "vi")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var ranked struct {
+		MeaningID uuid.UUID
+		Source    string
+		Score     float64
+	}
+	if err := db.Raw(`SELECT vocabulary_meaning_id AS meaning_id,selection_source AS source,context_score AS score FROM vocab.user_vocabulary_meanings WHERE user_vocabulary_id=? AND selected=true AND is_primary=true`, result.UserVocabularyID).Scan(&ranked).Error; err != nil {
+		t.Fatal(err)
+	}
+	if ranked.MeaningID != military.ID || ranked.Source != string(model.MeaningSelectionContext) || ranked.Score <= 0 {
+		t.Fatalf("context ranking=%+v military=%s", ranked, military.ID)
+	}
+
+	if err := repository.SetMeaningSelection(ctx, userID, result.UserVocabularyID, []model.MeaningSelection{
+		{MeaningID: military.ID, Selected: false, IsPrimary: false},
+		{MeaningID: illness.ID, Selected: true, IsPrimary: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	newContext := "The army mounted another military assault on the city."
+	capture.ClientCaptureID = uuid.New()
+	capture.ContextSentence = &newContext
+	capture.CapturedAt = time.Now().UTC()
+	if _, err := repository.SaveCapture(ctx, userID, capture); err != nil {
+		t.Fatal(err)
+	}
+	var locked struct {
+		MeaningID uuid.UUID
+		Source    string
+	}
+	if err := db.Raw(`SELECT vocabulary_meaning_id AS meaning_id,selection_source AS source FROM vocab.user_vocabulary_meanings WHERE user_vocabulary_id=? AND selected=true AND is_primary=true`, result.UserVocabularyID).Scan(&locked).Error; err != nil {
+		t.Fatal(err)
+	}
+	if locked.MeaningID != illness.ID || locked.Source != string(model.MeaningSelectionUser) {
+		t.Fatalf("manual selection was overwritten: %+v illness=%s", locked, illness.ID)
+	}
+}
 
 func TestEnrichmentClaimLeaseRecoversStaleRunningJob(t *testing.T) {
 	dsn := os.Getenv("VOCAB_TEST_DSN")

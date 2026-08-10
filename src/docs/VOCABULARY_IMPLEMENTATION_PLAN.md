@@ -34,13 +34,14 @@ Only public open-source dependencies are used. No sibling checkout or private mo
 
 ## Product architecture and implementation status
 
-The detailed product design lives in `VOCABULARY_LEARNING_PRODUCT_ARCHITECTURE.md`. Its required implementation phases **A-E are complete**. The target loop is now implemented as Capture -> Enrich -> New Inbox -> Learn -> FSRS Review -> Progress, with deterministic navigation and matching backend/client contracts.
+The detailed product design lives in `VOCABULARY_LEARNING_PRODUCT_ARCHITECTURE.md`. Its original implementation phases **A-E are complete**. Product roadmap Phase O (opt-in Smart Capture) and Phase P (context-aware multi-sense lexical intelligence) are also complete. Phase Q (adaptive scored card types) is next. The target loop is implemented as Capture -> Enrich -> New Inbox -> Learn -> FSRS Review -> Progress, with deterministic navigation and matching backend/client contracts.
 
 Deliberate V1 choices:
 
 - productive recall, cloze, listening and typing are practice modes rather than automatically multiplying scored FSRS cards;
-- lexical enrichment uses a replaceable free-provider adapter and remains best-effort/retryable rather than blocking capture;
-- the vanilla ES-module client remains in place because the current component/router split does not justify a framework migration.
+- lexical enrichment uses a replaceable free-provider adapter and remains best-effort/retryable rather than blocking capture; up to three canonical senses retain English source evidence, while private capture context ranks senses only in the per-user mapping;
+- the vanilla ES-module client remains in place because the current component/router split does not justify a framework migration;
+- Smart Capture is opt-in, dynamically registered, and does not send highlighted text to the API merely to display the bubble.
 
 ## Remaining external / product-policy steps
 

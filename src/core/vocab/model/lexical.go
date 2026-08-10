@@ -26,6 +26,14 @@ type VocabularyPronunciation struct {
 	IsPrimary  bool
 }
 
+type MeaningSelectionSource string
+
+const (
+	MeaningSelectionAutoDefault MeaningSelectionSource = "AUTO_DEFAULT"
+	MeaningSelectionContext     MeaningSelectionSource = "CONTEXT"
+	MeaningSelectionUser        MeaningSelectionSource = "USER"
+)
+
 type VocabularyMeaning struct {
 	ID                 uuid.UUID
 	MeaningLanguage    LanguageCode
@@ -41,6 +49,9 @@ type VocabularyMeaning struct {
 	Metadata           []byte
 	Selected           bool
 	IsPrimary          bool
+	SelectionSource    MeaningSelectionSource
+	ContextScore       *float64
+	ContextRecommended bool
 }
 
 type VocabularyContext struct {

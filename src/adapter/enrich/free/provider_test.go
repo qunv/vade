@@ -49,6 +49,40 @@ func TestProviderBuildsEnglishVietnameseLexicalResult(t *testing.T) {
 	}
 }
 
+func TestProviderReturnsMultipleCanonicalSensesAndSourceEvidence(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"word":"attack","phonetic":"/əˈtæk/","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"an aggressive military assault against an enemy","example":"The army began its attack at dawn."},{"definition":"a sudden episode of illness or pain","example":"He suffered a heart attack."}]}]}]`))
+	}))
+	defer dictionary.Close()
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("q")
+		translations := map[string]string{
+			"attacks": "tấn công", "an aggressive military assault against an enemy": "một cuộc tấn công quân sự vào kẻ thù",
+			"The army began its attack at dawn.":  "Quân đội bắt đầu cuộc tấn công lúc bình minh.",
+			"a sudden episode of illness or pain": "một cơn bệnh hoặc đau đột ngột", "He suffered a heart attack.": "Ông ấy bị một cơn đau tim.",
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + translations[q] + `"}}`))
+	}))
+	defer translator.Close()
+
+	provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "attacks", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Lemma == nil || *result.Lemma != "attack" || len(result.Meanings) != 2 {
+		t.Fatalf("lemma=%v meanings=%+v", result.Lemma, result.Meanings)
+	}
+	if result.Meanings[1].MeaningText != "một cơn bệnh hoặc đau đột ngột" {
+		t.Fatalf("second meaning=%q", result.Meanings[1].MeaningText)
+	}
+	if !strings.Contains(string(result.Meanings[0].Metadata), `"definition_en":"an aggressive military assault against an enemy"`) {
+		t.Fatalf("missing source evidence metadata=%s", result.Meanings[0].Metadata)
+	}
+}
+
 func TestProviderCachesSuccessfulExternalLookups(t *testing.T) {
 	var dictionaryCalls, translationCalls atomic.Int64
 	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1287,7 +1287,7 @@ Also keep resilience scenarios for offline capture, offline answer, browser rest
 
 ## 29. Recommended implementation phases
 
-**Implementation status (2026-08-09): phases A-E are complete for the coherent V1.** Each phase was implemented as a vertical backend/data/client slice and passed unit/static gates plus a disposable PostgreSQL + real Chrome runtime gate. The final system also passes the resilience gate for offline capture/review, reconnect, browser restart and two-profile schedule conflicts.
+**Implementation status (2026-08-10): phases A-E are complete for the coherent V1; roadmap phases O and P are also complete.** Each phase is implemented as a vertical backend/data/client slice and reviewed against unit/static gates plus disposable PostgreSQL and real Chrome runtime gates. The system also passes the resilience gate for offline capture/review, reconnect, browser restart and two-profile schedule conflicts.
 
 Two design details were intentionally implemented more conservatively than the brainstorming language below: productive recall/cloze/listening/typing are unscored practice modes instead of automatically creating additional FSRS schedules, and lexical enrichment is best-effort/retryable so external providers can never block capture.
 
@@ -1338,6 +1338,31 @@ Highest product value without changing scheduling behavior too much.
 - productive recall card opt-in;
 - cloze practice;
 - optional listening/typing practice.
+
+### Phase O — Smart Capture — COMPLETE
+
+- opt-in selection bubble registered dynamically;
+- local duplicate/learning-state lookup before Save;
+- one-click outbox-backed capture and pronunciation;
+- privacy toggles applied before context is read or queued;
+- existing context-menu capture retained as fallback.
+
+### Phase P — Context-aware lexical engine — COMPLETE
+
+- bounded multi-sense EN -> VI enrichment;
+- canonical lemma from dictionary response when available;
+- original English definition/example evidence retained in canonical meaning metadata;
+- deterministic per-user context scoring with no private context copied into shared lexical records;
+- contextual primary sense updates only system-owned selections;
+- explicit user meaning selection is never overwritten by later captures;
+- Word Detail marks the context-recommended sense.
+
+### Phase Q — Adaptive learning cards — NEXT
+
+- unlock productive scored card types only after evidence of mastery;
+- keep each additional card as New until explicitly introduced;
+- preserve separate FSRS schedule/version per card type;
+- never multiply workload at capture time.
 
 ---
 

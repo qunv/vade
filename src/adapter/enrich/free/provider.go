@@ -25,6 +25,7 @@ const (
 	defaultCacheTTL         = 6 * time.Hour
 	maxProviderResponse     = 1 << 20
 	maxProviderCacheEntries = 2048
+	maxDictionarySenses     = 3
 )
 
 type Config struct {
@@ -170,43 +171,68 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 	}
 	entry, dictionaryErr := p.dictionary(ctx, term)
 	result = model.EnrichmentResult{Provider: p.Name(), Partial: dictionaryErr != nil}
-	lemma := strings.ToLower(term)
+	lemma := strings.ToLower(strings.TrimSpace(entry.Word))
+	if lemma == "" {
+		lemma = strings.ToLower(term)
+	}
 	result.Lemma = &lemma
-	meaning := model.EnrichedMeaning{MeaningText: gloss, Position: 1, IsVerified: false, SourceName: stringPtr(p.Name())}
-	if dictionaryErr == nil {
-		if entry.Phonetic != "" {
-			phonetic := entry.Phonetic
-			result.PrimaryPhonetic = &phonetic
-			result.Pronunciations = append(result.Pronunciations, model.EnrichedPronunciation{
-				Locale: "en-US", System: "IPA", Phonetic: phonetic,
-				SourceName: stringPtr("dictionaryapi.dev"), IsPrimary: true,
-			})
-		}
-		if entry.PartOfSpeech != "" {
-			meaning.PartOfSpeech = stringPtr(entry.PartOfSpeech)
-		}
-		if entry.Definition != "" {
-			if translated, translateErr := p.translate(ctx, entry.Definition); translateErr == nil {
-				meaning.DefinitionText = stringPtr(translated)
+	if dictionaryErr == nil && entry.Phonetic != "" {
+		phonetic := entry.Phonetic
+		result.PrimaryPhonetic = &phonetic
+		result.Pronunciations = append(result.Pronunciations, model.EnrichedPronunciation{
+			Locale: "en-US", System: "IPA", Phonetic: phonetic,
+			SourceName: stringPtr("dictionaryapi.dev"), IsPrimary: true,
+		})
+	}
+	if dictionaryErr != nil || len(entry.Senses) == 0 {
+		result.Meanings = []model.EnrichedMeaning{{MeaningText: gloss, Position: 1, IsVerified: false, SourceName: stringPtr(p.Name())}}
+		return result, nil
+	}
+
+	for index, sense := range entry.Senses {
+		meaningText := gloss
+		var definitionTranslation *string
+		if sense.Definition != "" {
+			if translated, translateErr := p.translate(ctx, sense.Definition); translateErr == nil {
+				definitionTranslation = stringPtr(translated)
+				if index > 0 {
+					meaningText = translated
+				}
 			} else {
 				result.Partial = true
 			}
 		}
-		if entry.Example != "" {
-			meaning.ExampleSentence = stringPtr(entry.Example)
-			if translated, translateErr := p.translate(ctx, entry.Example); translateErr == nil {
+		metadata, _ := json.Marshal(map[string]string{"definition_en": sense.Definition, "example_en": sense.Example})
+		meaning := model.EnrichedMeaning{
+			MeaningText: meaningText, DefinitionText: definitionTranslation, Position: index + 1,
+			IsVerified: false, SourceName: stringPtr(p.Name()), Metadata: metadata,
+		}
+		if sense.PartOfSpeech != "" {
+			meaning.PartOfSpeech = stringPtr(sense.PartOfSpeech)
+		}
+		if sense.Example != "" {
+			meaning.ExampleSentence = stringPtr(sense.Example)
+			if translated, translateErr := p.translate(ctx, sense.Example); translateErr == nil {
 				meaning.ExampleTranslation = stringPtr(translated)
 			} else {
 				result.Partial = true
 			}
 		}
+		result.Meanings = append(result.Meanings, meaning)
 	}
-	result.Meanings = []model.EnrichedMeaning{meaning}
 	return result, nil
 }
 
+type dictionarySense struct {
+	PartOfSpeech string
+	Definition   string
+	Example      string
+}
+
 type dictionaryEntry struct {
-	Phonetic, PartOfSpeech, Definition, Example string
+	Word     string
+	Phonetic string
+	Senses   []dictionarySense
 }
 
 func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry, error) {
@@ -232,6 +258,7 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 		return dictionaryEntry{}, p.providerStatusError("dictionary", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
 	var payload []struct {
+		Word      string `json:"word"`
 		Phonetic  string `json:"phonetic"`
 		Phonetics []struct {
 			Text string `json:"text"`
@@ -247,7 +274,7 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil || len(payload) == 0 {
 		return dictionaryEntry{}, fmt.Errorf("%w: invalid dictionary response", enrich.ErrUnavailable)
 	}
-	entry := dictionaryEntry{Phonetic: payload[0].Phonetic}
+	entry := dictionaryEntry{Word: strings.TrimSpace(payload[0].Word), Phonetic: payload[0].Phonetic}
 	if entry.Phonetic == "" {
 		for _, candidate := range payload[0].Phonetics {
 			if candidate.Text != "" {
@@ -257,13 +284,18 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 		}
 	}
 	for _, meaning := range payload[0].Meanings {
-		if len(meaning.Definitions) == 0 {
-			continue
+		for _, definition := range meaning.Definitions {
+			if strings.TrimSpace(definition.Definition) == "" {
+				continue
+			}
+			entry.Senses = append(entry.Senses, dictionarySense{PartOfSpeech: meaning.PartOfSpeech, Definition: definition.Definition, Example: definition.Example})
+			if len(entry.Senses) >= maxDictionarySenses {
+				break
+			}
 		}
-		entry.PartOfSpeech = meaning.PartOfSpeech
-		entry.Definition = meaning.Definitions[0].Definition
-		entry.Example = meaning.Definitions[0].Example
-		break
+		if len(entry.Senses) >= maxDictionarySenses {
+			break
+		}
 	}
 	p.putDictionary(cacheKey, entry)
 	return entry, nil

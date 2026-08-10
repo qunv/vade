@@ -109,6 +109,9 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 		).Error; err != nil {
 			return err
 		}
+		if err := r.rerankContextualMeaningsTx(ctx, tx, owned.ID, item.ID, capture.TranslationLanguage); err != nil {
+			return err
+		}
 
 		var card struct{ ID uuid.UUID }
 		q = `

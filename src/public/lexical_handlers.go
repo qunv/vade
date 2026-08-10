@@ -90,7 +90,7 @@ func vocabularyDetailResponse(detail model.VocabularyDetail) gin.H {
 	}
 	meanings := make([]gin.H, 0, len(detail.Meanings))
 	for _, m := range detail.Meanings {
-		meanings = append(meanings, gin.H{"id": m.ID.String(), "meaning_language": m.MeaningLanguage, "part_of_speech": m.PartOfSpeech, "meaning_text": m.MeaningText, "definition_text": m.DefinitionText, "example_sentence": m.ExampleSentence, "example_translation": m.ExampleTranslation, "source_name": m.SourceName, "position": m.Position, "is_verified": m.IsVerified, "selected": m.Selected, "is_primary": m.IsPrimary})
+		meanings = append(meanings, gin.H{"id": m.ID.String(), "meaning_language": m.MeaningLanguage, "part_of_speech": m.PartOfSpeech, "meaning_text": m.MeaningText, "definition_text": m.DefinitionText, "example_sentence": m.ExampleSentence, "example_translation": m.ExampleTranslation, "source_name": m.SourceName, "position": m.Position, "is_verified": m.IsVerified, "selected": m.Selected, "is_primary": m.IsPrimary, "selection_source": m.SelectionSource, "context_score": m.ContextScore, "context_recommended": m.ContextRecommended})
 	}
 	contexts := make([]gin.H, 0, len(detail.Contexts))
 	for _, x := range detail.Contexts {

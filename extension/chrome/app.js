@@ -209,7 +209,8 @@ function renderMeanings(detail) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox"; checkbox.checked = Boolean(meaning.selected); checkbox.dataset.meaningId = meaning.id; checkbox.className = "meaning-selected";
     const copy = document.createElement("span"); copy.className = "meaning-copy";
-    const pos = document.createElement("small"); pos.textContent = meaning.part_of_speech || "meaning";
+    const pos = document.createElement("small");
+    pos.textContent = [meaning.part_of_speech || "meaning", meaning.context_recommended ? "Best for your context" : ""].filter(Boolean).join(" · ");
     const title = document.createElement("strong"); title.textContent = meaning.meaning_text;
     copy.append(pos, title);
     if (meaning.definition_text) { const p = document.createElement("p"); p.textContent = meaning.definition_text; copy.append(p); }
