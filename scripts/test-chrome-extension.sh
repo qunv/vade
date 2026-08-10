@@ -4,6 +4,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXT="$ROOT_DIR/extension/chrome"
 
 node --check "$EXT/service-worker.js"
+node --check "$EXT/smart-capture.js"
 node --check "$EXT/popup.js"
 node --check "$EXT/review.js"
 node --test "$EXT/tests"/*.test.js
@@ -23,7 +24,7 @@ python3 - <<'PY' "$EXT"
 from pathlib import Path
 import re, sys
 root=Path(sys.argv[1])
-production_js=[root/'service-worker.js', root/'popup.js', root/'review.js', *sorted((root/'lib').glob('*.js'))]
+production_js=[root/'service-worker.js', root/'smart-capture.js', root/'popup.js', root/'review.js', *sorted((root/'lib').glob('*.js'))]
 for path in production_js:
     text=path.read_text()
     assert not re.search(r'\beval\s*\(|new Function\s*\(', text), f'dynamic code execution in {path}'

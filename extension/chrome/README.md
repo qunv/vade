@@ -7,7 +7,7 @@ Manifest V3 capture and learning client for the vade API.
 1. Run the backend and apply the vocabulary migration.
 2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/chrome`.
 3. Open the extension popup, configure the API URL and language pair, then sign in with an existing vade account.
-4. Save vocabulary manually in the popup or select text on an HTTP(S) page and use **Save … to vade** from the context menu.
+4. Save vocabulary manually in the popup, use **Save … to vade** from the context menu, or opt into **Smart Capture** to show a lightweight bubble after highlighting text.
 5. Choose **Open learning app** in the popup to use Home, server-backed Library search/filtering, Word Detail, Review, Progress and Settings.
 
 For an unpacked development build, the default API URL is `http://localhost:18081`. Arbitrary insecure HTTP origins are rejected. HTTPS API origins are optional host permissions and are requested only when the user saves that origin in the popup.
@@ -24,7 +24,9 @@ The full app also offers productive recall, cloze, listening and optional typing
 
 Authentication tokens are stored only in `chrome.storage.session`; passwords are never persisted. Capture retry entries are stored per idempotency key in `chrome.storage.local`, and storage access is restricted to trusted extension contexts where Chrome supports `setAccessLevel`.
 
-Capture Privacy settings independently control whether web captures retain the page URL, page title, and surrounding context. These controls are applied before a payload is written to the local capture outbox; disabling context also prevents the service worker from reading surrounding DOM text for that capture.
+Capture Privacy settings independently control whether web captures retain the page URL, page title, and surrounding context. These controls are applied before a payload is written to the local capture outbox; disabling context also prevents Smart Capture and the service worker from reading surrounding DOM text for that capture.
+
+Smart Capture is opt-in. Enabling it requests the already-declared optional HTTPS site permission and dynamically registers `smart-capture.js`; disabling it unregisters the script. Merely highlighting text never performs an API lookup: the bubble checks a browser-local index of recent saved vocabulary. Network capture happens only after the learner presses **Save**. The existing context-menu capture remains available independently.
 
 ## Review delivery
 

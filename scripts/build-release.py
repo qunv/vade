@@ -24,7 +24,7 @@ CHROME_RUNTIME_FILES = [
     "app.css", "app.html", "app.js",
     "popup.css", "popup.html", "popup.js",
     "review.css", "review.html", "review.js",
-    "service-worker.js",
+    "service-worker.js", "smart-capture.js",
 ]
 
 

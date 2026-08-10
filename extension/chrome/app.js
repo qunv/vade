@@ -391,6 +391,7 @@ async function renderSettings() {
       <section class="card section-card settings-section"><h2>Study workload</h2><div class="settings-fields"><label>New words per day<input name="new_cards_per_day" type="number" min="0" max="100" value="${Number(learning.new_cards_per_day || 0)}"></label><label>Review goal per day<input name="review_goal_per_day" type="number" min="1" max="500" value="${Number(learning.review_goal_per_day || 30)}"></label><label>Learning language<select name="preferred_source_language" class="select-control"><option value="en">English</option></select></label><label>Meaning language<select name="preferred_target_language" class="select-control"><option value="vi">Vietnamese</option></select></label><label>Pronunciation<select name="preferred_pronunciation_locale" class="select-control"><option value="en-US">English · US</option><option value="en-GB">English · UK</option></select></label><label>Desired retention <span class="optional-copy">advanced</span><input name="desired_retention" type="number" min="0.60" max="0.99" step="0.01" value="${Number(learning.desired_retention || 0.9).toFixed(2)}"></label></div><label class="toggle-row"><input name="auto_play_pronunciation" type="checkbox" ${learning.auto_play_pronunciation ? "checked" : ""}><span><strong>Auto-play pronunciation</strong><small>Play the word when a study card opens.</small></span></label></section>
       <section class="card section-card settings-section"><h2>Unscored practice</h2><p class="muted">These exercises reinforce memory but never update FSRS scheduling.</p>${practiceToggle("productive_recall_enabled","Productive recall","Vietnamese meaning → English term",learning.productive_recall_enabled)}${practiceToggle("cloze_practice_enabled","Cloze context","Recall the missing term inside your source sentence",learning.cloze_practice_enabled)}${practiceToggle("listening_practice_enabled","Listening","Hear pronunciation before revealing the spelling",learning.listening_practice_enabled)}${practiceToggle("typing_practice_enabled","Typing","Type the exact English term and check locally",learning.typing_practice_enabled)}</section>
       <section class="card section-card settings-section"><h2>Review reminders</h2><label class="toggle-row"><input name="reminder_enabled" type="checkbox" ${reminder.enabled ? "checked" : ""}><span><strong>Due review notifications</strong><small>New Inbox words never generate reminders.</small></span></label><div class="settings-fields"><label>Timezone<input name="timezone" type="text" value="${escapeText(reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}"></label><label>Quiet hours start<input name="quiet_hours_start" type="time" value="${escapeText(reminder.quiet_hours_start || "")}"></label><label>Quiet hours end<input name="quiet_hours_end" type="time" value="${escapeText(reminder.quiet_hours_end || "")}"></label><label>Max notifications/day<input name="max_notifications_per_day" type="number" min="1" max="100" value="${Number(reminder.max_notifications_per_day || 12)}"></label><label>Minimum interval (min)<input name="min_interval_minutes" type="number" min="1" max="1440" value="${Number(reminder.min_interval_minutes || 30)}"></label></div></section>
+      <section class="card section-card settings-section"><h2>Smart Capture</h2><p class="muted">Zero-friction capture from highlighted text. The bubble checks only a browser-local saved-word index until you press Save.</p>${practiceToggle("smart_capture_enabled","Selection bubble","Show vade after highlighting text; HTTPS access is requested only when enabled",local.smartCaptureEnabled === true)}</section>
       <section class="card section-card settings-section"><h2>Capture privacy</h2><p class="muted">These browser-local controls decide what source metadata is read and placed into the capture outbox.</p>${practiceToggle("save_page_url","Save page URL","Keep the source link with web captures",local.savePageUrl !== false)}${practiceToggle("save_page_title","Save page title","Keep the source page title",local.savePageTitle !== false)}${practiceToggle("save_context","Save surrounding context","Read/store nearby text and selection offsets",local.saveContext !== false)}</section>
       <div class="settings-save"><button class="primary" type="submit">Save settings</button></div>
     </form>`;
@@ -400,6 +401,7 @@ async function renderSettings() {
     event.preventDefault();
     const data = new FormData(form);
     try {
+      await ensureSmartCapturePermission(form.elements.smart_capture_enabled.checked);
       await Promise.all([
         send("learning.preferences.save", { patch: {
           new_cards_per_day: Number(data.get("new_cards_per_day")), review_goal_per_day: Number(data.get("review_goal_per_day")),
@@ -416,12 +418,19 @@ async function renderSettings() {
         }}),
         send("settings.save", { settings: {
           apiBaseUrl: local.apiBaseUrl, sourceLanguage: local.sourceLanguage, translationLanguage: local.translationLanguage,
-          savePageUrl: form.elements.save_page_url.checked, savePageTitle: form.elements.save_page_title.checked, saveContext: form.elements.save_context.checked
+          savePageUrl: form.elements.save_page_url.checked, savePageTitle: form.elements.save_page_title.checked, saveContext: form.elements.save_context.checked,
+          smartCaptureEnabled: form.elements.smart_capture_enabled.checked
         }})
       ]);
       showToast("Settings saved", "success");
     } catch (error) { showToast(error.message || String(error), "error"); }
   });
+}
+
+async function ensureSmartCapturePermission(enabled) {
+  if (!enabled) return;
+  const granted = await chrome.permissions.request({ origins: ["https://*/*"] });
+  if (!granted) throw new Error("HTTPS page access is required for the selection bubble");
 }
 
 function progressStat(value, label) { return `<section class="card progress-stat"><strong>${escapeText(value)}</strong><span>${escapeText(label)}</span></section>`; }

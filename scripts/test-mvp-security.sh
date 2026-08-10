@@ -25,7 +25,7 @@ review=(root/'lib/review.js').read_text()
 for sensitive in ('display_text','custom_meaning','context_sentence','page_url'):
     assert sensitive not in review, f'sensitive review content leaked into notification module: {sensitive}'
 
-production_js=[root/'service-worker.js', root/'popup.js', root/'review.js', *sorted((root/'lib').glob('*.js'))]
+production_js=[root/'service-worker.js', root/'smart-capture.js', root/'popup.js', root/'review.js', *sorted((root/'lib').glob('*.js'))]
 for path in production_js:
     text=path.read_text()
     assert not re.search(r'\beval\s*\(|new Function\s*\(', text), f'dynamic code execution in {path}'

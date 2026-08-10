@@ -21,7 +21,9 @@ settingsForm.addEventListener("submit", async (event) => {
       const granted = await chrome.permissions.request({ origins: [pattern] });
       if (!granted) throw new Error("API host permission was not granted");
     }
-    await send("settings.save", { settings: { apiBaseUrl, sourceLanguage: $("source-language").value, translationLanguage: $("translation-language").value, savePageUrl: $("save-page-url").checked, savePageTitle: $("save-page-title").checked, saveContext: $("save-context").checked } });
+    const smartCaptureEnabled = $("smart-capture-enabled").checked;
+    await ensureSmartCapturePermission(smartCaptureEnabled);
+    await send("settings.save", { settings: { apiBaseUrl, sourceLanguage: $("source-language").value, translationLanguage: $("translation-language").value, savePageUrl: $("save-page-url").checked, savePageTitle: $("save-page-title").checked, saveContext: $("save-context").checked, smartCaptureEnabled } });
     showMessage("Settings saved", "success");
   });
 });
@@ -125,6 +127,7 @@ async function loadSettings() {
   $("save-page-url").checked = settings.savePageUrl !== false;
   $("save-page-title").checked = settings.savePageTitle !== false;
   $("save-context").checked = settings.saveContext !== false;
+  $("smart-capture-enabled").checked = settings.smartCaptureEnabled === true;
 }
 
 async function refreshAuthUI() {
@@ -211,6 +214,12 @@ function showSettingsView() {
   $("signed-in-section").hidden = true;
   $("settings-panel").hidden = false;
 }
+async function ensureSmartCapturePermission(enabled) {
+  if (!enabled) return;
+  const granted = await chrome.permissions.request({ origins: ["https://*/*"] });
+  if (!granted) throw new Error("HTTPS page access is required for the selection bubble");
+}
+
 function send(type, payload = {}) {
   return new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
     if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));

@@ -46,6 +46,7 @@ manifest="$TMP_DIR/chrome/manifest.json"
 [[ "$(jq -r '.host_permissions | length' "$manifest")" == "1" ]]
 [[ "$(jq -r '.host_permissions[0]' "$manifest")" == 'https://api.vade.example.test/*' ]]
 [[ "$(jq -r '.optional_host_permissions[0]' "$manifest")" == 'https://*/*' ]]
+[[ -f "$TMP_DIR/chrome/smart-capture.js" ]]
 grep -q 'apiBaseUrl: "https://api.vade.example.test"' "$TMP_DIR/chrome/lib/constants.js"
 for forbidden in tests node_modules package.json package-lock.json README.md .runtime; do
   if find "$TMP_DIR/chrome" \( -path "*/$forbidden" -o -path "*/$forbidden/*" \) | grep -q .; then

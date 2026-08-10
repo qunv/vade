@@ -24,7 +24,8 @@ export async function saveSettings(settings, storage = chrome.storage.local) {
     translationLanguage: String(settings.translationLanguage || "").trim().toLowerCase(),
     savePageUrl: settings.savePageUrl !== false,
     savePageTitle: settings.savePageTitle !== false,
-    saveContext: settings.saveContext !== false
+    saveContext: settings.saveContext !== false,
+    smartCaptureEnabled: settings.smartCaptureEnabled === true
   };
   if (!next.sourceLanguage || !next.translationLanguage) {
     throw new Error("Source and translation languages are required");

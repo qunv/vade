@@ -9,7 +9,8 @@ export const STORAGE = Object.freeze({
   USER: "user",
   ACTIVE_REVIEW_CARD: "activeReviewCard",
   ACTIVE_STUDY_SESSION: "activeStudySession",
-  LAST_STUDY_SUMMARY: "lastStudySummary"
+  LAST_STUDY_SUMMARY: "lastStudySummary",
+  SMART_INDEX: "smartCaptureIndex"
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -18,7 +19,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   translationLanguage: "vi",
   savePageUrl: true,
   savePageTitle: true,
-  saveContext: true
+  saveContext: true,
+  smartCaptureEnabled: false
 });
 
 export const MENU_CAPTURE_SELECTION = "vade-capture-selection";

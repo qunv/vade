@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer-core";
 import path from "node:path";
 import process from "node:process";
+import http from "node:http";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -227,6 +228,81 @@ try {
   assert(progressUi.reviewsToday === "1", `progress UI did not show the completed review: diag=${JSON.stringify(progressDiagnostic)} ui=${JSON.stringify(progressUi)}`);
   assert(progressUi.bars === 7, `progress workload did not render seven days: ${JSON.stringify(progressUi)}`);
   console.log(`progress_ui=PASS ${JSON.stringify(progressUi)}`);
+
+  const smartWord = `SmartCapture${Date.now()}`;
+  const smartServer = http.createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    response.end('<!doctype html><html><body><main><p id="smart-source">Smart capture fixture</p></main></body></html>');
+  });
+  await new Promise((resolve, reject) => {
+    smartServer.once("error", reject);
+    smartServer.listen(0, "127.0.0.1", resolve);
+  });
+  try {
+    const smartSettings = await popup.evaluate(async () => {
+      const send = (type, payload = {}) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
+        if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+        if (!response?.ok) return reject(new Error(response?.error || "extension message failed"));
+        resolve(response.data);
+      }));
+      const current = await send("settings.get");
+      await send("settings.save", { settings: { ...current, smartCaptureEnabled: true } });
+      const registered = await chrome.scripting.getRegisteredContentScripts();
+      return { settings: await send("settings.get"), ids: registered.map((script) => script.id) };
+    });
+    assert(smartSettings.settings.smartCaptureEnabled === true, `smart capture setting not enabled: ${JSON.stringify(smartSettings)}`);
+    assert(smartSettings.ids.includes("vade-smart-capture"), `smart capture content script not registered: ${JSON.stringify(smartSettings)}`);
+
+    const address = smartServer.address();
+    const smartPage = await browser.newPage();
+    await smartPage.goto(`http://127.0.0.1:${address.port}/`);
+    await smartPage.evaluate((selected) => {
+      const paragraph = document.querySelector("#smart-source");
+      paragraph.textContent = `This context contains ${selected} for the runtime gate.`;
+      const node = paragraph.firstChild;
+      const start = node.textContent.indexOf(selected);
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + selected.length);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+    }, smartWord);
+    await smartPage.waitForFunction((expected) => {
+      const root = document.querySelector("#vade-smart-capture-host")?.shadowRoot;
+      return root?.querySelector(".term")?.textContent === expected && root?.querySelector("button.primary")?.textContent === "Save";
+    }, {}, smartWord);
+    const beforeSave = await popup.evaluate(async (query) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type: "library.search", query: { query, limit: 10 } }, (response) => {
+      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+      if (!response?.ok) return reject(new Error(response?.error || "library search failed"));
+      resolve(response.data);
+    })), smartWord);
+    assert(beforeSave.total === 0, `smart capture fixture already existed before save: ${JSON.stringify(beforeSave)}`);
+    await smartPage.evaluate(() => document.querySelector("#vade-smart-capture-host")?.shadowRoot?.querySelector("button.primary")?.click());
+    await smartPage.waitForFunction(() => {
+      const root = document.querySelector("#vade-smart-capture-host")?.shadowRoot;
+      return root && [...root.querySelectorAll("button")].some((button) => button.textContent === "Saved");
+    });
+    const savedSmart = await popup.evaluate(async (query) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type: "library.search", query: { query, limit: 10 } }, (response) => {
+      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+      if (!response?.ok) return reject(new Error(response?.error || "library search failed"));
+      resolve(response.data);
+    })), smartWord);
+    assert(savedSmart.total === 1, `smart capture did not save exactly one vocabulary item: ${JSON.stringify(savedSmart)}`);
+    assert(savedSmart.items[0]?.learning_state === "NEW", `smart capture did not preserve Save != Learn: ${JSON.stringify(savedSmart)}`);
+    const smartOutbox = await popup.evaluate(async () => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type: "outbox.status" }, (response) => {
+      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+      if (!response?.ok) return reject(new Error(response?.error || "outbox status failed"));
+      resolve(response.data);
+    })));
+    assert(smartOutbox.capture.pending === 0 && smartOutbox.capture.failed === 0, `smart capture outbox not clean: ${JSON.stringify(smartOutbox)}`);
+    console.log(`smart_capture_ui=PASS word=${smartWord}`);
+    await smartPage.close();
+  } finally {
+    await new Promise((resolve) => smartServer.close(resolve));
+  }
+
   console.log(`CHROME_RUNTIME_GATE=PASS extension_id=${extensionId} word=${word}`);
 } finally {
   await browser.close();

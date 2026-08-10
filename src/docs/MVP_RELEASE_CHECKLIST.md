@@ -29,7 +29,7 @@ CONTAINER_ARTIFACT_GATE=PASS
 
 Before publishing:
 
-- select text on a normal HTTPS page, right-click, choose the vade save action, and confirm it appears as **New** without creating a due notification;
+- enable Smart Capture, highlight text on a normal HTTPS page, confirm the bubble appears without saving automatically, press **Save**, and confirm it appears as **New** without creating a due notification; also verify the context-menu fallback;
 - open the full learning app and verify Library -> Word Detail -> Back, pronunciation, sense selection, personal note/tags/favorite and archive/restore;
 - start Study explicitly and verify first exposure for New, server interval previews, rating flow and the session summary;
 - click a native notification for an actually due introduced review and confirm it opens `review.html`;

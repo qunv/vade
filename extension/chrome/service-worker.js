@@ -36,6 +36,14 @@ import {
   selectReviewAlarmTime
 } from "./lib/review.js";
 import { loadSettings, saveSettings } from "./lib/settings.js";
+import {
+  buildSmartIndex,
+  findSmartIndexItem,
+  normalizeSmartTerm,
+  SMART_CAPTURE_HTTPS_PATTERN,
+  SMART_CAPTURE_LOCAL_MATCHES,
+  SMART_CAPTURE_SCRIPT_ID
+} from "./lib/smart-capture.js";
 
 void restrictStorageAccess();
 
@@ -49,6 +57,7 @@ chrome.runtime.onInstalled.addListener(async () => {
     });
   });
   await ensureSafetyAlarm();
+  await syncSmartCaptureRegistration();
   await synchronizeReviews();
 });
 
@@ -56,6 +65,7 @@ chrome.runtime.onStartup.addListener(() => {
   void restrictStorageAccess();
   void flushAllOutboxes();
   void ensureSafetyAlarm();
+  void syncSmartCaptureRegistration();
   void synchronizeReviews();
 });
 
@@ -94,11 +104,13 @@ async function handleMessage(message) {
         clientRegistered = false;
       }
       await flushAllOutboxes();
+      await refreshSmartIndex().catch(() => {});
       await synchronizeReviews();
       return { user, clientRegistered };
     }
     case "auth.signout":
       await signOut();
+      await chrome.storage.local.remove(STORAGE.SMART_INDEX);
       await chrome.storage.session.remove([STORAGE.ACTIVE_REVIEW_CARD, STORAGE.ACTIVE_STUDY_SESSION, STORAGE.LAST_STUDY_SUMMARY]);
       await chrome.alarms.clear(REVIEW_ALARM);
       await chrome.notifications.clear(REVIEW_NOTIFICATION);
@@ -107,8 +119,19 @@ async function handleMessage(message) {
       return authStatus();
     case "settings.get":
       return loadSettings();
-    case "settings.save":
-      return saveSettings(message.settings || {});
+    case "settings.save": {
+      const settings = await saveSettings(message.settings || {});
+      await syncSmartCaptureRegistration(settings);
+      return settings;
+    }
+    case "smart.lookup":
+      return smartLookup(message.text);
+    case "smart.capture":
+      return queueSmartCapture(message.capture || {});
+    case "smart.open":
+      return openSmartCaptureTarget(message.id);
+    case "smart.registration.sync":
+      return syncSmartCaptureRegistration();
     case "capture.manual":
       return queueManualCapture(message.capture || {});
     case "capture.status":
@@ -221,6 +244,107 @@ async function captureFromSelection(info, tab) {
   await enqueueCapture(payload);
   await updateOutboxBadge();
   await flushAllOutboxes();
+}
+
+async function smartLookup(text) {
+  const [status, settings, stored] = await Promise.all([
+    authStatus(),
+    loadSettings(),
+    chrome.storage.local.get(STORAGE.SMART_INDEX)
+  ]);
+  return {
+    authenticated: status.authenticated,
+    config: {
+      savePageUrl: settings.savePageUrl !== false,
+      savePageTitle: settings.savePageTitle !== false,
+      saveContext: settings.saveContext !== false
+    },
+    item: status.authenticated ? findSmartIndexItem(stored[STORAGE.SMART_INDEX] || [], text) : null
+  };
+}
+
+async function queueSmartCapture(input) {
+  const status = await authStatus();
+  if (!status.authenticated) throw new Error("Sign in to vade before saving");
+  const settings = await loadSettings();
+  const installation = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
+  const retained = applyCapturePrivacy({
+    pageUrl: input.pageUrl ?? null,
+    pageTitle: input.pageTitle ?? null,
+    contextSentence: input.contextSentence ?? null,
+    contextBefore: input.contextBefore ?? null,
+    contextAfter: input.contextAfter ?? null,
+    anchorData: input.anchorData || {}
+  }, settings);
+  const payload = buildCapturePayload({
+    text: input.text,
+    sourceLanguage: settings.sourceLanguage,
+    translationLanguage: settings.translationLanguage,
+    sourceType: "WEB",
+    installationId: installation[STORAGE.INSTALLATION_ID] || null,
+    pageUrl: retained.pageUrl,
+    pageTitle: retained.pageTitle,
+    contextSentence: retained.contextSentence,
+    contextBefore: retained.contextBefore,
+    contextAfter: retained.contextAfter,
+    anchorData: retained.anchorData,
+    metadata: { extension_version: chrome.runtime.getManifest().version, capture_surface: "selection_bubble" }
+  });
+  await enqueueCapture(payload);
+  await rememberPendingSmartItem(payload.text);
+  await updateOutboxBadge();
+  const result = await flushAllOutboxes();
+  const lookup = await smartLookup(payload.text);
+  return { ...result.capture, item: lookup.item };
+}
+
+async function refreshSmartIndex() {
+  const status = await authStatus();
+  if (!status.authenticated) return [];
+  const page = await getVocabulary(100);
+  const index = buildSmartIndex(page.items);
+  await chrome.storage.local.set({ [STORAGE.SMART_INDEX]: index });
+  return index;
+}
+
+async function rememberPendingSmartItem(text) {
+  const stored = await chrome.storage.local.get(STORAGE.SMART_INDEX);
+  const index = Array.isArray(stored[STORAGE.SMART_INDEX]) ? stored[STORAGE.SMART_INDEX] : [];
+  const normalized = normalizeSmartTerm(text);
+  if (!normalized || index.some((item) => item?.normalized === normalized)) return;
+  index.unshift({ normalized, id: null, displayText: String(text || "").trim(), primaryMeaning: "", phonetic: "", learningState: "NEW", enrichmentStatus: "PENDING_SYNC" });
+  await chrome.storage.local.set({ [STORAGE.SMART_INDEX]: index.slice(0, 100) });
+}
+
+async function syncSmartCaptureRegistration(settings = null) {
+  const current = settings || await loadSettings();
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: [SMART_CAPTURE_SCRIPT_ID] });
+  } catch {
+    // The script may not have been registered yet.
+  }
+  if (!current.smartCaptureEnabled) return { enabled: false, httpsGranted: false };
+  const httpsGranted = await chrome.permissions.contains({ origins: [SMART_CAPTURE_HTTPS_PATTERN] }).catch(() => false);
+  const matches = [];
+  for (const pattern of SMART_CAPTURE_LOCAL_MATCHES) {
+    if (await chrome.permissions.contains({ origins: [pattern] }).catch(() => false)) matches.push(pattern);
+  }
+  if (httpsGranted) matches.push(SMART_CAPTURE_HTTPS_PATTERN);
+  if (matches.length === 0) return { enabled: true, httpsGranted: false, matches: [] };
+  await chrome.scripting.registerContentScripts([{
+    id: SMART_CAPTURE_SCRIPT_ID,
+    js: ["smart-capture.js"],
+    matches,
+    runAt: "document_idle",
+    persistAcrossSessions: true
+  }]);
+  return { enabled: true, httpsGranted, matches };
+}
+
+async function openSmartCaptureTarget(id = null) {
+  const route = id ? `app.html#/library/${encodeURIComponent(id)}` : "app.html#/library";
+  await chrome.tabs.create({ url: chrome.runtime.getURL(route) });
+  return {};
 }
 
 async function answerReview(rating, durationMs, responseData = {}) {
@@ -391,6 +515,7 @@ async function flushAllOutboxes() {
   const capture = await flushCaptureOutbox((payload) => sendCapture(payload));
   const review = await flushReviewOutbox((cardId, payload) => sendReview(cardId, payload));
   await updateOutboxBadge({ capture, review });
+  if (capture.sent > 0) await refreshSmartIndex().catch(() => {});
   return { capture, review };
 }
 
