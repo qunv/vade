@@ -1,4 +1,4 @@
-import { parseRoute, safeReturnRoute } from "./lib/router.js";
+import { detailRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
@@ -27,7 +27,7 @@ async function render() {
   if (route.name !== "review") renderRouteLoading(route.name);
   try {
     if (route.name === "library") return await renderLibrary();
-    if (route.name === "detail") return await renderDetail(route.id);
+    if (route.name === "detail") return await renderDetail(route.id, route.tab);
     if (route.name === "review") {
       location.href = chrome.runtime.getURL("review.html");
       return;
@@ -83,37 +83,48 @@ function renderSignIn() {
 
 async function renderHome() {
   const home = await send("home.get");
-  const recent = Array.isArray(home?.recent) ? home.recent : [];
+  const recent = Array.isArray(home?.recent) ? home.recent.slice(0, 4) : [];
   const due = Number(home?.due_count || 0);
   const newAvailable = Number(home?.new_available || 0);
-  const queueTitle = due ? `${due} ${due === 1 ? "review" : "reviews"} ready now` : newAvailable ? `${newAvailable} new ${newAvailable === 1 ? "word" : "words"} ready to learn` : "You're caught up for now";
+  const introducedToday = Number(home?.introduced_today || 0);
+  const dailyLimit = Number(home?.preferences?.new_cards_per_day || 0);
+  const hasStudy = due > 0 || newAvailable > 0;
+  const headline = due
+    ? `${due} ${due === 1 ? "review is" : "reviews are"} ready.`
+    : newAvailable
+      ? `${newAvailable} new ${newAvailable === 1 ? "word is" : "words are"} ready when you are.`
+      : "You're caught up for now.";
+  const supporting = due
+    ? "Start with what is due. Vade will introduce new words only within your daily limit."
+    : newAvailable
+      ? "Nothing is overdue. You can introduce a few new words or come back later."
+      : "No review needs your attention right now. Keep reading and capture words worth remembering.";
   view.innerHTML = `
-    <header class="page-head"><div><span class="eyebrow">Today</span><h1>Keep learning, one useful word at a time.</h1><p class="muted">Capture freely. Vade keeps new words separate from scheduled reviews, then lets FSRS bring learned cards back when memory needs them.</p></div></header>
-    <div class="home-grid">
-      <section class="card hero"><span class="eyebrow">Study queue</span><h2>${queueTitle}</h2><p class="muted">Start with due reviews, then introduce new words within your daily limit. Inbox words stay quiet until you choose to study them.</p><div class="study-metrics"><div class="study-metric"><strong>${due}</strong><span>Due now</span></div><div class="study-metric"><strong>${newAvailable}</strong><span>New available</span></div></div><div class="hero-actions"><a class="primary" href="#/review">${due || newAvailable ? "Start study" : "Check queue"}</a><a class="secondary" href="#/library">Browse library</a></div></section>
-      <section class="card stat-card"><span class="eyebrow">Daily pace</span><span class="stat-number">${home?.introduced_today || 0}/${home?.preferences?.new_cards_per_day || 0}</span><p class="muted">new words introduced today<br>Timezone · ${escapeText(home?.timezone || "UTC")}</p></section>
-    </div>
-    <section class="recent-section"><div class="page-head compact-head"><div><span class="eyebrow">Recent</span><h2>Recently saved</h2></div><a class="ghost" href="#/library">View all</a></div><div id="home-recent" class="word-list"></div></section>`;
+    <header class="today-head"><span class="eyebrow">Today</span><h1>${headline}</h1><p class="muted">${supporting}</p></header>
+    <section class="card today-focus${hasStudy ? "" : " caught-up"}">
+      <div class="today-focus-copy"><span class="eyebrow">Your next step</span><h2>${hasStudy ? "Study what matters now" : "Keep your momentum"}</h2><p>${hasStudy ? "One focused session handles due reviews first and then, if you choose, today's new words." : "You do not need to manage the schedule. Vade will bring learned words back when they are due."}</p></div>
+      <div class="today-numbers" aria-label="Today's study availability"><span><strong>${due}</strong><small>Due now</small></span><span><strong>${newAvailable}</strong><small>New available</small></span><span><strong>${introducedToday}/${dailyLimit}</strong><small>New studied today</small></span></div>
+      <div class="hero-actions">${hasStudy ? '<a class="primary" href="#/review">Study now</a>' : '<a class="primary" href="#/library">Open library</a>'}<a class="secondary" href="#/library">Find a word</a></div>
+    </section>
+    <section class="recent-section"><div class="page-head compact-head"><div><span class="eyebrow">Library</span><h2>Recently saved</h2></div><a class="ghost" href="#/library">See all</a></div><div id="home-recent" class="word-list compact-word-list"></div></section>`;
   const target = document.getElementById("home-recent");
   if (recent.length) target.replaceChildren(...recent.map(buildWordRow));
-  else target.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>No saved vocabulary yet</strong><span class="muted">Use the popup or browser selection menu to capture a useful word.</span></section>`;
+  else target.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>Save your first useful word</strong><span class="muted">Highlight text on a page or use the Vade popup. Saved words stay out of the study schedule until you intentionally learn them.</span></section>`;
 }
 
 async function renderLibrary() {
+  const moreFilterActive = ["learning", "difficult", "mature", "archived"].includes(libraryState.filter);
   view.innerHTML = `
-    <header class="page-head"><div><span class="eyebrow">Library</span><h1>Saved vocabulary</h1><p class="muted">Find a word quickly, then use learning state to decide what needs attention.</p></div><button id="library-review" class="primary">Study now</button></header>
+    <header class="page-head library-head"><div><span class="eyebrow">Library</span><h1>Find a word you saved.</h1><p class="muted">Search by word, meaning, or note. Learning state stays secondary until it helps you narrow the list.</p></div></header>
     <div class="library-toolbar card">
-      <div class="search-row"><input id="library-search" class="search" type="search" placeholder="Search word, Vietnamese meaning or note" aria-label="Search vocabulary" value="${escapeText(libraryState.query)}"><select id="library-sort" class="select-control" aria-label="Sort library"><option value="recent">Recently saved</option><option value="alpha">A → Z</option><option value="due">Next due</option></select></div>
-      <div class="library-filter-group"><span class="filter-label">Study state</span><div class="filter-chips library-filters" role="group" aria-label="Filter by study state">
-        ${["all","due","new","learning","difficult","mature"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}">${statusLabel(name)}</button>`).join("")}
+      <div class="search-row"><input id="library-search" class="search" type="search" placeholder="Search word, meaning or note" aria-label="Search vocabulary" value="${escapeText(libraryState.query)}"><select id="library-sort" class="select-control" aria-label="Sort library"><option value="recent">Recently saved</option><option value="alpha">A → Z</option><option value="due">Next due</option></select></div>
+      <div class="library-filter-group"><span class="filter-label">Quick filters</span><div class="filter-chips library-filters" role="group" aria-label="Quick library filters">
+        ${["all","due","new","favorites"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}">${statusLabel(name)}</button>`).join("")}
       </div></div>
-      <div class="library-filter-group secondary-filters"><span class="filter-label">Organize</span><div class="filter-chips library-filters" role="group" aria-label="Filter by organization">
-        ${["favorites","archived"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}">${statusLabel(name)}</button>`).join("")}
-      </div></div>
+      <details class="library-more-filters"${moreFilterActive ? " open" : ""}><summary>More filters</summary><div class="filter-chips library-filters" role="group" aria-label="More library filters">${["learning","difficult","mature","archived"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}">${statusLabel(name)}</button>`).join("")}</div></details>
       <div class="library-result-meta"><span id="library-total" aria-live="polite">Loading…</span><button id="library-more" class="secondary" type="button" hidden>Load more</button></div>
     </div>
     <div id="library-list" class="word-list"></div>`;
-  document.getElementById("library-review").addEventListener("click", () => { location.hash = "#/review"; });
   const input = document.getElementById("library-search");
   const sort = document.getElementById("library-sort");
   sort.value = libraryState.sort;
@@ -218,7 +229,7 @@ function buildWordRow(item) {
   return button;
 }
 
-async function renderDetail(id) {
+async function renderDetail(id, tab = "word") {
   const [detail, learningPreferences] = await Promise.all([
     send("vocabulary.detail", { id }),
     send("learning.preferences.get").catch(() => null)
@@ -227,28 +238,66 @@ async function renderDetail(id) {
   const pronunciation = (item.pronunciations || []).find((x) => x.is_primary) || (item.pronunciations || [])[0];
   const phonetic = pronunciation?.phonetic || "";
   const returnTo = safeReturnRoute(history.state?.returnTo || sessionStorage.getItem("vade.detail.returnTo"));
-  const enrichmentStatus = String(detail.enrichment?.status || "PENDING");
-  const enrichmentNeedsAttention = enrichmentStatus !== "READY" && enrichmentStatus !== "PARTIAL";
   view.innerHTML = `
-    <div class="detail-top"><button id="detail-back" class="icon-button back" aria-label="Back">${iconMarkup("arrow-left")}</button><div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><div class="detail-heading-row"><h1>${escapeText(item.display_text || "Vocabulary")}</h1><button id="detail-favorite" class="favorite-button${detail.favorite ? " active" : ""}" type="button" aria-label="${detail.favorite ? "Remove favorite" : "Add favorite"}">${iconMarkup("star")}</button></div><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">${iconMarkup("volume", "sm")}<span>Pronounce</span></button>${detail.status === "ARCHIVED" ? '<span class="badge archived">Archived</span>' : ""}</div></div></div>
-    <div class="detail-grid">
-      <div class="stack">
-        <section class="card section-card"><h2>Meanings</h2><div id="meaning-list"></div><div class="section-actions"><button id="save-meanings" class="primary" type="button">Save selected meanings</button></div></section>
-        <section class="card section-card"><h2>Your contexts</h2><div id="context-list"></div></section>
-        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Unscored</span><h2>Practice this word</h2></div><span class="practice-safe">Does not change FSRS</span></div><div id="practice-modes" class="practice-modes"></div><div id="practice-stage" class="practice-stage muted">Choose a practice mode.</div></section>
-      </div>
-      <div class="stack">
-        <section class="card section-card learning-status-card"><div class="section-title-row"><div><span class="eyebrow">Learning</span><h2>Study status</h2></div><a class="primary" href="#/review">Study</a></div>${learningOverviewHTML(detail)}<div id="learning-cards" class="learning-card-list"></div><details class="schedule-explainer"><summary>How scheduling works</summary><p>Each card has its own FSRS schedule. “Next review” is the learning due time; reminder delivery can move later because of quiet hours.</p></details></section>
-        <section class="card section-card"><h2>Your memory</h2><form id="memory-form" class="detail-form"><label>Personal meaning<textarea id="detail-custom-meaning" rows="3" maxlength="8192" placeholder="Your own way to remember this meaning">${escapeText(detail.custom_meaning || "")}</textarea></label><label>Personal note<textarea id="detail-personal-note" rows="4" maxlength="8192" placeholder="Memory hook, nuance or reminder">${escapeText(detail.personal_note || "")}</textarea></label><label>Tags<input id="detail-tags" type="text" maxlength="800" value="${escapeText((detail.tags || []).join(", "))}" placeholder="IELTS, News, Work"></label><div class="section-actions"><button id="archive-word" class="secondary" type="button">${detail.status === "ARCHIVED" ? "Restore" : "Archive"}</button><button class="primary" type="submit">Save memory</button></div></form></section>
-        <details class="card section-card advanced-card"${enrichmentNeedsAttention ? " open" : ""}><summary><span><span class="eyebrow">Word data</span><strong>Lexical enrichment</strong></span><span class="badge ${enrichmentNeedsAttention ? "pending" : "ready"}">${escapeText(statusLabel(enrichmentStatus))}</span></summary><div id="enrichment-state" class="enrichment-state"></div></details>
-        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">FSRS history</span><h2>Review timeline</h2></div></div><div id="review-history" class="review-history"></div></section>
-      </div>
-    </div>`;
+    <div class="detail-top"><button id="detail-back" class="icon-button back" aria-label="Back to library">${iconMarkup("arrow-left")}</button><div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><div class="detail-heading-row"><h1>${escapeText(item.display_text || "Vocabulary")}</h1><button id="detail-favorite" class="favorite-button${detail.favorite ? " active" : ""}" type="button" aria-label="${detail.favorite ? "Remove favorite" : "Add favorite"}">${iconMarkup("star")}</button></div><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">${iconMarkup("volume", "sm")}<span>Pronounce</span></button>${detail.status === "ARCHIVED" ? '<span class="badge archived">Archived</span>' : ""}</div></div></div>
+    <nav class="detail-tabs" role="tablist" aria-label="Word details">
+      ${[["word","Word"],["learning","Learning"],["practice","Practice"]].map(([name,label]) => `<button type="button" role="tab" class="detail-tab${tab === name ? " active" : ""}" data-detail-tab="${name}" aria-selected="${tab === name}">${label}</button>`).join("")}
+    </nav>
+    <div id="detail-content" class="detail-content"></div>`;
   document.getElementById("detail-back").addEventListener("click", () => { location.hash = returnTo; });
   document.getElementById("detail-speak").addEventListener("click", () => speakText(item.display_text, item.language));
   const favoriteButton = document.getElementById("detail-favorite");
   favoriteButton.addEventListener("click", () => void withBusyButton(favoriteButton, "", () => updateDetailMetadata(detail, { favorite: !detail.favorite }, "Favorite updated")));
-  document.getElementById("memory-form").addEventListener("submit", (event) => {
+  for (const button of document.querySelectorAll("[data-detail-tab]")) {
+    button.addEventListener("click", () => {
+      const nextTab = button.dataset.detailTab || "word";
+      history.replaceState({ ...(history.state || {}), returnTo }, "", detailRoute(id, nextTab));
+      for (const candidate of document.querySelectorAll("[data-detail-tab]")) {
+        const active = candidate === button;
+        candidate.classList.toggle("active", active);
+        candidate.setAttribute("aria-selected", String(active));
+      }
+      renderDetailTab(detail, learningPreferences || {}, nextTab);
+      document.getElementById("detail-content")?.focus({ preventScroll: true });
+    });
+  }
+  renderDetailTab(detail, learningPreferences || {}, tab);
+}
+
+function renderDetailTab(detail, learningPreferences, tab) {
+  const root = document.getElementById("detail-content");
+  if (!root) return;
+  root.tabIndex = -1;
+  if (tab === "learning") {
+    root.innerHTML = `
+      <section class="card section-card learning-status-card"><div class="section-title-row"><div><span class="eyebrow">Learning</span><h2>When will this come back?</h2></div><a class="primary" href="#/review">Study now</a></div>${learningOverviewHTML(detail)}<div id="learning-cards" class="learning-card-list"></div><details class="schedule-explainer"><summary>How scheduling works</summary><p>Vade schedules learned cards for you. The next-review time is the important part; reminders can arrive later when quiet hours apply.</p></details></section>
+      <details class="card section-card review-history-card"><summary><span><span class="eyebrow">History</span><strong>Past scored reviews</strong></span><span class="muted">Optional detail</span></summary><div id="review-history" class="review-history"></div></details>`;
+    renderLearningCards(detail);
+    renderReviewHistory(detail);
+    return;
+  }
+  if (tab === "practice") {
+    root.innerHTML = `
+      <section class="card section-card practice-only-card"><div class="section-title-row"><div><span class="eyebrow">Practice</span><h2>Practise without changing the schedule.</h2></div><span class="practice-safe">Unscored</span></div><p class="muted">Choose an exercise for this word. These activities reinforce memory but do not update FSRS or move the next review.</p><div id="practice-modes" class="practice-modes"></div><div id="practice-stage" class="practice-stage muted">Choose a practice mode.</div></section>`;
+    renderPractice(detail, learningPreferences);
+    return;
+  }
+
+  const enrichmentStatus = String(detail.enrichment?.status || "PENDING");
+  const enrichmentNeedsAttention = enrichmentStatus !== "READY" && enrichmentStatus !== "PARTIAL";
+  root.innerHTML = `
+    <div class="detail-word-grid">
+      <div class="stack">
+        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Meaning</span><h2>What this word means</h2></div></div><div id="meaning-list"></div><div class="section-actions"><button id="save-meanings" class="primary" type="button">Save meanings</button></div></section>
+        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Context</span><h2>Where you found it</h2></div></div><div id="context-list"></div></section>
+      </div>
+      <div class="stack">
+        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Your memory</span><h2>Make it personal</h2></div></div><form id="memory-form" class="detail-form"><label>Personal meaning<textarea id="detail-custom-meaning" rows="3" maxlength="8192" placeholder="Your own way to remember this meaning">${escapeText(detail.custom_meaning || "")}</textarea></label><label>Personal note<textarea id="detail-personal-note" rows="4" maxlength="8192" placeholder="Memory hook, nuance or reminder">${escapeText(detail.personal_note || "")}</textarea></label><label>Tags<input id="detail-tags" type="text" maxlength="800" value="${escapeText((detail.tags || []).join(", "))}" placeholder="IELTS, News, Work"></label><div class="section-actions"><button id="archive-word" class="secondary" type="button">${detail.status === "ARCHIVED" ? "Restore" : "Archive"}</button><button class="primary" type="submit">Save changes</button></div></form></section>
+        <details class="card section-card advanced-card"${enrichmentNeedsAttention ? " open" : ""}><summary><span><span class="eyebrow">Word data</span><strong>${enrichmentNeedsAttention ? "Needs attention" : "Dictionary data"}</strong></span><span class="badge ${enrichmentNeedsAttention ? "pending" : "ready"}">${escapeText(statusLabel(enrichmentStatus))}</span></summary><div id="enrichment-state" class="enrichment-state"></div></details>
+      </div>
+    </div>`;
+  const form = document.getElementById("memory-form");
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
     const submit = event.currentTarget.querySelector('button[type="submit"]');
     void withBusyButton(submit, "Saving…", () => updateDetailMetadata(detail, { custom_meaning: document.getElementById("detail-custom-meaning").value, personal_note: document.getElementById("detail-personal-note").value, tags: parseTags(document.getElementById("detail-tags").value) }, "Memory saved"));
@@ -258,11 +307,8 @@ async function renderDetail(id) {
   renderMeanings(detail);
   renderContexts(detail.contexts || []);
   renderEnrichment(detail);
-  renderPractice(detail, learningPreferences || {});
-  renderLearningCards(detail);
-  renderReviewHistory(detail);
   const meaningsButton = document.getElementById("save-meanings");
-  meaningsButton.addEventListener("click", () => void withBusyButton(meaningsButton, "Saving…", () => saveMeaningSelection(id, detail)));
+  meaningsButton.addEventListener("click", () => void withBusyButton(meaningsButton, "Saving…", () => saveMeaningSelection(detail.id, detail)));
 }
 
 function learningOverviewHTML(detail) {
@@ -364,7 +410,13 @@ function renderLearningCards(detail) {
       if (card.difficulty != null && Number.isFinite(Number(card.difficulty))) metrics.append(memoryMetric("Difficulty", `${Number(card.difficulty).toFixed(1)}/10`));
       metrics.append(memoryMetric("Reviews", String(Number(card.repetitions || 0))));
       if (Number(card.lapses || 0) > 0) metrics.append(memoryMetric("Lapses", String(card.lapses)));
-      if (metrics.childElementCount) row.append(metrics);
+      if (metrics.childElementCount) {
+        const details = document.createElement("details");
+        details.className = "card-metrics-details";
+        const summary = document.createElement("summary"); summary.textContent = "FSRS details";
+        details.append(summary, metrics);
+        row.append(details);
+      }
     }
     return row;
   }));
@@ -414,7 +466,7 @@ function renderEnrichment(detail) {
   const ready = status === "READY" || status === "PARTIAL";
   root.innerHTML = `<strong>${escapeText(statusLabel(status))}</strong><p>${ready ? "Vietnamese meaning and lexical data are available." : status.startsWith("FAILED") ? "Automatic lookup failed. Your saved word and contexts are safe." : "vade is looking up translation and pronunciation in the background."}</p>${status.startsWith("FAILED") ? '<button id="retry-enrichment" class="secondary" type="button">Retry enrichment</button>' : ""}`;
   document.getElementById("retry-enrichment")?.addEventListener("click", async () => {
-    try { await send("vocabulary.enrich", { id: detail.id }); await renderDetail(detail.id); showToast("Enrichment queued"); }
+    try { await send("vocabulary.enrich", { id: detail.id }); await renderDetail(detail.id, parseRoute(location.hash).tab || "word"); showToast("Enrichment queued"); }
     catch (error) { showToast(error.message || String(error), "error"); }
   });
 }
@@ -509,13 +561,13 @@ function checkTypingPractice(detail) {
 async function updateDetailMetadata(detail, patch, successMessage) {
   try {
     await send("vocabulary.update", { id: detail.id, patch: { version: detail.version, ...patch } });
-    await renderDetail(detail.id);
+    await renderDetail(detail.id, parseRoute(location.hash).tab || "word");
     showToast(successMessage, "success");
   } catch (error) {
     const message = error.message || String(error);
     if (message.includes("VOCAB_LIBRARY_CONFLICT")) {
       showToast("This word changed elsewhere. Reloaded the latest version.", "error");
-      await renderDetail(detail.id);
+      await renderDetail(detail.id, parseRoute(location.hash).tab || "word");
       return;
     }
     showToast(message, "error");
@@ -540,7 +592,7 @@ function openDetail(id) {
   const returnTo = safeReturnRoute(location.hash, "#/library");
   if (returnTo === "#/library") libraryState.scrollY = window.scrollY;
   sessionStorage.setItem("vade.detail.returnTo", returnTo);
-  history.pushState({ returnTo }, "", `#/library/${encodeURIComponent(id)}`);
+  history.pushState({ returnTo }, "", detailRoute(id, "word"));
   void render();
 }
 

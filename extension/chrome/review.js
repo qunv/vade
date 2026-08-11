@@ -118,7 +118,7 @@ async function loadCard() {
   $("example").hidden = !currentCard.example_sentence;
   $("example-translation").textContent = currentCard.example_translation || "";
   $("example-translation").hidden = !currentCard.example_translation;
-  $("status").textContent = firstExposure ? "First exposure" : `Schedule v${currentCard.schedule_version}`;
+  $("status").textContent = firstExposure ? "New word" : "Review";
   if (firstExposure) revealHint(true);
   if (learningPreferences?.auto_play_pronunciation && canSpeakNow) speakCurrentWord();
   await loadPreviews();
@@ -179,7 +179,7 @@ function renderSummary(summary) {
   $("progress").textContent = `${summary.total}/${summary.total}`;
   $("progress-bar").style.width = "100%";
   const seconds = Math.round((summary.durationMs || 0) / 1000);
-  $("summary-copy").textContent = `${summary.total} cards completed${summary.newIntroduced ? ` · ${summary.newIntroduced} new` : ""}${summary.hintsUsed ? ` · ${summary.hintsUsed} hints` : ""} in ${formatDuration(seconds)}.`;
+  $("summary-copy").textContent = `${summary.total} ${summary.total === 1 ? "card" : "cards"} completed${summary.newIntroduced ? ` · ${summary.newIntroduced} new` : ""}${summary.hintsUsed ? ` · ${summary.hintsUsed} hints` : ""} in ${formatDuration(seconds)}.`;
   const stats = [
     [summary.again || 0, "Again"], [summary.hard || 0, "Hard"],
     [summary.good || 0, "Good"], [summary.easy || 0, "Easy"]

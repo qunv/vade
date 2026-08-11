@@ -71,34 +71,20 @@ try {
   assert(captureMessage === "Vocabulary saved", `capture did not sync: ${captureMessage}`);
   console.log(`popup_capture=PASS word=${word}`);
 
-  await popup.click("#open-words");
-  await popup.waitForFunction((expected) =>
-    [...document.querySelectorAll(".word-item strong")].some((el) => el.textContent === expected), {}, word);
-  await popup.type("#words-search", word);
-  await popup.waitForFunction((expected) => {
-    const visible = [...document.querySelectorAll(".word-item")];
-    return visible.length === 1 && visible[0].querySelector("strong")?.textContent === expected;
-  }, {}, word);
-  const libraryState = await popup.evaluate(() => ({
-    wordsVisible: !document.querySelector("#words-panel")?.hidden,
-    savedCount: document.querySelector("#saved-count")?.textContent || "",
-    status: document.querySelector(".word-item .word-status")?.textContent || ""
+  const popupIa = await popup.evaluate(() => ({
+    captureVisible: !document.querySelector(".save-card")?.hidden,
+    embeddedLibrary: Boolean(document.querySelector("#words-panel")),
+    shortcutLabels: [...document.querySelectorAll(".shortcut-button strong")].map((el) => el.textContent || ""),
+    captureHeight: Math.round(document.querySelector('#capture-form button[type="submit"]')?.getBoundingClientRect().height || 0)
   }));
-  assert(libraryState.wordsVisible, "saved words view did not open");
-  assert(libraryState.savedCount.includes("saved word"), `saved word count missing: ${JSON.stringify(libraryState)}`);
-  assert(libraryState.status === "New", `newly captured word was not shown as New: ${JSON.stringify(libraryState)}`);
-  await popup.click('[data-filter="due"]');
-  await popup.waitForFunction(() => document.querySelectorAll(".word-item").length === 0);
-  await popup.click('[data-filter="all"]');
-  await popup.waitForFunction((expected) => [...document.querySelectorAll(".word-item strong")].some((el) => el.textContent === expected), {}, word);
-
+  assert(popupIa.captureVisible, `capture is not the popup default: ${JSON.stringify(popupIa)}`);
+  assert(!popupIa.embeddedLibrary, `popup still embeds a mini library: ${JSON.stringify(popupIa)}`);
+  assert(JSON.stringify(popupIa.shortcutLabels) === JSON.stringify(["Study", "Library"]), `popup continuation shortcuts are unexpected: ${JSON.stringify(popupIa)}`);
+  assert(popupIa.captureHeight >= 44, `popup save target below 44px: ${JSON.stringify(popupIa)}`);
   await popup.click("#open-settings");
   await popup.waitForFunction(() => !document.querySelector("#settings-panel")?.hidden);
   await popup.click("#close-settings");
-  await popup.waitForFunction(() => !document.querySelector("#words-panel")?.hidden);
-  await popup.click("#back-to-save");
-  await popup.waitForFunction(() => !document.querySelector(".save-card")?.hidden);
-  console.log(`saved_words_ui=PASS ${JSON.stringify(libraryState)}`);
+  await popup.waitForFunction(() => !document.querySelector("#signed-in-section")?.hidden && !document.querySelector(".save-card")?.hidden);
 
   const appPage = await browser.newPage();
   await appPage.goto(`chrome-extension://${extensionId}/app.html#/library`);
@@ -117,17 +103,30 @@ try {
     row?.click();
   }, word);
   await appPage.waitForFunction((expected) => document.querySelector(".detail-title h1")?.textContent === expected, {}, word);
+  const defaultDetail = await appPage.evaluate(() => ({
+    activeTab: document.querySelector(".detail-tab.active")?.textContent || "",
+    hasMeaning: Boolean(document.querySelector("#meaning-list")),
+    hasMemory: Boolean(document.querySelector("#memory-form")),
+    hasLearning: Boolean(document.querySelector(".learning-overview")),
+    tabHeights: [...document.querySelectorAll(".detail-tab")].map((el) => Math.round(el.getBoundingClientRect().height))
+  }));
+  assert(defaultDetail.activeTab === "Word" && defaultDetail.hasMeaning && defaultDetail.hasMemory && !defaultDetail.hasLearning, `word detail does not default to user content: ${JSON.stringify(defaultDetail)}`);
+  assert(defaultDetail.tabHeights.every((height) => height >= 44), `detail tab target below 44px: ${JSON.stringify(defaultDetail)}`);
+  await appPage.click('[data-detail-tab="learning"]');
+  await appPage.waitForFunction(() => Boolean(document.querySelector(".learning-overview")));
   const detailLearningState = await appPage.$eval(".learning-overview strong", (el) => el.textContent || "");
   assert(detailLearningState === "Not studied yet", `new word detail did not explain study status: ${detailLearningState}`);
+  assert((await appPage.evaluate(() => location.hash)).includes("tab=learning"), "learning subview was not encoded in the route");
   const learningCards = await appPage.evaluate(() => [...document.querySelectorAll(".learning-card-row")].map((row) => ({ title: row.querySelector("strong")?.textContent || "", badge: row.querySelector(".badge")?.textContent || "" })));
   assert(JSON.stringify(learningCards) === JSON.stringify([
     { title: "Meaning recall", badge: "New" },
     { title: "Productive recall", badge: "Locked" },
     { title: "Context cloze", badge: "Locked" }
   ]), `unexpected adaptive learning-card detail state: ${JSON.stringify(learningCards)}`);
-  console.log(`adaptive_learning_detail=PASS ${JSON.stringify(learningCards)}`);
   await appPage.click("#detail-favorite");
   await appPage.waitForFunction(() => document.querySelector("#detail-favorite")?.classList.contains("active"));
+  await appPage.click('[data-detail-tab="word"]');
+  await appPage.waitForFunction(() => Boolean(document.querySelector("#memory-form")));
   await appPage.$eval("#detail-personal-note", (el) => { el.value = "Chrome library note"; });
   await appPage.$eval("#detail-tags", (el) => { el.value = "Chrome, Runtime"; });
   await appPage.click('#memory-form button[type="submit"]');
@@ -155,7 +154,10 @@ try {
   await appPage.evaluate((expected) => {
     [...document.querySelectorAll(".word-row")].find((el) => el.querySelector(".word-title")?.textContent === expected)?.click();
   }, word);
+  await appPage.waitForFunction(() => document.querySelector(".detail-tab.active")?.textContent === "Word");
+  await appPage.click('[data-detail-tab="practice"]');
   await appPage.waitForFunction(() => [...document.querySelectorAll(".practice-mode")].some((el) => el.textContent === "Typing"));
+  assert((await appPage.evaluate(() => location.hash)).includes("tab=practice"), "practice subview was not encoded in the route");
   await appPage.evaluate(() => [...document.querySelectorAll(".practice-mode")].find((el) => el.textContent === "Typing")?.click());
   await appPage.click("#typing-answer");
   await appPage.type("#typing-answer", word);
@@ -220,7 +222,7 @@ try {
   assert(reviewMessage.startsWith("Good · Next review "), `authoritative next-review feedback missing: ${reviewMessage}`);
   await reviewPage.waitForFunction(() => !document.querySelector("#summary")?.hidden);
   const summaryCopy = await reviewPage.$eval("#summary-copy", (el) => el.textContent || "");
-  assert(summaryCopy.includes("1 cards completed"), `session summary missing: ${summaryCopy}`);
+  assert(summaryCopy.includes("1 card completed"), `session summary missing: ${summaryCopy}`);
 
   const postReview = await popup.evaluate(async () => {
     const outbox = await new Promise((resolve, reject) => {
@@ -239,6 +241,8 @@ try {
   console.log(`post_review_schedule=PASS ${JSON.stringify(postReview)}`);
   await reviewPage.close();
 
+  await appPage.click('[data-detail-tab="learning"]');
+  await appPage.waitForFunction(() => Boolean(document.querySelector(".learning-card-list")));
   await appPage.reload({ waitUntil: "domcontentloaded" });
   await appPage.waitForFunction((expected) => document.querySelector(".detail-title h1")?.textContent === expected, {}, word);
   await appPage.waitForFunction(() => document.querySelector(".learning-card-schedule") && document.querySelectorAll(".review-history-row").length >= 1);
@@ -268,6 +272,31 @@ try {
   assert(progressUi.dueNowVisible && progressUi.healthVisible, `progress hierarchy missing due-now or health sections: ${JSON.stringify(progressUi)}`);
   assert(progressUi.bars === 7, `progress workload did not render seven days: ${JSON.stringify(progressUi)}`);
   console.log(`progress_ui=PASS ${JSON.stringify(progressUi)}`);
+
+  const responsiveStates = [];
+  for (const viewport of [{ width: 375, height: 812 }, { width: 768, height: 900 }, { width: 812, height: 375 }, { width: 1024, height: 900 }, { width: 1440, height: 900 }]) {
+    await appPage.setViewport(viewport);
+    await appPage.evaluate(() => { location.hash = "#/home"; });
+    await appPage.waitForFunction(() => document.querySelector(".today-focus") && document.querySelectorAll(".nav a").length === 3);
+    responsiveStates.push(await appPage.evaluate(({ viewportWidth, viewportHeight }) => ({
+      width: viewportWidth,
+      height: viewportHeight,
+      navCount: document.querySelectorAll(".nav a").length,
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      primaryTargets: [...document.querySelectorAll(".nav a")].map((el) => Math.round(el.getBoundingClientRect().height)),
+      settingsTarget: Math.round(document.querySelector(".utility-link")?.getBoundingClientRect().height || 0)
+    }), { viewportWidth: viewport.width, viewportHeight: viewport.height }));
+  }
+  assert(responsiveStates.every((state) => state.navCount === 3 && !state.overflow && state.primaryTargets.every((height) => height >= 44) && state.settingsTarget >= 44), `responsive IA failed: ${JSON.stringify(responsiveStates)}`);
+  await appPage.setViewport({ width: 800, height: 600 });
+  await appPage.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  const reducedMotion = await appPage.evaluate(() => {
+    const button = document.querySelector(".primary");
+    const style = button ? getComputedStyle(button) : null;
+    return { transitionDuration: style?.transitionDuration || "", transform: style?.transform || "" };
+  });
+  assert(reducedMotion.transitionDuration.includes("0.00001") || reducedMotion.transitionDuration.includes("0.01ms") || reducedMotion.transitionDuration === "0s", `reduced motion override missing: ${JSON.stringify(reducedMotion)}`);
+  await appPage.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
 
   // Regression: a reminder used to cache only activeReviewCard while review.html
   // read activeStudySession. A previously empty snapshot therefore erased the

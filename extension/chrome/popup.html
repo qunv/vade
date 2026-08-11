@@ -12,109 +12,72 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">V</div>
-        <div><h1>vade</h1><p>Words worth remembering.</p></div>
+        <div><h1>vade</h1><p>Save it now. Remember it later.</p></div>
       </div>
       <div class="top-actions">
-        <button id="open-app" type="button" class="header-icon" title="Open learning app" aria-label="Open learning app"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#external"></use></svg></button>
-        <button id="open-settings" type="button" class="header-icon" title="Settings" aria-label="Open settings"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#settings"></use></svg></button>
-        <span id="auth-state" class="status-pill"><span class="status-dot"></span><span id="auth-state-text">Signed out</span></span>
+        <button id="open-app" type="button" class="header-icon" title="Open Today" aria-label="Open Vade Today"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#external"></use></svg></button>
+        <button id="open-settings" type="button" class="header-icon" title="Browser settings" aria-label="Open browser settings"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#settings"></use></svg></button>
       </div>
     </header>
 
     <section id="signin-section" class="auth-card">
       <div class="section-heading">
         <span class="eyebrow">Welcome back</span>
-        <h2>Continue learning</h2>
-        <p>Sign in to save vocabulary and keep review schedules synced.</p>
+        <h2>Save words while you read.</h2>
+        <p>Sign in once, then capture vocabulary without breaking your reading flow.</p>
       </div>
       <form id="signin-form" class="stack-form">
-        <label>Email<input id="email" type="email" autocomplete="username" placeholder="you@example.com" required></label>
-        <label>Password<input id="password" type="password" autocomplete="current-password" placeholder="Your password" required></label>
+        <label>Email<input id="email" type="email" autocomplete="username" required></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
         <button type="submit" class="primary-button">Sign in</button>
       </form>
     </section>
 
     <section id="signed-in-section" hidden>
-      <div class="welcome-row">
-        <div>
-          <span class="eyebrow">Quick capture</span>
-          <h2 id="welcome-title">Save what matters</h2>
-          <p id="user-label" class="muted"></p>
-        </div>
+      <div class="capture-intro">
+        <div><span class="eyebrow">Quick capture</span><h2>What is worth remembering?</h2></div>
         <button id="signout" type="button" class="icon-button" title="Sign out" aria-label="Sign out"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#logout"></use></svg></button>
       </div>
 
-      <nav class="quick-grid" aria-label="Quick actions">
-        <button id="focus-save" type="button" class="quick-card primary-card">
-          <svg class="ui-icon" aria-hidden="true"><use href="icons.svg#plus"></use></svg>
-          <span><strong>Capture</strong><small>Add a word</small></span>
-        </button>
-        <button id="open-review" type="button" class="quick-card">
-          <svg class="ui-icon" aria-hidden="true"><use href="icons.svg#review"></use></svg>
-          <span><strong>Review</strong><small>Study due cards</small></span>
-        </button>
-        <button id="open-words" type="button" class="quick-card">
-          <svg class="ui-icon" aria-hidden="true"><use href="icons.svg#library"></use></svg>
-          <span><strong>Library</strong><small id="saved-count">Loading…</small></span>
-        </button>
-      </nav>
-
       <section class="save-card" aria-labelledby="save-title">
-        <div class="section-heading compact"><span class="eyebrow">New vocabulary</span><h3 id="save-title">Save a word or phrase</h3></div>
         <form id="capture-form" class="stack-form">
-          <label>Word or phrase<textarea id="capture-text" rows="2" maxlength="1024" placeholder="e.g. resilient" required></textarea></label>
+          <label id="save-title">Word or phrase<textarea id="capture-text" rows="2" maxlength="1024" placeholder="e.g. resilient" required autofocus></textarea></label>
           <details class="capture-extras">
             <summary><span>Add meaning or note</span><small>Optional</small><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary>
             <div class="capture-extra-fields">
-              <label>Meaning<textarea id="custom-meaning" rows="2" maxlength="8192" placeholder="e.g. able to recover quickly"></textarea></label>
-              <label>Personal note<textarea id="personal-note" rows="2" maxlength="8192" placeholder="A memory hook, example, or nuance"></textarea></label>
+              <label>Personal meaning<textarea id="custom-meaning" rows="2" maxlength="8192" placeholder="How you understand it"></textarea></label>
+              <label>Memory note<textarea id="personal-note" rows="2" maxlength="8192" placeholder="A hook, example, or nuance"></textarea></label>
             </div>
           </details>
           <button type="submit" class="primary-button">Save word</button>
         </form>
-        <p class="hint"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#info"></use></svg><span>Highlight text on a page and use “Save … to vade” for faster capture.</span></p>
+        <p class="hint"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#info"></use></svg><span>Tip: highlight text on a page for an even faster one-click save.</span></p>
       </section>
 
-      <section id="words-panel" class="words-card" aria-labelledby="words-title" hidden>
-        <div class="words-header">
-          <div><span class="eyebrow">Library</span><h3 id="words-title">Saved words</h3></div>
-          <button id="back-to-save" type="button" class="text-button"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#plus"></use></svg>Add word</button>
-        </div>
-        <label class="search-box" aria-label="Search saved words"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#search"></use></svg><input id="words-search" type="search" placeholder="Search word or meaning"></label>
-        <div class="filter-chips" role="group" aria-label="Filter saved words">
-          <button type="button" class="filter-chip active" data-filter="all">All</button>
-          <button type="button" class="filter-chip" data-filter="due">Due</button>
-          <button type="button" class="filter-chip" data-filter="recent">Recent</button>
-        </div>
-        <div id="words-list" class="words-list" aria-live="polite"></div>
-        <div id="words-empty" class="empty-state" hidden>
-          <div class="empty-icon">Aa</div>
-          <strong>No words found</strong>
-          <span>Save a word or try a different search.</span>
-        </div>
-      </section>
+      <nav class="popup-shortcuts" aria-label="Continue in Vade">
+        <button id="open-review" type="button" class="shortcut-button"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#review"></use></svg><span><strong>Study</strong><small>Review what is ready</small></span></button>
+        <button id="open-words" type="button" class="shortcut-button"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#library"></use></svg><span><strong>Library</strong><small>Find saved words</small></span></button>
+      </nav>
     </section>
 
     <section id="settings-panel" class="settings-card settings-view" hidden>
       <div class="settings-header">
-        <div><span class="eyebrow">Preferences</span><h2>Browser settings</h2><p>Connection, language and capture privacy for this browser.</p></div>
+        <div><span class="eyebrow">Browser</span><h2>Capture settings</h2><p>Connection and source-data choices for this browser.</p></div>
         <button id="close-settings" type="button" class="text-button">Done</button>
       </div>
       <form id="settings-form" class="stack-form settings-form">
-        <label>API URL<input id="api-base-url" type="url" placeholder="http://localhost:18081" required></label>
-        <div class="two-col">
-          <label>Learning language<input id="source-language" maxlength="35" placeholder="en" required></label>
-          <label>Meaning language<input id="translation-language" maxlength="35" placeholder="vi" required></label>
-        </div>
-        <fieldset class="privacy-options"><legend>Smart Capture</legend><label><input id="smart-capture-enabled" type="checkbox"><span><strong>Selection bubble</strong><small>Show vade after highlighting text. HTTPS permission is requested only when enabled.</small></span></label></fieldset>
-        <fieldset class="privacy-options"><legend>Capture privacy</legend><label><input id="save-page-url" type="checkbox"><span><strong>Save page URL</strong><small>Keep the source link with web captures.</small></span></label><label><input id="save-page-title" type="checkbox"><span><strong>Save page title</strong><small>Keep the source page title.</small></span></label><label><input id="save-context" type="checkbox"><span><strong>Save surrounding context</strong><small>Read and store nearby text and selection offsets.</small></span></label></fieldset>
+        <details class="settings-advanced" open>
+          <summary>Connection & language</summary>
+          <div class="settings-advanced-body"><label>API URL<input id="api-base-url" type="url" placeholder="http://localhost:18081" required></label><div class="two-col"><label>Learning language<input id="source-language" maxlength="35" placeholder="en" required></label><label>Meaning language<input id="translation-language" maxlength="35" placeholder="vi" required></label></div></div>
+        </details>
+        <fieldset class="privacy-options"><legend>Smart Capture</legend><label><input id="smart-capture-enabled" type="checkbox"><span><strong>Selection bubble</strong><small>Show Vade after highlighting text.</small></span></label></fieldset>
+        <details class="settings-advanced"><summary>Capture privacy</summary><div class="settings-advanced-body"><fieldset class="privacy-options plain-fieldset"><label><input id="save-page-url" type="checkbox"><span><strong>Save page URL</strong><small>Keep the source link with web captures.</small></span></label><label><input id="save-page-title" type="checkbox"><span><strong>Save page title</strong><small>Keep the source page title.</small></span></label><label><input id="save-context" type="checkbox"><span><strong>Save surrounding context</strong><small>Store nearby text and selection offsets.</small></span></label></fieldset></div></details>
         <button type="submit" class="primary-button">Save settings</button>
       </form>
-      <div class="settings-note"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#info"></use></svg><p>Authentication stays in Chrome session storage. Settings and the local capture queue persist on this device.</p></div>
     </section>
 
     <footer class="sync-bar">
-      <div class="sync-state"><span class="sync-dot"></span><span id="queue-status">0 pending · 0 failed</span></div>
+      <div class="sync-state"><span class="sync-dot"></span><span id="queue-status">Checking sync…</span></div>
       <button id="retry-sync" type="button" class="text-button">Sync now</button>
     </footer>
     <p id="message" class="toast" role="status" aria-live="polite"></p>

@@ -18,11 +18,12 @@
       <nav class="nav" aria-label="Primary navigation">
         <a href="#/home" data-route="home"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#home"></use></svg><span>Today</span></a>
         <a href="#/library" data-route="library"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#library"></use></svg><span>Library</span></a>
-        <a href="#/review" data-route="review"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#review"></use></svg><span>Review</span></a>
         <a href="#/progress" data-route="progress"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#progress"></use></svg><span>Progress</span></a>
-        <a href="#/settings" data-route="settings"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#settings"></use></svg><span>Settings</span></a>
       </nav>
-      <div id="sidebar-sync" class="sidebar-note"><span class="sidebar-status-dot" aria-hidden="true"></span>Ready</div>
+      <div class="sidebar-utility">
+        <a class="utility-link" href="#/settings" data-route="settings" aria-label="Settings"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#settings"></use></svg><span>Settings</span></a>
+        <div id="sidebar-sync" class="sidebar-note"><span class="sidebar-status-dot" aria-hidden="true"></span>Ready</div>
+      </div>
     </aside>
     <main class="main-shell">
       <div id="view" tabindex="-1" aria-live="polite"></div>
