@@ -53,6 +53,10 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:36px; letter-spac
 .badge.pending { color:var(--warning); background:#fff3df; } .badge.ready { color:var(--success); background:#eaf9f2; }
 .empty { display:grid; justify-items:center; gap:8px; padding:54px 24px; text-align:center; }
 .empty-icon { display:grid; place-items:center; width:56px; height:56px; border-radius:18px; color:var(--primary); background:var(--primary-soft); font-weight:850; }
+.error-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:8px; }
+.error-details { width:min(520px,100%); margin-top:8px; color:var(--subtle); text-align:left; font-size:10px; }
+.error-details summary { min-height:44px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-weight:700; }
+.error-details code { display:block; padding:10px 12px; border-radius:10px; background:var(--surface-2); color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; }
 .detail-top { display:flex; align-items:flex-start; gap:16px; margin-bottom:18px; }
 .back { flex:0 0 auto; }
 .detail-title { flex:1; } .detail-title h1 { margin-bottom:5px; font-size:40px; overflow-wrap:anywhere; }

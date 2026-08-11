@@ -40,7 +40,7 @@ input:focus,textarea:focus { border-color:var(--primary); background:var(--surfa
 .quick-card span:last-child { display:grid; gap:1px; min-width:0; } .quick-card strong { font-size:11px; } .quick-card small { color:var(--muted); font-size:9px; line-height:1.25; }
 .save-card { padding:16px; } .hint { display:flex; align-items:flex-start; gap:7px; margin:12px 1px 0; color:var(--subtle); font-size:9.5px; line-height:1.45; }
 .capture-extras { border:1px solid var(--border); border-radius:11px; background:var(--color-surface-subtle); }
-.capture-extras summary { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:7px; min-height:42px; padding:9px 11px; cursor:pointer; list-style:none; color:var(--text); font-size:10.5px; font-weight:720; }
+.capture-extras summary { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:7px; min-height:44px; padding:9px 11px; cursor:pointer; list-style:none; color:var(--text); font-size:10.5px; font-weight:720; }
 .capture-extras summary::-webkit-details-marker { display:none; }
 .capture-extras summary small { color:var(--subtle); font-size:8.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
 .capture-extras summary .ui-icon { color:var(--subtle); transition:transform var(--motion-fast) ease; }

@@ -7,7 +7,7 @@ import { formatDueRelative, formatReviewDate, formatReviewInterval, ratingLabel 
 const view = document.getElementById("view");
 const toast = document.getElementById("toast");
 let toastTimer = null;
-let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [] };
+let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [], scrollY: 0 };
 let librarySearchTimer = null;
 
 window.addEventListener("hashchange", () => void render().then(() => view.focus({ preventScroll: true })));
@@ -66,14 +66,18 @@ function renderSignIn() {
     </section>`;
   document.getElementById("app-signin").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    try {
-      await send("auth.signin", { email: data.get("email"), password: data.get("password") });
-      showToast("Signed in", "success");
-      await render();
-    } catch (error) {
-      showToast(error.message || String(error), "error");
-    }
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const submit = form.querySelector('button[type="submit"]');
+    await withBusyButton(submit, "Signing in…", async () => {
+      try {
+        await send("auth.signin", { email: data.get("email"), password: data.get("password") });
+        showToast("Signed in", "success");
+        await render();
+      } catch (error) {
+        showToast(error.message || String(error), "error");
+      }
+    });
   });
 }
 
@@ -115,19 +119,22 @@ async function renderLibrary() {
   sort.value = libraryState.sort;
   input.addEventListener("input", () => {
     libraryState.query = input.value;
+    libraryState.scrollY = 0;
     clearTimeout(librarySearchTimer);
     librarySearchTimer = setTimeout(() => void refreshLibraryRows(), 220);
   });
-  sort.addEventListener("change", () => { libraryState.sort = sort.value; void refreshLibraryRows(); });
+  sort.addEventListener("change", () => { libraryState.sort = sort.value; libraryState.scrollY = 0; void refreshLibraryRows(); });
   document.getElementById("library-more").addEventListener("click", () => void refreshLibraryRows({ append: true }));
   for (const chip of document.querySelectorAll("[data-library-filter]")) {
     chip.addEventListener("click", () => {
       libraryState.filter = chip.dataset.libraryFilter || "all";
+      libraryState.scrollY = 0;
       for (const candidate of document.querySelectorAll("[data-library-filter]")) candidate.classList.toggle("active", candidate === chip);
       void refreshLibraryRows();
     });
   }
   await refreshLibraryRows();
+  if (libraryState.scrollY > 0) requestAnimationFrame(() => window.scrollTo({ top: libraryState.scrollY, behavior: "auto" }));
 }
 
 async function refreshLibraryRows({ append = false } = {}) {
@@ -180,6 +187,7 @@ function renderRows(items) {
     document.getElementById("library-clear-filters")?.addEventListener("click", () => {
       libraryState.query = "";
       libraryState.filter = "all";
+      libraryState.scrollY = 0;
       void renderLibrary();
     });
     return;
@@ -238,19 +246,23 @@ async function renderDetail(id) {
     </div>`;
   document.getElementById("detail-back").addEventListener("click", () => { location.hash = returnTo; });
   document.getElementById("detail-speak").addEventListener("click", () => speakText(item.display_text, item.language));
-  document.getElementById("detail-favorite").addEventListener("click", () => void updateDetailMetadata(detail, { favorite: !detail.favorite }, "Favorite updated"));
+  const favoriteButton = document.getElementById("detail-favorite");
+  favoriteButton.addEventListener("click", () => void withBusyButton(favoriteButton, "", () => updateDetailMetadata(detail, { favorite: !detail.favorite }, "Favorite updated")));
   document.getElementById("memory-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    void updateDetailMetadata(detail, { custom_meaning: document.getElementById("detail-custom-meaning").value, personal_note: document.getElementById("detail-personal-note").value, tags: parseTags(document.getElementById("detail-tags").value) }, "Memory saved");
+    const submit = event.currentTarget.querySelector('button[type="submit"]');
+    void withBusyButton(submit, "Saving…", () => updateDetailMetadata(detail, { custom_meaning: document.getElementById("detail-custom-meaning").value, personal_note: document.getElementById("detail-personal-note").value, tags: parseTags(document.getElementById("detail-tags").value) }, "Memory saved"));
   });
-  document.getElementById("archive-word").addEventListener("click", () => void updateDetailMetadata(detail, { status: detail.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED" }, detail.status === "ARCHIVED" ? "Word restored" : "Word archived"));
+  const archiveButton = document.getElementById("archive-word");
+  archiveButton.addEventListener("click", () => void withBusyButton(archiveButton, detail.status === "ARCHIVED" ? "Restoring…" : "Archiving…", () => updateDetailMetadata(detail, { status: detail.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED" }, detail.status === "ARCHIVED" ? "Word restored" : "Word archived")));
   renderMeanings(detail);
   renderContexts(detail.contexts || []);
   renderEnrichment(detail);
   renderPractice(detail, learningPreferences || {});
   renderLearningCards(detail);
   renderReviewHistory(detail);
-  document.getElementById("save-meanings").addEventListener("click", () => void saveMeaningSelection(id, detail));
+  const meaningsButton = document.getElementById("save-meanings");
+  meaningsButton.addEventListener("click", () => void withBusyButton(meaningsButton, "Saving…", () => saveMeaningSelection(id, detail)));
 }
 
 function learningOverviewHTML(detail) {
@@ -526,14 +538,31 @@ async function saveMeaningSelection(id) {
 
 function openDetail(id) {
   const returnTo = safeReturnRoute(location.hash, "#/library");
+  if (returnTo === "#/library") libraryState.scrollY = window.scrollY;
   sessionStorage.setItem("vade.detail.returnTo", returnTo);
   history.pushState({ returnTo }, "", `#/library/${encodeURIComponent(id)}`);
   void render();
 }
 
 function renderError(error) {
-  view.innerHTML = `<section class="card empty"><div class="empty-icon">!</div><strong>Could not load this view</strong><span class="muted"></span><a class="primary" href="#/home">Back home</a></section>`;
-  view.querySelector(".muted").textContent = error?.message || String(error);
+  view.innerHTML = `<section class="card empty error-state"><div class="empty-icon">!</div><strong>Could not load this view</strong><span class="muted">Your data is still safe. Try loading this screen again.</span><div class="error-actions"><button id="retry-view" class="primary" type="button">Try again</button><a class="secondary" href="#/home">Back home</a></div><details class="error-details"><summary>Technical details</summary><code></code></details></section>`;
+  view.querySelector(".error-details code").textContent = error?.message || String(error);
+  document.getElementById("retry-view").addEventListener("click", () => void render());
+}
+
+async function withBusyButton(button, pendingText, action) {
+  if (!button || button.disabled) return;
+  const originalHTML = button.innerHTML;
+  button.disabled = true;
+  if (pendingText) button.textContent = pendingText;
+  try {
+    return await action();
+  } finally {
+    if (button.isConnected) {
+      button.disabled = false;
+      button.innerHTML = originalHTML;
+    }
+  }
 }
 
 function setActiveNav(name) {
