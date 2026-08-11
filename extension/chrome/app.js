@@ -10,7 +10,8 @@ let toastTimer = null;
 let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [] };
 let librarySearchTimer = null;
 
-window.addEventListener("hashchange", () => void render());
+window.addEventListener("hashchange", () => void render().then(() => view.focus({ preventScroll: true })));
+document.getElementById("skip-to-content")?.addEventListener("click", () => view.focus());
 if (!location.hash) location.hash = "#/home";
 await render();
 
@@ -68,13 +69,14 @@ async function renderHome() {
   const recent = Array.isArray(home?.recent) ? home.recent : [];
   const due = Number(home?.due_count || 0);
   const newAvailable = Number(home?.new_available || 0);
+  const queueTitle = due ? `${due} ${due === 1 ? "review" : "reviews"} ready now` : newAvailable ? `${newAvailable} new ${newAvailable === 1 ? "word" : "words"} ready to learn` : "You're caught up for now";
   view.innerHTML = `
-    <header class="page-head"><div><span class="eyebrow">Today</span><h1>Your learning space</h1><p class="muted">Capture freely. Learn a small number of new words, then let FSRS bring them back at the right time.</p></div></header>
+    <header class="page-head"><div><span class="eyebrow">Today</span><h1>Keep learning, one useful word at a time.</h1><p class="muted">Capture freely. Vade keeps new words separate from scheduled reviews, then lets FSRS bring learned cards back when memory needs them.</p></div></header>
     <div class="home-grid">
-      <section class="card hero"><span class="eyebrow">Study queue</span><h2>${due} reviews due · ${newAvailable} new available</h2><p class="muted">Saved words stay in your Inbox until you explicitly study them. New words never trigger due notifications by themselves.</p><div class="hero-actions"><a class="primary" href="#/review">${due || newAvailable ? "Start study" : "Check study queue"}</a><a class="secondary" href="#/library">Open Library</a></div></section>
-      <section class="card stat-card"><span class="eyebrow">Daily new words</span><span class="stat-number">${home?.introduced_today || 0}/${home?.preferences?.new_cards_per_day || 0}</span><p class="muted">introduced today · timezone ${escapeText(home?.timezone || "UTC")}</p></section>
+      <section class="card hero"><span class="eyebrow">Study queue</span><h2>${queueTitle}</h2><p class="muted">Start with due reviews, then introduce new words within your daily limit. Inbox words stay quiet until you choose to study them.</p><div class="study-metrics"><div class="study-metric"><strong>${due}</strong><span>Due now</span></div><div class="study-metric"><strong>${newAvailable}</strong><span>New available</span></div></div><div class="hero-actions"><a class="primary" href="#/review">${due || newAvailable ? "Start study" : "Check queue"}</a><a class="secondary" href="#/library">Browse library</a></div></section>
+      <section class="card stat-card"><span class="eyebrow">Daily pace</span><span class="stat-number">${home?.introduced_today || 0}/${home?.preferences?.new_cards_per_day || 0}</span><p class="muted">new words introduced today<br>Timezone · ${escapeText(home?.timezone || "UTC")}</p></section>
     </div>
-    <section style="margin-top:18px"><div class="page-head"><div><span class="eyebrow">Recent</span><h2>Recently saved</h2></div></div><div id="home-recent" class="word-list"></div></section>`;
+    <section class="recent-section"><div class="page-head compact-head"><div><span class="eyebrow">Recent</span><h2>Recently saved</h2></div><a class="ghost" href="#/library">View all</a></div><div id="home-recent" class="word-list"></div></section>`;
   const target = document.getElementById("home-recent");
   if (recent.length) target.replaceChildren(...recent.map(buildWordRow));
   else target.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>No saved vocabulary yet</strong><span class="muted">Use the popup or browser selection menu to capture a useful word.</span></section>`;
@@ -159,7 +161,7 @@ function buildWordRow(item) {
   const meaning = item.custom_meaning || item.primary_meaning || (status.includes("failed") ? "Meaning unavailable — open to retry" : "Finding Vietnamese meaning…");
   const learning = item.learning_state || "NEW";
   const tags = Array.isArray(item.tags) ? item.tags : [];
-  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span><span class="favorite-mark" aria-label="Favorite">${item.favorite ? "★" : ""}</span></span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span><span>${escapeText(statusLabel(learning))}</span>${tags.slice(0, 3).map((tag) => `<span class="tag-chip">${escapeText(tag)}</span>`).join("")}</span></span><span class="badge ${status === "ready" || status === "partial" ? "ready" : "pending"}">${escapeText(statusLabel(item.enrichment_status))}</span>`;
+  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span>${item.favorite ? `<span class="favorite-mark" aria-label="Favorite">${iconMarkup("star", "sm")}</span>` : ""}</span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span><span>${escapeText(statusLabel(learning))}</span>${tags.slice(0, 3).map((tag) => `<span class="tag-chip">${escapeText(tag)}</span>`).join("")}</span></span><span class="badge ${status === "ready" || status === "partial" ? "ready" : "pending"}">${escapeText(statusLabel(item.enrichment_status))}</span>`;
   button.querySelector(".word-title").textContent = item.display_text || "Vocabulary";
   button.querySelector(".phonetic").textContent = item.phonetic || "";
   button.querySelector(".word-meaning").textContent = meaning;
@@ -177,7 +179,7 @@ async function renderDetail(id) {
   const phonetic = pronunciation?.phonetic || "";
   const returnTo = safeReturnRoute(history.state?.returnTo || sessionStorage.getItem("vade.detail.returnTo"));
   view.innerHTML = `
-    <div class="detail-top"><button id="detail-back" class="icon-button back" aria-label="Back">←</button><div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><div class="detail-heading-row"><h1>${escapeText(item.display_text || "Vocabulary")}</h1><button id="detail-favorite" class="favorite-button${detail.favorite ? " active" : ""}" type="button" aria-label="${detail.favorite ? "Remove favorite" : "Add favorite"}">${detail.favorite ? "★" : "☆"}</button></div><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">🔊 Pronounce</button>${detail.status === "ARCHIVED" ? '<span class="badge archived">Archived</span>' : ""}</div></div></div>
+    <div class="detail-top"><button id="detail-back" class="icon-button back" aria-label="Back">${iconMarkup("arrow-left")}</button><div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><div class="detail-heading-row"><h1>${escapeText(item.display_text || "Vocabulary")}</h1><button id="detail-favorite" class="favorite-button${detail.favorite ? " active" : ""}" type="button" aria-label="${detail.favorite ? "Remove favorite" : "Add favorite"}">${iconMarkup("star")}</button></div><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">${iconMarkup("volume", "sm")}<span>Pronounce</span></button>${detail.status === "ARCHIVED" ? '<span class="badge archived">Archived</span>' : ""}</div></div></div>
     <div class="detail-grid">
       <div class="stack">
         <section class="card section-card"><h2>Meanings</h2><div id="meaning-list"></div><div class="section-actions"><button id="save-meanings" class="primary" type="button">Save selected meanings</button></div></section>
@@ -394,7 +396,7 @@ function runPracticeMode(mode, detail) {
     return;
   }
   if (mode === "listening") {
-    stage.innerHTML = `<span class="eyebrow">Listen first</span><p class="muted">Play the pronunciation, recall the spelling and meaning, then reveal.</p><div class="practice-actions"><button id="practice-play" class="primary" type="button">🔊 Play</button><button id="practice-reveal" class="secondary" type="button">Reveal</button></div><div id="practice-answer" class="practice-answer" hidden><strong>${escapeText(item.display_text || "")}</strong><span>${escapeText(meaning)}</span></div>`;
+    stage.innerHTML = `<span class="eyebrow">Listen first</span><p class="muted">Play the pronunciation, recall the spelling and meaning, then reveal.</p><div class="practice-actions"><button id="practice-play" class="primary" type="button">${iconMarkup("volume", "sm")}<span>Play</span></button><button id="practice-reveal" class="secondary" type="button">Reveal</button></div><div id="practice-answer" class="practice-answer" hidden><strong>${escapeText(item.display_text || "")}</strong><span>${escapeText(meaning)}</span></div>`;
     document.getElementById("practice-play").addEventListener("click", () => speakText(item.display_text, item.language));
     document.getElementById("practice-reveal").addEventListener("click", () => { document.getElementById("practice-answer").hidden = false; });
     speakText(item.display_text, item.language);
@@ -492,6 +494,11 @@ function formatDate(value) {
 
 function escapeText(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+
+function iconMarkup(name, size = "") {
+  const sizeClass = size ? ` ${size}` : "";
+  return `<svg class="ui-icon${sizeClass}" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
 }
 
 function showToast(message, kind = "") {

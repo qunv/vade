@@ -138,7 +138,7 @@ async function refreshAuthUI() {
   $("auth-state-text").textContent = status.authenticated ? "Signed in" : "Signed out";
   const user = status.user;
   $("user-label").textContent = user?.display_name || user?.email || user?.id || "Authenticated";
-  $("welcome-title").textContent = status.authenticated ? "Keep the streak going" : "Ready for a new word?";
+  $("welcome-title").textContent = status.authenticated ? "Save what matters" : "Ready for a new word?";
   return status;
 }
 

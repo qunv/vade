@@ -4,23 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>vade Learning</title>
+  <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
+  <button id="skip-to-content" class="skip-link" type="button">Skip to learning content</button>
   <div class="app-layout">
     <aside class="sidebar">
-      <a class="brand" href="#/home" aria-label="vade home"><span class="brand-mark">V</span><span><strong>vade</strong><small>Words that stick</small></span></a>
+      <a class="brand" href="#/home" aria-label="vade today">
+        <span class="brand-mark">V</span>
+        <span><strong>vade</strong><small>Words that stick</small></span>
+      </a>
       <nav class="nav" aria-label="Primary navigation">
-        <a href="#/home" data-route="home">⌂ <span>Home</span></a>
-        <a href="#/library" data-route="library">Aa <span>Library</span></a>
-        <a href="#/review" data-route="review">↻ <span>Review</span></a>
-        <a href="#/progress" data-route="progress">◫ <span>Progress</span></a>
-        <a href="#/settings" data-route="settings">⚙ <span>Settings</span></a>
+        <a href="#/home" data-route="home"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#home"></use></svg><span>Today</span></a>
+        <a href="#/library" data-route="library"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#library"></use></svg><span>Library</span></a>
+        <a href="#/review" data-route="review"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#review"></use></svg><span>Review</span></a>
+        <a href="#/progress" data-route="progress"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#progress"></use></svg><span>Progress</span></a>
+        <a href="#/settings" data-route="settings"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#settings"></use></svg><span>Settings</span></a>
       </nav>
-      <div id="sidebar-sync" class="sidebar-note">Ready</div>
+      <div id="sidebar-sync" class="sidebar-note"><span class="sidebar-status-dot" aria-hidden="true"></span>Ready</div>
     </aside>
     <main class="main-shell">
-      <div id="view" aria-live="polite"></div>
+      <div id="view" tabindex="-1" aria-live="polite"></div>
     </main>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

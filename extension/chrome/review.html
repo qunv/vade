@@ -4,35 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>vade Study</title>
+  <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="review.css">
 </head>
 <body>
   <main class="review-shell">
     <header class="review-topbar">
-      <button id="back-home" class="brand brand-button" type="button" aria-label="Back to vade home">
+      <button id="back-home" class="brand brand-button" type="button" aria-label="Back to vade today">
         <div class="brand-mark" aria-hidden="true">V</div>
         <div><p class="brand-name">vade</p><p class="brand-subtitle">Focused study</p></div>
       </button>
       <div class="session-state"><span id="progress">—</span><span id="status" class="status-pill">Loading…</span></div>
     </header>
 
-    <div id="progress-track" class="progress-track"><span id="progress-bar"></span></div>
+    <div id="progress-track" class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
 
     <section id="empty" class="empty-card" hidden>
-      <div class="empty-check" aria-hidden="true">✓</div>
+      <div class="empty-check" aria-hidden="true"><svg class="ui-icon lg"><use href="icons.svg#check"></use></svg></div>
       <span class="eyebrow">All caught up</span>
       <h1>Nothing to study now</h1>
       <p id="empty-message">Your next review has not arrived yet and today's new-word quota is complete.</p>
-      <div class="summary-actions"><button id="sync" type="button" class="secondary-button">Check again</button><button id="empty-home" type="button" class="primary-button">Back home</button></div>
+      <div class="summary-actions"><button id="sync" type="button" class="secondary-button">Check again</button><button id="empty-home" type="button" class="primary-button">Back to today</button></div>
     </section>
 
     <section id="summary" class="empty-card summary-card" hidden>
-      <div class="empty-check" aria-hidden="true">✓</div>
+      <div class="empty-check" aria-hidden="true"><svg class="ui-icon lg"><use href="icons.svg#check"></use></svg></div>
       <span class="eyebrow">Session complete</span>
-      <h1>Nice work</h1>
+      <h1>Session complete</h1>
       <p id="summary-copy"></p>
       <div id="summary-stats" class="summary-grid"></div>
-      <div class="summary-actions"><button id="study-more" type="button" class="secondary-button">Study more</button><button id="summary-home" type="button" class="primary-button">Back home</button></div>
+      <div class="summary-actions"><button id="study-more" type="button" class="secondary-button">Study more</button><button id="summary-home" type="button" class="primary-button">Back to today</button></div>
     </section>
 
     <section id="review-card" class="review-card" hidden>
@@ -46,7 +47,7 @@
 
       <div class="prompt-zone">
         <h1 id="prompt"></h1>
-        <div class="pronunciation-row"><span id="phonetic"></span><button id="speak" type="button" class="speak-button" aria-label="Play pronunciation">🔊</button></div>
+        <div class="pronunciation-row"><span id="phonetic"></span><button id="speak" type="button" class="speak-button" aria-label="Play pronunciation"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#volume"></use></svg></button></div>
         <p id="hint-copy" class="context hint-copy" hidden></p>
       </div>
 
@@ -70,12 +71,12 @@
           <button type="button" class="rating good" data-rating="3"><span class="rating-copy"><strong>Good</strong><small data-preview="3">—</small></span><kbd>3</kbd></button>
           <button type="button" class="rating easy" data-rating="4"><span class="rating-copy"><strong>Easy</strong><small data-preview="4">—</small></span><kbd>4</kbd></button>
         </div>
-        <p class="server-note">Intervals are previewed by the server's FSRS scheduler.</p>
+        <p class="server-note">Previewed intervals come from the server's FSRS scheduler.</p>
       </div>
     </section>
 
     <p id="message" class="toast" role="status" aria-live="polite"></p>
-    <footer class="review-footer"><span>Space reveal · H hint · P pronounce · Esc home</span><span>Server-authoritative FSRS</span></footer>
+    <footer class="review-footer"><span>Space reveal · H hint · P pronounce · Esc home</span><span>FSRS schedule from server</span></footer>
   </main>
   <script type="module" src="review.js"></script>
 </body>

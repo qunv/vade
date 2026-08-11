@@ -91,7 +91,7 @@
     const term = element("strong", "term", snapshot.text);
     const meta = element("div", "meta");
     copy.append(term, meta);
-    const listen = button("🔊", "icon", "Listen");
+    const listen = button("Listen", "icon", "Listen");
     listen.addEventListener("click", () => speak(snapshot.text));
     header.append(copy, listen);
 
@@ -174,7 +174,7 @@
     const style = document.createElement("style");
     style.textContent = `
       :host{all:initial}.shell{box-sizing:border-box;display:grid;gap:10px;width:100%;padding:13px;border:1px solid rgba(132,140,160,.24);border-radius:15px;background:rgba(255,255,255,.98);color:#172033;box-shadow:0 18px 50px rgba(25,32,50,.22);backdrop-filter:blur(18px)}
-      .header{display:flex;align-items:flex-start;gap:10px}.copy{min-width:0;flex:1;display:grid;gap:3px}.term{overflow-wrap:anywhere;font-size:16px;line-height:1.2;letter-spacing:-.02em}.meta{color:#697487;font-size:10px;line-height:1.35}.meaning{color:#4f5b6f;font-size:11px;line-height:1.45}.actions{display:flex;justify-content:flex-end;gap:7px}button{min-height:32px;border-radius:9px;padding:6px 10px;border:1px solid #e2e6ee;background:#fff;color:#273248;font:700 10px inherit;cursor:pointer}button.primary{border-color:#635bff;background:#635bff;color:#fff}button.saved{border-color:#ccebdc;background:#eaf9f2;color:#16855b}button.icon{min-width:32px;padding:5px}button:disabled{cursor:default;opacity:.78}button:focus-visible{outline:3px solid rgba(99,91,255,.22);outline-offset:1px}
+      .header{display:flex;align-items:flex-start;gap:10px}.copy{min-width:0;flex:1;display:grid;gap:3px}.term{overflow-wrap:anywhere;font-size:16px;line-height:1.2;letter-spacing:-.02em}.meta{color:#697487;font-size:10px;line-height:1.35}.meaning{color:#4f5b6f;font-size:11px;line-height:1.45}.actions{display:flex;justify-content:flex-end;gap:7px}button{min-height:44px;border-radius:10px;padding:8px 12px;border:1px solid #e2e6ee;background:#fff;color:#273248;font:700 10px inherit;cursor:pointer}button.primary{border-color:#4f46e5;background:#4f46e5;color:#fff}button.saved{border-color:#ccebdc;background:#eaf9f2;color:#16855b}button.icon{min-width:52px;padding:7px 10px}button:disabled{cursor:default;opacity:.78}button:focus-visible{outline:3px solid rgba(99,91,255,.22);outline-offset:1px}
       @media(prefers-color-scheme:dark){.shell{border-color:#343b49;background:rgba(23,26,34,.98);color:#f1f3f8;box-shadow:0 18px 50px rgba(0,0,0,.38)}.meta,.meaning{color:#a8b0c0}button{border-color:#363d4a;background:#1c2029;color:#eef1f7}button.primary{border-color:#756eff;background:#635bff}.saved{background:#152820!important;color:#8dddbb!important;border-color:#235f49!important}}
       @media(prefers-reduced-motion:reduce){*{transition:none!important}}
     `;

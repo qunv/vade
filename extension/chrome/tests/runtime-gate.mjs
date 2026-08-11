@@ -63,6 +63,7 @@ try {
 
   const word = `ChromeGate${Date.now()}`;
   await popup.type("#capture-text", word);
+  await popup.click(".capture-extras summary");
   await popup.type("#custom-meaning", "runtime gate meaning");
   await popup.click("#capture-form button[type=submit]");
   await waitForOneOfMessages(popup, ["Vocabulary saved", "Saved locally; sync is pending"]);
