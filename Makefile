@@ -1,3 +1,5 @@
+-include .env.local
+
 DATABASE_URL ?= postgresql://vade:12345678@127.0.0.1:55432/vade?sslmode=disable
 
 tidy:
@@ -6,7 +8,7 @@ tidy:
 	cd src/public && go mod tidy
 
 run-public:
-	cd src/public && go run .
+	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run .
 
 db-up:
 	docker compose up -d postgres
@@ -15,13 +17,13 @@ db-down:
 	docker compose down
 
 db-init:
-	cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab
+	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab
 
 migrate-up:
-	cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab
+	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab
 
 migrate-baseline:
-	cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab -baseline
+	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab -baseline
 
 migrate-down:
 	@echo "migrate-down is intentionally disabled: production migrations are forward-only; use disposable DB tests for down scripts" >&2

@@ -86,6 +86,26 @@ func TestValidateProductionRequiresHTTPSEnrichmentEndpoints(t *testing.T) {
 	}
 }
 
+func TestApplyEnvReadsDatabaseURLAndLetsSpecificDBEnvWin(t *testing.T) {
+	cfg := validConfigForTest()
+	t.Setenv("DATABASE_URL", "postgresql://dbuser:dbpass@db.example.com:6432/my%20vocabs?sslmode=require")
+	t.Setenv("VADE_DB_HOST", "127.0.0.1")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.Datasource.Host != "127.0.0.1" || cfg.App.Datasource.Port != 6432 || cfg.App.Datasource.Database != "my vocabs" || cfg.App.Datasource.Username != "dbuser" || cfg.App.Datasource.Password != "dbpass" || cfg.App.Datasource.SSLMode != "require" {
+		t.Fatalf("datasource=%+v", cfg.App.Datasource)
+	}
+}
+
+func TestApplyEnvRejectsMalformedDatabaseURL(t *testing.T) {
+	cfg := validConfigForTest()
+	t.Setenv("DATABASE_URL", "mysql://user:pass@127.0.0.1/db")
+	if err := applyEnv(&cfg); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Fatalf("expected malformed DATABASE_URL error, got %v", err)
+	}
+}
+
 func TestApplyEnvReadsEnrichmentControls(t *testing.T) {
 	cfg := validConfigForTest()
 	applyConfigDefaults(&cfg)
@@ -103,7 +123,7 @@ func TestApplyEnvReadsEnrichmentControls(t *testing.T) {
 }
 
 func TestApplyEnvRejectsMalformedNumericConfiguration(t *testing.T) {
-	for _, key := range []string{"VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE", "VADE_ENRICH_TIMEOUT_MS", "VADE_ENRICH_CACHE_TTL_MINUTES", "VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "VADE_ENRICH_DICTIONARY_BASE_URL", "VADE_ENRICH_TRANSLATION_BASE_URL"} {
+	for _, key := range []string{"DATABASE_URL", "VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE", "VADE_ENRICH_TIMEOUT_MS", "VADE_ENRICH_CACHE_TTL_MINUTES", "VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "VADE_ENRICH_DICTIONARY_BASE_URL", "VADE_ENRICH_TRANSLATION_BASE_URL"} {
 		t.Setenv(key, "")
 	}
 	cfg := validConfigForTest()

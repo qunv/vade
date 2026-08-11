@@ -12,6 +12,8 @@ make db-init
 make run-public
 ```
 
+`make` loads an optional root `.env.local` (gitignored). Set `DATABASE_URL` there when using an existing PostgreSQL instance instead of the Docker default; `run-public`, `db-init`, and migration targets then use the same connection string. See `.env.local.example`.
+
 Defaults:
 
 - API: `http://localhost:18081`

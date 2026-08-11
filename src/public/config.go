@@ -107,6 +107,11 @@ func applyConfigDefaults(cfg *Config) {
 }
 
 func applyEnv(cfg *Config) error {
+	if v := strings.TrimSpace(os.Getenv("DATABASE_URL")); v != "" {
+		if err := applyDatabaseURL(cfg, v); err != nil {
+			return err
+		}
+	}
 	if v := strings.TrimSpace(os.Getenv("VADE_ENV")); v != "" {
 		cfg.App.Environment = strings.ToLower(v)
 	}
@@ -173,6 +178,46 @@ func applyEnv(cfg *Config) error {
 	if err := applyPositiveIntEnv("VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", &cfg.App.Enrichment.MaxRequestsPerMinute); err != nil {
 		return err
 	}
+	return nil
+}
+
+func applyDatabaseURL(cfg *Config, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Hostname() == "" {
+		return fmt.Errorf("invalid DATABASE_URL")
+	}
+	port := 5432
+	if rawPort := u.Port(); rawPort != "" {
+		port, err = strconv.Atoi(rawPort)
+		if err != nil || port < 1 || port > 65535 {
+			return fmt.Errorf("invalid DATABASE_URL port")
+		}
+	}
+	database := strings.TrimPrefix(u.EscapedPath(), "/")
+	if decoded, decodeErr := url.PathUnescape(database); decodeErr == nil {
+		database = decoded
+	} else {
+		return fmt.Errorf("invalid DATABASE_URL database")
+	}
+	username := ""
+	password := ""
+	if u.User != nil {
+		username = u.User.Username()
+		password, _ = u.User.Password()
+	}
+	if strings.TrimSpace(database) == "" || strings.TrimSpace(username) == "" {
+		return fmt.Errorf("invalid DATABASE_URL")
+	}
+	sslMode := strings.TrimSpace(u.Query().Get("sslmode"))
+	if sslMode == "" {
+		sslMode = "disable"
+	}
+	cfg.App.Datasource.Host = u.Hostname()
+	cfg.App.Datasource.Port = port
+	cfg.App.Datasource.Database = database
+	cfg.App.Datasource.Username = username
+	cfg.App.Datasource.Password = password
+	cfg.App.Datasource.SSLMode = strings.ToLower(sslMode)
 	return nil
 }
 
