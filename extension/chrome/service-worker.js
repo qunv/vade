@@ -89,8 +89,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 chrome.notifications.onClicked.addListener((notificationId) => {
   if (notificationId !== REVIEW_NOTIFICATION) return;
-  void chrome.notifications.clear(REVIEW_NOTIFICATION);
-  void openReviewPage();
+  void openNotificationReview().catch(() => openReviewPage());
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -118,7 +117,7 @@ async function handleMessage(message) {
     case "auth.signout":
       await signOut();
       await chrome.storage.local.remove(STORAGE.SMART_INDEX);
-      await chrome.storage.session.remove([STORAGE.ACTIVE_REVIEW_CARD, STORAGE.ACTIVE_STUDY_SESSION, STORAGE.LAST_STUDY_SUMMARY]);
+      await chrome.storage.session.remove([STORAGE.ACTIVE_REVIEW_CARD, STORAGE.NOTIFICATION_REVIEW_CARD, STORAGE.ACTIVE_STUDY_SESSION, STORAGE.LAST_STUDY_SUMMARY]);
       await chrome.alarms.clear(REVIEW_ALARM);
       await chrome.notifications.clear(REVIEW_NOTIFICATION);
       return {};
@@ -181,6 +180,8 @@ async function handleMessage(message) {
       return studySessions.summary();
     case "review.session.reset":
       return studySessions.reset();
+    case "review.notification.open":
+      return openNotificationReview();
     case "review.previews":
       return getReviewPreviews(message.cardId);
     case "review.answer":
@@ -365,7 +366,9 @@ async function answerReview(rating, durationMs, responseData = {}) {
   });
   await enqueueReview(submission);
   await chrome.notifications.clear(REVIEW_NOTIFICATION);
+  await chrome.storage.session.remove(STORAGE.NOTIFICATION_REVIEW_CARD);
   const outbox = await flushAllOutboxes();
+  const appliedReview = outbox.review.results?.find((item) => item.clientReviewId === submission.clientReviewId)?.result || null;
   const session = await studySessions.advance(rating, durationMs, responseData);
   if (session.completed && outbox.review.pending === 0) {
     try {
@@ -378,6 +381,7 @@ async function answerReview(rating, durationMs, responseData = {}) {
     queued: outbox.review.pending > 0,
     failed: outbox.review.failed > 0,
     conflict: outbox.review.conflicts > 0,
+    review: appliedReview,
     sessionCompleted: session.completed,
     session: session.status
   };
@@ -386,6 +390,7 @@ async function answerReview(rating, durationMs, responseData = {}) {
 async function synchronizeReviews() {
   const status = await authStatus();
   if (!status.authenticated) {
+    await chrome.storage.session.remove(STORAGE.NOTIFICATION_REVIEW_CARD);
     await chrome.alarms.clear(REVIEW_ALARM);
     await chrome.notifications.clear(REVIEW_NOTIFICATION);
     return { authenticated: false };
@@ -393,26 +398,64 @@ async function synchronizeReviews() {
 
   const outbox = await flushAllOutboxes();
   if (outbox.review.pending > 0) {
-    await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
+    await chrome.storage.session.remove(STORAGE.NOTIFICATION_REVIEW_CARD);
     await chrome.alarms.clear(REVIEW_ALARM);
     await chrome.notifications.clear(REVIEW_NOTIFICATION);
     return { authenticated: true, pendingReview: true };
   }
   const cards = await getDueReviews(1);
   if (cards.length > 0) {
-    await chrome.storage.session.set({ [STORAGE.ACTIVE_REVIEW_CARD]: cards[0] });
+    // Notification delivery owns a separate target. ACTIVE_REVIEW_CARD belongs
+    // exclusively to the explicit study-session state machine; mixing the two
+    // lets an abandoned/empty session erase the card that triggered a reminder.
+    await chrome.storage.session.set({ [STORAGE.NOTIFICATION_REVIEW_CARD]: cards[0] });
     await chrome.alarms.clear(REVIEW_ALARM);
     const visibleNotifications = await chrome.notifications.getAll();
     if (!visibleNotifications[REVIEW_NOTIFICATION]) {
       await chrome.notifications.create(REVIEW_NOTIFICATION, notificationOptions(chrome.runtime.getURL("icons/icon128.png")));
     }
-    return { authenticated: true, due: true };
+    return { authenticated: true, due: true, cardId: cards[0].card_id };
   }
 
-  await chrome.storage.session.remove(STORAGE.ACTIVE_REVIEW_CARD);
+  await chrome.storage.session.remove(STORAGE.NOTIFICATION_REVIEW_CARD);
   await chrome.notifications.clear(REVIEW_NOTIFICATION);
   await scheduleNextReview();
   return { authenticated: true, due: false };
+}
+
+async function openNotificationReview() {
+  await chrome.notifications.clear(REVIEW_NOTIFICATION);
+  const stored = await chrome.storage.session.get(STORAGE.NOTIFICATION_REVIEW_CARD);
+  const cached = stored[STORAGE.NOTIFICATION_REVIEW_CARD] || null;
+  let source = "notification";
+  let cards = [];
+
+  try {
+    const status = await authStatus();
+    if (!status.authenticated) {
+      source = "notification-signed-out";
+    } else {
+      const outbox = await flushAllOutboxes();
+      if (outbox.review.pending > 0) {
+        source = "notification-pending-sync";
+      } else {
+        cards = await getDueReviews(30);
+        if (cards.length === 0) source = "notification-stale";
+      }
+    }
+  } catch {
+    if (cached) {
+      cards = [cached];
+      source = "notification-offline";
+    } else {
+      source = "notification-error";
+    }
+  }
+
+  await studySessions.start(cards, { dueCount: cards.length, newAvailable: 0 }, source);
+  await chrome.storage.session.remove(STORAGE.NOTIFICATION_REVIEW_CARD);
+  await openReviewPage();
+  return { source, cardId: cards[0]?.card_id || null, count: cards.length };
 }
 
 async function scheduleNextReview() {

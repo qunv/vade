@@ -54,6 +54,39 @@ export function formatReviewInterval(preview, now = Date.now()) {
   return `${Math.round(days / 365)}y`;
 }
 
+export function formatDueRelative(dueAt, now = Date.now()) {
+  const due = dueAt ? Date.parse(dueAt) : NaN;
+  if (!Number.isFinite(due)) return "";
+  if (due <= now) return "Due now";
+  return `In ${formatReviewInterval({ due_at: dueAt }, now)}`;
+}
+
+export function formatReviewDate(value) {
+  const date = value ? new Date(value) : null;
+  if (!date || !Number.isFinite(date.getTime())) return "";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+export function ratingLabel(rating) {
+  return ["Again", "Hard", "Good", "Easy"][Number(rating) - 1] || "Review";
+}
+
+export function formatNextReviewFeedback(review, rating, now = Date.now()) {
+  if (!review?.due_at) return "Review saved.";
+  const relative = formatDueRelative(review.due_at, now).replace(/^In /, "in ").replace(/^Due now$/, "now");
+  const absolute = formatReviewDate(review.due_at);
+  return `${ratingLabel(rating)} · Next review ${relative}${absolute ? ` · ${absolute}` : ""}`;
+}
+
+export function reviewEmptyMessage(source, authenticated) {
+  if (!authenticated) return "Open the vade extension and sign in first.";
+  if (source === "notification-stale") return "This reminder is no longer due. Your schedule changed before the notification was opened.";
+  if (source === "notification-pending-sync") return "A previous review is waiting to sync. Reconnect, sync it, then check the updated schedule.";
+  if (source === "notification-error") return "vade could not load the due review. Check your connection and try again.";
+  if (source === "notification-signed-out") return "This reminder was created before you signed out. Sign in again to continue reviewing.";
+  return "No reviews are due and no new words are available today.";
+}
+
 export function buildReviewPresentation(card) {
   const type = String(card?.card_type || "RECALL_MEANING").toUpperCase();
   const term = String(card?.display_text || "Vocabulary").trim();

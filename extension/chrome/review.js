@@ -1,4 +1,4 @@
-import { buildReviewPresentation, formatReviewInterval } from "./lib/review.js";
+import { buildReviewPresentation, formatNextReviewFeedback, formatReviewInterval, reviewEmptyMessage } from "./lib/review.js";
 
 const $ = (id) => document.getElementById(id);
 let currentCard = null;
@@ -66,7 +66,7 @@ for (const button of document.querySelectorAll("[data-rating]")) {
       } else if (result.queued) {
         showMessage("Answer saved offline. It will sync automatically.", "success");
       } else {
-        showMessage("Review saved.", "success");
+        showMessage(formatNextReviewFeedback(result.review, rating), "success");
       }
       if (result.sessionCompleted) await showSummary();
       else await loadCard();
@@ -88,7 +88,7 @@ async function loadCard() {
     const summary = await send("review.session.summary");
     if (summary?.total) { renderSummary(summary); return; }
     const auth = await send("auth.status");
-    showEmpty(auth.authenticated ? "No reviews are due and no new words are available today." : "Open the vade extension and sign in first.");
+    showEmpty(reviewEmptyMessage(currentSession?.source, auth.authenticated));
     return;
   }
 

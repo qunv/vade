@@ -11,8 +11,8 @@ The original capture/review MVP has been expanded through product phases A-E. Th
 5. **Save != Learn**: unintroduced New words stay outside due/reminder queries until first scored study;
 6. daily New-card quota, Home due/new summary and an explicit Study Queue that orders Due before New;
 7. first-exposure New UX followed by server-authoritative FSRS-6 review;
-8. finite study sessions, hints, pronunciation, four server-generated rating previews and session summary;
-9. full-page Home, server-backed Library with indexed substring search and cursor-based Load more pagination, Word Detail, Review, Progress and Settings navigation;
+8. finite study sessions, hints, pronunciation, four server-generated rating previews, authoritative post-answer next-review feedback and session summary;
+9. full-page Home, server-backed Library with indexed substring search and cursor-based Load more pagination, Word Detail with per-card FSRS schedule/metrics/review timeline, Review, Progress and Settings navigation;
 10. learning/reminder/pronunciation preferences and unscored productive-recall, cloze, listening and optional typing practice;
 11. Progress based on real review history, including streak, remembered-rate, difficult/mature counts and 7-day workload;
 12. persistent offline review outbox, idempotency keys and optimistic schedule-version conflict reconciliation across devices;

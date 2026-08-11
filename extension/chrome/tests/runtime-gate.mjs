@@ -201,9 +201,9 @@ try {
   await reviewPage.click("#reveal");
   await reviewPage.click("#reveal");
   await reviewPage.click('[data-rating="3"]');
-  await waitForOneOfMessages(reviewPage, ["Review saved.", "Answer saved offline"]);
+  await waitForOneOfMessages(reviewPage, ["Next review", "Answer saved offline"]);
   const reviewMessage = await reviewPage.$eval("#message", (el) => el.textContent || "");
-  assert(reviewMessage === "Review saved.", `review did not sync: ${reviewMessage}`);
+  assert(reviewMessage.startsWith("Good · Next review "), `authoritative next-review feedback missing: ${reviewMessage}`);
   await reviewPage.waitForFunction(() => !document.querySelector("#summary")?.hidden);
   const summaryCopy = await reviewPage.$eval("#summary-copy", (el) => el.textContent || "");
   assert(summaryCopy.includes("1 cards completed"), `session summary missing: ${summaryCopy}`);
@@ -223,6 +223,22 @@ try {
   assert(!postReview.notificationIds.includes("vade-review-due"), "due notification remained after review");
   assert(postReview.alarms.some((alarm) => alarm.name === "vade-review-due"), "next server-authoritative review alarm missing");
   console.log(`post_review_schedule=PASS ${JSON.stringify(postReview)}`);
+  await reviewPage.close();
+
+  await appPage.reload({ waitUntil: "domcontentloaded" });
+  await appPage.waitForFunction((expected) => document.querySelector(".detail-title h1")?.textContent === expected, {}, word);
+  await appPage.waitForFunction(() => document.querySelector(".learning-card-schedule") && document.querySelectorAll(".review-history-row").length >= 1);
+  const scheduleTransparency = await appPage.evaluate(() => ({
+    next: document.querySelector(".learning-card-schedule strong")?.textContent || "",
+    absolute: document.querySelector(".learning-card-schedule small")?.textContent || "",
+    metrics: [...document.querySelectorAll(".memory-metric")].map((el) => ({ value: el.querySelector("strong")?.textContent || "", label: el.querySelector("small")?.textContent || "" })),
+    history: [...document.querySelectorAll(".review-history-row")].map((el) => ({ title: el.querySelector(".review-history-copy strong")?.textContent || "", next: el.querySelector(".review-history-next")?.textContent || "" }))
+  }));
+  assert(scheduleTransparency.next.startsWith("Next review in "), `relative next-review copy missing: ${JSON.stringify(scheduleTransparency)}`);
+  assert(scheduleTransparency.absolute.length > 0, `absolute next-review time missing: ${JSON.stringify(scheduleTransparency)}`);
+  assert(scheduleTransparency.metrics.some((metric) => metric.label === "Stability") && scheduleTransparency.metrics.some((metric) => metric.label === "Difficulty") && scheduleTransparency.metrics.some((metric) => metric.label === "Reviews"), `FSRS memory metrics missing: ${JSON.stringify(scheduleTransparency)}`);
+  assert(scheduleTransparency.history[0]?.title.startsWith("Good · Meaning") && scheduleTransparency.history[0]?.next.startsWith("next "), `review timeline missing: ${JSON.stringify(scheduleTransparency)}`);
+  console.log(`review_schedule_transparency=PASS ${JSON.stringify(scheduleTransparency)}`);
 
   await appPage.evaluate(() => { location.hash = "#/progress"; });
   await new Promise((resolve) => setTimeout(resolve, 600));
@@ -235,6 +251,97 @@ try {
   assert(progressUi.reviewsToday === "1", `progress UI did not show the completed review: diag=${JSON.stringify(progressDiagnostic)} ui=${JSON.stringify(progressUi)}`);
   assert(progressUi.bars === 7, `progress workload did not render seven days: ${JSON.stringify(progressUi)}`);
   console.log(`progress_ui=PASS ${JSON.stringify(progressUi)}`);
+
+  // Regression: a reminder used to cache only activeReviewCard while review.html
+  // read activeStudySession. A previously empty snapshot therefore erased the
+  // card that caused the notification. Create a truly due server card, poison
+  // that old empty-session state, then invoke the exact notification-open path.
+  const notificationWord = `NotificationGate${Date.now()}`;
+  const notificationSetup = await popup.evaluate(async ({ baseUrl, word }) => {
+    const sessionAuth = await chrome.storage.session.get("auth.access");
+    const local = await chrome.storage.local.get("installationId");
+    const access = sessionAuth["auth.access"];
+    if (!access) throw new Error("missing runtime access token");
+    const call = async (path, options = {}) => {
+      const response = await fetch(`${baseUrl}${path}`, {
+        ...options,
+        headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json", ...(options.headers || {}) }
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(`runtime API ${path}: ${response.status} ${JSON.stringify(payload)}`);
+      return payload.data;
+    };
+    const capturedAt = new Date().toISOString();
+    const capture = await call("/v1/vocabulary/captures", {
+      method: "POST",
+      body: JSON.stringify({
+        client_capture_id: crypto.randomUUID(), installation_id: local.installationId,
+        source_language: "en", translation_language: "vi", item_type: "WORD", text: word,
+        custom_meaning: "notification regression meaning", source_type: "MANUAL",
+        anchor_data: {}, metadata: { runtime_notification_gate: true }, captured_at: capturedAt
+      })
+    });
+    const reviewedAt = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+    const reviewed = await call(`/v1/reviews/${encodeURIComponent(capture.card_id)}/answer`, {
+      method: "POST",
+      body: JSON.stringify({
+        client_review_id: crypto.randomUUID(), installation_id: local.installationId,
+        rating: 3, reviewed_at: reviewedAt, schedule_version: capture.schedule_version,
+        duration_ms: 50, response_data: { runtime_notification_gate: true }
+      })
+    });
+    if (Date.parse(reviewed.due_at) > Date.now()) throw new Error(`fixture did not become due: ${JSON.stringify(reviewed)}`);
+    await chrome.storage.session.set({
+      activeStudySession: { cards: [], index: 0, startedAt: Date.now() - 60000, source: "study", dueCount: 0, newAvailable: 0 }
+    });
+    const send = (type, data = {}) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...data }, (response) => {
+      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+      if (!response?.ok) return reject(new Error(response?.error || "extension message failed"));
+      resolve(response.data);
+    }));
+    const synced = await send("review.sync");
+    const state = await chrome.storage.session.get(["notificationReviewCard", "activeStudySession", "activeReviewCard"]);
+    const notifications = await chrome.notifications.getAll();
+    return { capture, reviewed, synced, state, notificationIds: Object.keys(notifications) };
+  }, { baseUrl: apiBaseUrl, word: notificationWord });
+  assert(notificationSetup.synced?.due === true, `due reminder was not synchronized: ${JSON.stringify(notificationSetup)}`);
+  assert(notificationSetup.state.notificationReviewCard?.display_text === notificationWord, `notification target missing: ${JSON.stringify(notificationSetup.state)}`);
+  assert((notificationSetup.state.activeStudySession?.cards || []).length === 0, "notification sync unexpectedly mutated the explicit study session");
+  assert(notificationSetup.notificationIds.includes("vade-review-due"), "due notification was not created");
+
+  const openedNotification = await popup.evaluate(async () => new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ type: "review.notification.open" }, (response) => {
+      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+      if (!response?.ok) return reject(new Error(response?.error || "notification open failed"));
+      resolve(response.data);
+    });
+  }));
+  assert(openedNotification.cardId === notificationSetup.capture.card_id && openedNotification.count >= 1, `notification did not seed the due session: ${JSON.stringify(openedNotification)}`);
+  const notificationSession = await popup.evaluate(async () => {
+    const state = await chrome.storage.session.get(["activeStudySession", "activeReviewCard", "notificationReviewCard"]);
+    return state;
+  });
+  assert(notificationSession.activeStudySession?.source === "notification", `notification session source missing: ${JSON.stringify(notificationSession)}`);
+  assert(notificationSession.activeReviewCard?.display_text === notificationWord, `stale empty session still hid reminder card: ${JSON.stringify(notificationSession)}`);
+  assert(!notificationSession.notificationReviewCard, "notification target was not consumed after opening");
+
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const notificationPages = (await browser.pages()).filter((page) => page.url() === `chrome-extension://${extensionId}/review.html`);
+  assert(notificationPages.length >= 1, "notification click path did not open review.html");
+  const notificationPage = notificationPages.at(-1);
+  await notificationPage.waitForFunction((expected) => document.querySelector("#prompt")?.textContent === expected, {}, notificationWord);
+  const notificationPrompt = await notificationPage.$eval("#prompt", (el) => el.textContent || "");
+  assert(notificationPrompt === notificationWord, `notification review page showed the wrong card: ${notificationPrompt}`);
+  console.log(`notification_review_open=PASS word=${notificationWord}`);
+  const notificationCleanup = await popup.evaluate(async () => new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ type: "review.answer", rating: 3, durationMs: 50 }, (response) => {
+      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+      if (!response?.ok) return reject(new Error(response?.error || "notification cleanup failed"));
+      resolve(response.data);
+    });
+  }));
+  assert(!notificationCleanup.queued && !notificationCleanup.failed, `notification card cleanup failed: ${JSON.stringify(notificationCleanup)}`);
+  await notificationPage.close();
 
   const smartWord = `SmartCapture${Date.now()}`;
   const smartServer = http.createServer((_request, response) => {

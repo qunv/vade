@@ -2,6 +2,7 @@ import { parseRoute, safeReturnRoute } from "./lib/router.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
+import { formatDueRelative, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
 
 const view = document.getElementById("view");
 const toast = document.getElementById("toast");
@@ -186,7 +187,8 @@ async function renderDetail(id) {
       <div class="stack">
         <section class="card section-card"><h2>Lexical enrichment</h2><div id="enrichment-state" class="enrichment-state"></div></section>
         <section class="card section-card"><h2>Your memory</h2><form id="memory-form" class="detail-form"><label>Personal meaning<textarea id="detail-custom-meaning" rows="3" maxlength="8192" placeholder="Your own way to remember this meaning">${escapeText(detail.custom_meaning || "")}</textarea></label><label>Personal note<textarea id="detail-personal-note" rows="4" maxlength="8192" placeholder="Memory hook, nuance or reminder">${escapeText(detail.personal_note || "")}</textarea></label><label>Tags<input id="detail-tags" type="text" maxlength="800" value="${escapeText((detail.tags || []).join(", "))}" placeholder="IELTS, News, Work"></label><div class="section-actions"><button id="archive-word" class="secondary" type="button">${detail.status === "ARCHIVED" ? "Restore" : "Archive"}</button><button class="primary" type="submit">Save memory</button></div></form></section>
-        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Adaptive FSRS</span><h2>Learning cards</h2></div><a class="primary" href="#/review">Study</a></div><div id="learning-cards" class="learning-card-list"></div></section>
+        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Adaptive FSRS</span><h2>Learning cards</h2></div><a class="primary" href="#/review">Study</a></div><p class="muted schedule-note">Each card has its own FSRS schedule. “Next review” is the learning due time; reminder delivery can move later because of quiet hours.</p><div id="learning-cards" class="learning-card-list"></div></section>
+        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">FSRS history</span><h2>Review timeline</h2></div></div><div id="review-history" class="review-history"></div></section>
       </div>
     </div>`;
   document.getElementById("detail-back").addEventListener("click", () => { location.hash = returnTo; });
@@ -202,6 +204,7 @@ async function renderDetail(id) {
   renderEnrichment(detail);
   renderPractice(detail, learningPreferences || {});
   renderLearningCards(detail);
+  renderReviewHistory(detail);
   document.getElementById("save-meanings").addEventListener("click", () => void saveMeaningSelection(id, detail));
 }
 
@@ -269,8 +272,62 @@ function renderLearningCards(detail) {
     badge.textContent = card ? (card.introduced_at ? statusLabel(card.state || "Learning") : "New") : "Locked";
     row.append(body, badge);
     if (card?.introduced_at && card?.due_at) {
-      const due = document.createElement("small"); due.className = "learning-card-due"; due.textContent = `Next ${formatDate(card.due_at)}`; row.append(due);
+      const schedule = document.createElement("div");
+      schedule.className = "learning-card-schedule";
+      const next = document.createElement("strong");
+      const relative = formatDueRelative(card.due_at);
+      next.textContent = relative === "Due now" ? "Due now" : `Next review ${relative.replace(/^In /, "in ")}`;
+      const absolute = document.createElement("small"); absolute.textContent = formatReviewDate(card.due_at);
+      schedule.append(next, absolute);
+      row.append(schedule);
+
+      const metrics = document.createElement("div"); metrics.className = "memory-metrics";
+      const interval = card.last_review_at ? formatReviewInterval({ due_at: card.due_at }, Date.parse(card.last_review_at)) : "";
+      if (interval) metrics.append(memoryMetric("Interval", interval));
+      if (card.stability != null && Number.isFinite(Number(card.stability))) metrics.append(memoryMetric("Stability", `${Number(card.stability).toFixed(1)}d`));
+      if (card.difficulty != null && Number.isFinite(Number(card.difficulty))) metrics.append(memoryMetric("Difficulty", `${Number(card.difficulty).toFixed(1)}/10`));
+      metrics.append(memoryMetric("Reviews", String(Number(card.repetitions || 0))));
+      if (Number(card.lapses || 0) > 0) metrics.append(memoryMetric("Lapses", String(card.lapses)));
+      if (metrics.childElementCount) row.append(metrics);
     }
+    return row;
+  }));
+}
+
+function memoryMetric(label, value) {
+  const chip = document.createElement("span");
+  chip.className = "memory-metric";
+  const strong = document.createElement("strong"); strong.textContent = value;
+  const small = document.createElement("small"); small.textContent = label;
+  chip.append(strong, small);
+  return chip;
+}
+
+function renderReviewHistory(detail) {
+  const root = document.getElementById("review-history");
+  if (!root) return;
+  const cards = Array.isArray(detail.learning?.cards) ? detail.learning.cards : [];
+  const cardNames = new Map([
+    ["RECALL_MEANING", "Meaning"], ["RECALL_TERM", "Productive"], ["CLOZE", "Cloze"]
+  ]);
+  const events = cards.flatMap((card) => (Array.isArray(card.history) ? card.history : []).map((event) => ({ ...event, card_type: card.card_type })))
+    .sort((a, b) => Date.parse(b.reviewed_at || 0) - Date.parse(a.reviewed_at || 0))
+    .slice(0, 10);
+  if (!events.length) {
+    root.innerHTML = '<p class="muted">Your scored review history will appear here after the first FSRS review.</p>';
+    return;
+  }
+  root.replaceChildren(...events.map((event) => {
+    const row = document.createElement("article"); row.className = "review-history-row";
+    const dot = document.createElement("span"); dot.className = `history-rating rating-${Number(event.rating || 0)}`; dot.textContent = ratingLabel(event.rating).slice(0, 1);
+    const copy = document.createElement("span"); copy.className = "review-history-copy";
+    const title = document.createElement("strong"); title.textContent = `${ratingLabel(event.rating)} · ${cardNames.get(event.card_type) || "Review"}`;
+    const when = document.createElement("small"); when.textContent = formatReviewDate(event.reviewed_at);
+    copy.append(title, when);
+    const next = document.createElement("span"); next.className = "review-history-next";
+    const interval = event.next_due_at && event.reviewed_at ? formatReviewInterval({ due_at: event.next_due_at }, Date.parse(event.reviewed_at)) : "";
+    next.textContent = interval ? `next ${interval}` : statusLabel(event.next_state || "review");
+    row.append(dot, copy, next);
     return row;
   }));
 }

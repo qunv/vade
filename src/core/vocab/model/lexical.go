@@ -73,6 +73,18 @@ type VocabularyEnrichment struct {
 	CompletedAt       *time.Time
 }
 
+type ReviewHistoryEntry struct {
+	ReviewedAt    time.Time
+	Rating        int
+	PreviousState string
+	NextState     string
+	PreviousDueAt *time.Time
+	NextDueAt     time.Time
+	ScheduledDays *int64
+	Difficulty    float64
+	Stability     float64
+}
+
 type LearningCardStatus struct {
 	CardID          uuid.UUID
 	CardType        CardType
@@ -80,6 +92,13 @@ type LearningCardStatus struct {
 	DueAt           time.Time
 	ScheduleVersion int64
 	IntroducedAt    *time.Time
+	LastReviewAt    *time.Time
+	Difficulty      *float64
+	Stability       *float64
+	Repetitions     int
+	Lapses          int
+	ScheduledDays   *int64
+	History         []ReviewHistoryEntry
 }
 
 type VocabularyDetail struct {

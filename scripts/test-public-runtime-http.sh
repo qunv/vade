@@ -176,6 +176,11 @@ request answer_retry -X POST "$VADE_RUNTIME_BASE_URL/v1/reviews/$card_id/answer"
 [[ "$(jq -r '.data.idempotent_replay' "$VADE_RUNTIME_DIR/answer_retry.json")" == "true" ]]
 [[ "$(jq -r '.data.schedule_version' "$VADE_RUNTIME_DIR/answer_retry.json")" == "2" ]]
 
+request detail_after_review "$VADE_RUNTIME_BASE_URL/v1/vocabulary/$user_vocabulary_id" -H "Authorization: Bearer $access"
+[[ "$(jq -r '.data.learning.cards[] | select(.card_type=="RECALL_MEANING") | .last_review_at != null' "$VADE_RUNTIME_DIR/detail_after_review.json")" == "true" ]]
+[[ "$(jq -r '.data.learning.cards[] | select(.card_type=="RECALL_MEANING") | (.history|length)' "$VADE_RUNTIME_DIR/detail_after_review.json")" == "1" ]]
+[[ "$(jq -r '.data.learning.cards[] | select(.card_type=="RECALL_MEANING") | .history[0].rating' "$VADE_RUNTIME_DIR/detail_after_review.json")" == "3" ]]
+
 request progress "$VADE_RUNTIME_BASE_URL/v1/progress/overview" -H "Authorization: Bearer $access"
 [[ "$(jq -r '.data.reviews_today' "$VADE_RUNTIME_DIR/progress.json")" == "1" ]]
 [[ "$(jq -r '.data.reviews_7d' "$VADE_RUNTIME_DIR/progress.json")" == "1" ]]

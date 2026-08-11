@@ -860,7 +860,7 @@ Avoid claiming a word is permanently “mastered”. Use a product label like Ma
 
 ### Review history
 
-Word detail may show a compact timeline:
+Word Detail now shows a compact, bounded timeline (up to 8 recent scored events per card / 24 rows total):
 
 ```text
 Today        Good   next 4d
@@ -887,7 +887,7 @@ Expose settings for:
 Improve product behavior:
 
 - notification remains privacy-safe and does not include vocabulary text by default;
-- clicking opens Review directly;
+- clicking revalidates current due cards, seeds a due-only Review session before the page opens, and uses the cached notification target as an offline fallback;
 - if only New/unintroduced items exist, do not send due-review notifications;
 - after session completion, reschedule next due;
 - failed pending review mutation suppresses stale repeated reminders, preserving current behavior.

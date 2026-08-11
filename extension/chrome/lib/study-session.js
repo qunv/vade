@@ -10,16 +10,30 @@ export function createStudySessionController({ storage, authStatus, getStudyQueu
 
   async function ensure() {
     const stored = await storage.get(STORAGE.ACTIVE_STUDY_SESSION);
-    if (stored[STORAGE.ACTIVE_STUDY_SESSION]?.cards) return stored[STORAGE.ACTIVE_STUDY_SESSION];
+    const existing = stored[STORAGE.ACTIVE_STUDY_SESSION];
+    const existingCards = Array.isArray(existing?.cards) ? existing.cards : [];
+    const existingIndex = Math.max(0, Number(existing?.index || 0));
+    const notificationSession = String(existing?.source || "").startsWith("notification");
+    if (existing && (notificationSession || existingIndex < existingCards.length)) return existing;
     const status = await authStatus();
     if (!status.authenticated) return newSession([], {}, now());
     const queue = await getStudyQueue(30);
     const session = newSession(queue.items || [], {
       dueCount: queue.dueCount,
       newAvailable: queue.newAvailable
-    }, now());
+    }, now(), "study");
     await storage.set({ [STORAGE.ACTIVE_STUDY_SESSION]: session });
     return session;
+  }
+
+  async function start(cards, counts = {}, source = "study") {
+    const session = newSession(cards, counts, now(), source);
+    const values = { [STORAGE.ACTIVE_STUDY_SESSION]: session };
+    if (session.cards[0]) values[STORAGE.ACTIVE_REVIEW_CARD] = session.cards[0];
+    await storage.set(values);
+    if (!session.cards[0]) await storage.remove(STORAGE.ACTIVE_REVIEW_CARD);
+    await storage.remove(STORAGE.LAST_STUDY_SUMMARY);
+    return studySessionStatus(session);
   }
 
   async function current() {
@@ -76,7 +90,7 @@ export function createStudySessionController({ storage, authStatus, getStudyQueu
     return status();
   }
 
-  return { current, status, advance, summary, reset };
+  return { start, current, status, advance, summary, reset };
 }
 
 export function studySessionStatus(session) {
@@ -90,7 +104,8 @@ export function studySessionStatus(session) {
     dueCount: Number(session?.dueCount || 0),
     newAvailable: Number(session?.newAvailable || 0),
     stats: session?.stats || emptyStudyStats(),
-    completed: cards.length > 0 && index >= cards.length
+    completed: cards.length > 0 && index >= cards.length,
+    source: String(session?.source || "study")
   };
 }
 
@@ -98,11 +113,12 @@ export function emptyStudyStats() {
   return { answered: 0, again: 0, hard: 0, good: 0, easy: 0, hintsUsed: 0, newIntroduced: 0, durationMs: 0 };
 }
 
-function newSession(cards, counts, startedAt) {
+function newSession(cards, counts, startedAt, source = "study") {
   return {
     cards: Array.isArray(cards) ? cards : [],
     index: 0,
     startedAt,
+    source,
     dueCount: Number(counts?.dueCount || 0),
     newAvailable: Number(counts?.newAvailable || 0),
     stats: emptyStudyStats()

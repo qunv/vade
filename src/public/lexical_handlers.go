@@ -99,7 +99,21 @@ func vocabularyDetailResponse(detail model.VocabularyDetail) gin.H {
 	item := gin.H{"id": detail.VocabularyItemID.String(), "display_text": detail.DisplayText, "normalized_text": detail.NormalizedText, "lemma": detail.Lemma, "item_type": detail.ItemType, "language": detail.SourceLanguage, "pronunciations": pronunciations}
 	learningCards := make([]gin.H, 0, len(detail.LearningCards))
 	for _, card := range detail.LearningCards {
-		learningCards = append(learningCards, gin.H{"card_id": card.CardID.String(), "card_type": card.CardType, "state": card.State, "introduced_at": formatTimePtr(card.IntroducedAt), "due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion})
+		history := make([]gin.H, 0, len(card.History))
+		for _, event := range card.History {
+			history = append(history, gin.H{
+				"reviewed_at": event.ReviewedAt.UTC().Format(time.RFC3339Nano), "rating": event.Rating,
+				"previous_state": event.PreviousState, "next_state": event.NextState, "previous_due_at": formatTimePtr(event.PreviousDueAt),
+				"next_due_at": event.NextDueAt.UTC().Format(time.RFC3339Nano), "scheduled_days": event.ScheduledDays,
+				"difficulty": event.Difficulty, "stability": event.Stability,
+			})
+		}
+		learningCards = append(learningCards, gin.H{
+			"card_id": card.CardID.String(), "card_type": card.CardType, "state": card.State, "introduced_at": formatTimePtr(card.IntroducedAt),
+			"due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion, "last_review_at": formatTimePtr(card.LastReviewAt),
+			"difficulty": card.Difficulty, "stability": card.Stability, "repetitions": card.Repetitions, "lapses": card.Lapses,
+			"scheduled_days": card.ScheduledDays, "history": history,
+		})
 	}
 	out := gin.H{"id": detail.ID.String(), "item": item, "translation_language": detail.TranslationLanguage, "meanings": meanings, "custom_meaning": detail.CustomMeaning, "personal_note": detail.PersonalNote, "save_count": detail.SaveCount, "status": detail.UserStatus, "favorite": detail.Favorite, "version": detail.Version, "tags": detail.Tags, "archived_at": formatTimePtr(detail.ArchivedAt), "first_saved_at": detail.FirstSavedAt.UTC().Format(time.RFC3339Nano), "last_saved_at": detail.LastSavedAt.UTC().Format(time.RFC3339Nano), "contexts": contexts, "enrichment": gin.H{"status": detail.Enrichment.Status, "version": detail.Enrichment.EnrichmentVersion, "provider": detail.Enrichment.Provider, "last_error_code": detail.Enrichment.LastErrorCode, "last_attempt_at": formatTimePtr(detail.Enrichment.LastAttemptAt), "completed_at": formatTimePtr(detail.Enrichment.CompletedAt)}}
 	if detail.CardID != nil {

@@ -133,3 +133,25 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:5px; font-size:34px; letter-spac
 @media (max-width:900px) { .progress-stats { grid-template-columns:1fr 1fr; } .settings-grid { grid-template-columns:1fr; } }
 @media (max-width:560px) { .progress-stats { grid-template-columns:1fr 1fr; } .workload-chart { gap:5px; }.settings-fields { grid-template-columns:1fr; }.typing-practice { flex-direction:column; } }
 @media (prefers-color-scheme:dark) { .practice-safe,.practice-answer.correct { color:#8dddbb; background:#152820; }.practice-answer.incorrect { color:#ef9ba2; background:#281a1d; } }
+
+.schedule-note { margin:-5px 0 12px; font-size:10.5px; }
+.learning-card-schedule { grid-column:1/-1; display:grid; gap:2px; padding-top:7px; border-top:1px solid var(--border); }
+.learning-card-schedule strong { color:var(--text); font-size:12px; }
+.learning-card-schedule small { color:var(--muted); font-size:10px; }
+.memory-metrics { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:6px; }
+.memory-metric { display:grid; min-width:62px; gap:1px; padding:6px 8px; border-radius:9px; background:var(--surface); border:1px solid var(--border); }
+.memory-metric strong { font-size:11px; }
+.memory-metric small { color:var(--subtle); font-size:8px; text-transform:uppercase; letter-spacing:.04em; }
+.review-history { display:grid; gap:0; }
+.review-history-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:9px; align-items:center; padding:10px 0; border-top:1px solid var(--border); }
+.review-history-row:first-child { border-top:0; padding-top:0; }
+.history-rating { display:grid; place-items:center; width:26px; height:26px; border-radius:9px; font-size:9px; font-weight:850; }
+.history-rating.rating-1 { color:var(--danger); background:#fff3f4; }
+.history-rating.rating-2 { color:var(--warning); background:#fff5e7; }
+.history-rating.rating-3 { color:#3669cc; background:#f0f5ff; }
+.history-rating.rating-4 { color:var(--success); background:#eaf9f2; }
+.review-history-copy { display:grid; gap:2px; }
+.review-history-copy strong { font-size:11px; }
+.review-history-copy small,.review-history-next { color:var(--subtle); font-size:9px; }
+.review-history-next { white-space:nowrap; font-weight:750; }
+@media (prefers-color-scheme:dark) { .history-rating.rating-1 { background:#281a1d; } .history-rating.rating-2 { background:#292116; } .history-rating.rating-3 { background:#182235; } .history-rating.rating-4 { background:#152820; } }

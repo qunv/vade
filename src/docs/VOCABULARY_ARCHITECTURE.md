@@ -51,7 +51,7 @@ Numbered auth/vocabulary migrations are applied through `vade-migrate`. `public.
 
 ## Spaced repetition
 
-FSRS is isolated behind `core/vocab/srs.Scheduler`. The current adapter uses `github.com/open-spaced-repetition/go-fsrs/v4 v4.0.0`, persists algorithm `FSRS` version `6`, and keeps server-side `due_at` authoritative. Clients never calculate review intervals. The four Again/Hard/Good/Easy values shown before scoring are read-only server simulations through the same scheduler port; productive recall, cloze, listening and typing practice deliberately do not mutate schedules.
+FSRS is isolated behind `core/vocab/srs.Scheduler`. The current adapter uses `github.com/open-spaced-repetition/go-fsrs/v4 v4.0.0`, persists algorithm `FSRS` version `6`, and keeps server-side `due_at` authoritative. Clients never calculate review intervals. The four Again/Hard/Good/Easy values shown before scoring are read-only server simulations through the same scheduler port. A successful answer returns authoritative `due_at`/FSRS metrics, and Word Detail reads the current `review_schedules` state plus a bounded recent `review_events` timeline; clients only format these values and never derive a schedule. Reminder `notify_at` remains a separate delivery concern and may move later than `due_at` because of quiet hours. Productive recall, cloze, listening and typing practice deliberately do not mutate schedules.
 
 ## Authentication
 

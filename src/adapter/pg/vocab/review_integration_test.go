@@ -93,6 +93,21 @@ func TestReviewFlowIntegration(t *testing.T) {
 		t.Fatalf("second review result=%#v err=%v", result2, err)
 	}
 
+	detail, err := repository.GetVocabularyDetail(ctx, user1, first.UserVocabularyID)
+	if err != nil {
+		t.Fatalf("detail after reviews: %v", err)
+	}
+	if len(detail.LearningCards) == 0 {
+		t.Fatal("detail omitted learning cards")
+	}
+	recall := detail.LearningCards[0]
+	if recall.CardID != first.CardID || recall.LastReviewAt == nil || !recall.LastReviewAt.Equal(answer2.ReviewedAt) || recall.Stability == nil || recall.Difficulty == nil || recall.Repetitions != result2.Repetitions || len(recall.History) != 2 {
+		t.Fatalf("detail FSRS state/history=%+v result=%+v", recall, result2)
+	}
+	if recall.History[0].Rating != int(srs.RatingGood) || !recall.History[0].NextDueAt.Equal(result2.DueAt) || recall.History[1].Rating != int(srs.RatingGood) {
+		t.Fatalf("detail history order=%+v", recall.History)
+	}
+
 	lateRetry, err := service.Answer(ctx, user1, answer)
 	if err != nil || !lateRetry.IdempotentReplay || lateRetry.ScheduleVersion != 2 || !lateRetry.DueAt.Equal(result1.DueAt) {
 		t.Fatalf("late retry did not replay original transition: %#v err=%v", lateRetry, err)

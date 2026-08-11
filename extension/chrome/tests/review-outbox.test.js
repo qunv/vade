@@ -25,17 +25,22 @@ test("offline review survives in persistent outbox", async () => {
     error.retriable = true;
     throw error;
   }, storage);
-  assert.deepEqual(result, { sent: 0, conflicts: 0, pending: 1, failed: 0 });
+  assert.deepEqual(result, { sent: 0, conflicts: 0, pending: 1, failed: 0, results: [] });
 });
 
 test("successful review is removed from outbox", async () => {
   const storage = new FakeStorage();
   await enqueueReview(submission(), storage, 1);
   let sentPayload;
-  const result = await flushReviewOutbox(async (cardId, payload) => { sentPayload = { cardId, payload }; }, storage);
-  assert.deepEqual(result, { sent: 1, conflicts: 0, pending: 0, failed: 0 });
+  const serverResult = { due_at: "2026-08-12T12:00:00Z", scheduled_days: 3 };
+  const result = await flushReviewOutbox(async (cardId, payload) => { sentPayload = { cardId, payload }; return serverResult; }, storage);
+  assert.equal(result.sent, 1);
+  assert.equal(result.conflicts, 0);
+  assert.equal(result.pending, 0);
+  assert.equal(result.failed, 0);
   assert.equal(sentPayload.cardId, "card-1");
   assert.equal(sentPayload.payload.client_review_id, "r1");
+  assert.deepEqual(result.results, [{ cardId: "card-1", clientReviewId: "r1", result: serverResult }]);
 });
 
 test("schedule conflict is reconciled without leaving a failed item", async () => {
@@ -47,6 +52,6 @@ test("schedule conflict is reconciled without leaving a failed item", async () =
     error.retriable = false;
     throw error;
   }, storage);
-  assert.deepEqual(result, { sent: 0, conflicts: 1, pending: 0, failed: 0 });
+  assert.deepEqual(result, { sent: 0, conflicts: 1, pending: 0, failed: 0, results: [] });
   assert.deepEqual(await getReviewOutboxStatus(storage), { pending: 0, failed: 0 });
 });

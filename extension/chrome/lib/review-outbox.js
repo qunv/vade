@@ -20,11 +20,13 @@ export async function flushReviewOutbox(send, storage = chrome.storage.local) {
   const queued = entries(state, OUTBOX_PREFIX).sort((a, b) => a.value.createdAt - b.value.createdAt);
   let sent = 0;
   let conflicts = 0;
+  const results = [];
   for (const { key, value } of queued) {
     try {
-      await send(value.cardId, value.payload);
+      const result = await send(value.cardId, value.payload);
       await storage.remove(key);
       sent += 1;
+      results.push({ cardId: value.cardId, clientReviewId: value.clientReviewId, result });
     } catch (error) {
       const next = { ...value, attempts: value.attempts + 1, lastError: safeMessage(error) };
       if (error?.status === 409) {
@@ -42,7 +44,7 @@ export async function flushReviewOutbox(send, storage = chrome.storage.local) {
     }
   }
   await trimFailed(storage);
-  return { sent, conflicts, ...(await getReviewOutboxStatus(storage)) };
+  return { sent, conflicts, ...(await getReviewOutboxStatus(storage)), results };
 }
 
 export async function getReviewOutboxStatus(storage = chrome.storage.local) {

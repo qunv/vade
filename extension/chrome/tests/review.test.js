@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReviewPresentation, buildReviewSubmission, clozePrompt, formatReviewInterval, notificationOptions, selectReviewAlarmTime } from "../lib/review.js";
+import { buildReviewPresentation, buildReviewSubmission, clozePrompt, formatDueRelative, formatNextReviewFeedback, formatReviewInterval, notificationOptions, reviewEmptyMessage, selectReviewAlarmTime } from "../lib/review.js";
 
 test("review alarm uses server notify_at and honors disabled delivery", () => {
   const now = Date.parse("2026-08-08T14:00:00Z");
@@ -59,4 +59,14 @@ test("system notification is privacy generic", () => {
   assert.equal(options.message, "You have vocabulary due for review.");
   assert.equal(options.iconUrl, "icon.png");
   assert.doesNotMatch(options.title + options.message, /display_text|meaning|context/i);
+});
+
+
+test("authoritative review result becomes clear next-review feedback", () => {
+  const now = Date.parse("2026-08-11T12:00:00Z");
+  assert.equal(formatDueRelative("2026-08-15T12:00:00Z", now), "In 4d");
+  const feedback = formatNextReviewFeedback({ due_at: "2026-08-15T12:00:00Z" }, 3, now);
+  assert.match(feedback, /^Good · Next review in 4d · /);
+  assert.equal(reviewEmptyMessage("notification-stale", true), "This reminder is no longer due. Your schedule changed before the notification was opened.");
+  assert.match(reviewEmptyMessage("notification-error", true), /could not load/i);
 });

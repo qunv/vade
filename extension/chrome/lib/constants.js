@@ -8,6 +8,7 @@ export const STORAGE = Object.freeze({
   AUTH_REFRESH: "auth.refresh",
   USER: "user",
   ACTIVE_REVIEW_CARD: "activeReviewCard",
+  NOTIFICATION_REVIEW_CARD: "notificationReviewCard",
   ACTIVE_STUDY_SESSION: "activeStudySession",
   LAST_STUDY_SUMMARY: "lastStudySummary",
   SMART_INDEX: "smartCaptureIndex"

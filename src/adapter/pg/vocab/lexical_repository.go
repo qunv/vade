@@ -139,18 +139,77 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		DueAt           time.Time
 		ScheduleVersion int64
 		IntroducedAt    *time.Time
+		LastReviewAt    *time.Time
+		Difficulty      sql.NullFloat64
+		Stability       sql.NullFloat64
+		Repetitions     int
+		Lapses          int
+		ScheduledDays   sql.NullInt64
 	}
 	var learningCards []learningCardRow
 	if err := r.db.WithContext(ctx).Raw(`
-		SELECT sc.id AS card_id,sc.card_type,rs.state,rs.due_at,rs.version AS schedule_version,rs.introduced_at
+		SELECT sc.id AS card_id,sc.card_type,rs.state,rs.due_at,rs.version AS schedule_version,rs.introduced_at,
+		       rs.last_review_at,rs.difficulty,rs.stability,rs.repetitions,rs.lapses,rs.scheduled_days
 		FROM vocab.study_cards sc
 		JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=sc.user_id
 		WHERE sc.user_vocabulary_id=? AND sc.user_id=? AND sc.enabled=true
 		ORDER BY CASE sc.card_type WHEN 'RECALL_MEANING' THEN 1 WHEN 'RECALL_TERM' THEN 2 WHEN 'CLOZE' THEN 3 ELSE 9 END,sc.card_type`, userVocabularyID, userID).Scan(&learningCards).Error; err != nil {
 		return model.VocabularyDetail{}, err
 	}
+	cardIndex := make(map[uuid.UUID]int, len(learningCards))
 	for _, row := range learningCards {
-		detail.LearningCards = append(detail.LearningCards, model.LearningCardStatus{CardID: row.CardID, CardType: model.CardType(row.CardType), State: row.State, DueAt: row.DueAt.UTC(), ScheduleVersion: row.ScheduleVersion, IntroducedAt: utcTimePtr(row.IntroducedAt)})
+		cardIndex[row.CardID] = len(detail.LearningCards)
+		detail.LearningCards = append(detail.LearningCards, model.LearningCardStatus{
+			CardID: row.CardID, CardType: model.CardType(row.CardType), State: row.State, DueAt: row.DueAt.UTC(),
+			ScheduleVersion: row.ScheduleVersion, IntroducedAt: utcTimePtr(row.IntroducedAt), LastReviewAt: utcTimePtr(row.LastReviewAt),
+			Difficulty: nullableFloatPtr(row.Difficulty), Stability: nullableFloatPtr(row.Stability), Repetitions: row.Repetitions,
+			Lapses: row.Lapses, ScheduledDays: nullableIntPtr(row.ScheduledDays), History: []model.ReviewHistoryEntry{},
+		})
+	}
+
+	type historyRow struct {
+		CardID         uuid.UUID
+		ReviewedAt     time.Time
+		Rating         int
+		PreviousState  *string
+		NextState      string
+		PreviousDueAt  *time.Time
+		NextDueAt      time.Time
+		ScheduledDays  sql.NullInt64
+		NextDifficulty float64
+		NextStability  float64
+	}
+	var history []historyRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT card_id,reviewed_at,rating,previous_state,next_state,previous_due_at,next_due_at,
+		       scheduled_days,next_difficulty,next_stability
+		FROM (
+			SELECT re.id,re.card_id,re.reviewed_at,re.rating,re.previous_state,re.next_state,re.previous_due_at,re.next_due_at,
+			       re.scheduled_days,re.next_difficulty,re.next_stability,
+			       row_number() OVER (PARTITION BY re.card_id ORDER BY re.reviewed_at DESC,re.id DESC) AS card_rank
+			FROM vocab.review_events re
+			JOIN vocab.study_cards sc ON sc.id=re.card_id AND sc.user_id=re.user_id
+			WHERE sc.user_vocabulary_id=? AND re.user_id=?
+		) recent
+		WHERE card_rank<=8
+		ORDER BY reviewed_at DESC,id DESC
+		LIMIT 24`, userVocabularyID, userID).Scan(&history).Error; err != nil {
+		return model.VocabularyDetail{}, err
+	}
+	for _, row := range history {
+		index, ok := cardIndex[row.CardID]
+		if !ok || len(detail.LearningCards[index].History) >= 8 {
+			continue
+		}
+		previousState := ""
+		if row.PreviousState != nil {
+			previousState = *row.PreviousState
+		}
+		detail.LearningCards[index].History = append(detail.LearningCards[index].History, model.ReviewHistoryEntry{
+			ReviewedAt: row.ReviewedAt.UTC(), Rating: row.Rating, PreviousState: previousState, NextState: row.NextState,
+			PreviousDueAt: utcTimePtr(row.PreviousDueAt), NextDueAt: row.NextDueAt.UTC(), ScheduledDays: nullableIntPtr(row.ScheduledDays),
+			Difficulty: row.NextDifficulty, Stability: row.NextStability,
+		})
 	}
 
 	type tagRow struct{ Name string }
@@ -390,6 +449,22 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 		}
 	}
 	return tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=true,is_primary=true,selection_source=?,updated_at=now() WHERE user_vocabulary_id=? AND vocabulary_meaning_id=? AND selection_source<>'USER'`, selectionSource, userVocabularyID, scores[0].MeaningID).Error
+}
+
+func nullableFloatPtr(value sql.NullFloat64) *float64 {
+	if !value.Valid {
+		return nil
+	}
+	result := value.Float64
+	return &result
+}
+
+func nullableIntPtr(value sql.NullInt64) *int64 {
+	if !value.Valid {
+		return nil
+	}
+	result := value.Int64
+	return &result
 }
 
 func utcTimePtr(value *time.Time) *time.Time {
