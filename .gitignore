@@ -8,3 +8,5 @@ src/public/config/local.yaml
 *.log
 dist/
 __pycache__/
+
+.codegraph
