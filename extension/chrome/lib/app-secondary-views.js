@@ -11,10 +11,24 @@ export async function renderSettingsView({ view, send, showToast }) {
   ]);
   view.innerHTML = settingsViewHTML(learning, reminder, local);
   const form = document.getElementById("full-settings");
+  const saveButton = form.querySelector('button[type="submit"]');
+  const saveState = document.getElementById("settings-save-state");
   form.elements.preferred_pronunciation_locale.value = learning.preferred_pronunciation_locale || "en-US";
+  const markDirty = () => {
+    saveButton.disabled = false;
+    saveState.textContent = "Unsaved changes";
+    saveState.className = "settings-save-state dirty";
+  };
+  form.addEventListener("input", markDirty);
+  form.addEventListener("change", markDirty);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
+    saveButton.disabled = true;
+    saveButton.textContent = "Saving…";
+    saveState.textContent = "Saving changes…";
+    saveState.className = "settings-save-state saving";
+    let saved = false;
     try {
       await ensureSmartCapturePermission(form.elements.smart_capture_enabled.checked);
       await Promise.all([
@@ -38,9 +52,17 @@ export async function renderSettingsView({ view, send, showToast }) {
           smartCaptureEnabled: form.elements.smart_capture_enabled.checked
         }})
       ]);
+      saved = true;
+      saveState.textContent = "All changes saved";
+      saveState.className = "settings-save-state saved";
       showToast("Settings saved", "success");
     } catch (error) {
+      saveState.textContent = "Could not save changes";
+      saveState.className = "settings-save-state error";
       showToast(error.message || String(error), "error");
+    } finally {
+      saveButton.textContent = "Save changes";
+      saveButton.disabled = saved;
     }
   });
 }
@@ -64,15 +86,14 @@ export function progressViewHTML(progress = {}) {
 
 export function settingsViewHTML(learning = {}, reminder = {}, local = {}) {
   return `
-    <header class="page-head"><div><span class="eyebrow">Settings</span><h1>Learning preferences</h1><p class="muted">Tune workload and practice. FSRS interval calculations remain server-authoritative.</p></div></header>
+    <header class="page-head"><div><span class="eyebrow">Settings</span><h1>Make Vade fit your learning rhythm.</h1><p class="muted">The everyday choices stay visible. Scheduling and privacy details are available when you need them.</p></div></header>
     <form id="full-settings" class="settings-grid">
-      <section class="card section-card settings-section"><h2>Study workload</h2><div class="settings-fields"><label>New words per day<input name="new_cards_per_day" type="number" min="0" max="100" value="${Number(learning.new_cards_per_day || 0)}"></label><label>Review goal per day<input name="review_goal_per_day" type="number" min="1" max="500" value="${Number(learning.review_goal_per_day || 30)}"></label><label>Learning language<select name="preferred_source_language" class="select-control"><option value="en">English</option></select></label><label>Meaning language<select name="preferred_target_language" class="select-control"><option value="vi">Vietnamese</option></select></label><label>Pronunciation<select name="preferred_pronunciation_locale" class="select-control"><option value="en-US">English · US</option><option value="en-GB">English · UK</option></select></label><label>Desired retention <span class="optional-copy">advanced</span><input name="desired_retention" type="number" min="0.60" max="0.99" step="0.01" value="${Number(learning.desired_retention || 0.9).toFixed(2)}"></label></div><label class="toggle-row"><input name="auto_play_pronunciation" type="checkbox" ${learning.auto_play_pronunciation ? "checked" : ""}><span><strong>Auto-play pronunciation</strong><small>Play the word when a study card opens.</small></span></label></section>
-      <section class="card section-card settings-section"><h2>Adaptive scored cards</h2><p class="muted">After a recognition card becomes stable, vade can unlock harder Recall term and Context cloze cards. They start as New, have independent FSRS schedules, consume the daily new-card quota, and never notify before you study them.</p>${practiceToggle("adaptive_cards_enabled","Unlock harder cards automatically","Use mastery evidence to add scored productive recall and cloze cards",learning.adaptive_cards_enabled !== false)}</section>
-      <section class="card section-card settings-section"><h2>Unscored practice</h2><p class="muted">These exercises reinforce memory but never update FSRS scheduling.</p>${practiceToggle("productive_recall_enabled","Productive recall","Vietnamese meaning → English term",learning.productive_recall_enabled)}${practiceToggle("cloze_practice_enabled","Cloze context","Recall the missing term inside your source sentence",learning.cloze_practice_enabled)}${practiceToggle("listening_practice_enabled","Listening","Hear pronunciation before revealing the spelling",learning.listening_practice_enabled)}${practiceToggle("typing_practice_enabled","Typing","Type the exact English term and check locally",learning.typing_practice_enabled)}</section>
-      <section class="card section-card settings-section"><h2>Review reminders</h2><label class="toggle-row"><input name="reminder_enabled" type="checkbox" ${reminder.enabled ? "checked" : ""}><span><strong>Due review notifications</strong><small>New Inbox words never generate reminders.</small></span></label><div class="settings-fields"><label>Timezone<input name="timezone" type="text" value="${escapeText(reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}"></label><label>Quiet hours start<input name="quiet_hours_start" type="time" value="${escapeText(reminder.quiet_hours_start || "")}"></label><label>Quiet hours end<input name="quiet_hours_end" type="time" value="${escapeText(reminder.quiet_hours_end || "")}"></label><label>Max notifications/day<input name="max_notifications_per_day" type="number" min="1" max="100" value="${Number(reminder.max_notifications_per_day || 12)}"></label><label>Minimum interval (min)<input name="min_interval_minutes" type="number" min="1" max="1440" value="${Number(reminder.min_interval_minutes || 30)}"></label></div></section>
-      <section class="card section-card settings-section"><h2>Smart Capture</h2><p class="muted">Zero-friction capture from highlighted text. The bubble checks only a browser-local saved-word index until you press Save.</p>${practiceToggle("smart_capture_enabled","Selection bubble","Show vade after highlighting text; HTTPS access is requested only when enabled",local.smartCaptureEnabled === true)}</section>
-      <section class="card section-card settings-section"><h2>Capture privacy</h2><p class="muted">These browser-local controls decide what source metadata is read and placed into the capture outbox.</p>${practiceToggle("save_page_url","Save page URL","Keep the source link with web captures",local.savePageUrl !== false)}${practiceToggle("save_page_title","Save page title","Keep the source page title",local.savePageTitle !== false)}${practiceToggle("save_context","Save surrounding context","Read/store nearby text and selection offsets",local.saveContext !== false)}</section>
-      <div class="settings-save"><button class="primary" type="submit">Save settings</button></div>
+      <section class="card section-card settings-section"><span class="eyebrow">Study</span><h2>Daily study</h2><p class="muted">Set a sustainable workload and how pronunciation behaves.</p><div class="settings-fields"><label>New words per day<input name="new_cards_per_day" type="number" min="0" max="100" value="${Number(learning.new_cards_per_day || 0)}"></label><label>Review goal per day<input name="review_goal_per_day" type="number" min="1" max="500" value="${Number(learning.review_goal_per_day || 30)}"></label><label>Learning language<select name="preferred_source_language" class="select-control"><option value="en">English</option></select></label><label>Meaning language<select name="preferred_target_language" class="select-control"><option value="vi">Vietnamese</option></select></label><label>Pronunciation<select name="preferred_pronunciation_locale" class="select-control"><option value="en-US">English · US</option><option value="en-GB">English · UK</option></select></label></div><label class="toggle-row"><input name="auto_play_pronunciation" type="checkbox" ${learning.auto_play_pronunciation ? "checked" : ""}><span><strong>Auto-play pronunciation</strong><small>Play the word when a study card opens.</small></span></label></section>
+      <section class="card section-card settings-section"><span class="eyebrow">Practice</span><h2>Practice & adaptive cards</h2><p class="muted">Scored adaptive cards affect scheduling; the practice modes below do not.</p>${practiceToggle("adaptive_cards_enabled","Unlock harder scored cards","Add productive recall and cloze cards when mastery is strong enough",learning.adaptive_cards_enabled !== false)}<div class="settings-subsection"><strong>Unscored practice</strong>${practiceToggle("productive_recall_enabled","Productive recall","Vietnamese meaning → English term",learning.productive_recall_enabled)}${practiceToggle("cloze_practice_enabled","Cloze context","Recall the missing term inside your source sentence",learning.cloze_practice_enabled)}${practiceToggle("listening_practice_enabled","Listening","Hear pronunciation before revealing the spelling",learning.listening_practice_enabled)}${practiceToggle("typing_practice_enabled","Typing","Type the exact English term and check locally",learning.typing_practice_enabled)}</div></section>
+      <section class="card section-card settings-section"><span class="eyebrow">Reminders</span><h2>Review notifications</h2>${practiceToggle("reminder_enabled","Due review notifications","Only learned cards that are due can notify you",reminder.enabled)}<details class="settings-details" ${reminder.enabled ? "open" : ""}><summary>Notification timing</summary><div class="settings-fields"><label>Timezone<input name="timezone" type="text" value="${escapeText(reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}"></label><label>Quiet hours start<input name="quiet_hours_start" type="time" value="${escapeText(reminder.quiet_hours_start || "")}"></label><label>Quiet hours end<input name="quiet_hours_end" type="time" value="${escapeText(reminder.quiet_hours_end || "")}"></label><label>Max notifications/day<input name="max_notifications_per_day" type="number" min="1" max="100" value="${Number(reminder.max_notifications_per_day || 12)}"></label><label>Minimum interval (min)<input name="min_interval_minutes" type="number" min="1" max="1440" value="${Number(reminder.min_interval_minutes || 30)}"></label></div></details></section>
+      <section class="card section-card settings-section"><span class="eyebrow">Capture</span><h2>Capture from the web</h2><p class="muted">Keep capture fast while deciding how much source context Vade stores.</p>${practiceToggle("smart_capture_enabled","Selection bubble","Show Vade after highlighting text; HTTPS access is requested only when enabled",local.smartCaptureEnabled === true)}<details class="settings-details"><summary>Capture privacy</summary>${practiceToggle("save_page_url","Save page URL","Keep the source link with web captures",local.savePageUrl !== false)}${practiceToggle("save_page_title","Save page title","Keep the source page title",local.savePageTitle !== false)}${practiceToggle("save_context","Save surrounding context","Read/store nearby text and selection offsets",local.saveContext !== false)}</details></section>
+      <details class="card section-card settings-section settings-disclosure"><summary><span><span class="eyebrow">Advanced</span><strong>FSRS scheduling</strong></span><span class="muted">Desired retention · ${Number(learning.desired_retention || 0.9).toFixed(2)}</span></summary><div class="advanced-settings-body"><label>Desired retention<input name="desired_retention" type="number" min="0.60" max="0.99" step="0.01" value="${Number(learning.desired_retention || 0.9).toFixed(2)}"><small>Higher retention usually means shorter intervals and more reviews. Change this only if you understand the workload trade-off.</small></label></div></details>
+      <div class="settings-save"><span id="settings-save-state" class="settings-save-state saved" role="status" aria-live="polite">All changes saved</span><button class="primary" type="submit" disabled>Save changes</button></div>
     </form>`;
 }
 

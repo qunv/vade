@@ -29,4 +29,7 @@ test("settings view preserves safe privacy defaults and adaptive opt-out state",
   assert.doesNotMatch(html, /name="save_page_url"[^>]*checked/);
   assert.match(html, /name="save_page_title"[^>]*checked/);
   assert.doesNotMatch(html, /name="save_context"[^>]*checked/);
+  assert.match(html, /settings-disclosure/);
+  assert.match(html, /Capture privacy/);
+  assert.match(html, /type="submit" disabled>Save changes/);
 });

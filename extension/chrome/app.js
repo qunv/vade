@@ -24,6 +24,7 @@ async function render() {
   }
   const route = parseRoute(location.hash);
   setActiveNav(route.name === "detail" ? "library" : route.name);
+  if (route.name !== "review") renderRouteLoading(route.name);
   try {
     if (route.name === "library") return await renderLibrary();
     if (route.name === "detail") return await renderDetail(route.id);
@@ -37,6 +38,18 @@ async function render() {
   } catch (error) {
     renderError(error);
   }
+}
+
+function renderRouteLoading(routeName) {
+  const labels = {
+    home: ["Today", "Preparing your learning space"],
+    library: ["Library", "Loading saved vocabulary"],
+    detail: ["Vocabulary", "Loading word details"],
+    progress: ["Progress", "Calculating your learning activity"],
+    settings: ["Settings", "Loading your preferences"]
+  };
+  const [eyebrow, title] = labels[routeName] || ["vade", "Loading"];
+  view.innerHTML = `<section class="route-loading" role="status" aria-live="polite" aria-busy="true"><span class="eyebrow">${escapeText(eyebrow)}</span><h1>${escapeText(title)}</h1><div class="loading-skeleton"><span></span><span></span><span></span></div></section>`;
 }
 
 function renderSignIn() {
@@ -121,15 +134,27 @@ async function refreshLibraryRows({ append = false } = {}) {
   const cursor = append ? libraryState.nextCursor : "";
   if (append && !cursor) return;
   const query = libraryQueryPayload(cursor);
-  const page = await send("library.search", { query });
-  libraryState.total = Number(page?.total || 0);
-  libraryState.nextCursor = page?.nextCursor || "";
-  libraryState.items = append ? [...libraryState.items, ...(page?.items || [])] : (page?.items || []);
   const total = document.getElementById("library-total");
-  if (total) total.textContent = `${libraryState.total} ${libraryState.total === 1 ? "word" : "words"}`;
   const more = document.getElementById("library-more");
-  if (more) more.hidden = !libraryState.nextCursor;
-  renderRows(libraryState.items);
+  const list = document.getElementById("library-list");
+  if (total) total.textContent = append ? "Loading more…" : "Updating…";
+  if (more) more.disabled = true;
+  list?.setAttribute("aria-busy", "true");
+  try {
+    const page = await send("library.search", { query });
+    libraryState.total = Number(page?.total || 0);
+    libraryState.nextCursor = page?.nextCursor || "";
+    libraryState.items = append ? [...libraryState.items, ...(page?.items || [])] : (page?.items || []);
+    if (total) total.textContent = `${libraryState.total} ${libraryState.total === 1 ? "word" : "words"}`;
+    if (more) more.hidden = !libraryState.nextCursor;
+    renderRows(libraryState.items);
+  } catch (error) {
+    if (total) total.textContent = libraryState.items.length ? `${libraryState.total} words · update failed` : "Could not load library";
+    showToast("Could not update the library. Check sync and try again.", "error");
+  } finally {
+    if (more) more.disabled = false;
+    list?.removeAttribute("aria-busy");
+  }
 }
 
 function libraryQueryPayload(cursor = "") {

@@ -140,9 +140,11 @@ try {
 
   await appPage.evaluate(() => { location.hash = "#/settings"; });
   await appPage.waitForSelector("#full-settings");
-  await appPage.$eval('[name="typing_practice_enabled"]', (el) => { el.checked = true; });
-  await appPage.$eval('[name="new_cards_per_day"]', (el) => { el.value = "11"; });
-  await appPage.$eval('[name="save_context"]', (el) => { el.checked = false; });
+  await appPage.$eval('[name="typing_practice_enabled"]', (el) => { el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); });
+  await appPage.$eval('[name="new_cards_per_day"]', (el) => { el.value = "11"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await appPage.$eval('[name="save_context"]', (el) => { el.checked = false; el.dispatchEvent(new Event("change", { bubbles: true })); });
+  const settingsDirty = await appPage.evaluate(() => ({ disabled: document.querySelector('#full-settings button[type="submit"]')?.disabled, state: document.querySelector('#settings-save-state')?.textContent || "" }));
+  assert(settingsDirty.disabled === false && settingsDirty.state === "Unsaved changes", `settings dirty state missing: ${JSON.stringify(settingsDirty)}`);
   await appPage.click('#full-settings button[type="submit"]');
   await appPage.waitForFunction(() => (document.querySelector("#toast")?.textContent || "").includes("Settings saved"));
   const privacySettings = await appPage.evaluate(async () => (await chrome.storage.local.get("settings")).settings || {});
