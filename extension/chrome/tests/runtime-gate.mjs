@@ -106,12 +106,28 @@ try {
   const defaultDetail = await appPage.evaluate(() => ({
     activeTab: document.querySelector(".detail-tab.active")?.textContent || "",
     hasMeaning: Boolean(document.querySelector("#meaning-list")),
-    hasMemory: Boolean(document.querySelector("#memory-form")),
+    hasMemory: Boolean(document.querySelector(".memory-card")),
+    memoryOpen: Boolean(document.querySelector(".memory-card")?.open),
     hasLearning: Boolean(document.querySelector(".learning-overview")),
-    tabHeights: [...document.querySelectorAll(".detail-tab")].map((el) => Math.round(el.getBoundingClientRect().height))
+    hasSaveMeaningsButton: Boolean(document.querySelector("#save-meanings")),
+    archiveInsideMemory: Boolean(document.querySelector("#memory-form #archive-word")),
+    archiveInUtilityMenu: Boolean(document.querySelector(".detail-menu #archive-word")),
+    tabHeights: [...document.querySelectorAll(".detail-tab")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    headerActionHeights: [...document.querySelectorAll("#detail-favorite, .detail-more > summary")].map((el) => Math.round(el.getBoundingClientRect().height))
   }));
-  assert(defaultDetail.activeTab === "Word" && defaultDetail.hasMeaning && defaultDetail.hasMemory && !defaultDetail.hasLearning, `word detail does not default to user content: ${JSON.stringify(defaultDetail)}`);
-  assert(defaultDetail.tabHeights.every((height) => height >= 44), `detail tab target below 44px: ${JSON.stringify(defaultDetail)}`);
+  assert(defaultDetail.activeTab === "Word" && defaultDetail.hasMeaning && defaultDetail.hasMemory && !defaultDetail.memoryOpen && !defaultDetail.hasLearning, `word detail does not default to focused user content: ${JSON.stringify(defaultDetail)}`);
+  assert(!defaultDetail.hasSaveMeaningsButton && !defaultDetail.archiveInsideMemory && defaultDetail.archiveInUtilityMenu, `word detail action hierarchy regressed: ${JSON.stringify(defaultDetail)}`);
+  assert(defaultDetail.tabHeights.every((height) => height >= 44) && defaultDetail.headerActionHeights.every((height) => height >= 44), `detail target below 44px: ${JSON.stringify(defaultDetail)}`);
+  await appPage.setViewport({ width: 375, height: 812 });
+  const detailResponsive = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    backHeight: Math.round(document.querySelector("#detail-back")?.getBoundingClientRect().height || 0),
+    disclosureHeights: [...document.querySelectorAll(".memory-card > summary, .dictionary-card > summary")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    visiblePrimaryActions: [...document.querySelectorAll(".detail-content .primary")].filter((el) => el.getClientRects().length > 0).length,
+    wordFlowWidth: Math.round(document.querySelector(".detail-word-flow")?.getBoundingClientRect().width || 0)
+  }));
+  assert(!detailResponsive.overflow && detailResponsive.backHeight >= 44 && detailResponsive.disclosureHeights.every((height) => height >= 44) && detailResponsive.visiblePrimaryActions <= 1 && detailResponsive.wordFlowWidth <= 343, `word detail responsive hierarchy failed: ${JSON.stringify(detailResponsive)}`);
+  await appPage.setViewport({ width: 800, height: 600 });
   await appPage.click('[data-detail-tab="learning"]');
   await appPage.waitForFunction(() => Boolean(document.querySelector(".learning-overview")));
   const detailLearningState = await appPage.$eval(".learning-overview strong", (el) => el.textContent || "");
@@ -126,7 +142,9 @@ try {
   await appPage.click("#detail-favorite");
   await appPage.waitForFunction(() => document.querySelector("#detail-favorite")?.classList.contains("active"));
   await appPage.click('[data-detail-tab="word"]');
-  await appPage.waitForFunction(() => Boolean(document.querySelector("#memory-form")));
+  await appPage.waitForFunction(() => Boolean(document.querySelector(".memory-card")) && !document.querySelector(".memory-card")?.open);
+  await appPage.click(".memory-card > summary");
+  await appPage.waitForFunction(() => Boolean(document.querySelector(".memory-card")?.open));
   await appPage.$eval("#detail-personal-note", (el) => { el.value = "Chrome library note"; });
   await appPage.$eval("#detail-tags", (el) => { el.value = "Chrome, Runtime"; });
   await appPage.click('#memory-form button[type="submit"]');

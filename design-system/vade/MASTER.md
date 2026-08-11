@@ -22,7 +22,7 @@
 | Primary | `#4F46E5` | `--color-primary` |
 | On Primary | `#FFFFFF` | `--color-on-primary` |
 | Secondary | `#818CF8` | `--color-secondary` |
-| Accent/CTA | `#16A34A` | `--color-accent` |
+| Success/Progress | `#16A34A` | `--color-success` |
 | Background | `#EEF2FF` | `--color-background` |
 | Foreground | `#312E81` | `--color-foreground` |
 | Muted | `#EBEEF8` | `--color-muted` |
@@ -30,7 +30,7 @@
 | Destructive | `#DC2626` | `--color-destructive` |
 | Ring | `#4F46E5` | `--color-ring` |
 
-**Color Notes:** Learning indigo + progress green [Accent adjusted from #22C55E for WCAG 3:1]
+**Color Notes:** Learning indigo + progress green. In the Vade application shell, indigo is the primary interaction/navigation color; green is reserved for success, completion, healthy progress, and other positive semantic states. Do not use green as a competing generic CTA color.
 
 ### Typography
 
@@ -74,20 +74,19 @@
 ### Buttons
 
 ```css
-/* Primary Button */
+/* Primary Button — one dominant action per screen */
 .btn-primary {
-  background: #16A34A;
+  background: #4F46E5;
   color: white;
   padding: 12px 24px;
-  border-radius: 8px;
+  border-radius: 10px;
   font-weight: 600;
-  transition: all 200ms ease;
+  transition: background-color 200ms ease, box-shadow 200ms ease;
   cursor: pointer;
 }
 
 .btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
+  background: #4338CA;
 }
 
 /* Secondary Button */
@@ -107,17 +106,18 @@
 
 ```css
 .card {
-  background: #EEF2FF;
-  border-radius: 12px;
+  background: var(--color-surface, #FFFFFF);
+  border: 1px solid var(--color-border, #C7D2FE);
+  border-radius: 14px;
   padding: 24px;
-  box-shadow: var(--shadow-md);
-  transition: all 200ms ease;
-  cursor: pointer;
+  box-shadow: var(--shadow-sm);
 }
 
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
+/* Passive cards stay visually stable. Only genuinely interactive cards receive
+   cursor/hover treatment, and hover must not change surrounding layout bounds. */
+.card[data-interactive="true"] {
+  cursor: pointer;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
 }
 ```
 

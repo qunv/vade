@@ -356,6 +356,12 @@ Must not show by default:
 - full review history;
 - practice controls mixed into the meaning editor.
 
+Interaction rules:
+- Meaning inclusion/primary selection saves automatically and uses lightweight checkbox/radio semantics; there is no competing `Save meanings` CTA.
+- Personal memory is summarized in the default view and edited through progressive disclosure. The edit state has one explicit `Save memory` action.
+- Archive/restore is a utility action outside the memory form and must not compete visually with saving or learning.
+- Ready dictionary/enrichment state is quiet and collapsed by default. Only failures or states requiring action may surface a status badge/open disclosure.
+
 ### Learning subview
 
 **User question:** “When will I review this and how is it going?”

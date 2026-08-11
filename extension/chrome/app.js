@@ -239,7 +239,11 @@ async function renderDetail(id, tab = "word") {
   const phonetic = pronunciation?.phonetic || "";
   const returnTo = safeReturnRoute(history.state?.returnTo || sessionStorage.getItem("vade.detail.returnTo"));
   view.innerHTML = `
-    <div class="detail-top"><button id="detail-back" class="icon-button back" aria-label="Back to library">${iconMarkup("arrow-left")}</button><div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><div class="detail-heading-row"><h1>${escapeText(item.display_text || "Vocabulary")}</h1><button id="detail-favorite" class="favorite-button${detail.favorite ? " active" : ""}" type="button" aria-label="${detail.favorite ? "Remove favorite" : "Add favorite"}">${iconMarkup("star")}</button></div><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">${iconMarkup("volume", "sm")}<span>Pronounce</span></button>${detail.status === "ARCHIVED" ? '<span class="badge archived">Archived</span>' : ""}</div></div></div>
+    <div class="detail-backline"><button id="detail-back" class="detail-back-button" type="button">${iconMarkup("arrow-left", "sm")}<span>Back to library</span></button></div>
+    <header class="detail-top">
+      <div class="detail-title"><span class="eyebrow">${escapeText(String(item.language || "").toUpperCase())} → ${escapeText(String(detail.translation_language || "").toUpperCase())}</span><h1>${escapeText(item.display_text || "Vocabulary")}</h1><div class="detail-sub"><span>${escapeText(phonetic)}</span><span>${escapeText(primaryPartOfSpeech(detail.meanings))}</span><button id="detail-speak" class="ghost" type="button">${iconMarkup("volume", "sm")}<span>Pronounce</span></button>${detail.status === "ARCHIVED" ? '<span class="badge archived">Archived</span>' : ""}</div></div>
+      <div class="detail-header-actions"><button id="detail-favorite" class="favorite-button${detail.favorite ? " active" : ""}" type="button" aria-label="${detail.favorite ? "Remove favorite" : "Add favorite"}">${iconMarkup("star")}</button><details class="detail-more"><summary aria-label="More word actions">${iconMarkup("more-horizontal")}</summary><div class="detail-menu"><button id="archive-word" class="detail-menu-action${detail.status === "ARCHIVED" ? "" : " danger"}" type="button">${iconMarkup("archive", "sm")}<span>${detail.status === "ARCHIVED" ? "Restore word" : "Archive word"}</span></button></div></details></div>
+    </header>
     <nav class="detail-tabs" role="tablist" aria-label="Word details">
       ${[["word","Word"],["learning","Learning"],["practice","Practice"]].map(([name,label]) => `<button type="button" role="tab" class="detail-tab${tab === name ? " active" : ""}" data-detail-tab="${name}" aria-selected="${tab === name}">${label}</button>`).join("")}
     </nav>
@@ -248,6 +252,8 @@ async function renderDetail(id, tab = "word") {
   document.getElementById("detail-speak").addEventListener("click", () => speakText(item.display_text, item.language));
   const favoriteButton = document.getElementById("detail-favorite");
   favoriteButton.addEventListener("click", () => void withBusyButton(favoriteButton, "", () => updateDetailMetadata(detail, { favorite: !detail.favorite }, "Favorite updated")));
+  const archiveButton = document.getElementById("archive-word");
+  archiveButton.addEventListener("click", () => void withBusyButton(archiveButton, detail.status === "ARCHIVED" ? "Restoring…" : "Archiving…", () => updateDetailMetadata(detail, { status: detail.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED" }, detail.status === "ARCHIVED" ? "Word restored" : "Word archived")));
   for (const button of document.querySelectorAll("[data-detail-tab]")) {
     button.addEventListener("click", () => {
       const nextTab = button.dataset.detailTab || "word";
@@ -285,16 +291,15 @@ function renderDetailTab(detail, learningPreferences, tab) {
 
   const enrichmentStatus = String(detail.enrichment?.status || "PENDING");
   const enrichmentNeedsAttention = enrichmentStatus !== "READY" && enrichmentStatus !== "PARTIAL";
+  const tags = Array.isArray(detail.tags) ? detail.tags : [];
+  const memoryPreview = detail.custom_meaning || detail.personal_note || "";
+  const hasMemory = Boolean(memoryPreview || tags.length);
   root.innerHTML = `
-    <div class="detail-word-grid">
-      <div class="stack">
-        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Meaning</span><h2>What this word means</h2></div></div><div id="meaning-list"></div><div class="section-actions"><button id="save-meanings" class="primary" type="button">Save meanings</button></div></section>
-        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Context</span><h2>Where you found it</h2></div></div><div id="context-list"></div></section>
-      </div>
-      <div class="stack">
-        <section class="card section-card"><div class="section-title-row"><div><span class="eyebrow">Your memory</span><h2>Make it personal</h2></div></div><form id="memory-form" class="detail-form"><label>Personal meaning<textarea id="detail-custom-meaning" rows="3" maxlength="8192" placeholder="Your own way to remember this meaning">${escapeText(detail.custom_meaning || "")}</textarea></label><label>Personal note<textarea id="detail-personal-note" rows="4" maxlength="8192" placeholder="Memory hook, nuance or reminder">${escapeText(detail.personal_note || "")}</textarea></label><label>Tags<input id="detail-tags" type="text" maxlength="800" value="${escapeText((detail.tags || []).join(", "))}" placeholder="IELTS, News, Work"></label><div class="section-actions"><button id="archive-word" class="secondary" type="button">${detail.status === "ARCHIVED" ? "Restore" : "Archive"}</button><button class="primary" type="submit">Save changes</button></div></form></section>
-        <details class="card section-card advanced-card"${enrichmentNeedsAttention ? " open" : ""}><summary><span><span class="eyebrow">Word data</span><strong>${enrichmentNeedsAttention ? "Needs attention" : "Dictionary data"}</strong></span><span class="badge ${enrichmentNeedsAttention ? "pending" : "ready"}">${escapeText(statusLabel(enrichmentStatus))}</span></summary><div id="enrichment-state" class="enrichment-state"></div></details>
-      </div>
+    <div class="detail-word-flow">
+      <section class="card section-card meaning-card"><div class="section-title-row"><div><span class="eyebrow">Meaning</span><h2>What this word means</h2></div><span id="meaning-save-state" class="inline-save-state" role="status" aria-live="polite">Selections save automatically</span></div><div id="meaning-list"></div></section>
+      <section class="card section-card context-section"><div class="section-title-row"><div><span class="eyebrow">Context</span><h2>Where you found it</h2></div></div><div id="context-list"></div></section>
+      <details class="card memory-card"><summary><span class="memory-summary-copy"><span class="eyebrow">Your memory</span><strong>${hasMemory ? "Your personal connection" : "Make it personal"}</strong><small>${hasMemory ? escapeText(memoryPreview || `${tags.length} saved ${tags.length === 1 ? "tag" : "tags"}`) : "Add a personal meaning, note, or tags when they help this word stick."}</small>${tags.length ? `<span class="memory-tag-preview">${tags.slice(0, 3).map((tag) => `<span class="tag-chip">${escapeText(tag)}</span>`).join("")}</span>` : ""}</span><span class="memory-summary-action">${hasMemory ? "Edit memory" : "Add memory"}</span></summary><div class="memory-body"><form id="memory-form" class="detail-form"><label>Personal meaning<textarea id="detail-custom-meaning" rows="3" maxlength="8192" placeholder="Your own way to remember this meaning">${escapeText(detail.custom_meaning || "")}</textarea></label><label>Personal note<textarea id="detail-personal-note" rows="4" maxlength="8192" placeholder="Memory hook, nuance or reminder">${escapeText(detail.personal_note || "")}</textarea></label><label>Tags<input id="detail-tags" type="text" maxlength="800" value="${escapeText(tags.join(", "))}" placeholder="IELTS, News, Work"></label><div class="section-actions"><button class="primary" type="submit">Save memory</button></div></form></div></details>
+      <details class="card dictionary-card"${enrichmentNeedsAttention ? " open" : ""}><summary><span class="dictionary-summary-copy"><span class="eyebrow">Dictionary</span><strong>${enrichmentNeedsAttention ? "Dictionary data needs attention" : "Dictionary information"}</strong><small>Part of speech, pronunciation, examples and lexical data.</small></span>${enrichmentNeedsAttention ? `<span class="badge pending">Needs attention</span>` : iconMarkup("chevron-down", "sm")}</summary><div class="dictionary-body"><div id="enrichment-state" class="enrichment-state"></div></div></details>
     </div>`;
   const form = document.getElementById("memory-form");
   form.addEventListener("submit", (event) => {
@@ -302,13 +307,9 @@ function renderDetailTab(detail, learningPreferences, tab) {
     const submit = event.currentTarget.querySelector('button[type="submit"]');
     void withBusyButton(submit, "Saving…", () => updateDetailMetadata(detail, { custom_meaning: document.getElementById("detail-custom-meaning").value, personal_note: document.getElementById("detail-personal-note").value, tags: parseTags(document.getElementById("detail-tags").value) }, "Memory saved"));
   });
-  const archiveButton = document.getElementById("archive-word");
-  archiveButton.addEventListener("click", () => void withBusyButton(archiveButton, detail.status === "ARCHIVED" ? "Restoring…" : "Archiving…", () => updateDetailMetadata(detail, { status: detail.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED" }, detail.status === "ARCHIVED" ? "Word restored" : "Word archived")));
   renderMeanings(detail);
   renderContexts(detail.contexts || []);
   renderEnrichment(detail);
-  const meaningsButton = document.getElementById("save-meanings");
-  meaningsButton.addEventListener("click", () => void withBusyButton(meaningsButton, "Saving…", () => saveMeaningSelection(detail.id, detail)));
 }
 
 function learningOverviewHTML(detail) {
@@ -326,34 +327,74 @@ function learningOverviewHTML(detail) {
 
 function renderMeanings(detail) {
   const root = document.getElementById("meaning-list");
-  const meanings = detail.meanings || [];
+  const meanings = Array.isArray(detail.meanings) ? detail.meanings : [];
+  if (!root) return;
   if (!meanings.length) {
-    root.innerHTML = `<p class="muted">${String(detail.enrichment?.status || "").startsWith("FAILED") ? "No automatic meaning is available yet. Retry enrichment below." : "Finding Vietnamese meanings…"}</p>`;
-    document.getElementById("save-meanings").hidden = true;
+    root.innerHTML = `<p class="muted">${String(detail.enrichment?.status || "").startsWith("FAILED") ? "No automatic meaning is available yet. Open Dictionary information below to retry." : "Finding a useful meaning in the background…"}</p>`;
     return;
   }
+  const multiple = meanings.length > 1;
+  const saveState = document.getElementById("meaning-save-state");
+  let saveInFlight = false;
+  const persist = async () => {
+    if (saveInFlight) return;
+    saveInFlight = true;
+    for (const input of root.querySelectorAll("input")) input.disabled = true;
+    if (saveState) { saveState.textContent = "Saving selection…"; saveState.classList.add("saving"); }
+    const saved = await saveMeaningSelection(detail.id, { rerender: false, silent: true });
+    if (!saved) {
+      saveInFlight = false;
+      await renderDetail(detail.id, parseRoute(location.hash).tab || "word");
+      return;
+    }
+    if (saveState) {
+      saveState.textContent = "Saved";
+      saveState.classList.remove("saving", "error");
+    }
+    for (const input of root.querySelectorAll("input")) input.disabled = false;
+    saveInFlight = false;
+  };
   root.replaceChildren(...meanings.map((meaning) => {
     const row = document.createElement("article");
-    row.className = "meaning-item";
-    const selected = document.createElement("label"); selected.className = "meaning-selected-control";
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox"; checkbox.checked = Boolean(meaning.selected); checkbox.dataset.meaningId = meaning.id; checkbox.className = "meaning-selected"; checkbox.setAttribute("aria-label", `Use meaning: ${meaning.meaning_text}`);
-    const selectedText = document.createElement("span"); selectedText.textContent = "Use";
-    selected.append(checkbox, selectedText);
-    const copy = document.createElement("span"); copy.className = "meaning-copy";
-    const pos = document.createElement("small");
-    pos.textContent = [meaning.part_of_speech || "meaning", meaning.context_recommended ? "Best for your context" : ""].filter(Boolean).join(" · ");
+    row.className = `meaning-item${multiple ? " multiple" : " single"}`;
+    const copy = document.createElement("div"); copy.className = "meaning-copy";
+    const head = document.createElement("div"); head.className = "meaning-copy-head";
     const title = document.createElement("strong"); title.textContent = meaning.meaning_text;
-    copy.append(pos, title);
+    head.append(title);
+    if (meaning.is_primary) {
+      const badge = document.createElement("span"); badge.className = "meaning-primary-badge"; badge.textContent = "Primary"; head.append(badge);
+    }
+    const pos = document.createElement("small");
+    pos.textContent = [meaning.part_of_speech || "meaning", meaning.context_recommended ? "Best match for your context" : ""].filter(Boolean).join(" · ");
+    copy.append(pos, head);
     if (meaning.definition_text) { const p = document.createElement("p"); p.textContent = meaning.definition_text; copy.append(p); }
     if (meaning.example_sentence) { const p = document.createElement("p"); p.textContent = `“${meaning.example_sentence}”`; copy.append(p); }
     if (meaning.example_translation) { const p = document.createElement("p"); p.textContent = meaning.example_translation; copy.append(p); }
-    const primary = document.createElement("label"); primary.className = "meaning-primary";
-    const radio = document.createElement("input"); radio.type = "radio"; radio.name = "primary-meaning"; radio.checked = Boolean(meaning.is_primary); radio.dataset.meaningId = meaning.id; radio.className = "primary-radio"; radio.setAttribute("aria-label", `Make primary meaning: ${meaning.meaning_text}`);
-    radio.addEventListener("change", () => { checkbox.checked = true; });
-    const primaryText = document.createElement("span"); primaryText.textContent = "Primary";
-    primary.append(radio, primaryText);
-    row.append(selected, copy, primary);
+
+    const controls = document.createElement("div"); controls.className = "meaning-controls";
+    const selected = document.createElement("label"); selected.className = "meaning-choice";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox"; checkbox.checked = Boolean(meaning.selected); checkbox.dataset.meaningId = meaning.id; checkbox.className = "meaning-selected"; checkbox.setAttribute("aria-label", `Include meaning: ${meaning.meaning_text}`);
+    const selectedText = document.createElement("span"); selectedText.textContent = meaning.selected ? "Included" : "Include";
+    selected.append(checkbox, selectedText);
+    controls.append(selected);
+
+    if (multiple) {
+      const primary = document.createElement("label"); primary.className = "meaning-choice";
+      const radio = document.createElement("input"); radio.type = "radio"; radio.name = "primary-meaning"; radio.checked = Boolean(meaning.is_primary); radio.dataset.meaningId = meaning.id; radio.className = "primary-radio"; radio.setAttribute("aria-label", `Make primary meaning: ${meaning.meaning_text}`);
+      const primaryText = document.createElement("span"); primaryText.textContent = "Primary";
+      primary.append(radio, primaryText);
+      radio.addEventListener("change", () => { checkbox.checked = true; selectedText.textContent = "Included"; void persist(); });
+      checkbox.addEventListener("change", () => {
+        selectedText.textContent = checkbox.checked ? "Included" : "Include";
+        if (!checkbox.checked && radio.checked) radio.checked = false;
+        void persist();
+      });
+      controls.append(primary);
+    } else {
+      checkbox.addEventListener("change", () => { selectedText.textContent = checkbox.checked ? "Included" : "Include"; void persist(); });
+    }
+    row.append(copy, controls);
     return row;
   }));
 }
@@ -578,14 +619,30 @@ function parseTags(value) {
   return String(value || "").split(",").map((tag) => tag.trim()).filter(Boolean);
 }
 
-async function saveMeaningSelection(id) {
+async function saveMeaningSelection(id, { rerender = true, silent = false } = {}) {
   const checks = [...document.querySelectorAll(".meaning-selected")];
-  const primary = document.querySelector(".primary-radio:checked")?.dataset.meaningId || null;
+  const radios = [...document.querySelectorAll(".primary-radio")];
+  const primary = radios.find((input) => input.checked)?.dataset.meaningId || null;
   const meanings = checks.map((input) => ({ id: input.dataset.meaningId, selected: input.checked, is_primary: input.checked && input.dataset.meaningId === primary }));
-  if (!meanings.some((x) => x.selected)) { showToast("Select at least one meaning", "error"); return; }
-  if (!meanings.some((x) => x.is_primary)) { meanings.find((x) => x.selected).is_primary = true; }
-  try { await send("vocabulary.meanings.select", { id, meanings }); await renderDetail(id); showToast("Meanings saved"); }
-  catch (error) { showToast(error.message || String(error), "error"); }
+  if (!meanings.some((x) => x.selected)) {
+    showToast("Keep at least one meaning included", "error");
+    return false;
+  }
+  if (!meanings.some((x) => x.is_primary)) {
+    const first = meanings.find((x) => x.selected);
+    first.is_primary = true;
+    const radio = radios.find((input) => input.dataset.meaningId === first.id);
+    if (radio) radio.checked = true;
+  }
+  try {
+    await send("vocabulary.meanings.select", { id, meanings });
+    if (rerender) await renderDetail(id, parseRoute(location.hash).tab || "word");
+    if (!silent) showToast("Meanings saved", "success");
+    return true;
+  } catch (error) {
+    showToast(error.message || String(error), "error");
+    return false;
+  }
 }
 
 function openDetail(id) {

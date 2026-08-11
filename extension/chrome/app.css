@@ -308,3 +308,105 @@ body { font-size:15px; }
   .hero-actions .primary,.hero-actions .secondary { width:100%; }
   .today-numbers { grid-template-columns:1fr 1fr; }
 }
+
+/* Word detail — docs-compliant visual layer. The Word tab stays about meaning,
+   personal memory and source context; schedule machinery lives in Learning. */
+.detail-backline,.detail-top,.detail-tabs,.detail-content { width:min(900px,100%); margin-left:auto; margin-right:auto; }
+.detail-backline { margin-bottom:12px; }
+.detail-back-button { display:inline-flex; min-height:44px; align-items:center; gap:7px; border:0; padding:8px 4px; color:var(--muted); background:transparent; font-size:12px; font-weight:700; }
+.detail-back-button:hover { color:var(--text); }
+.detail-top { align-items:flex-start; gap:24px; margin-bottom:22px; }
+.detail-title h1 { margin:0 0 8px; font-size:clamp(42px,5vw,56px); line-height:1; letter-spacing:-.055em; }
+.detail-title .eyebrow { margin-bottom:10px; }
+.detail-sub { gap:10px; min-height:44px; font-size:13px; }
+.detail-sub > span:not(.badge) { color:var(--muted); }
+.detail-sub .ghost { min-height:40px; padding:7px 9px; border-radius:10px; }
+.detail-header-actions { display:flex; align-items:center; gap:8px; margin-left:auto; padding-top:22px; }
+.favorite-button { flex:0 0 44px; box-shadow:none; }
+.detail-more { position:relative; }
+.detail-more > summary { display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--border); border-radius:12px; color:var(--muted); background:var(--surface); cursor:pointer; list-style:none; }
+.detail-more > summary::-webkit-details-marker { display:none; }
+.detail-more > summary:hover,.detail-more[open] > summary { color:var(--text); border-color:var(--color-border-strong); background:var(--surface-2); }
+.detail-menu { position:absolute; z-index:40; top:calc(100% + 8px); right:0; width:190px; padding:6px; border:1px solid var(--border); border-radius:13px; background:var(--surface); box-shadow:var(--shadow-md); }
+.detail-menu-action { width:100%; display:flex; min-height:44px; align-items:center; gap:9px; border:0; border-radius:9px; padding:9px 10px; color:var(--text); background:transparent; text-align:left; font-size:11px; font-weight:700; }
+.detail-menu-action:hover { background:var(--surface-2); }
+.detail-menu-action.danger { color:var(--danger); }
+.detail-tabs { gap:18px; margin-top:0; margin-bottom:24px; padding-left:0; }
+.detail-tab { min-width:84px; padding-left:8px; padding-right:8px; font-size:12px; }
+.detail-tab:hover { background:transparent; }
+.detail-content { outline:none; }
+.detail-word-flow { width:min(820px,100%); display:grid; gap:14px; }
+.detail-word-flow .section-card,.memory-card,.dictionary-card { box-shadow:none; }
+.detail-word-flow .section-card { padding:26px; }
+.detail-word-flow .section-card h2 { margin-bottom:0; font-size:18px; }
+.meaning-card { position:relative; overflow:hidden; }
+.meaning-card::before { content:""; position:absolute; inset:0 auto 0 0; width:3px; background:var(--primary); opacity:.85; }
+.inline-save-state { align-self:center; color:var(--subtle); font-size:9.5px; font-weight:650; }
+.inline-save-state.saving { color:var(--primary); }
+.inline-save-state.error { color:var(--danger); }
+.meaning-item { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:20px; align-items:center; padding:20px 0; border-top:1px solid var(--border); }
+.meaning-item:first-child { padding-top:14px; border-top:0; }
+.meaning-item:last-child { padding-bottom:4px; }
+.meaning-copy { min-width:0; }
+.meaning-copy > small { margin-bottom:7px; font-size:9px; }
+.meaning-copy-head { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+.meaning-copy-head strong { font-size:19px; line-height:1.25; letter-spacing:-.02em; }
+.meaning-primary-badge { display:inline-flex; align-items:center; min-height:24px; padding:3px 8px; border-radius:999px; color:var(--primary); background:var(--primary-soft); font-size:8.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }
+.meaning-copy p { max-width:620px; margin-top:7px; font-size:12px; line-height:1.65; }
+.meaning-controls { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.meaning-choice { display:flex; min-height:44px; align-items:center; gap:7px; padding:0 4px; color:var(--muted); font-size:10px; font-weight:700; cursor:pointer; }
+.meaning-choice input { width:17px; height:17px; margin:0; accent-color:var(--primary); }
+.meaning-choice:has(input:checked) { color:var(--text); }
+.context-section .section-title-row { margin-bottom:14px; }
+.context-card { margin-top:8px; padding:18px 20px; border:1px solid color-mix(in srgb,var(--border) 75%,transparent); border-radius:14px; background:var(--surface-2); }
+.context-card p { font-size:13px; line-height:1.7; }
+.context-card small { margin-top:10px; font-size:9.5px; line-height:1.5; }
+.memory-card,.dictionary-card { padding:0; overflow:hidden; }
+.memory-card > summary,.dictionary-card > summary { display:flex; min-height:88px; align-items:center; justify-content:space-between; gap:18px; padding:18px 24px; cursor:pointer; list-style:none; }
+.memory-card > summary::-webkit-details-marker,.dictionary-card > summary::-webkit-details-marker { display:none; }
+.memory-card > summary:hover,.dictionary-card > summary:hover { background:color-mix(in srgb,var(--surface-2) 52%,transparent); }
+.memory-summary-copy,.dictionary-summary-copy { display:grid; min-width:0; gap:2px; }
+.memory-summary-copy .eyebrow,.dictionary-summary-copy .eyebrow { margin-bottom:2px; }
+.memory-summary-copy > strong,.dictionary-summary-copy > strong { font-size:14px; }
+.memory-summary-copy > small,.dictionary-summary-copy > small { max-width:590px; overflow:hidden; color:var(--muted); font-size:10.5px; line-height:1.5; text-overflow:ellipsis; white-space:nowrap; }
+.memory-summary-action { flex:0 0 auto; min-height:36px; display:inline-flex; align-items:center; padding:6px 11px; border:1px solid var(--color-primary-border); border-radius:10px; color:var(--primary); background:var(--primary-soft); font-size:9.5px; font-weight:800; }
+.memory-tag-preview { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
+.memory-body,.dictionary-body { padding:20px 24px 24px; border-top:1px solid var(--border); }
+.memory-body .detail-form { width:min(620px,100%); }
+.memory-body .detail-form label { font-size:10.5px; }
+.memory-body .detail-form input,.memory-body .detail-form textarea { min-height:44px; padding:12px 13px; background:var(--surface-2); font-size:13px; line-height:1.55; }
+.memory-body .section-actions { margin-top:4px; }
+.dictionary-card > summary > .ui-icon { color:var(--subtle); }
+.dictionary-card[open] > summary > .ui-icon { transform:rotate(180deg); }
+.dictionary-body .enrichment-state { margin:0; padding:16px; }
+.learning-status-card { width:min(820px,100%); padding:28px; }
+.learning-status-card .learning-overview { margin-top:14px; padding:18px; }
+.learning-status-card .learning-overview strong { font-size:16px; }
+.learning-card-row { padding:14px; }
+.review-history-card { width:min(820px,100%); }
+.practice-only-card { width:min(760px,100%); padding:28px; }
+
+@media (max-width:780px) {
+  .detail-backline,.detail-top,.detail-tabs,.detail-content { width:100%; }
+  .detail-backline { margin-top:-8px; }
+  .detail-top { gap:12px; }
+  .detail-title h1 { font-size:40px; }
+  .detail-header-actions { gap:6px; padding-top:18px; }
+  .detail-tabs { margin-bottom:18px; }
+  .detail-word-flow { width:100%; }
+  .detail-word-flow .section-card { padding:20px; }
+  .meaning-item { grid-template-columns:1fr; gap:10px; }
+  .meaning-controls { justify-content:flex-start; }
+  .memory-card > summary,.dictionary-card > summary { min-height:82px; padding:16px 18px; }
+  .memory-summary-copy > small,.dictionary-summary-copy > small { white-space:normal; }
+  .memory-summary-action { display:none; }
+  .memory-body,.dictionary-body { padding:18px; }
+}
+
+@media (max-width:480px) {
+  .detail-title h1 { font-size:36px; }
+  .detail-header-actions { padding-top:14px; }
+  .detail-sub { gap:7px; }
+  .meaning-copy-head strong { font-size:17px; }
+  .detail-menu { right:-4px; }
+}
