@@ -49,14 +49,17 @@ export function progressViewHTML(progress = {}) {
   const rate = Math.round(Number(progress.remembered_rate_30d || 0) * 100);
   const workload = Array.isArray(progress.workload) ? progress.workload : [];
   const max = Math.max(1, ...workload.map((day) => Number(day.count || 0)));
+  const dueNow = Number(progress.due_now || 0);
+  const nextSevenDays = workload.reduce((sum, day) => sum + Number(day.count || 0), 0);
+  const workloadLabel = workload.length ? `Review workload. ${workload.map((day) => `${shortDay(day.date)}: ${Number(day.count || 0)} reviews`).join("; ")}.` : "No review workload is scheduled for the next seven days.";
   return `
-    <header class="page-head"><div><span class="eyebrow">Progress</span><h1>Your learning, in context</h1><p class="muted">Server-calculated activity from real review history · timezone ${escapeText(progress.timezone || "UTC")}</p></div><a class="primary" href="#/review">Study now</a></header>
-    <div class="progress-stats">
-      ${progressStat(progress.reviews_today, "Reviews today")}${progressStat(progress.streak_days, "Day streak")}${progressStat(`${rate}%`, "Remembered · 30d")}${progressStat(progress.active_words, "Active words")}
-      ${progressStat(progress.mature_words, "Mature")}${progressStat(progress.difficult_words, "Difficult")}${progressStat(progress.new_7d, "New · 7d")}${progressStat(formatMillis(progress.average_duration_ms_7d), "Avg. answer · 7d")}
+    <header class="page-head"><div><span class="eyebrow">Progress</span><h1>See what needs attention next.</h1><p class="muted">Review activity comes from scored FSRS history · timezone ${escapeText(progress.timezone || "UTC")}</p></div><a class="primary" href="#/review">Study now</a></header>
+    <div class="progress-stats priority-stats">
+      ${progressStat(progress.reviews_today, "Reviews today", "Completed scored reviews")}${progressStat(dueNow, "Due now", dueNow ? "Ready to review" : "Nothing waiting")}${progressStat(progress.streak_days, "Day streak", "Consecutive active days")}${progressStat(`${rate}%`, "Remembered · 30d", "Rated Good or Easy")}
     </div>
-    <section class="card section-card progress-section"><div class="section-title-row"><div><span class="eyebrow">Next 7 days</span><h2>Review workload</h2></div><span class="muted">${Number(progress.due_now || 0)} due now</span></div><div class="workload-chart" role="img" aria-label="Review workload for the next seven days">${workload.map((day) => `<div class="workload-day"><div class="workload-bar-wrap"><span class="workload-bar" style="height:${Math.round((Number(day.count || 0) / max) * 100)}%"></span></div><strong>${Number(day.count || 0)}</strong><small>${escapeText(shortDay(day.date))}</small></div>`).join("")}</div></section>
-    <section class="card section-card progress-section"><h2>What the numbers mean</h2><p class="muted">“Remembered” is the share of review events rated Good or Easy in the last 30 days. Mature words have a scheduled interval of at least 21 days; Difficult words have 3 or more lapses. Practice modes do not inflate these review metrics.</p></section>`;
+    <section class="card section-card progress-section"><div class="section-title-row"><div><span class="eyebrow">Next 7 days</span><h2>Review workload</h2></div><span class="workload-summary">${nextSevenDays} scheduled</span></div>${workload.length ? `<div class="workload-chart" role="img" aria-label="${escapeText(workloadLabel)}">${workload.map((day) => `<div class="workload-day"><div class="workload-bar-wrap"><span class="workload-bar" style="height:${Math.round((Number(day.count || 0) / max) * 100)}%"></span></div><strong>${Number(day.count || 0)}</strong><small>${escapeText(shortDay(day.date))}</small></div>`).join("")}</div>` : '<div class="progress-empty"><strong>Nothing scheduled yet</strong><span>Your future workload will appear after you begin scored reviews.</span></div>'}</section>
+    <section class="card section-card progress-section"><div class="section-title-row"><div><span class="eyebrow">Vocabulary health</span><h2>Where your words are</h2></div></div><div class="health-stats">${healthStat(progress.active_words, "Active", "Currently in learning")}${healthStat(progress.mature_words, "Mature", "21d+ scheduled interval")}${healthStat(progress.difficult_words, "Difficult", "3+ lapses")}${healthStat(progress.new_7d, "New · 7d", "Recently introduced")}${healthStat(formatMillis(progress.average_duration_ms_7d), "Avg. answer", "Last 7 days")}</div></section>
+    <details class="card section-card progress-section progress-explainer"><summary>How these metrics are calculated</summary><p class="muted">“Remembered” is the share of review events rated Good or Easy in the last 30 days. Mature words have a scheduled interval of at least 21 days; Difficult words have 3 or more lapses. Unscored practice does not change these review metrics.</p></details>`;
 }
 
 export function settingsViewHTML(learning = {}, reminder = {}, local = {}) {
@@ -79,8 +82,12 @@ async function ensureSmartCapturePermission(enabled) {
   if (!granted) throw new Error("HTTPS page access is required for the selection bubble");
 }
 
-function progressStat(value, label) {
-  return `<section class="card progress-stat"><strong>${escapeText(value)}</strong><span>${escapeText(label)}</span></section>`;
+function progressStat(value, label, copy = "") {
+  return `<section class="card progress-stat"><strong>${escapeText(value)}</strong><span>${escapeText(label)}</span>${copy ? `<small>${escapeText(copy)}</small>` : ""}</section>`;
+}
+
+function healthStat(value, label, copy) {
+  return `<div class="health-stat"><strong>${escapeText(value)}</strong><span>${escapeText(label)}</span><small>${escapeText(copy)}</small></div>`;
 }
 
 function practiceToggle(name, title, copy, checked) {

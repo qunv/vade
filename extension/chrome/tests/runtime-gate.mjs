@@ -103,11 +103,22 @@ try {
   const appPage = await browser.newPage();
   await appPage.goto(`chrome-extension://${extensionId}/app.html#/library`);
   await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
+  const fullLibraryState = await appPage.evaluate((expected) => {
+    const row = [...document.querySelectorAll(".word-row")].find((el) => el.querySelector(".word-title")?.textContent === expected);
+    return {
+      learningState: row?.querySelector(".learning-state")?.textContent || "",
+      filterTargetHeights: [...document.querySelectorAll(".filter-chip")].map((el) => Math.round(el.getBoundingClientRect().height))
+    };
+  }, word);
+  assert(fullLibraryState.learningState === "New", `library did not prioritize learning state: ${JSON.stringify(fullLibraryState)}`);
+  assert(fullLibraryState.filterTargetHeights.every((height) => height >= 44), `library filter target below 44px: ${JSON.stringify(fullLibraryState)}`);
   await appPage.evaluate((expected) => {
     const row = [...document.querySelectorAll(".word-row")].find((el) => el.querySelector(".word-title")?.textContent === expected);
     row?.click();
   }, word);
   await appPage.waitForFunction((expected) => document.querySelector(".detail-title h1")?.textContent === expected, {}, word);
+  const detailLearningState = await appPage.$eval(".learning-overview strong", (el) => el.textContent || "");
+  assert(detailLearningState === "Not studied yet", `new word detail did not explain study status: ${detailLearningState}`);
   const learningCards = await appPage.evaluate(() => [...document.querySelectorAll(".learning-card-row")].map((row) => ({ title: row.querySelector("strong")?.textContent || "", badge: row.querySelector(".badge")?.textContent || "" })));
   assert(JSON.stringify(learningCards) === JSON.stringify([
     { title: "Meaning recall", badge: "New" },
@@ -247,9 +258,12 @@ try {
   await appPage.waitForFunction(() => document.querySelector(".progress-stats") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Reviews today"), { timeout: 10000 });
   const progressUi = await appPage.evaluate(() => ({
     reviewsToday: [...document.querySelectorAll(".progress-stat")].find((el) => el.querySelector("span")?.textContent === "Reviews today")?.querySelector("strong")?.textContent || "",
+    dueNowVisible: [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Due now"),
+    healthVisible: Boolean(document.querySelector(".health-stats")),
     bars: document.querySelectorAll(".workload-day").length
   }));
   assert(progressUi.reviewsToday === "1", `progress UI did not show the completed review: diag=${JSON.stringify(progressDiagnostic)} ui=${JSON.stringify(progressUi)}`);
+  assert(progressUi.dueNowVisible && progressUi.healthVisible, `progress hierarchy missing due-now or health sections: ${JSON.stringify(progressUi)}`);
   assert(progressUi.bars === 7, `progress workload did not render seven days: ${JSON.stringify(progressUi)}`);
   console.log(`progress_ui=PASS ${JSON.stringify(progressUi)}`);
 

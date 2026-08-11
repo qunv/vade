@@ -11,6 +11,9 @@ test("progress view renders bounded workload and escapes server text", () => {
   });
   assert.match(html, /75%/);
   assert.match(html, /Reviews today/);
+  assert.match(html, /Due now/);
+  assert.match(html, /Vocabulary health/);
+  assert.match(html, /Mon: 2 reviews/);
   assert.doesNotMatch(html, /<img src=x/);
   assert.equal((html.match(/workload-day/g) || []).length, 2);
 });
