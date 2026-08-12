@@ -423,12 +423,12 @@ func validateConfig(cfg Config) error {
 func validateSSOConfig(cfg Config) error {
 	google := cfg.App.Auth.SSO.Google
 	googleAny := strings.TrimSpace(google.ClientID) != "" || strings.TrimSpace(google.ClientSecret) != "" || strings.TrimSpace(google.CallbackURL) != ""
-	if googleAny && !googleSSOEnabled(cfg) {
+	if googleAny && !googleSSOEnabled(cfg) && cfg.App.Environment == "production" {
 		return fmt.Errorf("incomplete Google SSO configuration")
 	}
 	apple := cfg.App.Auth.SSO.Apple
 	appleAny := strings.TrimSpace(apple.ClientID) != "" || strings.TrimSpace(apple.TeamID) != "" || strings.TrimSpace(apple.KeyID) != "" || strings.TrimSpace(apple.PrivateKey) != "" || strings.TrimSpace(apple.CallbackURL) != ""
-	if appleAny && !appleSSOEnabled(cfg) {
+	if appleAny && !appleSSOEnabled(cfg) && cfg.App.Environment == "production" {
 		return fmt.Errorf("incomplete Apple SSO configuration")
 	}
 	if googleSSOEnabled(cfg) || appleSSOEnabled(cfg) {

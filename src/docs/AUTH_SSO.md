@@ -63,6 +63,8 @@ Required together to enable Google:
 - `VADE_GOOGLE_CLIENT_SECRET`
 - `VADE_GOOGLE_CALLBACK_URL`
 
+Local/development configuration may be staged incrementally: if only some Google values are present, the provider remains disabled and hidden from the extension until all required values are set. Production rejects partial provider configuration.
+
 Optional endpoint overrides exist for deterministic tests:
 - `VADE_GOOGLE_AUTHORIZATION_URL`
 - `VADE_GOOGLE_TOKEN_URL`

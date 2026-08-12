@@ -12,8 +12,19 @@ done
 xmllint --noout "$ROOT_DIR/src/docs/vade_vocab.dbm"
 pgmodeler-cli --export-to-file --input "$ROOT_DIR/src/docs/vade_vocab.dbm" --output "$VOCAB_SQL" --pgsql-ver 16.0 --silent
 
-table_count="$(grep -c '^CREATE TABLE vocab\.' "$VOCAB_SQL")"
-[[ "$table_count" == "16" ]] || { echo "expected 16 vocab tables in pgModeler export, got $table_count" >&2; exit 1; }
+vocab_table_count="$(grep -c '^CREATE TABLE vocab\.' "$VOCAB_SQL")"
+auth_table_count="$(grep -c '^CREATE TABLE auth\.' "$VOCAB_SQL")"
+[[ "$vocab_table_count" == "23" ]] || { echo "expected 23 vocab tables in pgModeler export, got $vocab_table_count" >&2; exit 1; }
+[[ "$auth_table_count" == "8" ]] || { echo "expected 8 auth tables in pgModeler export, got $auth_table_count" >&2; exit 1; }
+! grep -q '^CREATE TABLE public\.vade_schema_migrations' "$VOCAB_SQL"
+grep -q '^CREATE TABLE auth\.google_connect' "$VOCAB_SQL"
+grep -q '^CREATE TABLE auth\.apple_connect' "$VOCAB_SQL"
+grep -q '^CREATE TABLE auth\.oauth_attempts' "$VOCAB_SQL"
+grep -q '^CREATE TABLE auth\.sso_exchange_codes' "$VOCAB_SQL"
+grep -q 'auth_email_address_unique' "$VOCAB_SQL"
+grep -q 'auth_google_connect_subject_unique' "$VOCAB_SQL"
+grep -q 'auth_apple_connect_subject_unique' "$VOCAB_SQL"
 grep -q 'next_difficulty' "$VOCAB_SQL"
 grep -q 'review_schedules_due_idx' "$VOCAB_SQL"
-echo "pgModeler vocabulary model: ok"
+grep -q 'pg_trgm' "$VOCAB_SQL"
+echo "pgModeler auth + vocabulary model: ok"

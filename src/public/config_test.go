@@ -88,12 +88,22 @@ func TestValidateProductionRequiresHTTPSEnrichmentEndpoints(t *testing.T) {
 	}
 }
 
-func TestValidateSSOConfigurationIsOptionalButAllOrNothing(t *testing.T) {
+func TestValidateSSOConfigurationAllowsPartialLocalSetupButRequiresCompleteProductionConfig(t *testing.T) {
 	cfg := validConfigForTest()
 	applyConfigDefaults(&cfg)
 	cfg.App.Auth.SSO.Google.ClientID = "client"
+	cfg.App.Auth.SSO.Google.CallbackURL = "http://localhost:18081/v1/auth/sso/google/callback"
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("partial local Google config should remain disabled instead of blocking startup: %v", err)
+	}
+	cfg.App.Environment = "production"
+	cfg.App.HTTP.AllowedOrigins = []string{"https://app.example.com"}
+	cfg.App.Auth.JWTSecret = strings.Repeat("j", 32)
+	cfg.App.Observability.OpsToken = strings.Repeat("o", 24)
+	cfg.App.Datasource.Password = strings.Repeat("d", 24)
+	cfg.App.Datasource.SSLMode = "verify-full"
 	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "incomplete Google SSO") {
-		t.Fatalf("expected partial Google config rejection, got %v", err)
+		t.Fatalf("expected partial production Google config rejection, got %v", err)
 	}
 	cfg = validConfigForTest()
 	applyConfigDefaults(&cfg)
