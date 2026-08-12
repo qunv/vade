@@ -12,18 +12,25 @@ import (
 )
 
 type fakeLexicalRepo struct {
-	job       model.EnrichmentJob
-	found     bool
-	completed model.EnrichmentResult
-	failed    string
-	retryable bool
-	next      time.Time
-	requeued  uuid.UUID
-	selected  []model.MeaningSelection
+	job         model.EnrichmentJob
+	found       bool
+	cached      model.EnrichmentResult
+	cacheFound  bool
+	cacheStatus model.EnrichmentStatus
+	cacheErr    error
+	completed   model.EnrichmentResult
+	failed      string
+	retryable   bool
+	next        time.Time
+	requeued    uuid.UUID
+	selected    []model.MeaningSelection
 }
 
 func (f *fakeLexicalRepo) GetVocabularyDetail(context.Context, uuid.UUID, uuid.UUID) (model.VocabularyDetail, error) {
 	return model.VocabularyDetail{}, nil
+}
+func (f *fakeLexicalRepo) FindCachedEnrichment(context.Context, string, model.LanguageCode, model.LanguageCode, model.VocabularyItemType) (model.EnrichmentResult, model.EnrichmentStatus, bool, error) {
+	return f.cached, f.cacheStatus, f.cacheFound, f.cacheErr
 }
 func (f *fakeLexicalRepo) ClaimEnrichmentJob(context.Context, time.Time) (model.EnrichmentJob, bool, error) {
 	return f.job, f.found, nil
@@ -50,16 +57,21 @@ func (f *fakeLexicalRepo) SetMeaningSelection(_ context.Context, _ uuid.UUID, _ 
 type fakeEnricher struct {
 	result model.EnrichmentResult
 	err    error
+	calls  *int
 }
 
 func (f fakeEnricher) Name() string { return "fake" }
 func (f fakeEnricher) Enrich(context.Context, enrich.Request) (model.EnrichmentResult, error) {
+	if f.calls != nil {
+		(*f.calls)++
+	}
 	return f.result, f.err
 }
 
 func TestLexicalPreviewRanksContextWithoutPersisting(t *testing.T) {
 	contextSentence := "The army began its attack at dawn."
-	provider := fakeEnricher{result: model.EnrichmentResult{Provider: "fake", Meanings: []model.EnrichedMeaning{
+	calls := 0
+	provider := fakeEnricher{calls: &calls, result: model.EnrichmentResult{Provider: "fake", Meanings: []model.EnrichedMeaning{
 		{MeaningText: "cơn đau", Position: 1, Metadata: []byte(`{"definition_en":"a sudden episode of illness or pain","example_en":"He suffered a heart attack."}`)},
 		{MeaningText: "cuộc tấn công", Position: 2, Metadata: []byte(`{"definition_en":"an aggressive military assault against an enemy","example_en":"The army began its attack at dawn."}`)},
 	}}}
@@ -70,6 +82,44 @@ func TestLexicalPreviewRanksContextWithoutPersisting(t *testing.T) {
 	}
 	if len(result.Meanings) != 2 || recommended != 2 {
 		t.Fatalf("meanings=%+v recommended=%d", result.Meanings, recommended)
+	}
+	if calls != 1 {
+		t.Fatalf("provider calls=%d, want 1 on cache miss", calls)
+	}
+}
+
+func TestLexicalPreviewUsesDatabaseCacheBeforeProvider(t *testing.T) {
+	contextSentence := "The army began its attack at dawn."
+	calls := 0
+	repo := &fakeLexicalRepo{cacheFound: true, cacheStatus: model.EnrichmentReady, cached: model.EnrichmentResult{Provider: "cached-provider", Meanings: []model.EnrichedMeaning{
+		{MeaningText: "cơn đau", Position: 1, Metadata: []byte(`{"definition_en":"a sudden episode of illness or pain","example_en":"He suffered a heart attack."}`)},
+		{MeaningText: "cuộc tấn công", Position: 2, Synonyms: []string{"assault"}, Metadata: []byte(`{"definition_en":"an aggressive military assault against an enemy","example_en":"The army began its attack at dawn."}`)},
+	}}}
+	provider := fakeEnricher{calls: &calls, err: errors.New("provider should not be called on database cache hit")}
+	service := NewLexicalService(repo, provider)
+	result, recommended, err := service.PreviewSenses(context.Background(), " Attack ", "en", "vi", model.ItemTypeWord, &contextSentence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Provider != "cached-provider" || len(result.Meanings) != 2 || result.Meanings[1].Synonyms[0] != "assault" || recommended != 2 {
+		t.Fatalf("cached preview=%+v recommended=%d", result, recommended)
+	}
+	if calls != 0 {
+		t.Fatalf("provider calls=%d, want 0 on database cache hit", calls)
+	}
+}
+
+func TestLexicalPreviewDoesNotBypassPendingEnrichment(t *testing.T) {
+	calls := 0
+	repo := &fakeLexicalRepo{cacheFound: true, cacheStatus: model.EnrichmentPending}
+	provider := fakeEnricher{calls: &calls, result: model.EnrichmentResult{Provider: "fake", Meanings: []model.EnrichedMeaning{{MeaningText: "should not be used", Position: 1}}}}
+	service := NewLexicalService(repo, provider)
+	_, _, err := service.PreviewSenses(context.Background(), "attack", "en", "vi", model.ItemTypeWord, nil)
+	if !errors.Is(err, enrich.ErrUnavailable) {
+		t.Fatalf("err=%v, want provider unavailable while persisted enrichment is pending", err)
+	}
+	if calls != 0 {
+		t.Fatalf("provider calls=%d, want 0 while persisted enrichment is pending", calls)
 	}
 }
 

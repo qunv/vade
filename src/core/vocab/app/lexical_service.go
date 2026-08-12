@@ -43,7 +43,7 @@ func (s *LexicalService) Retry(ctx context.Context, userID, userVocabularyID uui
 }
 
 func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, sourceLanguage, translationLanguage model.LanguageCode, itemType model.VocabularyItemType, contextSentence *string) (model.EnrichmentResult, int, error) {
-	if s.provider == nil || !sourceLanguage.Valid() || !translationLanguage.Valid() {
+	if !sourceLanguage.Valid() || !translationLanguage.Valid() {
 		return model.EnrichmentResult{}, 0, ErrInvalidLexicalRequest
 	}
 	displayText = strings.TrimSpace(displayText)
@@ -52,17 +52,41 @@ func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, 
 	}
 	sourceLanguage = model.LanguageCode(strings.ToLower(strings.TrimSpace(string(sourceLanguage))))
 	translationLanguage = model.LanguageCode(strings.ToLower(strings.TrimSpace(string(translationLanguage))))
+	normalizedText := NormalizeText(displayText)
 	if itemType == "" {
 		itemType = model.ItemTypeWord
-		if strings.Contains(NormalizeText(displayText), " ") {
+		if strings.Contains(normalizedText, " ") {
 			itemType = model.ItemTypePhrase
 		}
 	}
 	if !itemType.Valid() {
 		return model.EnrichmentResult{}, 0, ErrInvalidLexicalRequest
 	}
+
+	if s.repository != nil {
+		cached, status, found, err := s.repository.FindCachedEnrichment(ctx, normalizedText, sourceLanguage, translationLanguage, itemType)
+		if err != nil {
+			return model.EnrichmentResult{}, 0, err
+		}
+		if found {
+			switch status {
+			case model.EnrichmentReady, model.EnrichmentPartial:
+				if err := validateEnrichmentResult(cached); err != nil {
+					return model.EnrichmentResult{}, 0, fmt.Errorf("%w: invalid cached preview", ErrInvalidLexicalRequest)
+				}
+				return cached, recommendPreviewMeaning(cached, contextSentence), nil
+			default:
+				// An enrichment row already owns this language-pair/version. Do not bypass
+				// its persisted job/backoff policy with an ad-hoc preview provider call.
+				return model.EnrichmentResult{}, 0, enrich.ErrUnavailable
+			}
+		}
+	}
+	if s.provider == nil {
+		return model.EnrichmentResult{}, 0, ErrInvalidLexicalRequest
+	}
 	result, err := s.provider.Enrich(ctx, enrich.Request{
-		DisplayText: displayText, NormalizedText: NormalizeText(displayText),
+		DisplayText: displayText, NormalizedText: normalizedText,
 		SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage,
 		ItemType: itemType, ContextSentence: contextSentence,
 	})
@@ -72,26 +96,31 @@ func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, 
 	if err := validateEnrichmentResult(result); err != nil {
 		return model.EnrichmentResult{}, 0, fmt.Errorf("%w: invalid provider preview", ErrInvalidLexicalRequest)
 	}
+	return result, recommendPreviewMeaning(result, contextSentence), nil
+}
+
+func recommendPreviewMeaning(result model.EnrichmentResult, contextSentence *string) int {
 	recommended := result.Meanings[0].Position
 	contextValue := ""
 	if contextSentence != nil {
 		contextValue = strings.TrimSpace(*contextSentence)
 	}
-	if contextValue != "" {
-		candidates := make([]lexicalrank.Candidate, 0, len(result.Meanings))
-		for _, meaning := range result.Meanings {
-			var evidence struct {
-				Definition string `json:"definition_en"`
-				Example    string `json:"example_en"`
-			}
-			_ = json.Unmarshal(meaning.Metadata, &evidence)
-			candidates = append(candidates, lexicalrank.Candidate{Definition: evidence.Definition, Example: evidence.Example, Position: meaning.Position})
-		}
-		if scores := lexicalrank.RankContext(contextValue, candidates); len(scores) > 0 {
-			recommended = scores[0].Position
-		}
+	if contextValue == "" {
+		return recommended
 	}
-	return result, recommended, nil
+	candidates := make([]lexicalrank.Candidate, 0, len(result.Meanings))
+	for _, meaning := range result.Meanings {
+		var evidence struct {
+			Definition string `json:"definition_en"`
+			Example    string `json:"example_en"`
+		}
+		_ = json.Unmarshal(meaning.Metadata, &evidence)
+		candidates = append(candidates, lexicalrank.Candidate{Definition: evidence.Definition, Example: evidence.Example, Position: meaning.Position})
+	}
+	if scores := lexicalrank.RankContext(contextValue, candidates); len(scores) > 0 {
+		return scores[0].Position
+	}
+	return recommended
 }
 
 func (s *LexicalService) SelectMeanings(ctx context.Context, userID, userVocabularyID uuid.UUID, selections []model.MeaningSelection) error {

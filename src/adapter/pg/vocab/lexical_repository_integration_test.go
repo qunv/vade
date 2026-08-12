@@ -122,7 +122,8 @@ func TestSenseSynonymsPersistAndReplaceIntegration(t *testing.T) {
 	repository := NewRepository(db)
 	ctx := context.Background()
 	userID := uuid.New()
-	ensureIntegrationAuthUsers(t, db, userID)
+	otherUserID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID, otherUserID)
 	now := time.Now().UTC().Add(-time.Minute)
 	capture := model.Capture{
 		ClientCaptureID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", ItemType: model.ItemTypeWord,
@@ -133,9 +134,12 @@ func TestSenseSynonymsPersistAndReplaceIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if pendingResult, pendingStatus, found, err := repository.FindCachedEnrichment(ctx, "attack", "en", "vi", model.ItemTypeWord); err != nil || !found || pendingStatus != model.EnrichmentPending || len(pendingResult.Meanings) != 0 {
+		t.Fatalf("pending enrichment lookup status=%s found=%v result=%+v err=%v", pendingStatus, found, pendingResult, err)
+	}
 	defer func() {
-		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id=?`, userID).Error
-		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id IN (?,?)`, userID, otherUserID).Error
+		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id IN (?,?)`, userID, otherUserID).Error
 		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, captured.VocabularyItemID).Error
 	}()
 	job, found, err := repository.ClaimEnrichmentJob(ctx, time.Now().UTC())
@@ -166,6 +170,37 @@ func TestSenseSynonymsPersistAndReplaceIntegration(t *testing.T) {
 	}
 	if relationCount != 4 {
 		t.Fatalf("expected 4 deduplicated synonym relations, got %d", relationCount)
+	}
+	cached, cacheStatus, found, err := repository.FindCachedEnrichment(ctx, "attack", "en", "vi", model.ItemTypeWord)
+	if err != nil || !found || cacheStatus != model.EnrichmentReady {
+		t.Fatalf("cached enrichment status=%s found=%v err=%v", cacheStatus, found, err)
+	}
+	if cached.Provider != source || cached.Partial || len(cached.Meanings) != 2 || len(cached.Meanings[0].Synonyms) != 2 || cached.Meanings[0].Synonyms[0] != "assault" {
+		t.Fatalf("cached enrichment=%+v", cached)
+	}
+	if _, _, found, err := repository.FindCachedEnrichment(ctx, "attack", "en", "en", model.ItemTypeWord); err != nil || found {
+		t.Fatalf("unexpected cache hit for wrong target language found=%v err=%v", found, err)
+	}
+
+	otherCapture := capture
+	otherCapture.ClientCaptureID = uuid.New()
+	otherCapture.CapturedAt = time.Now().UTC()
+	other, err := repository.SaveCapture(ctx, otherUserID, otherCapture)
+	if err != nil {
+		t.Fatalf("save cached term for another user: %v", err)
+	}
+	if other.VocabularyItemID != captured.VocabularyItemID {
+		t.Fatalf("cached save created another vocabulary item: first=%s other=%s", captured.VocabularyItemID, other.VocabularyItemID)
+	}
+	var totalJobs, actionableJobs int64
+	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL' AND enrichment_version=1`, captured.VocabularyItemID).Scan(&totalJobs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL' AND enrichment_version=1 AND status IN ('PENDING','FAILED','RUNNING')`, captured.VocabularyItemID).Scan(&actionableJobs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if totalJobs != 1 || actionableJobs != 0 {
+		t.Fatalf("saving cached term requeued enrichment total_jobs=%d actionable_jobs=%d", totalJobs, actionableJobs)
 	}
 
 	result.Meanings[0].Synonyms = []string{"offensive"}
