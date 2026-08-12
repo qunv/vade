@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, STORAGE } from "./constants.js";
+import { normalizeThemeMode } from "./theme.js";
 
 export function normalizeApiBaseUrl(value) {
   const url = new URL(String(value || "").trim());
@@ -18,14 +19,17 @@ export async function loadSettings(storage = chrome.storage.local) {
 }
 
 export async function saveSettings(settings, storage = chrome.storage.local) {
+  const stored = await storage.get(STORAGE.SETTINGS);
+  const source = { ...DEFAULT_SETTINGS, ...(stored[STORAGE.SETTINGS] || {}), ...(settings || {}) };
   const next = {
-    apiBaseUrl: normalizeApiBaseUrl(settings.apiBaseUrl),
-    sourceLanguage: String(settings.sourceLanguage || "").trim().toLowerCase(),
-    translationLanguage: String(settings.translationLanguage || "").trim().toLowerCase(),
-    savePageUrl: settings.savePageUrl !== false,
-    savePageTitle: settings.savePageTitle !== false,
-    saveContext: settings.saveContext !== false,
-    smartCaptureEnabled: settings.smartCaptureEnabled === true
+    apiBaseUrl: normalizeApiBaseUrl(source.apiBaseUrl),
+    sourceLanguage: String(source.sourceLanguage || "").trim().toLowerCase(),
+    translationLanguage: String(source.translationLanguage || "").trim().toLowerCase(),
+    savePageUrl: source.savePageUrl !== false,
+    savePageTitle: source.savePageTitle !== false,
+    saveContext: source.saveContext !== false,
+    smartCaptureEnabled: source.smartCaptureEnabled === true,
+    themeMode: normalizeThemeMode(source.themeMode)
   };
   if (!next.sourceLanguage || !next.translationLanguage) {
     throw new Error("Source and translation languages are required");

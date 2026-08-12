@@ -265,7 +265,8 @@ async function smartLookup(text) {
     config: {
       savePageUrl: settings.savePageUrl !== false,
       savePageTitle: settings.savePageTitle !== false,
-      saveContext: settings.saveContext !== false
+      saveContext: settings.saveContext !== false,
+      themeMode: settings.themeMode || "system"
     },
     item: status.authenticated ? findSmartIndexItem(stored[STORAGE.SMART_INDEX] || [], text) : null
   };

@@ -1,8 +1,11 @@
 import { detailRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
+import { initializeTheme } from "./lib/theme.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
 import { formatDueRelative, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
+
+await initializeTheme();
 
 const view = document.getElementById("view");
 const toast = document.getElementById("toast");

@@ -32,6 +32,15 @@
 
 **Color Notes:** Learning indigo + progress green. In the Vade application shell, indigo is the primary interaction/navigation color; green is reserved for success, completion, healthy progress, and other positive semantic states. Do not use green as a competing generic CTA color.
 
+### Theme contract
+
+- `System` is the default and resolves from `prefers-color-scheme`.
+- `Light` and `Dark` are explicit user overrides and must win over the operating-system preference.
+- Full app, popup, focused Study, and Smart Capture share the same preference and semantic color system.
+- The resolved theme is exposed as `data-theme="light|dark"` on the relevant document root or Smart Capture host; component CSS must key dark-specific treatment from that resolved state instead of page-local OS media queries.
+- Theme is appearance-only: it must not change information architecture, density, learning semantics, FSRS behavior, or action hierarchy.
+- Normal text must retain WCAG AA 4.5:1 contrast in both themes, focus states remain visible, and interactive targets remain at least 44×44px.
+
 ### Typography
 
 - **Heading Font:** Lexend

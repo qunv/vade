@@ -8,6 +8,11 @@
   let shadow = null;
   let current = null;
   let generation = 0;
+  const themeMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
+
+  themeMedia?.addEventListener?.("change", () => {
+    if (host && themeMode(current?.config?.themeMode) === "system") applyBubbleTheme("system");
+  });
 
   document.addEventListener("mouseup", (event) => {
     if (isBubbleEvent(event)) return;
@@ -82,6 +87,7 @@
 
   function renderBubble(snapshot, state = {}) {
     ensureBubble();
+    applyBubbleTheme(snapshot.config?.themeMode);
     positionBubble(snapshot.rect);
     const root = shadow.querySelector(".shell");
     root.replaceChildren();
@@ -169,13 +175,13 @@
     host = document.createElement("div");
     host.id = HOST_ID;
     host.hidden = true;
-    host.style.cssText = "position:fixed;z-index:2147483647;left:0;top:0;width:330px;max-width:calc(100vw - 16px);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color-scheme:light dark;";
+    host.style.cssText = "position:fixed;z-index:2147483647;left:0;top:0;width:330px;max-width:calc(100vw - 16px);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;";
     shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = `
       :host{all:initial}.shell{box-sizing:border-box;display:grid;gap:10px;width:100%;padding:13px;border:1px solid rgba(132,140,160,.24);border-radius:15px;background:rgba(255,255,255,.98);color:#172033;box-shadow:0 18px 50px rgba(25,32,50,.22);backdrop-filter:blur(18px)}
       .header{display:flex;align-items:flex-start;gap:10px}.copy{min-width:0;flex:1;display:grid;gap:3px}.term{overflow-wrap:anywhere;font-size:16px;line-height:1.2;letter-spacing:-.02em}.meta{color:#697487;font-size:10px;line-height:1.35}.meaning{color:#4f5b6f;font-size:11px;line-height:1.45}.actions{display:flex;justify-content:flex-end;gap:7px}button{min-height:44px;border-radius:10px;padding:8px 12px;border:1px solid #e2e6ee;background:#fff;color:#273248;font:700 10px inherit;cursor:pointer}button.primary{border-color:#4f46e5;background:#4f46e5;color:#fff}button.saved{border-color:#ccebdc;background:#eaf9f2;color:#16855b}button.icon{min-width:52px;padding:7px 10px}button:disabled{cursor:default;opacity:.78}button:focus-visible{outline:3px solid rgba(99,91,255,.22);outline-offset:1px}
-      @media(prefers-color-scheme:dark){.shell{border-color:#343b49;background:rgba(23,26,34,.98);color:#f1f3f8;box-shadow:0 18px 50px rgba(0,0,0,.38)}.meta,.meaning{color:#a8b0c0}button{border-color:#363d4a;background:#1c2029;color:#eef1f7}button.primary{border-color:#756eff;background:#635bff}.saved{background:#152820!important;color:#8dddbb!important;border-color:#235f49!important}}
+      :host([data-theme="dark"]){color-scheme:dark}:host([data-theme="light"]){color-scheme:light}:host([data-theme="dark"]) .shell{border-color:#343b49;background:rgba(23,26,34,.98);color:#f1f3f8;box-shadow:0 18px 50px rgba(0,0,0,.38)}:host([data-theme="dark"]) .meta,:host([data-theme="dark"]) .meaning{color:#a8b0c0}:host([data-theme="dark"]) button{border-color:#363d4a;background:#1c2029;color:#eef1f7}:host([data-theme="dark"]) button.primary{border-color:#756eff;background:#635bff}:host([data-theme="dark"]) .saved{background:#152820!important;color:#8dddbb!important;border-color:#235f49!important}
       @media(prefers-reduced-motion:reduce){*{transition:none!important}}
     `;
     const shell = document.createElement("div");
@@ -184,6 +190,18 @@
     shell.setAttribute("aria-label", "vade smart capture");
     shadow.append(style, shell);
     document.documentElement.append(host);
+  }
+
+  function applyBubbleTheme(value) {
+    if (!host) return;
+    const mode = themeMode(value);
+    const resolved = mode === "system" ? (themeMedia?.matches ? "dark" : "light") : mode;
+    host.dataset.theme = resolved;
+  }
+
+  function themeMode(value) {
+    const mode = String(value || "").toLowerCase();
+    return mode === "light" || mode === "dark" ? mode : "system";
   }
 
   function positionBubble(rect) {

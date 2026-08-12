@@ -36,13 +36,23 @@ test("capture privacy strips disabled source metadata before queueing", () => {
 
 test("capture privacy settings persist with backward-compatible defaults", async () => {
   const state = {};
-  const storage = { async set(values) { Object.assign(state, structuredClone(values)); } };
+  const storage = { async get(key) { return { [key]: state[key] }; }, async set(values) { Object.assign(state, structuredClone(values)); } };
   const saved = await saveSettings({ apiBaseUrl: "https://api.example.com", sourceLanguage: "en", translationLanguage: "vi", savePageUrl: false, savePageTitle: true, saveContext: false, smartCaptureEnabled: true }, storage);
   assert.equal(saved.savePageUrl, false);
   assert.equal(saved.savePageTitle, true);
   assert.equal(saved.saveContext, false);
   assert.equal(saved.smartCaptureEnabled, true);
+  assert.equal(saved.themeMode, "system");
   assert.equal(state.settings.saveContext, false);
+});
+
+test("partial browser settings updates preserve an explicit theme", async () => {
+  const state = { settings: { apiBaseUrl: "https://api.example.com", sourceLanguage: "en", translationLanguage: "vi", themeMode: "dark", savePageUrl: true, savePageTitle: true, saveContext: true, smartCaptureEnabled: false } };
+  const storage = { async get(key) { return { [key]: structuredClone(state[key]) }; }, async set(values) { Object.assign(state, structuredClone(values)); } };
+  const saved = await saveSettings({ saveContext: false }, storage);
+  assert.equal(saved.themeMode, "dark");
+  assert.equal(saved.saveContext, false);
+  assert.equal(saved.apiBaseUrl, "https://api.example.com");
 });
 
 test("API base URL allows HTTPS or localhost HTTP only", () => {

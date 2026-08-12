@@ -186,6 +186,7 @@ These principles align with the local `ui-ux-pro-max` skill: primary-action disc
 - I can change daily new-word/review workload.
 - I can turn reminders on/off.
 - I can control Smart Capture.
+- I can choose System, Light, or Dark appearance without changing learning behavior.
 
 **P1 / advanced**
 - I can tune notification timing, privacy metadata, practice modes, adaptive cards, and desired retention through disclosures.
@@ -274,6 +275,7 @@ Vade
 │   └── Vocabulary health         # secondary
 │
 ├── Settings                      # Utility, not primary nav
+│   ├── Appearance                # System / Light / Dark
 │   ├── Daily study
 │   ├── Reminders
 │   ├── Capture
@@ -400,7 +402,7 @@ Priority order:
 
 **User question:** “How should Vade behave for me?”
 
-Everyday controls stay visible. Timing/privacy/FSRS internals are disclosed only on demand.
+Everyday controls stay visible. Appearance is a first-class preference with `System` as the default, plus explicit `Light` and `Dark` overrides. Timing/privacy/FSRS internals are disclosed only on demand.
 
 ### Popup
 
@@ -468,5 +470,6 @@ A redesign is not complete unless all are true:
 - Back from detail preserves Library search/filter/scroll state.
 - All key async operations provide busy/success/error feedback.
 - All primary interactions remain keyboard accessible and >=44px.
-- Light/dark mode and reduced-motion remain supported.
+- System/Light/Dark themes remain consistent across app, popup, focused Study, and Smart Capture; System follows the OS preference while explicit Light/Dark overrides it.
+- Reduced-motion remains supported.
 - Existing API contracts, capture/review idempotency, server-authoritative FSRS, and reminder behavior are unchanged.

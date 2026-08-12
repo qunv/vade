@@ -1,4 +1,7 @@
 import { permissionPatternForBaseUrl } from "./lib/settings.js";
+import { initializeTheme } from "./lib/theme.js";
+
+await initializeTheme();
 
 const $ = (id) => document.getElementById(id);
 const settingsForm = $("settings-form");

@@ -160,12 +160,16 @@ try {
   await appPage.$eval('[name="typing_practice_enabled"]', (el) => { el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); });
   await appPage.$eval('[name="new_cards_per_day"]', (el) => { el.value = "11"; el.dispatchEvent(new Event("input", { bubbles: true })); });
   await appPage.$eval('[name="save_context"]', (el) => { el.checked = false; el.dispatchEvent(new Event("change", { bubbles: true })); });
+  await appPage.click('[name="theme_mode"][value="dark"]');
   const settingsDirty = await appPage.evaluate(() => ({ disabled: document.querySelector('#full-settings button[type="submit"]')?.disabled, state: document.querySelector('#settings-save-state')?.textContent || "" }));
   assert(settingsDirty.disabled === false && settingsDirty.state === "Unsaved changes", `settings dirty state missing: ${JSON.stringify(settingsDirty)}`);
   await appPage.click('#full-settings button[type="submit"]');
   await appPage.waitForFunction(() => (document.querySelector("#toast")?.textContent || "").includes("Settings saved"));
+  await appPage.waitForFunction(() => document.documentElement.dataset.themePreference === "dark" && document.documentElement.dataset.theme === "dark");
+  await popup.waitForFunction(() => document.documentElement.dataset.themePreference === "dark" && document.documentElement.dataset.theme === "dark");
   const privacySettings = await appPage.evaluate(async () => (await chrome.storage.local.get("settings")).settings || {});
   assert(privacySettings.saveContext === false && privacySettings.savePageUrl === true && privacySettings.savePageTitle === true, `privacy settings were not persisted: ${JSON.stringify(privacySettings)}`);
+  assert(privacySettings.themeMode === "dark", `dark theme preference was not persisted: ${JSON.stringify(privacySettings)}`);
   console.log(`capture_privacy_settings=PASS ${JSON.stringify({ savePageUrl: privacySettings.savePageUrl, savePageTitle: privacySettings.savePageTitle, saveContext: privacySettings.saveContext })}`);
   await appPage.evaluate(() => { location.hash = "#/library"; });
   await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
@@ -226,6 +230,7 @@ try {
 
   const reviewPage = await browser.newPage();
   await reviewPage.goto(`chrome-extension://${extensionId}/review.html`);
+  await reviewPage.waitForFunction(() => document.documentElement.dataset.themePreference === "dark" && document.documentElement.dataset.theme === "dark");
   await reviewPage.waitForSelector("#prompt");
   await reviewPage.waitForFunction((expected) => document.querySelector("#prompt")?.textContent === expected, {}, word);
   await reviewPage.waitForFunction(() => document.querySelector("#review-mode")?.textContent === "Learn · Recall the meaning");
@@ -275,6 +280,28 @@ try {
   assert(scheduleTransparency.metrics.some((metric) => metric.label === "Stability") && scheduleTransparency.metrics.some((metric) => metric.label === "Difficulty") && scheduleTransparency.metrics.some((metric) => metric.label === "Reviews"), `FSRS memory metrics missing: ${JSON.stringify(scheduleTransparency)}`);
   assert(scheduleTransparency.history[0]?.title.startsWith("Good · Meaning") && scheduleTransparency.history[0]?.next.startsWith("next "), `review timeline missing: ${JSON.stringify(scheduleTransparency)}`);
   console.log(`review_schedule_transparency=PASS ${JSON.stringify(scheduleTransparency)}`);
+
+  await appPage.evaluate(() => { location.hash = "#/settings"; });
+  await appPage.waitForSelector('[name="theme_mode"][value="light"]');
+  await appPage.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+  await appPage.click('[name="theme_mode"][value="light"]');
+  await appPage.click('#full-settings button[type="submit"]');
+  await appPage.waitForFunction(() => document.documentElement.dataset.themePreference === "light" && document.documentElement.dataset.theme === "light");
+  assert((await popup.evaluate(() => document.documentElement.dataset.theme)) === "light", "explicit light theme did not sync to popup");
+  await appPage.click('[name="theme_mode"][value="system"]');
+  await appPage.click('#full-settings button[type="submit"]');
+  await appPage.waitForFunction(() => document.documentElement.dataset.themePreference === "system" && document.documentElement.dataset.theme === "dark");
+  await appPage.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+  await appPage.waitForFunction(() => document.documentElement.dataset.themePreference === "system" && document.documentElement.dataset.theme === "light");
+  const themeSettings = await appPage.evaluate(async () => ({
+    stored: (await chrome.storage.local.get("settings")).settings?.themeMode || "",
+    preference: document.documentElement.dataset.themePreference || "",
+    resolved: document.documentElement.dataset.theme || "",
+    choiceHeights: [...document.querySelectorAll(".theme-choice")].map((el) => Math.round(el.getBoundingClientRect().height))
+  }));
+  assert(themeSettings.stored === "system" && themeSettings.preference === "system" && themeSettings.resolved === "light", `system theme did not follow OS preference: ${JSON.stringify(themeSettings)}`);
+  assert(themeSettings.choiceHeights.every((height) => height >= 44), `theme choice target below 44px: ${JSON.stringify(themeSettings)}`);
+  await appPage.emulateMediaFeatures([]);
 
   await appPage.evaluate(() => { location.hash = "#/progress"; });
   await new Promise((resolve) => setTimeout(resolve, 600));
@@ -433,6 +460,7 @@ try {
 
     const address = smartServer.address();
     const smartPage = await browser.newPage();
+    await smartPage.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
     await smartPage.goto(`http://127.0.0.1:${address.port}/`);
     await smartPage.evaluate((selected) => {
       const paragraph = document.querySelector("#smart-source");
@@ -448,8 +476,9 @@ try {
       paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
     }, smartWord);
     await smartPage.waitForFunction((expected) => {
-      const root = document.querySelector("#vade-smart-capture-host")?.shadowRoot;
-      return root?.querySelector(".term")?.textContent === expected && root?.querySelector("button.primary")?.textContent === "Save";
+      const host = document.querySelector("#vade-smart-capture-host");
+      const root = host?.shadowRoot;
+      return host?.dataset.theme === "dark" && root?.querySelector(".term")?.textContent === expected && root?.querySelector("button.primary")?.textContent === "Save";
     }, {}, smartWord);
     const beforeSave = await popup.evaluate(async (query) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type: "library.search", query: { query, limit: 10 } }, (response) => {
       if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));

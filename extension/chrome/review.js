@@ -1,4 +1,7 @@
 import { buildReviewPresentation, formatNextReviewFeedback, formatReviewInterval, reviewEmptyMessage } from "./lib/review.js";
+import { initializeTheme } from "./lib/theme.js";
+
+await initializeTheme();
 
 const $ = (id) => document.getElementById(id);
 let currentCard = null;

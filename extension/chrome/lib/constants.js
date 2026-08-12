@@ -21,7 +21,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   savePageUrl: true,
   savePageTitle: true,
   saveContext: true,
-  smartCaptureEnabled: false
+  smartCaptureEnabled: false,
+  themeMode: "system"
 });
 
 export const MENU_CAPTURE_SELECTION = "vade-capture-selection";
