@@ -21,7 +21,7 @@ await render();
 async function render() {
   const auth = await send("auth.status").catch(() => ({ authenticated: false }));
   if (!auth.authenticated) {
-    renderSignIn();
+    await renderSignIn();
     setActiveNav("");
     return;
   }
@@ -55,7 +55,9 @@ function renderRouteLoading(routeName) {
   view.innerHTML = `<section class="route-loading" role="status" aria-live="polite" aria-busy="true"><span class="eyebrow">${escapeText(eyebrow)}</span><h1>${escapeText(title)}</h1><div class="loading-skeleton"><span></span><span></span><span></span></div></section>`;
 }
 
-function renderSignIn() {
+async function renderSignIn() {
+  const providers = await send("auth.sso.providers").catch(() => ({}));
+  const enabledProviders = ["google", "apple"].filter((provider) => providers?.[provider] === true);
   view.innerHTML = `
     <section class="card signin-card">
       <span class="eyebrow">Welcome back</span>
@@ -66,6 +68,7 @@ function renderSignIn() {
         <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
         <button class="primary" type="submit">Sign in</button>
       </form>
+      ${enabledProviders.length ? `<div class="sso-options"><div class="auth-divider"><span>or continue with</span></div><div class="sso-buttons">${enabledProviders.map((provider) => `<button type="button" class="secondary sso-button" data-sso-provider="${provider}">Continue with ${provider === "google" ? "Google" : "Apple"}</button>`).join("")}</div></div>` : ""}
     </section>`;
   document.getElementById("app-signin").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -82,6 +85,17 @@ function renderSignIn() {
       }
     });
   });
+  for (const button of document.querySelectorAll("[data-sso-provider]")) {
+    button.addEventListener("click", () => void withBusyButton(button, "Opening…", async () => {
+      try {
+        await send("auth.sso.signin", { provider: button.dataset.ssoProvider });
+        showToast("Signed in", "success");
+        await render();
+      } catch (error) {
+        showToast(error.message || String(error), "error");
+      }
+    }));
+  }
 }
 
 async function renderHome() {

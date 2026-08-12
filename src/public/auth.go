@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -69,10 +70,17 @@ type authAPI struct {
 	secret     []byte
 	accessTTL  time.Duration
 	refreshTTL time.Duration
+	cfg        Config
+	httpClient *http.Client
 }
 
 func newAuthAPI(db *gorm.DB, cfg Config) *authAPI {
-	return &authAPI{db: db, secret: []byte(cfg.App.Auth.JWTSecret), accessTTL: time.Duration(cfg.App.Auth.AccessTokenTTLMinutes) * time.Minute, refreshTTL: time.Duration(cfg.App.Auth.RefreshTokenTTLMinutes) * time.Minute}
+	return &authAPI{
+		db: db, secret: []byte(cfg.App.Auth.JWTSecret),
+		accessTTL:  time.Duration(cfg.App.Auth.AccessTokenTTLMinutes) * time.Minute,
+		refreshTTL: time.Duration(cfg.App.Auth.RefreshTokenTTLMinutes) * time.Minute,
+		cfg:        cfg, httpClient: &http.Client{Timeout: 10 * time.Second},
+	}
 }
 
 func (a *authAPI) signup(c *gin.Context) {
@@ -86,8 +94,18 @@ func (a *authAPI) signup(c *gin.Context) {
 		writeError(c, 500, "Could not create account")
 		return
 	}
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	displayName := strings.TrimSpace(req.DisplayName)
 	var created struct{ ID uuid.UUID }
-	err = a.db.WithContext(c).Raw(`INSERT INTO auth.users (email, display_name, password_hash) VALUES (?, ?, ?) RETURNING id`, strings.ToLower(strings.TrimSpace(req.Email)), strings.TrimSpace(req.DisplayName), string(hash)).Scan(&created).Error
+	err = a.db.WithContext(c).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Raw(`INSERT INTO auth.users (email,display_name,password_hash) VALUES (?,?,?) RETURNING id`, email, displayName, string(hash)).Scan(&created).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(`INSERT INTO auth.email (user_id,address,"primary",status) VALUES (?,?,true,'PENDING')`, created.ID, email).Error; err != nil {
+			return err
+		}
+		return tx.Exec(`INSERT INTO auth.password (user_id,active,bcrypt_hash) VALUES (?,true,?)`, created.ID, string(hash)).Error
+	})
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
 			writeError(c, 409, "Email already exists")
@@ -106,27 +124,39 @@ func (a *authAPI) signin(c *gin.Context) {
 		return
 	}
 	var user authUser
-	result := a.db.WithContext(c).Raw(`SELECT id, email, display_name, password_hash FROM auth.users WHERE lower(email)=lower(?) AND active=true LIMIT 1`, strings.TrimSpace(req.Email)).Scan(&user)
+	result := a.db.WithContext(c).Raw(`
+		SELECT u.id,e.address AS email,u.display_name,p.bcrypt_hash AS password_hash
+		FROM auth.users u
+		JOIN auth.email e ON e.user_id=u.id AND e.deleted=false
+		JOIN auth.password p ON p.user_id=u.id AND p.active=true
+		WHERE lower(e.address)=lower(?) AND u.active=true
+		ORDER BY e."primary" DESC,e.created_at ASC LIMIT 1`, strings.TrimSpace(req.Email)).Scan(&user)
 	if result.Error != nil || result.RowsAffected == 0 || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)) != nil {
 		writeError(c, 401, "Invalid email or password")
 		return
 	}
+	payload, err := a.createSession(c, user, req.IDFA, req.ClientType)
+	if err != nil {
+		writeError(c, 500, "Could not create session")
+		return
+	}
+	writeOK(c, payload)
+}
 
+func (a *authAPI) createSession(c *gin.Context, user authUser, clientKeyValue, clientTypeValue string) (gin.H, error) {
 	now := time.Now().UTC()
 	sessionID := uuid.New()
 	expiresAt := now.Add(a.refreshTTL)
 	access, err := a.issueAt(user.ID, sessionID, tokenAccess, now, now.Add(a.accessTTL))
 	if err != nil {
-		writeError(c, 500, "Could not create access token")
-		return
+		return nil, err
 	}
 	refresh, err := a.issueAt(user.ID, sessionID, tokenRefresh, now, expiresAt)
 	if err != nil {
-		writeError(c, 500, "Could not create refresh token")
-		return
+		return nil, err
 	}
-	clientKey := nullableSessionMetadata(req.IDFA, 256)
-	clientType := nullableSessionMetadata(strings.ToUpper(req.ClientType), 40)
+	clientKey := nullableSessionMetadata(clientKeyValue, 256)
+	clientType := nullableSessionMetadata(strings.ToUpper(clientTypeValue), 40)
 	userAgent := nullableSessionMetadata(c.Request.UserAgent(), 512)
 	if err := a.db.WithContext(c).Exec(`
 		INSERT INTO auth.sessions
@@ -134,14 +164,13 @@ func (a *authAPI) signin(c *gin.Context) {
 		VALUES (?,?,?,?,?,?,?,?,?)`,
 		sessionID, user.ID, clientKey, clientType, userAgent, refreshTokenHash(refresh), now, now, expiresAt,
 	).Error; err != nil {
-		writeError(c, 500, "Could not create session")
-		return
+		return nil, err
 	}
-	writeOK(c, gin.H{
+	return gin.H{
 		"access_token": access, "refresh_token": refresh, "session_id": sessionID.String(),
 		"refresh_expires_at": expiresAt.Format(time.RFC3339Nano),
 		"user":               gin.H{"id": user.ID.String(), "email": user.Email, "display_name": user.DisplayName},
-	})
+	}, nil
 }
 
 func (a *authAPI) refresh(c *gin.Context) {

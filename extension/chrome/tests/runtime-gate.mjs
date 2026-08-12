@@ -31,6 +31,11 @@ try {
   const popup = await browser.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await popup.waitForSelector("#api-base-url");
+  const defaultSSO = await popup.evaluate(() => ({
+    containerHidden: document.querySelector("#popup-sso")?.hidden,
+    visibleProviders: [...document.querySelectorAll("[data-sso-provider]")].filter((button) => !button.hidden).map((button) => button.dataset.ssoProvider)
+  }));
+  assert(defaultSSO.containerHidden === true && defaultSSO.visibleProviders.length === 0, `unconfigured SSO providers leaked into popup: ${JSON.stringify(defaultSSO)}`);
 
   await popup.click("#open-settings");
   await popup.$eval("#api-base-url", (el, value) => { el.value = value; }, apiBaseUrl);

@@ -20,7 +20,75 @@ export async function signIn(email, password, { fetchImpl = fetch } = {}) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password, idfa: installationKey, client_type: "CHROME_EXTENSION" })
   }, fetchImpl);
-  const data = unwrapResponse(payload);
+  return persistAuthPayload(unwrapResponse(payload));
+}
+
+export async function getSSOProviders({ fetchImpl = fetch } = {}) {
+  const settings = await loadSettings();
+  const payload = await requestJSON(`${settings.apiBaseUrl}/v1/auth/sso/providers`, { method: "GET" }, fetchImpl);
+  const data = unwrapResponse(payload) || {};
+  return { google: data.google === true, apple: data.apple === true };
+}
+
+export async function signInWithSSO(provider, { fetchImpl = fetch, identity = chrome.identity } = {}) {
+  provider = String(provider || "").trim().toLowerCase();
+  if (!["google", "apple"].includes(provider)) {
+    throw new ApiError("Unsupported SSO provider", { retriable: false });
+  }
+  if (!identity?.getRedirectURL || !identity?.launchWebAuthFlow) {
+    throw new ApiError("Browser SSO is unavailable", { retriable: false });
+  }
+  const settings = await loadSettings();
+  const redirectURI = identity.getRedirectURL("vade-sso");
+  const startPayload = await requestJSON(`${settings.apiBaseUrl}/v1/auth/sso/start/${provider}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ redirect_uri: redirectURI })
+  }, fetchImpl);
+  const start = unwrapResponse(startPayload);
+  if (!start?.authorization_url) {
+    throw new ApiError("SSO response did not contain an authorization URL", { retriable: false });
+  }
+  let finalURL;
+  try {
+    finalURL = await identity.launchWebAuthFlow({ url: start.authorization_url, interactive: true });
+  } catch (error) {
+    throw new ApiError(error?.message || "SSO was cancelled", { retriable: false });
+  }
+  const code = parseSSORedirect(finalURL, redirectURI);
+  const installationKey = await ensureInstallationKey();
+  const exchangePayload = await requestJSON(`${settings.apiBaseUrl}/v1/auth/sso/exchange`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, idfa: installationKey, client_type: "CHROME_EXTENSION" })
+  }, fetchImpl);
+  return persistAuthPayload(unwrapResponse(exchangePayload));
+}
+
+export function parseSSORedirect(finalURL, expectedRedirectURI) {
+  let actual, expected;
+  try {
+    actual = new URL(finalURL);
+    expected = new URL(expectedRedirectURI);
+  } catch {
+    throw new ApiError("Invalid SSO redirect", { retriable: false });
+  }
+  if (actual.origin !== expected.origin || actual.pathname !== expected.pathname) {
+    throw new ApiError("Unexpected SSO redirect", { retriable: false });
+  }
+  const providerError = actual.searchParams.get("error");
+  if (providerError) {
+    const friendly = providerError === "authorization_cancelled" ? "SSO was cancelled" : "Could not sign in with this provider";
+    throw new ApiError(friendly, { retriable: false });
+  }
+  const code = actual.searchParams.get("code");
+  if (!code || code.length > 1024) {
+    throw new ApiError("SSO redirect did not contain a valid code", { retriable: false });
+  }
+  return code;
+}
+
+async function persistAuthPayload(data) {
   if (!data?.access_token || !data?.refresh_token) {
     throw new ApiError("Sign-in response did not contain tokens", { retriable: false });
   }

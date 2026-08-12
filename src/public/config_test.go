@@ -25,6 +25,8 @@ func validConfigForTest() Config {
 	cfg.App.Auth.JWTSecret = "local-test-secret"
 	cfg.App.Auth.AccessTokenTTLMinutes = 60
 	cfg.App.Auth.RefreshTokenTTLMinutes = 7200
+	cfg.App.Auth.SSO.AttemptTTLMinutes = 10
+	cfg.App.Auth.SSO.ExchangeTTLMinutes = 2
 	return cfg
 }
 
@@ -86,6 +88,69 @@ func TestValidateProductionRequiresHTTPSEnrichmentEndpoints(t *testing.T) {
 	}
 }
 
+func TestValidateSSOConfigurationIsOptionalButAllOrNothing(t *testing.T) {
+	cfg := validConfigForTest()
+	applyConfigDefaults(&cfg)
+	cfg.App.Auth.SSO.Google.ClientID = "client"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "incomplete Google SSO") {
+		t.Fatalf("expected partial Google config rejection, got %v", err)
+	}
+	cfg = validConfigForTest()
+	applyConfigDefaults(&cfg)
+	cfg.App.Auth.SSO.Google.ClientID = "client"
+	cfg.App.Auth.SSO.Google.ClientSecret = strings.Repeat("s", 12)
+	cfg.App.Auth.SSO.Google.CallbackURL = "http://127.0.0.1:18081/v1/auth/sso/google/callback"
+	cfg.App.Auth.SSO.AllowedExtensionIDs = []string{"abcdefghijklmnopabcdefghijklmnop"}
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("local Google SSO config rejected: %v", err)
+	}
+	cfg.App.Environment = "production"
+	cfg.App.HTTP.AllowedOrigins = []string{"https://app.example.com"}
+	cfg.App.Auth.JWTSecret = strings.Repeat("j", 32)
+	cfg.App.Observability.OpsToken = strings.Repeat("o", 24)
+	cfg.App.Datasource.Password = strings.Repeat("d", 24)
+	cfg.App.Datasource.SSLMode = "verify-full"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "HTTPS") {
+		t.Fatalf("expected production HTTP callback rejection, got %v", err)
+	}
+}
+
+func TestAppleSSOCallbackAlwaysRequiresHTTPSDomain(t *testing.T) {
+	cfg := validConfigForTest()
+	applyConfigDefaults(&cfg)
+	cfg.App.Auth.SSO.Apple.ClientID = "com.example.web"
+	cfg.App.Auth.SSO.Apple.TeamID = "TEAM"
+	cfg.App.Auth.SSO.Apple.KeyID = "KEY"
+	cfg.App.Auth.SSO.Apple.PrivateKey = testApplePrivateKey(t)
+	cfg.App.Auth.SSO.Apple.CallbackURL = "http://localhost:18081/v1/auth/sso/apple/callback"
+	cfg.App.Auth.SSO.AllowedExtensionIDs = []string{"abcdefghijklmnopabcdefghijklmnop"}
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "HTTPS") {
+		t.Fatalf("expected Apple HTTP callback rejection, got %v", err)
+	}
+	cfg.App.Auth.SSO.Apple.CallbackURL = "https://127.0.0.1/v1/auth/sso/apple/callback"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "domain name") {
+		t.Fatalf("expected Apple IP callback rejection, got %v", err)
+	}
+}
+
+func TestApplyEnvReadsSSOProviderConfiguration(t *testing.T) {
+	cfg := validConfigForTest()
+	applyConfigDefaults(&cfg)
+	googleClientSecret := strings.Repeat("g", 24)
+	t.Setenv("VADE_GOOGLE_CLIENT_ID", "google-client")
+	t.Setenv("VADE_GOOGLE_CLIENT_SECRET", googleClientSecret)
+	t.Setenv("VADE_GOOGLE_CALLBACK_URL", "https://api.example.com/v1/auth/sso/google/callback")
+	t.Setenv("VADE_SSO_ATTEMPT_TTL_MINUTES", "12")
+	t.Setenv("VADE_SSO_EXCHANGE_TTL_MINUTES", "3")
+	t.Setenv("VADE_SSO_EXTENSION_IDS", "abcdefghijklmnopabcdefghijklmnop")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.Auth.SSO.Google.ClientID != "google-client" || cfg.App.Auth.SSO.Google.ClientSecret != googleClientSecret || cfg.App.Auth.SSO.AttemptTTLMinutes != 12 || cfg.App.Auth.SSO.ExchangeTTLMinutes != 3 || len(cfg.App.Auth.SSO.AllowedExtensionIDs) != 1 {
+		t.Fatalf("SSO config=%+v", cfg.App.Auth.SSO)
+	}
+}
+
 func TestApplyEnvReadsDatabaseURLAndLetsSpecificDBEnvWin(t *testing.T) {
 	cfg := validConfigForTest()
 	t.Setenv("DATABASE_URL", "postgresql://dbuser:dbpass@db.example.com:6432/my%20vocabs?sslmode=require")
@@ -123,7 +188,7 @@ func TestApplyEnvReadsEnrichmentControls(t *testing.T) {
 }
 
 func TestApplyEnvRejectsMalformedNumericConfiguration(t *testing.T) {
-	for _, key := range []string{"DATABASE_URL", "VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE", "VADE_ENRICH_TIMEOUT_MS", "VADE_ENRICH_CACHE_TTL_MINUTES", "VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "VADE_ENRICH_DICTIONARY_BASE_URL", "VADE_ENRICH_TRANSLATION_BASE_URL"} {
+	for _, key := range []string{"DATABASE_URL", "VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE", "VADE_ENRICH_TIMEOUT_MS", "VADE_ENRICH_CACHE_TTL_MINUTES", "VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "VADE_ENRICH_DICTIONARY_BASE_URL", "VADE_ENRICH_TRANSLATION_BASE_URL", "VADE_SSO_ATTEMPT_TTL_MINUTES", "VADE_SSO_EXCHANGE_TTL_MINUTES", "VADE_SSO_EXTENSION_IDS", "VADE_GOOGLE_CLIENT_ID", "VADE_GOOGLE_CLIENT_SECRET", "VADE_GOOGLE_CALLBACK_URL", "VADE_GOOGLE_AUTHORIZATION_URL", "VADE_GOOGLE_TOKEN_URL", "VADE_GOOGLE_JWKS_URL", "VADE_APPLE_CLIENT_ID", "VADE_APPLE_TEAM_ID", "VADE_APPLE_KEY_ID", "VADE_APPLE_PRIVATE_KEY", "VADE_APPLE_CALLBACK_URL", "VADE_APPLE_AUTHORIZATION_URL", "VADE_APPLE_TOKEN_URL", "VADE_APPLE_JWKS_URL"} {
 		t.Setenv(key, "")
 	}
 	cfg := validConfigForTest()

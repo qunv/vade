@@ -54,6 +54,14 @@ $("signout").addEventListener("click", () => runUIAction(async () => {
 }));
 
 $("open-settings").addEventListener("click", showSettingsView);
+for (const button of document.querySelectorAll("[data-sso-provider]")) {
+  button.addEventListener("click", () => runUIAction(async () => {
+    await send("auth.sso.signin", { provider: button.dataset.ssoProvider });
+    await refreshAuthUI();
+    await refreshQueueStatus();
+    showMessage("Signed in", "success");
+  }, null, button, "Opening…"));
+}
 
 $("open-app").addEventListener("click", () => openAppRoute("#/home"));
 $("open-words").addEventListener("click", () => openAppRoute("#/library"));
@@ -92,6 +100,7 @@ $("retry-sync").addEventListener("click", () => runUIAction(async () => {
 
 async function initialize() {
   await loadSettings();
+  await refreshSSOProviders();
   await refreshAuthUI();
   await refreshQueueStatus();
 }
@@ -105,6 +114,22 @@ async function loadSettings() {
   $("save-page-title").checked = settings.savePageTitle !== false;
   $("save-context").checked = settings.saveContext !== false;
   $("smart-capture-enabled").checked = settings.smartCaptureEnabled === true;
+}
+
+async function refreshSSOProviders() {
+  const container = $("popup-sso");
+  try {
+    const providers = await send("auth.sso.providers");
+    let visible = false;
+    for (const button of document.querySelectorAll("[data-sso-provider]")) {
+      const enabled = providers?.[button.dataset.ssoProvider] === true;
+      button.hidden = !enabled;
+      visible ||= enabled;
+    }
+    container.hidden = !visible;
+  } catch {
+    container.hidden = true;
+  }
 }
 
 async function refreshAuthUI() {

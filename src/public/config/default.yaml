@@ -26,3 +26,17 @@ app:
     jwtSecret: "vade-local-development-secret-change-me"
     accessTokenTtlMinutes: 60
     refreshTokenTtlMinutes: 7200
+    sso:
+      attemptTtlMinutes: 10
+      exchangeTtlMinutes: 2
+      allowedExtensionIds: []
+      google:
+        clientId: ""
+        clientSecret: ""
+        callbackUrl: ""
+      apple:
+        clientId: ""
+        teamId: ""
+        keyId: ""
+        privateKey: ""
+        callbackUrl: ""

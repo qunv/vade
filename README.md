@@ -30,6 +30,8 @@ curl -X POST http://localhost:18081/v1/auth/signup \
   -d '{"display_name":"Local User","email":"local@example.com","password":"LocalPass123!"}'
 ```
 
+Google and Apple SSO are optional. When provider credentials are configured, the Chrome extension exposes `Continue with Google` / `Continue with Apple` beside the existing email/password flow. Provider setup, normalized `email`/`password`/connect tables, account-linking rules and environment variables are documented in `src/docs/AUTH_SSO.md`.
+
 ## Learning loop
 
 The implemented V1 loop is:

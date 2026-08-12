@@ -28,6 +28,9 @@ request health "$VADE_RUNTIME_BASE_URL/actuator/health"
 [[ "$(jq -r '.data.status' "$VADE_RUNTIME_DIR/health.json")" == "UP" ]]
 request metrics "$VADE_RUNTIME_BASE_URL/actuator/metrics"
 [[ "$(jq -r '.data.requests_total' "$VADE_RUNTIME_DIR/metrics.json")" -ge 3 ]]
+request sso_providers "$VADE_RUNTIME_BASE_URL/v1/auth/sso/providers"
+[[ "$(jq -r '.data.google' "$VADE_RUNTIME_DIR/sso_providers.json")" == "false" ]]
+[[ "$(jq -r '.data.apple' "$VADE_RUNTIME_DIR/sso_providers.json")" == "false" ]]
 [[ "$(jq -r '.data.enrichment.provider' "$VADE_RUNTIME_DIR/metrics.json")" == "dictionaryapi+mymemory" ]]
 [[ "$(jq -r '.data.enrichment.enrich_requests' "$VADE_RUNTIME_DIR/metrics.json")" -ge 0 ]]
 

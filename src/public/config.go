@@ -43,6 +43,29 @@ type Config struct {
 			JWTSecret              string `yaml:"jwtSecret"`
 			AccessTokenTTLMinutes  int    `yaml:"accessTokenTtlMinutes"`
 			RefreshTokenTTLMinutes int    `yaml:"refreshTokenTtlMinutes"`
+			SSO                    struct {
+				AttemptTTLMinutes   int      `yaml:"attemptTtlMinutes"`
+				ExchangeTTLMinutes  int      `yaml:"exchangeTtlMinutes"`
+				AllowedExtensionIDs []string `yaml:"allowedExtensionIds"`
+				Google              struct {
+					ClientID         string `yaml:"clientId"`
+					ClientSecret     string `yaml:"clientSecret"`
+					CallbackURL      string `yaml:"callbackUrl"`
+					AuthorizationURL string `yaml:"authorizationUrl"`
+					TokenURL         string `yaml:"tokenUrl"`
+					JWKSURL          string `yaml:"jwksUrl"`
+				} `yaml:"google"`
+				Apple struct {
+					ClientID         string `yaml:"clientId"`
+					TeamID           string `yaml:"teamId"`
+					KeyID            string `yaml:"keyId"`
+					PrivateKey       string `yaml:"privateKey"`
+					CallbackURL      string `yaml:"callbackUrl"`
+					AuthorizationURL string `yaml:"authorizationUrl"`
+					TokenURL         string `yaml:"tokenUrl"`
+					JWKSURL          string `yaml:"jwksUrl"`
+				} `yaml:"apple"`
+			} `yaml:"sso"`
 		} `yaml:"auth"`
 	} `yaml:"app"`
 }
@@ -104,6 +127,32 @@ func applyConfigDefaults(cfg *Config) {
 	if cfg.App.Enrichment.MaxRequestsPerMinute == 0 {
 		cfg.App.Enrichment.MaxRequestsPerMinute = 120
 	}
+	if cfg.App.Auth.SSO.AttemptTTLMinutes == 0 {
+		cfg.App.Auth.SSO.AttemptTTLMinutes = 10
+	}
+	if cfg.App.Auth.SSO.ExchangeTTLMinutes == 0 {
+		cfg.App.Auth.SSO.ExchangeTTLMinutes = 2
+	}
+	google := &cfg.App.Auth.SSO.Google
+	if strings.TrimSpace(google.AuthorizationURL) == "" {
+		google.AuthorizationURL = "https://accounts.google.com/o/oauth2/v2/auth"
+	}
+	if strings.TrimSpace(google.TokenURL) == "" {
+		google.TokenURL = "https://oauth2.googleapis.com/token"
+	}
+	if strings.TrimSpace(google.JWKSURL) == "" {
+		google.JWKSURL = "https://www.googleapis.com/oauth2/v3/certs"
+	}
+	apple := &cfg.App.Auth.SSO.Apple
+	if strings.TrimSpace(apple.AuthorizationURL) == "" {
+		apple.AuthorizationURL = "https://appleid.apple.com/auth/authorize"
+	}
+	if strings.TrimSpace(apple.TokenURL) == "" {
+		apple.TokenURL = "https://appleid.apple.com/auth/token"
+	}
+	if strings.TrimSpace(apple.JWKSURL) == "" {
+		apple.JWKSURL = "https://appleid.apple.com/auth/keys"
+	}
 }
 
 func applyEnv(cfg *Config) error {
@@ -146,6 +195,57 @@ func applyEnv(cfg *Config) error {
 	}
 	if v := os.Getenv("VADE_JWT_SECRET"); v != "" {
 		cfg.App.Auth.JWTSecret = v
+	}
+	if err := applyPositiveIntEnv("VADE_SSO_ATTEMPT_TTL_MINUTES", &cfg.App.Auth.SSO.AttemptTTLMinutes); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_SSO_EXCHANGE_TTL_MINUTES", &cfg.App.Auth.SSO.ExchangeTTLMinutes); err != nil {
+		return err
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_SSO_EXTENSION_IDS")); v != "" {
+		cfg.App.Auth.SSO.AllowedExtensionIDs = splitCSV(v)
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_GOOGLE_CLIENT_ID")); v != "" {
+		cfg.App.Auth.SSO.Google.ClientID = v
+	}
+	if v := os.Getenv("VADE_GOOGLE_CLIENT_SECRET"); v != "" {
+		cfg.App.Auth.SSO.Google.ClientSecret = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_GOOGLE_CALLBACK_URL")); v != "" {
+		cfg.App.Auth.SSO.Google.CallbackURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_GOOGLE_AUTHORIZATION_URL")); v != "" {
+		cfg.App.Auth.SSO.Google.AuthorizationURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_GOOGLE_TOKEN_URL")); v != "" {
+		cfg.App.Auth.SSO.Google.TokenURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_GOOGLE_JWKS_URL")); v != "" {
+		cfg.App.Auth.SSO.Google.JWKSURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_APPLE_CLIENT_ID")); v != "" {
+		cfg.App.Auth.SSO.Apple.ClientID = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_APPLE_TEAM_ID")); v != "" {
+		cfg.App.Auth.SSO.Apple.TeamID = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_APPLE_KEY_ID")); v != "" {
+		cfg.App.Auth.SSO.Apple.KeyID = v
+	}
+	if v := os.Getenv("VADE_APPLE_PRIVATE_KEY"); v != "" {
+		cfg.App.Auth.SSO.Apple.PrivateKey = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_APPLE_CALLBACK_URL")); v != "" {
+		cfg.App.Auth.SSO.Apple.CallbackURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_APPLE_AUTHORIZATION_URL")); v != "" {
+		cfg.App.Auth.SSO.Apple.AuthorizationURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_APPLE_TOKEN_URL")); v != "" {
+		cfg.App.Auth.SSO.Apple.TokenURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_APPLE_JWKS_URL")); v != "" {
+		cfg.App.Auth.SSO.Apple.JWKSURL = v
 	}
 	if v := os.Getenv("VADE_OPS_TOKEN"); v != "" {
 		cfg.App.Observability.OpsToken = strings.TrimSpace(v)
@@ -255,6 +355,12 @@ func validateConfig(cfg Config) error {
 	if cfg.App.Auth.AccessTokenTTLMinutes <= 0 || cfg.App.Auth.RefreshTokenTTLMinutes <= 0 || cfg.App.HTTP.AuthRateLimitPerMinute <= 0 {
 		return fmt.Errorf("invalid vade TTL/rate-limit configuration")
 	}
+	if cfg.App.Auth.SSO.AttemptTTLMinutes < 1 || cfg.App.Auth.SSO.AttemptTTLMinutes > 60 || cfg.App.Auth.SSO.ExchangeTTLMinutes < 1 || cfg.App.Auth.SSO.ExchangeTTLMinutes > 10 {
+		return fmt.Errorf("invalid SSO TTL configuration")
+	}
+	if err := validateSSOConfig(cfg); err != nil {
+		return err
+	}
 	if cfg.App.Enrichment.TimeoutMS < 100 || cfg.App.Enrichment.TimeoutMS > 30000 || cfg.App.Enrichment.CacheTTLMinutes < 1 || cfg.App.Enrichment.CacheTTLMinutes > 10080 || cfg.App.Enrichment.MaxRequestsPerMinute < 1 || cfg.App.Enrichment.MaxRequestsPerMinute > 10000 {
 		return fmt.Errorf("invalid enrichment configuration")
 	}
@@ -310,6 +416,98 @@ func validateConfig(cfg Config) error {
 		if sslMode == "" || sslMode == "disable" {
 			return fmt.Errorf("production database SSL mode must not be disabled")
 		}
+	}
+	return nil
+}
+
+func validateSSOConfig(cfg Config) error {
+	google := cfg.App.Auth.SSO.Google
+	googleAny := strings.TrimSpace(google.ClientID) != "" || strings.TrimSpace(google.ClientSecret) != "" || strings.TrimSpace(google.CallbackURL) != ""
+	if googleAny && !googleSSOEnabled(cfg) {
+		return fmt.Errorf("incomplete Google SSO configuration")
+	}
+	apple := cfg.App.Auth.SSO.Apple
+	appleAny := strings.TrimSpace(apple.ClientID) != "" || strings.TrimSpace(apple.TeamID) != "" || strings.TrimSpace(apple.KeyID) != "" || strings.TrimSpace(apple.PrivateKey) != "" || strings.TrimSpace(apple.CallbackURL) != ""
+	if appleAny && !appleSSOEnabled(cfg) {
+		return fmt.Errorf("incomplete Apple SSO configuration")
+	}
+	if googleSSOEnabled(cfg) || appleSSOEnabled(cfg) {
+		if len(cfg.App.Auth.SSO.AllowedExtensionIDs) == 0 {
+			return fmt.Errorf("SSO extension ID allowlist is required")
+		}
+		seen := map[string]struct{}{}
+		for _, id := range cfg.App.Auth.SSO.AllowedExtensionIDs {
+			id = strings.ToLower(strings.TrimSpace(id))
+			if !validChromeExtensionID(id) {
+				return fmt.Errorf("invalid SSO extension ID %q", id)
+			}
+			if _, exists := seen[id]; exists {
+				return fmt.Errorf("duplicate SSO extension ID %q", id)
+			}
+			seen[id] = struct{}{}
+		}
+	}
+	providers := []struct {
+		name      string
+		enabled   bool
+		callback  string
+		endpoints []string
+	}{
+		{"Google", googleSSOEnabled(cfg), google.CallbackURL, []string{google.AuthorizationURL, google.TokenURL, google.JWKSURL}},
+		{"Apple", appleSSOEnabled(cfg), apple.CallbackURL, []string{apple.AuthorizationURL, apple.TokenURL, apple.JWKSURL}},
+	}
+	for _, provider := range providers {
+		if !provider.enabled {
+			continue
+		}
+		requireHTTPS := cfg.App.Environment == "production" || provider.name == "Apple"
+		if err := validateSSOURL(provider.callback, requireHTTPS); err != nil {
+			return fmt.Errorf("invalid %s SSO callback: %w", provider.name, err)
+		}
+		if provider.name == "Apple" {
+			u, _ := url.Parse(provider.callback)
+			if strings.EqualFold(u.Hostname(), "localhost") || net.ParseIP(u.Hostname()) != nil {
+				return fmt.Errorf("invalid Apple SSO callback: a public domain name is required")
+			}
+		}
+		for _, endpoint := range provider.endpoints {
+			if err := validateSSOURL(endpoint, cfg.App.Environment == "production"); err != nil {
+				return fmt.Errorf("invalid %s SSO endpoint: %w", provider.name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func validChromeExtensionID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	for _, ch := range id {
+		if ch < 'a' || ch > 'p' {
+			return false
+		}
+	}
+	return true
+}
+
+func googleSSOEnabled(cfg Config) bool {
+	g := cfg.App.Auth.SSO.Google
+	return strings.TrimSpace(g.ClientID) != "" && strings.TrimSpace(g.ClientSecret) != "" && strings.TrimSpace(g.CallbackURL) != ""
+}
+
+func appleSSOEnabled(cfg Config) bool {
+	a := cfg.App.Auth.SSO.Apple
+	return strings.TrimSpace(a.ClientID) != "" && strings.TrimSpace(a.TeamID) != "" && strings.TrimSpace(a.KeyID) != "" && strings.TrimSpace(a.PrivateKey) != "" && strings.TrimSpace(a.CallbackURL) != ""
+}
+
+func validateSSOURL(raw string, requireHTTPS bool) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("invalid URL")
+	}
+	if requireHTTPS && u.Scheme != "https" {
+		return fmt.Errorf("HTTPS is required")
 	}
 	return nil
 }

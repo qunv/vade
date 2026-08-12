@@ -9,6 +9,7 @@ import {
   getProgressOverview,
   getReminderPreferences,
   getReviewPreviews,
+  getSSOProviders,
   getStudyQueue,
   getVocabulary,
   getVocabularyDetail,
@@ -19,6 +20,7 @@ import {
   sendCapture,
   sendReview,
   signIn,
+  signInWithSSO,
   signOut,
   updateLearningPreferences,
   updateReminderPreferences,
@@ -101,19 +103,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
 async function handleMessage(message) {
   switch (message?.type) {
-    case "auth.signin": {
-      const user = await signIn(message.email, message.password);
-      let clientRegistered = true;
-      try {
-        await registerClient();
-      } catch {
-        clientRegistered = false;
-      }
-      await flushAllOutboxes();
-      await refreshSmartIndex().catch(() => {});
-      await synchronizeReviews();
-      return { user, clientRegistered };
-    }
+    case "auth.signin":
+      return finishAuthentication(await signIn(message.email, message.password));
+    case "auth.sso.providers":
+      return getSSOProviders();
+    case "auth.sso.signin":
+      return finishAuthentication(await signInWithSSO(message.provider));
     case "auth.signout":
       await signOut();
       await chrome.storage.local.remove(STORAGE.SMART_INDEX);
@@ -193,6 +188,19 @@ async function handleMessage(message) {
     default:
       throw new Error("Unsupported extension message");
   }
+}
+
+async function finishAuthentication(user) {
+  let clientRegistered = true;
+  try {
+    await registerClient();
+  } catch {
+    clientRegistered = false;
+  }
+  await flushAllOutboxes();
+  await refreshSmartIndex().catch(() => {});
+  await synchronizeReviews();
+  return { user, clientRegistered };
 }
 
 async function queueManualCapture(input) {
