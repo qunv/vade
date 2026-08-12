@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR="$(mktemp -d /tmp/vade-vocab-migration-test.XXXXXX)"
 MIGRATION_ROOT="$TMP_DIR/migrations"
 MIGRATION_DIR="$MIGRATION_ROOT/vocab"
+AUTH_MIGRATION_DIR="$MIGRATION_ROOT/auth"
 SOCKET_DIR="$TMP_DIR/socket"
 DATA_DIR="$TMP_DIR/data"
 DB_NAME="vade_vocab_migration_test"
@@ -12,6 +13,7 @@ PORT="${VOCAB_MIGRATION_TEST_PORT:-55461}"
 
 mkdir -p "$SOCKET_DIR" "$MIGRATION_ROOT"
 cp -R "$ROOT_DIR/src/migrations/vocab" "$MIGRATION_DIR"
+cp -R "$ROOT_DIR/src/migrations/auth" "$AUTH_MIGRATION_DIR"
 
 cleanup() {
   if [[ -f "$DATA_DIR/postmaster.pid" ]]; then
@@ -39,7 +41,7 @@ run_migrate_db() {
   (
     cd "$ROOT_DIR/src/public"
     DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$database?sslmode=disable" \
-      go run ./cmd/migrate -root "$MIGRATION_ROOT" -scopes vocab "$@"
+      go run ./cmd/migrate -root "$MIGRATION_ROOT" -scopes auth,vocab "$@"
   )
 }
 
@@ -82,8 +84,8 @@ assert_up() {
     echo "expected pg_trgm plus 6 Library search/page indexes, got indexes=$library_search_index_count extension=$trigram_extension_count" >&2
     exit 1
   }
-  [[ "$ledger_count" == "10" ]] || {
-    echo "expected 10 vocab migration ledger rows, got $ledger_count" >&2
+  [[ "$ledger_count" == "11" ]] || {
+    echo "expected 11 vocab migration ledger rows, got $ledger_count" >&2
     exit 1
   }
 }
@@ -100,10 +102,51 @@ assert_down() {
 apply_up
 assert_up
 
+# Root user-owned vocab aggregates must reject orphan users, and deleting an
+# auth account must cascade through roots and their existing intra-vocab child
+# relationships without leaving user-owned rows behind.
+OWNER_ID="11111111-1111-4111-8111-111111111111"
+ITEM_ID="22222222-2222-4222-8222-222222222222"
+USER_VOCAB_ID="33333333-3333-4333-8333-333333333333"
+INSTALLATION_ID="44444444-4444-4444-8444-444444444444"
+PROFILE_ID="55555555-5555-4555-8555-555555555555"
+CARD_ID="66666666-6666-4666-8666-666666666666"
+"${psql_cmd[@]}" <<SQL >/dev/null
+INSERT INTO auth.users(id,email,display_name,password_hash)
+VALUES ('$OWNER_ID','migration-owner@example.com','Migration Owner','not-a-real-password-hash');
+INSERT INTO vocab.vocabulary_items(id,language_code,item_type,display_text,normalized_text)
+VALUES ('$ITEM_ID','en','WORD','Ownership probe','ownership probe');
+INSERT INTO vocab.user_vocabularies(id,user_id,vocabulary_item_id,translation_language_code)
+VALUES ('$USER_VOCAB_ID','$OWNER_ID','$ITEM_ID','vi');
+INSERT INTO vocab.client_installations(id,user_id,client_type,installation_key)
+VALUES ('$INSTALLATION_ID','$OWNER_ID','CHROME_EXTENSION','migration-owner-probe');
+INSERT INTO vocab.srs_profiles(id,user_id,name,algorithm_code,algorithm_version,is_default)
+VALUES ('$PROFILE_ID','$OWNER_ID','Migration probe','FSRS','6',true);
+INSERT INTO vocab.learning_preferences(user_id) VALUES ('$OWNER_ID');
+INSERT INTO vocab.reminder_preferences(user_id) VALUES ('$OWNER_ID');
+INSERT INTO vocab.tags(user_id,name,normalized_name) VALUES ('$OWNER_ID','Probe','probe');
+INSERT INTO vocab.study_cards(id,user_id,user_vocabulary_id,card_type)
+VALUES ('$CARD_ID','$OWNER_ID','$USER_VOCAB_ID','RECALL_MEANING');
+INSERT INTO vocab.review_schedules(card_id,user_id,srs_profile_id)
+VALUES ('$CARD_ID','$OWNER_ID','$PROFILE_ID');
+SQL
+if "${psql_cmd[@]}" -c "DELETE FROM vocab.srs_profiles WHERE id='$PROFILE_ID';" >/dev/null 2>&1; then
+  echo "referenced SRS profile delete unexpectedly succeeded" >&2
+  exit 1
+fi
+"${psql_cmd[@]}" -c "DELETE FROM auth.users WHERE id='$OWNER_ID';" >/dev/null
+owner_rows="$("${psql_cmd[@]}" -Atc "SELECT (SELECT count(*) FROM vocab.user_vocabularies WHERE user_id='$OWNER_ID') + (SELECT count(*) FROM vocab.client_installations WHERE user_id='$OWNER_ID') + (SELECT count(*) FROM vocab.srs_profiles WHERE user_id='$OWNER_ID') + (SELECT count(*) FROM vocab.learning_preferences WHERE user_id='$OWNER_ID') + (SELECT count(*) FROM vocab.reminder_preferences WHERE user_id='$OWNER_ID') + (SELECT count(*) FROM vocab.tags WHERE user_id='$OWNER_ID') + (SELECT count(*) FROM vocab.study_cards WHERE user_id='$OWNER_ID') + (SELECT count(*) FROM vocab.review_schedules WHERE user_id='$OWNER_ID');")"
+[[ "$owner_rows" == "0" ]] || { echo "auth user cascade left $owner_rows vocab rows" >&2; exit 1; }
+if "${psql_cmd[@]}" -c "INSERT INTO vocab.user_vocabularies(user_id,vocabulary_item_id,translation_language_code) VALUES ('$OWNER_ID','$ITEM_ID','vi');" >/dev/null 2>&1; then
+  echo "orphan user_vocabulary insert unexpectedly succeeded" >&2
+  exit 1
+fi
+"${psql_cmd[@]}" -c "DELETE FROM vocab.vocabulary_items WHERE id='$ITEM_ID';" >/dev/null
+
 # A second run must be a no-op, and an edited already-applied migration must fail
 # before any SQL is executed.
 run_migrate >"$TMP_DIR/rerun.log" 2>&1
-[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "10" ]] || {
+[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "11" ]] || {
   cat "$TMP_DIR/rerun.log" >&2
   echo "expected all vocab migrations to be skipped on rerun" >&2
   exit 1
@@ -140,7 +183,7 @@ wait "$pid1"
 wait "$pid2"
 concurrent_tables="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='vocab';")"
 concurrent_ledger="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
-[[ "$concurrent_tables" == "24" && "$concurrent_ledger" == "10" ]] || {
+[[ "$concurrent_tables" == "24" && "$concurrent_ledger" == "11" ]] || {
   cat "$TMP_DIR/concurrent-1.log" "$TMP_DIR/concurrent-2.log" >&2
   echo "concurrent migration convergence failed tables=$concurrent_tables ledger=$concurrent_ledger" >&2
   exit 1

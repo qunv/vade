@@ -18,11 +18,11 @@ Vocabulary application services
       +--> repository ports ----> PostgreSQL adapter
 ```
 
-The vocabulary domain does not know about Chrome, Gin, JWT, or GORM. `user_id` is an opaque UUID supplied by authentication; vocabulary tables intentionally do not reference the auth schema with foreign keys.
+The vocabulary domain does not know about Chrome, Gin, JWT, or GORM. `user_id` remains an opaque UUID supplied by authentication. Because Vade currently deploys `auth` and `vocab` in the same PostgreSQL database, root user-owned vocabulary aggregates enforce that UUID against `auth.users(id)`; child vocabulary tables continue to enforce ownership through their existing intra-vocab composite foreign keys.
 
 ## Persistence
 
-The current `vocab` schema contains 24 tables after numbered migrations `000001` through `000010`. Migration `000006` adds per-user contextual sense ranking metadata without copying private capture context into the shared canonical lexical catalog; migration `000007` adds the learner preference that governs adaptive scored-card unlocks; migration `000008` adds `pg_trgm` search indexes and a recent-page index for scalable Library traversal; migration `000009` binds scored cards and idempotent capture events to canonical senses; migration `000010` adds sense-scoped lexical relations such as synonyms. Main aggregates and supporting structures are:
+The current `vocab` schema contains 24 tables after numbered migrations `000001` through `000011`. Migration `000006` adds per-user contextual sense ranking metadata without copying private capture context into the shared canonical lexical catalog; migration `000007` adds the learner preference that governs adaptive scored-card unlocks; migration `000008` adds `pg_trgm` search indexes and a recent-page index for scalable Library traversal; migration `000009` binds scored cards and idempotent capture events to canonical senses; migration `000010` adds sense-scoped lexical relations such as synonyms; migration `000011` anchors the six root user-owned aggregates (`user_vocabularies`, `client_installations`, `srs_profiles`, `learning_preferences`, `reminder_preferences`, and `tags`) to `auth.users` with cascading account ownership. Main aggregates and supporting structures are:
 
 ```text
 VocabularyItem
@@ -48,7 +48,7 @@ Capture idempotency is keyed by `(user_id, client_capture_id)`, and each source 
 
 `review_schedules.introduced_at` separates durable capture from active learning. `NULL` means that particular sense/card is still in the New/Inbox pool and is excluded from due/reminder queries. The first scored study interaction atomically introduces that card into FSRS.
 
-Numbered auth/vocabulary migrations are applied through `vade-migrate`. `public.vade_schema_migrations` stores scope/version/checksum and PostgreSQL advisory locking serializes concurrent deploys. Applied migration SQL is immutable; production schema evolution is forward-only.
+Numbered auth/vocabulary migrations are applied through `vade-migrate`. `public.vade_schema_migrations` stores scope/version/checksum and PostgreSQL advisory locking serializes concurrent deploys. Since migration `vocab/000011`, the vocab schema has an explicit dependency on `auth.users`, so fresh databases must apply the `auth` and `vocab` scopes together (the normal Vade deployment path). Applied migration SQL is immutable; production schema evolution is forward-only.
 
 ## Spaced repetition
 

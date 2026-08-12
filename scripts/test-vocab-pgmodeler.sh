@@ -30,4 +30,14 @@ grep -q 'pg_trgm' "$VOCAB_SQL"
 grep -q '^CREATE TABLE vocab\.vocabulary_lexical_relations' "$VOCAB_SQL"
 grep -q 'study_cards_sense_identity_uq' "$VOCAB_SQL"
 grep -q 'vocabulary_sources_study_card_idx' "$VOCAB_SQL"
+for fk in \
+  user_vocabularies_user_id_fkey \
+  client_installations_user_id_fkey \
+  srs_profiles_user_id_fkey \
+  learning_preferences_user_id_fkey \
+  reminder_preferences_user_id_fkey \
+  tags_user_id_fkey; do
+  grep -q "$fk" "$VOCAB_SQL" || { echo "missing auth ownership FK in pgModeler export: $fk" >&2; exit 1; }
+done
+[[ "$(grep -c 'DEFERRABLE INITIALLY DEFERRED' "$VOCAB_SQL")" -ge 2 ]] || { echo "expected deferred SRS profile foreign keys in pgModeler export" >&2; exit 1; }
 echo "pgModeler auth + vocabulary model: ok"

@@ -25,6 +25,7 @@ func TestContextualSenseRankingAndManualLock(t *testing.T) {
 	repository := NewRepository(db)
 	ctx := context.Background()
 	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
 	capturedAt := time.Now().UTC().Add(-time.Minute)
 	contextSentence := "The army launched a military assault and attacked the city overnight."
 	capture := model.Capture{
@@ -121,6 +122,7 @@ func TestSenseSynonymsPersistAndReplaceIntegration(t *testing.T) {
 	repository := NewRepository(db)
 	ctx := context.Background()
 	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
 	now := time.Now().UTC().Add(-time.Minute)
 	capture := model.Capture{
 		ClientCaptureID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", ItemType: model.ItemTypeWord,
@@ -192,6 +194,7 @@ func TestSenseScopedLearningCardsIntegration(t *testing.T) {
 	repository := NewRepository(db)
 	ctx := context.Background()
 	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
 	now := time.Now().UTC().Add(-time.Minute)
 	capture := model.Capture{
 		ClientCaptureID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", ItemType: model.ItemTypeWord,

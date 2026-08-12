@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"vade.dev/core/vocab/model"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	"vade.dev/core/vocab/model"
 )
 
 func TestRepositoryCaptureIntegration(t *testing.T) {
@@ -27,6 +27,7 @@ func TestRepositoryCaptureIntegration(t *testing.T) {
 	ctx := context.Background()
 	user1 := uuid.New()
 	user2 := uuid.New()
+	ensureIntegrationAuthUsers(t, db, user1, user2)
 
 	client, err := repository.Register(ctx, user1, model.ClientRegistration{
 		InstallationKey:      "chrome-profile-a",

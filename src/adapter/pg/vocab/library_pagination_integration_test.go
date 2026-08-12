@@ -28,6 +28,7 @@ func TestLibraryKeysetPaginationPreservesOrderAndTotal(t *testing.T) {
 	repository := NewRepository(db)
 	ctx := context.Background()
 	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
 	base := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	prefix := uuid.NewString()[:8]
 	words := []string{"alpha-" + prefix, "beta-" + prefix, "gamma-" + prefix}

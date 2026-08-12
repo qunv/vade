@@ -3,9 +3,9 @@
 CAUTION: Do not modify this file unless you know what you are doing.
  Unexpected results may occur if the code is changed deliberately.
 -->
-<dbmodel pgmodeler-ver="1.2.3" use-changelog="false" max-obj-count="48"
+<dbmodel pgmodeler-ver="1.2.3" use-changelog="false" max-obj-count="46"
 	 gen-disabled-objs-code="false" show-sys-schemas-rects="true"
-	 last-position="0,0" last-zoom="1"
+	 last-position="1450,500" last-zoom="0.65" scene-rect="-1150,-950,5600,3400"
 	 default-schema="vocab"
 	 layers="Default layer"
 	 active-layers="0"
@@ -19,10 +19,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 <schema name="public" layers="0" rect-visible="true" fill-color="#e1e1e1" name-color="#000000" sql-disabled="true">
 </schema>
 
-<schema name="auth" layers="0" rect-visible="true" fill-color="#9941e4" name-color="#000000">
+<schema name="auth" layers="0" rect-visible="true" fill-color="#9941e4" name-color="#000000" faded-out="true">
 </schema>
 
-<schema name="vocab" layers="0" rect-visible="true" fill-color="#d4f744" name-color="#000000">
+<schema name="vocab" layers="0" rect-visible="true" fill-color="#d4f744" name-color="#000000" faded-out="true">
 	<comment> <![CDATA[Vocabulary capture and spaced-repetition bounded context]]> </comment>
 </schema>
 
@@ -31,9 +31,9 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<comment> <![CDATA[generate universally unique identifiers (UUIDs)]]> </comment>
 </extension>
 
-<table name="users" layers="0" collapse-mode="2" max-obj-count="8" z-value="0">
+<table name="users" layers="0" collapse-mode="1" max-obj-count="8" z-value="0">
 	<schema name="auth"/>
-	<position x="196.594" y="50"/>
+	<position x="0" y="0"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -68,10 +68,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
-<table name="sessions" layers="0" collapse-mode="2" max-obj-count="14" z-value="0">
+<table name="sessions" layers="0" collapse-mode="1" max-obj-count="14" z-value="0">
 	<schema name="auth"/>
 	<comment> <![CDATA[Server-side refresh-token sessions; only SHA-256 refresh token hashes are persisted]]> </comment>
-	<position x="271.594" y="50"/>
+	<position x="-450" y="450"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -149,9 +149,9 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[revoked_at IS NULL]]> </predicate>
 </index>
 
-<table name="email" layers="0" collapse-mode="2" max-obj-count="9" z-value="0">
+<table name="email" layers="0" collapse-mode="1" max-obj-count="9" z-value="0">
 	<schema name="auth"/>
-	<position x="346.594" y="50"/>
+	<position x="-500" y="-500"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -215,7 +215,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="password" layers="0" collapse-mode="2" max-obj-count="6" z-value="0">
 	<schema name="auth"/>
-	<position x="421.594" y="50"/>
+	<position x="100" y="-650"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -245,10 +245,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[active = true]]> </predicate>
 </index>
 
-<table name="google_connect" layers="0" collapse-mode="2" max-obj-count="4" z-value="0">
+<table name="google_connect" layers="0" collapse-mode="1" max-obj-count="4" z-value="0">
 	<schema name="auth"/>
 	<comment> <![CDATA[Google subject identity linked one-to-one to a normalized email; provider tokens are never persisted]]> </comment>
-	<position x="496.594" y="50"/>
+	<position x="-950" y="-650"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -272,10 +272,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	</constraint>
 </table>
 
-<table name="apple_connect" layers="0" collapse-mode="2" max-obj-count="6" z-value="0">
+<table name="apple_connect" layers="0" collapse-mode="1" max-obj-count="6" z-value="0">
 	<schema name="auth"/>
 	<comment> <![CDATA[Apple subject identity linked one-to-one to a normalized email; raw Apple tokens are never persisted]]> </comment>
-	<position x="196.594" y="125"/>
+	<position x="-950" y="-250"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -305,7 +305,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 <table name="oauth_attempts" layers="0" collapse-mode="2" max-obj-count="10" z-value="0">
 	<schema name="auth"/>
 	<comment> <![CDATA[Short-lived OAuth/OIDC state, PKCE verifier, nonce and extension redirect binding]]> </comment>
-	<position x="271.594" y="125"/>
+	<position x="-850" y="800"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -362,7 +362,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 <table name="sso_exchange_codes" layers="0" collapse-mode="2" max-obj-count="7" z-value="0">
 	<schema name="auth"/>
 	<comment> <![CDATA[Single-use short-lived codes exchanged by the extension for ordinary Vade sessions]]> </comment>
-	<position x="346.594" y="125"/>
+	<position x="-950" y="120"/>
 	<column name="code_hash" not-null="true">
 		<type name="character" length="64"/>
 	</column>
@@ -406,7 +406,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="languages" layers="0" collapse-mode="2" max-obj-count="4" z-value="0">
 	<schema name="vocab"/>
-	<position x="588.594" y="50"/>
+	<position x="2200" y="-750"/>
 	<column name="code" not-null="true">
 		<type name="character varying" length="35"/>
 	</column>
@@ -432,7 +432,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="vocabulary_item_types" layers="0" collapse-mode="2" max-obj-count="2" z-value="0">
 	<schema name="vocab"/>
-	<position x="663.594" y="50"/>
+	<position x="2800" y="-750"/>
 	<column name="code" not-null="true">
 		<type name="character varying" length="30"/>
 	</column>
@@ -449,7 +449,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="capture_source_types" layers="0" collapse-mode="2" max-obj-count="2" z-value="0">
 	<schema name="vocab"/>
-	<position x="738.594" y="50"/>
+	<position x="1050" y="1900"/>
 	<column name="code" not-null="true">
 		<type name="character varying" length="30"/>
 	</column>
@@ -466,7 +466,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="client_types" layers="0" collapse-mode="2" max-obj-count="2" z-value="0">
 	<schema name="vocab"/>
-	<position x="813.594" y="50"/>
+	<position x="650" y="1350"/>
 	<column name="code" not-null="true">
 		<type name="character varying" length="30"/>
 	</column>
@@ -483,7 +483,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="card_types" layers="0" collapse-mode="2" max-obj-count="2" z-value="0">
 	<schema name="vocab"/>
-	<position x="888.594" y="50"/>
+	<position x="1600" y="2050"/>
 	<column name="code" not-null="true">
 		<type name="character varying" length="30"/>
 	</column>
@@ -500,7 +500,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="srs_algorithms" layers="0" collapse-mode="2" max-obj-count="3" z-value="0">
 	<schema name="vocab"/>
-	<position x="588.594" y="125"/>
+	<position x="2200" y="1450"/>
 	<column name="code" not-null="true">
 		<type name="character varying" length="30"/>
 	</column>
@@ -520,7 +520,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="vocabulary_items" layers="0" collapse-mode="2" max-obj-count="12" z-value="0">
 	<schema name="vocab"/>
-	<position x="663.594" y="125"/>
+	<position x="2600" y="0"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -577,9 +577,9 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[lemma IS NOT NULL]]> </predicate>
 </index>
 
-<table name="vocabulary_meanings" layers="0" collapse-mode="2" max-obj-count="18" z-value="0">
+<table name="vocabulary_meanings" layers="0" collapse-mode="1" max-obj-count="18" z-value="0">
 	<schema name="vocab"/>
-	<position x="738.594" y="125"/>
+	<position x="3300" y="0"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -650,15 +650,15 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
-<table name="user_vocabularies" layers="0" collapse-mode="2" max-obj-count="18" z-value="0">
+<table name="user_vocabularies" layers="0" collapse-mode="1" max-obj-count="18" z-value="0">
 	<schema name="vocab"/>
-	<position x="813.594" y="125"/>
+	<position x="850" y="0"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
 	<column name="user_id" not-null="true">
 		<type name="uuid" length="0"/>
-		<comment> <![CDATA[External identity subject UUID; intentionally not foreign-keyed to the identity database]]> </comment>
+		<comment> <![CDATA[Vade account owner UUID; referential integrity is enforced against auth.users while auth and vocab share one database]]> </comment>
 	</column>
 	<column name="vocabulary_item_id" not-null="true">
 		<type name="uuid" length="0"/>
@@ -732,9 +732,9 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[status::text = 'ACTIVE'::text]]> </predicate>
 </index>
 
-<table name="client_installations" layers="0" collapse-mode="2" max-obj-count="12" z-value="0">
+<table name="client_installations" layers="0" collapse-mode="1" max-obj-count="12" z-value="0">
 	<schema name="vocab"/>
-	<position x="888.594" y="125"/>
+	<position x="750" y="800"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -790,9 +790,9 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
-<table name="vocabulary_sources" layers="0" collapse-mode="2" max-obj-count="20" z-value="0">
+<table name="vocabulary_sources" layers="0" collapse-mode="1" max-obj-count="20" z-value="0">
 	<schema name="vocab"/>
-	<position x="588.594" y="200"/>
+	<position x="1100" y="1300"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -881,7 +881,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="study_cards" layers="0" collapse-mode="2" max-obj-count="10" z-value="0">
 	<schema name="vocab"/>
-	<position x="663.594" y="200"/>
+	<position x="1700" y="1550"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -932,7 +932,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="srs_profiles" layers="0" collapse-mode="2" max-obj-count="12" z-value="0">
 	<schema name="vocab"/>
-	<position x="738.594" y="200"/>
+	<position x="2150" y="1100"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -989,9 +989,9 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[is_default = true]]> </predicate>
 </index>
 
-<table name="review_schedules" layers="0" collapse-mode="2" max-obj-count="20" z-value="0">
+<table name="review_schedules" layers="0" collapse-mode="1" max-obj-count="20" z-value="0">
 	<schema name="vocab"/>
-	<position x="813.594" y="200"/>
+	<position x="2400" y="1900"/>
 	<column name="card_id" not-null="true">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1068,10 +1068,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	</constraint>
 </table>
 
-<table name="review_events" layers="0" collapse-mode="2" max-obj-count="30" z-value="0">
+<table name="review_events" layers="0" collapse-mode="1" max-obj-count="30" z-value="0">
 	<schema name="vocab"/>
 	<comment> <![CDATA[Append-only review history; current scheduler state lives in review_schedules]]> </comment>
-	<position x="888.594" y="200"/>
+	<position x="3150" y="1900"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1204,7 +1204,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="reminder_preferences" layers="0" collapse-mode="2" max-obj-count="10" z-value="0">
 	<schema name="vocab"/>
-	<position x="588.594" y="275"/>
+	<position x="150" y="800"/>
 	<column name="user_id" not-null="true">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1246,9 +1246,9 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	</constraint>
 </table>
 
-<table name="vocabulary_pronunciations" layers="0" collapse-mode="2" max-obj-count="12" z-value="0">
+<table name="vocabulary_pronunciations" layers="0" collapse-mode="1" max-obj-count="12" z-value="0">
 	<schema name="vocab"/>
-	<position x="663.594" y="275"/>
+	<position x="3000" y="-600"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1308,10 +1308,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[is_primary = true]]> </predicate>
 </index>
 
-<table name="user_vocabulary_meanings" layers="0" collapse-mode="2" max-obj-count="10" z-value="0">
+<table name="user_vocabulary_meanings" layers="0" collapse-mode="1" max-obj-count="10" z-value="0">
 	<schema name="vocab"/>
 	<comment> <![CDATA[Per-user selected canonical senses for one saved vocabulary item]]> </comment>
-	<position x="738.594" y="275"/>
+	<position x="1900" y="0"/>
 	<column name="user_vocabulary_id" not-null="true">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1361,10 +1361,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[selected = true AND is_primary = true]]> </predicate>
 </index>
 
-<table name="vocabulary_enrichments" layers="0" collapse-mode="2" max-obj-count="12" z-value="0">
+<table name="vocabulary_enrichments" layers="0" collapse-mode="1" max-obj-count="12" z-value="0">
 	<schema name="vocab"/>
 	<comment> <![CDATA[Lexical enrichment lifecycle per source item and target language]]> </comment>
-	<position x="813.594" y="275"/>
+	<position x="2600" y="650"/>
 	<column name="vocabulary_item_id" not-null="true">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1409,7 +1409,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 <table name="enrichment_jobs" layers="0" collapse-mode="2" max-obj-count="15" z-value="0">
 	<schema name="vocab"/>
 	<comment> <![CDATA[Persisted retryable lexical enrichment work queue]]> </comment>
-	<position x="888.594" y="275"/>
+	<position x="3300" y="650"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1508,9 +1508,9 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[introduced_at IS NULL AND state::text = 'NEW'::text]]> </predicate>
 </index>
 
-<table name="learning_preferences" layers="0" collapse-mode="2" max-obj-count="18" z-value="0">
+<table name="learning_preferences" layers="0" collapse-mode="1" max-obj-count="18" z-value="0">
 	<schema name="vocab"/>
-	<position x="588.594" y="350"/>
+	<position x="1450" y="800"/>
 	<column name="user_id" not-null="true">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1604,7 +1604,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="tags" layers="0" collapse-mode="2" max-obj-count="7" z-value="0">
 	<schema name="vocab"/>
-	<position x="663.594" y="350"/>
+	<position x="1600" y="-550"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1639,7 +1639,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="user_vocabulary_tags" layers="0" collapse-mode="2" max-obj-count="3" z-value="0">
 	<schema name="vocab"/>
-	<position x="738.594" y="350"/>
+	<position x="1050" y="-550"/>
 	<column name="user_vocabulary_id" not-null="true">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1679,10 +1679,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
-<table name="vocabulary_lexical_relations" layers="0" collapse-mode="2" max-obj-count="13" z-value="0">
+<table name="vocabulary_lexical_relations" layers="0" collapse-mode="1" max-obj-count="13" z-value="0">
 	<schema name="vocab"/>
 	<comment> <![CDATA[Canonical lexical relationships scoped to one vocabulary sense; synonym/antonym semantics must not leak across unrelated senses of the same surface word]]> </comment>
-	<position x="667" y="350"/>
+	<position x="4000" y="0"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
 	</column>
@@ -1750,6 +1750,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 	<predicate> <![CDATA[vocabulary_meaning_id IS NOT NULL]]> </predicate>
 </index>
+
 <index name="study_cards_unbound_identity_uq" table="vocab.study_cards"
 	 concurrent="false" unique="true" fast-update="false" buffering="false" nulls-not-distinct="false"
 	 index-type="btree" factor="90">
@@ -1761,6 +1762,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 	<predicate> <![CDATA[vocabulary_meaning_id IS NULL]]> </predicate>
 </index>
+
 <index name="study_cards_sense_enabled_idx" table="vocab.study_cards"
 	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
 	 index-type="btree" factor="90">
@@ -1775,6 +1777,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 	<predicate> <![CDATA[enabled = true]]> </predicate>
 </index>
+
 <index name="vocabulary_sources_study_card_idx" table="vocab.vocabulary_sources"
 	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
 	 index-type="btree" factor="90">
@@ -1783,6 +1786,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 	<predicate> <![CDATA[study_card_id IS NOT NULL]]> </predicate>
 </index>
+
 <index name="vocabulary_lexical_relations_source_idx" table="vocab.vocabulary_lexical_relations"
 	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
 	 index-type="btree" factor="90">
@@ -1799,6 +1803,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 			<column name="id"/>
 		</idxelement>
 </index>
+
 <index name="vocabulary_lexical_relations_target_item_idx" table="vocab.vocabulary_lexical_relations"
 	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
 	 index-type="btree" factor="90">
@@ -1911,6 +1916,42 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<columns names="id" ref-type="dst-columns"/>
 </constraint>
 
+<constraint name="user_vocabularies_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.user_vocabularies">
+	<columns names="user_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="client_installations_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.client_installations">
+	<columns names="user_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="srs_profiles_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.srs_profiles">
+	<columns names="user_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="learning_preferences_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.learning_preferences">
+	<columns names="user_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="reminder_preferences_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.reminder_preferences">
+	<columns names="user_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="tags_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.tags">
+	<columns names="user_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
 <constraint name="vocabulary_items_language_code_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
 	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.languages" table="vocab.vocabulary_items">
 	<columns names="language_code" ref-type="src-columns"/>
@@ -1971,6 +2012,12 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<columns names="id,user_id" ref-type="dst-columns"/>
 </constraint>
 
+<constraint name="vocabulary_sources_study_card_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="SET NULL" ref-table="vocab.study_cards" table="vocab.vocabulary_sources">
+	<columns names="study_card_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
 <constraint name="study_cards_card_type_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
 	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.card_types" table="vocab.study_cards">
 	<columns names="card_type" ref-type="src-columns"/>
@@ -1981,6 +2028,12 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	 upd-action="NO ACTION" del-action="CASCADE" ref-table="vocab.user_vocabularies" table="vocab.study_cards">
 	<columns names="user_vocabulary_id,user_id" ref-type="src-columns"/>
 	<columns names="id,user_id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="study_cards_vocabulary_meaning_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.vocabulary_meanings" table="vocab.study_cards">
+	<columns names="vocabulary_meaning_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
 </constraint>
 
 <constraint name="srs_profiles_algorithm_code_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
@@ -1996,6 +2049,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 </constraint>
 
 <constraint name="review_schedules_profile_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 deferrable="true" defer-type="INITIALLY DEFERRED"
 	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.srs_profiles" table="vocab.review_schedules">
 	<columns names="srs_profile_id,user_id" ref-type="src-columns"/>
 	<columns names="id,user_id" ref-type="dst-columns"/>
@@ -2008,6 +2062,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 </constraint>
 
 <constraint name="review_events_profile_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 deferrable="true" defer-type="INITIALLY DEFERRED"
 	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.srs_profiles" table="vocab.review_events">
 	<columns names="srs_profile_id,user_id" ref-type="src-columns"/>
 	<columns names="id,user_id" ref-type="dst-columns"/>
@@ -2085,21 +2140,12 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<columns names="id" ref-type="dst-columns"/>
 </constraint>
 
-<constraint name="vocabulary_sources_study_card_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
-	 upd-action="NO ACTION" del-action="SET NULL" ref-table="vocab.study_cards" table="vocab.vocabulary_sources">
-	<columns names="study_card_id" ref-type="src-columns"/>
-	<columns names="id" ref-type="dst-columns"/>
-</constraint>
-<constraint name="study_cards_vocabulary_meaning_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
-	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.vocabulary_meanings" table="vocab.study_cards">
-	<columns names="vocabulary_meaning_id" ref-type="src-columns"/>
-	<columns names="id" ref-type="dst-columns"/>
-</constraint>
 <constraint name="vocabulary_lexical_relations_source_meaning_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
 	 upd-action="NO ACTION" del-action="CASCADE" ref-table="vocab.vocabulary_meanings" table="vocab.vocabulary_lexical_relations">
 	<columns names="source_meaning_id" ref-type="src-columns"/>
 	<columns names="id" ref-type="dst-columns"/>
 </constraint>
+
 <constraint name="vocabulary_lexical_relations_target_vocabulary_item_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
 	 upd-action="NO ACTION" del-action="SET NULL" ref-table="vocab.vocabulary_items" table="vocab.vocabulary_lexical_relations">
 	<columns names="target_vocabulary_item_id" ref-type="src-columns"/>
@@ -2140,6 +2186,42 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	 custom-color="#b736e9"
 	 src-table="auth.sso_exchange_codes"
 	 dst-table="auth.users" reference-fk="sso_exchange_codes_user_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_user_vocabularies_users" type="relfk" layers="0"
+	 custom-color="#9941e4"
+	 src-table="vocab.user_vocabularies"
+	 dst-table="auth.users" reference-fk="user_vocabularies_user_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_client_installations_users" type="relfk" layers="0"
+	 custom-color="#9941e4"
+	 src-table="vocab.client_installations"
+	 dst-table="auth.users" reference-fk="client_installations_user_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_srs_profiles_users" type="relfk" layers="0"
+	 custom-color="#9941e4"
+	 src-table="vocab.srs_profiles"
+	 dst-table="auth.users" reference-fk="srs_profiles_user_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_learning_preferences_users" type="relfk" layers="0"
+	 custom-color="#9941e4"
+	 src-table="vocab.learning_preferences"
+	 dst-table="auth.users" reference-fk="learning_preferences_user_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_reminder_preferences_users" type="relfk" layers="0"
+	 custom-color="#9941e4"
+	 src-table="vocab.reminder_preferences"
+	 dst-table="auth.users" reference-fk="reminder_preferences_user_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_tags_users" type="relfk" layers="0"
+	 custom-color="#9941e4"
+	 src-table="vocab.tags"
+	 dst-table="auth.users" reference-fk="tags_user_id_fkey"
 	 src-required="false" dst-required="true"/>
 
 <relationship name="rel_vocabulary_items_languages" type="relfk" layers="0"
@@ -2321,16 +2403,19 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	 src-table="vocab.vocabulary_sources"
 	 dst-table="vocab.study_cards" reference-fk="vocabulary_sources_study_card_id_fkey"
 	 src-required="false" dst-required="false"/>
+
 <relationship name="rel_study_cards_vocabulary_meanings" type="relfk" layers="0"
 	 custom-color="#500787"
 	 src-table="vocab.study_cards"
 	 dst-table="vocab.vocabulary_meanings" reference-fk="study_cards_vocabulary_meaning_fk"
 	 src-required="false" dst-required="false"/>
+
 <relationship name="rel_vocabulary_lexical_relations_vocabulary_meanings" type="relfk" layers="0"
 	 custom-color="#016873"
 	 src-table="vocab.vocabulary_lexical_relations"
 	 dst-table="vocab.vocabulary_meanings" reference-fk="vocabulary_lexical_relations_source_meaning_id_fkey"
 	 src-required="false" dst-required="true"/>
+
 <relationship name="rel_vocabulary_lexical_relations_vocabulary_items" type="relfk" layers="0"
 	 custom-color="#f332c6"
 	 src-table="vocab.vocabulary_lexical_relations"

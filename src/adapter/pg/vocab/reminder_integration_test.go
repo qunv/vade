@@ -27,6 +27,7 @@ func TestReminderIntegration(t *testing.T) {
 	service := vocabapp.NewReminderService(repository)
 	ctx := context.Background()
 	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
 	due := time.Date(2026, 8, 8, 16, 0, 0, 0, time.UTC)
 	capture := mustCaptureForReview(t, repository, userID, nil, "Reminder", nil, due)
 	mustIntroduceForReview(t, db, capture.CardID, due)

@@ -22,7 +22,7 @@ pg_ctl -D "$DATA_DIR" -o "-p $PORT -k $SOCKET_DIR" -w start >/dev/null
 createdb -h "$SOCKET_DIR" -p "$PORT" "$DB_NAME"
 (
   cd "$ROOT_DIR/src/public"
-  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$DB_NAME?sslmode=disable" go run ./cmd/migrate -root ../migrations -scopes vocab >/dev/null
+  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$DB_NAME?sslmode=disable" go run ./cmd/migrate -root ../migrations -scopes auth,vocab >/dev/null
 )
 
 export VOCAB_TEST_DSN="host=$SOCKET_DIR port=$PORT dbname=$DB_NAME sslmode=disable"

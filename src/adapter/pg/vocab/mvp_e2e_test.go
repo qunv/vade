@@ -34,6 +34,7 @@ func TestMVPWorkflowEndToEnd(t *testing.T) {
 	reminders := vocabapp.NewReminderService(repository)
 	ctx := context.Background()
 	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
 	now := time.Date(2026, 8, 8, 14, 0, 0, 0, time.UTC)
 
 	client, err := clients.Register(ctx, userID, model.ClientRegistration{

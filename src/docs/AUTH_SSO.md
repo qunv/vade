@@ -4,7 +4,7 @@ Vade's SSO identity model is adapted from `oneir-id-service/src/docs/oneir_id.db
 
 ## Identity tables
 
-`auth.users` remains the stable Vade user/account row so existing vocabulary and session foreign keys do not change.
+`auth.users` remains the stable Vade user/account row. Session rows reference it directly, and vocab migration `000011` also makes it the database-level owner of the root user vocabulary aggregates while preserving the existing UUID identity contract in application code.
 
 `auth.email` represents an email identity:
 - belongs to one `auth.users` row;

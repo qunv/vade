@@ -35,6 +35,7 @@ func TestReviewFlowIntegration(t *testing.T) {
 	now := time.Date(2026, 8, 8, 14, 0, 0, 0, time.UTC)
 	user1 := uuid.New()
 	user2 := uuid.New()
+	ensureIntegrationAuthUsers(t, db, user1, user2)
 
 	client1, err := repository.Register(ctx, user1, model.ClientRegistration{
 		InstallationKey: "review-client-1", ClientType: model.ClientTypeChromeExtension,
@@ -210,6 +211,7 @@ func TestAdaptiveCardUnlockIntegration(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 8, 10, 15, 0, 0, 0, time.UTC)
 	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
 	meaning := "cuộc tấn công"
 	captured := mustCaptureForReview(t, repository, userID, nil, "attack", &meaning, now)
 	defer func() {
@@ -304,6 +306,7 @@ func TestAdaptiveCardPreferenceDisablesUnlockIntegration(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC().Add(-time.Minute)
 	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
 	captured := mustCaptureForReview(t, repository, userID, nil, "durable", nil, now)
 	defer func() {
 		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id=?`, userID).Error
