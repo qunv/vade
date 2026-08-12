@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterVocabulary, formatSavedTime, vocabularyStatus } from "../lib/vocabulary-ui.js";
+import { filterVocabulary, formatSavedTime, senseSynonyms, vocabularyStatus } from "../lib/vocabulary-ui.js";
 
 const now = Date.parse("2026-08-09T12:00:00Z");
 const items = [
@@ -18,6 +18,12 @@ test("saved vocabulary status uses server due time and schedule version", () => 
   assert.deepEqual(vocabularyStatus({ ...items[0], learning_state: "REVIEW", introduced_at: "2026-08-01T12:00:00Z" }, now), { label: "Due", className: "due" });
   assert.deepEqual(vocabularyStatus({ ...items[1], learning_state: "REVIEW", introduced_at: "2026-08-01T12:00:00Z" }, now), { label: "Learning", className: "learning" });
   assert.deepEqual(vocabularyStatus({ schedule_version: 1, learning_state: "NEW", introduced_at: null, due_at: "2026-08-09T11:00:00Z" }, now), { label: "New", className: "new" });
+});
+
+test("sense synonyms are normalized, deduplicated, and bounded", () => {
+  assert.deepEqual(senseSynonyms({ synonyms: [" assault ", "raid", "Assault", "  offensive  action ", ""] }), ["assault", "raid", "offensive action"]);
+  assert.deepEqual(senseSynonyms({ synonyms: Array.from({ length: 12 }, (_, index) => `s${index}`) }).length, 8);
+  assert.deepEqual(senseSynonyms({}), []);
 });
 
 test("saved time copy is compact", () => {

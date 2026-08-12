@@ -22,6 +22,7 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 	type row struct {
 		CardID              uuid.UUID
 		UserVocabularyID    uuid.UUID
+		VocabularyMeaningID *uuid.UUID
 		DisplayText         string
 		Phonetic            *string
 		PartOfSpeech        *string
@@ -41,6 +42,7 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 		SELECT
 			sc.id AS card_id,
 			uv.id AS user_vocabulary_id,
+			sc.vocabulary_meaning_id,
 			vi.display_text,
 			vi.phonetic,
 			primary_meaning.part_of_speech,
@@ -64,7 +66,9 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 			LEFT JOIN vocab.user_vocabulary_meanings uvm
 				ON uvm.vocabulary_meaning_id = vm.id AND uvm.user_vocabulary_id = uv.id
 			WHERE vm.vocabulary_item_id = vi.id AND vm.meaning_language_code = uv.translation_language_code
-			ORDER BY (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
+			  AND (sc.vocabulary_meaning_id IS NULL OR vm.id=sc.vocabulary_meaning_id)
+			ORDER BY (sc.vocabulary_meaning_id IS NOT NULL AND vm.id=sc.vocabulary_meaning_id) DESC,
+			         (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
 			         COALESCE(uvm.selected,false) DESC, vm.position, vm.id
 			LIMIT 1
 		) primary_meaning ON true
@@ -91,6 +95,7 @@ func (r *Repository) GetDueCards(ctx context.Context, userID uuid.UUID, now time
 		cards = append(cards, model.DueCard{
 			CardID:              row.CardID,
 			UserVocabularyID:    row.UserVocabularyID,
+			VocabularyMeaningID: row.VocabularyMeaningID,
 			DisplayText:         row.DisplayText,
 			Phonetic:            row.Phonetic,
 			PartOfSpeech:        row.PartOfSpeech,
@@ -114,6 +119,7 @@ func (r *Repository) GetReviewContext(ctx context.Context, userID, cardID uuid.U
 		CardID               uuid.UUID
 		UserID               uuid.UUID
 		UserVocabularyID     uuid.UUID
+		VocabularyMeaningID  *uuid.UUID
 		CardType             string
 		ProfileID            uuid.UUID
 		AdaptiveCardsEnabled bool
@@ -140,6 +146,7 @@ func (r *Repository) GetReviewContext(ctx context.Context, userID, cardID uuid.U
 			rs.card_id,
 			rs.user_id,
 			sc.user_vocabulary_id,
+			sc.vocabulary_meaning_id,
 			sc.card_type,
 			rs.srs_profile_id AS profile_id,
 			COALESCE(lp.adaptive_cards_enabled,true) AS adaptive_cards_enabled,
@@ -182,6 +189,7 @@ func (r *Repository) GetReviewContext(ctx context.Context, userID, cardID uuid.U
 		CardID:               found.CardID,
 		UserID:               found.UserID,
 		UserVocabularyID:     found.UserVocabularyID,
+		VocabularyMeaningID:  found.VocabularyMeaningID,
 		CardType:             model.CardType(found.CardType),
 		ProfileID:            found.ProfileID,
 		AdaptiveCardsEnabled: found.AdaptiveCardsEnabled,
@@ -316,12 +324,24 @@ func (r *Repository) CommitReview(ctx context.Context, userID uuid.UUID, command
 				continue
 			}
 			var unlocked struct{ ID uuid.UUID }
-			if err := tx.Raw(`
-				INSERT INTO vocab.study_cards (user_id,user_vocabulary_id,card_type,enabled)
-				VALUES (?,?,?,true)
-				ON CONFLICT (user_vocabulary_id,card_type) DO UPDATE SET enabled=true,updated_at=now()
-				RETURNING id`, userID, current.UserVocabularyID, cardType).Scan(&unlocked).Error; err != nil {
-				return err
+			if current.VocabularyMeaningID != nil {
+				if err := tx.Raw(`
+					INSERT INTO vocab.study_cards (user_id,user_vocabulary_id,vocabulary_meaning_id,card_type,enabled)
+					VALUES (?,?,?,?,true)
+					ON CONFLICT (user_vocabulary_id,vocabulary_meaning_id,card_type) WHERE vocabulary_meaning_id IS NOT NULL
+					DO UPDATE SET enabled=true,updated_at=now()
+					RETURNING id`, userID, current.UserVocabularyID, *current.VocabularyMeaningID, cardType).Scan(&unlocked).Error; err != nil {
+					return err
+				}
+			} else {
+				if err := tx.Raw(`
+					INSERT INTO vocab.study_cards (user_id,user_vocabulary_id,vocabulary_meaning_id,card_type,enabled)
+					VALUES (?,?,NULL,?,true)
+					ON CONFLICT (user_vocabulary_id,card_type) WHERE vocabulary_meaning_id IS NULL
+					DO UPDATE SET enabled=true,updated_at=now()
+					RETURNING id`, userID, current.UserVocabularyID, cardType).Scan(&unlocked).Error; err != nil {
+					return err
+				}
 			}
 			if unlocked.ID == uuid.Nil {
 				return errors.New("adaptive card unlock returned no card id")

@@ -35,6 +35,7 @@ export function buildCapturePayload({
   contextAfter = null,
   anchorData = {},
   metadata = {},
+  preferredSense = null,
   installationId = null,
   clientCaptureId = crypto.randomUUID(),
   capturedAt = new Date().toISOString()
@@ -43,6 +44,9 @@ export function buildCapturePayload({
   if (!displayText) {
     throw new Error("Vocabulary text is required");
   }
+  const captureMetadata = { ...(metadata || {}) };
+  const normalizedPreferredSense = normalizePreferredSense(preferredSense);
+  if (normalizedPreferredSense) captureMetadata.preferred_sense = normalizedPreferredSense;
   return {
     client_capture_id: clientCaptureId,
     installation_id: installationId || undefined,
@@ -59,8 +63,17 @@ export function buildCapturePayload({
     context_before: emptyToNull(contextBefore),
     context_after: emptyToNull(contextAfter),
     anchor_data: anchorData || {},
-    metadata: metadata || {},
+    metadata: captureMetadata,
     captured_at: capturedAt
+  };
+}
+
+export function normalizePreferredSense(value) {
+  if (!value || !Number.isInteger(Number(value.position)) || Number(value.position) < 1 || Number(value.position) > 20) return null;
+  return {
+    position: Number(value.position),
+    part_of_speech: String(value.part_of_speech || "").trim().slice(0, 80),
+    definition_en: String(value.definition_en || "").replace(/\s+/g, " ").trim().slice(0, 4096)
   };
 }
 

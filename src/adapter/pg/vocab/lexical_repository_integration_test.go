@@ -88,6 +88,213 @@ func TestContextualSenseRankingAndManualLock(t *testing.T) {
 	if locked.MeaningID != illness.ID || locked.Source != string(model.MeaningSelectionUser) {
 		t.Fatalf("manual selection was overwritten: %+v illness=%s", locked, illness.ID)
 	}
+
+	// A later explicit sense choice made during capture is another USER action,
+	// so it may intentionally replace the older manual choice. Context alone may not.
+	capture.ClientCaptureID = uuid.New()
+	capture.Metadata = []byte(`{"preferred_sense":{"position":1,"definition_en":"an aggressive military assault against an enemy"}}`)
+	capture.CapturedAt = time.Now().UTC().Add(time.Second)
+	if _, err := repository.SaveCapture(ctx, userID, capture); err != nil {
+		t.Fatal(err)
+	}
+	var preferred struct {
+		MeaningID uuid.UUID
+		Source    string
+	}
+	if err := db.Raw(`SELECT vocabulary_meaning_id AS meaning_id,selection_source AS source FROM vocab.user_vocabulary_meanings WHERE user_vocabulary_id=? AND selected=true AND is_primary=true`, result.UserVocabularyID).Scan(&preferred).Error; err != nil {
+		t.Fatal(err)
+	}
+	if preferred.MeaningID != military.ID || preferred.Source != string(model.MeaningSelectionUser) {
+		t.Fatalf("capture preferred sense was not persisted as USER: %+v military=%s", preferred, military.ID)
+	}
+}
+
+func TestSenseSynonymsPersistAndReplaceIntegration(t *testing.T) {
+	dsn := os.Getenv("VOCAB_TEST_DSN")
+	if dsn == "" {
+		t.Skip("VOCAB_TEST_DSN is not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := NewRepository(db)
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC().Add(-time.Minute)
+	capture := model.Capture{
+		ClientCaptureID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", ItemType: model.ItemTypeWord,
+		DisplayText: "attack", NormalizedText: "attack", SourceType: model.SourceTypeManual,
+		AnchorData: []byte(`{}`), Metadata: []byte(`{}`), CapturedAt: now,
+	}
+	captured, err := repository.SaveCapture(ctx, userID, capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, captured.VocabularyItemID).Error
+	}()
+	job, found, err := repository.ClaimEnrichmentJob(ctx, time.Now().UTC())
+	if err != nil || !found {
+		t.Fatalf("claim enrichment found=%v err=%v", found, err)
+	}
+	source := "fake-dictionary"
+	result := model.EnrichmentResult{Provider: source, Meanings: []model.EnrichedMeaning{
+		{MeaningText: "cuộc tấn công", Position: 1, SourceName: &source, Synonyms: []string{"assault", "raid", "Assault"}, Metadata: []byte(`{"definition_en":"an aggressive military assault"}`)},
+		{MeaningText: "cơn bệnh", Position: 2, SourceName: &source, Synonyms: []string{"episode", "bout"}, Metadata: []byte(`{"definition_en":"a sudden episode of illness"}`)},
+	}}
+	if err := repository.CompleteEnrichment(ctx, job, result, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := repository.GetVocabularyDetail(ctx, userID, captured.UserVocabularyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Meanings) != 2 || len(detail.Meanings[0].Synonyms) != 2 || len(detail.Meanings[1].Synonyms) != 2 {
+		t.Fatalf("sense synonyms=%+v", detail.Meanings)
+	}
+	if detail.Meanings[0].Synonyms[0] != "assault" || detail.Meanings[0].Synonyms[1] != "raid" || detail.Meanings[1].Synonyms[0] != "episode" {
+		t.Fatalf("synonyms leaked or reordered across senses: %+v", detail.Meanings)
+	}
+	var relationCount int64
+	if err := db.Raw(`SELECT count(*) FROM vocab.vocabulary_lexical_relations rel JOIN vocab.vocabulary_meanings vm ON vm.id=rel.source_meaning_id WHERE vm.vocabulary_item_id=? AND rel.relation_type='SYNONYM'`, captured.VocabularyItemID).Scan(&relationCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if relationCount != 4 {
+		t.Fatalf("expected 4 deduplicated synonym relations, got %d", relationCount)
+	}
+
+	result.Meanings[0].Synonyms = []string{"offensive"}
+	result.Meanings[1].Synonyms = nil
+	if err := repository.CompleteEnrichment(ctx, job, result, time.Now().UTC().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	detail, err = repository.GetVocabularyDetail(ctx, userID, captured.UserVocabularyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Meanings[0].Synonyms) != 1 || detail.Meanings[0].Synonyms[0] != "offensive" || len(detail.Meanings[1].Synonyms) != 0 {
+		t.Fatalf("reenrichment did not replace stale synonyms: %+v", detail.Meanings)
+	}
+}
+
+func TestSenseScopedLearningCardsIntegration(t *testing.T) {
+	dsn := os.Getenv("VOCAB_TEST_DSN")
+	if dsn == "" {
+		t.Skip("VOCAB_TEST_DSN is not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := NewRepository(db)
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC().Add(-time.Minute)
+	capture := model.Capture{
+		ClientCaptureID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", ItemType: model.ItemTypeWord,
+		DisplayText: "bank", NormalizedText: "bank", SourceType: model.SourceTypeManual,
+		AnchorData: []byte(`{}`), Metadata: []byte(`{}`), CapturedAt: now,
+	}
+	captured, err := repository.SaveCapture(ctx, userID, capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, captured.VocabularyItemID).Error
+	}()
+
+	var financial, river struct{ ID uuid.UUID }
+	if err := db.Raw(`INSERT INTO vocab.vocabulary_meanings(vocabulary_item_id,meaning_language_code,part_of_speech,meaning_text,position,metadata) VALUES (?,'vi','noun','ngân hàng',1,'{"definition_en":"a financial institution that holds money"}'::jsonb) RETURNING id`, captured.VocabularyItemID).Scan(&financial).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw(`INSERT INTO vocab.vocabulary_meanings(vocabulary_item_id,meaning_language_code,part_of_speech,meaning_text,position,metadata) VALUES (?,'vi','noun','bờ sông',2,'{"definition_en":"the land alongside a river"}'::jsonb) RETURNING id`, captured.VocabularyItemID).Scan(&river).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.SetMeaningSelection(ctx, userID, captured.UserVocabularyID, []model.MeaningSelection{
+		{MeaningID: financial.ID, Selected: true},
+		{MeaningID: river.ID, Selected: true, IsPrimary: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	type cardRow struct {
+		ID        uuid.UUID
+		MeaningID uuid.UUID
+		Enabled   bool
+		State     string
+		Version   int64
+	}
+	var cards []cardRow
+	if err := db.Raw(`
+		SELECT sc.id,sc.vocabulary_meaning_id AS meaning_id,sc.enabled,rs.state,rs.version
+		FROM vocab.study_cards sc JOIN vocab.review_schedules rs ON rs.card_id=sc.id
+		WHERE sc.user_vocabulary_id=? AND sc.card_type='RECALL_MEANING'
+		ORDER BY sc.vocabulary_meaning_id`, captured.UserVocabularyID).Scan(&cards).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(cards) != 2 || !cards[0].Enabled || !cards[1].Enabled || cards[0].MeaningID == cards[1].MeaningID {
+		t.Fatalf("sense cards=%+v", cards)
+	}
+	cardByMeaning := map[uuid.UUID]cardRow{cards[0].MeaningID: cards[0], cards[1].MeaningID: cards[1]}
+	if cardByMeaning[river.ID].ID != captured.CardID {
+		t.Fatalf("original capture card was not bound to selected primary sense: capture=%s cards=%+v", captured.CardID, cards)
+	}
+
+	newCards, err := repository.GetNewCards(ctx, userID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(newCards) != 2 {
+		t.Fatalf("new sense cards=%+v", newCards)
+	}
+	meaningByID := map[uuid.UUID]string{}
+	for _, card := range newCards {
+		if card.VocabularyMeaningID == nil || card.PrimaryMeaning == nil {
+			t.Fatalf("sense identity/meaning missing from study card: %+v", card)
+		}
+		meaningByID[*card.VocabularyMeaningID] = *card.PrimaryMeaning
+	}
+	if meaningByID[financial.ID] != "ngân hàng" || meaningByID[river.ID] != "bờ sông" {
+		t.Fatalf("study cards did not bind their own meanings: %+v", meaningByID)
+	}
+
+	if err := repository.SetMeaningSelection(ctx, userID, captured.UserVocabularyID, []model.MeaningSelection{
+		{MeaningID: financial.ID, Selected: false},
+		{MeaningID: river.ID, Selected: true, IsPrimary: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var disabled bool
+	if err := db.Raw(`SELECT NOT enabled FROM vocab.study_cards WHERE user_vocabulary_id=? AND vocabulary_meaning_id=? AND card_type='RECALL_MEANING'`, captured.UserVocabularyID, financial.ID).Scan(&disabled).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !disabled {
+		t.Fatal("unselected sense card remained enabled")
+	}
+
+	if err := repository.SetMeaningSelection(ctx, userID, captured.UserVocabularyID, []model.MeaningSelection{
+		{MeaningID: financial.ID, Selected: true, IsPrimary: true},
+		{MeaningID: river.ID, Selected: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var restored cardRow
+	if err := db.Raw(`SELECT sc.id,sc.vocabulary_meaning_id AS meaning_id,sc.enabled,rs.state,rs.version FROM vocab.study_cards sc JOIN vocab.review_schedules rs ON rs.card_id=sc.id WHERE sc.user_vocabulary_id=? AND sc.vocabulary_meaning_id=? AND sc.card_type='RECALL_MEANING'`, captured.UserVocabularyID, financial.ID).Scan(&restored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !restored.Enabled || restored.ID != cardByMeaning[financial.ID].ID || restored.Version != cardByMeaning[financial.ID].Version {
+		t.Fatalf("reselected sense did not preserve its card/schedule: before=%+v after=%+v", cardByMeaning[financial.ID], restored)
+	}
+
+	replay, err := repository.SaveCapture(ctx, userID, capture)
+	if err != nil || !replay.IdempotentReplay || replay.CardID != captured.CardID {
+		t.Fatalf("capture replay identity changed after sense edits: first=%+v replay=%+v err=%v", captured, replay, err)
+	}
 }
 
 func TestEnrichmentClaimLeaseRecoversStaleRunningJob(t *testing.T) {

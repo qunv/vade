@@ -22,18 +22,19 @@ The vocabulary domain does not know about Chrome, Gin, JWT, or GORM. `user_id` i
 
 ## Persistence
 
-The current `vocab` schema contains 23 tables after numbered migrations `000001` through `000008`. Migration `000006` adds per-user contextual sense ranking metadata without copying private capture context into the shared canonical lexical catalog; migration `000007` adds the learner preference that governs adaptive scored-card unlocks; migration `000008` adds `pg_trgm` search indexes and a recent-page index for scalable Library traversal. Main aggregates and supporting structures are:
+The current `vocab` schema contains 24 tables after numbered migrations `000001` through `000010`. Migration `000006` adds per-user contextual sense ranking metadata without copying private capture context into the shared canonical lexical catalog; migration `000007` adds the learner preference that governs adaptive scored-card unlocks; migration `000008` adds `pg_trgm` search indexes and a recent-page index for scalable Library traversal; migration `000009` binds scored cards and idempotent capture events to canonical senses; migration `000010` adds sense-scoped lexical relations such as synonyms. Main aggregates and supporting structures are:
 
 ```text
 VocabularyItem
   -> VocabularyMeaning[]
+      -> VocabularyLexicalRelation[] (SYNONYM / ANTONYM / RELATED)
   -> VocabularyPronunciation[]
   -> VocabularyEnrichment + EnrichmentJob
   -> UserVocabulary
       -> selected VocabularyMeaning[]
       -> Tag[]
       -> VocabularySource[]
-      -> StudyCard[]
+      -> StudyCard[] (bound to a selected VocabularyMeaning when available)
           -> ReviewSchedule
           -> ReviewEvent[]
 
@@ -43,9 +44,9 @@ User
   -> ClientInstallation[]
 ```
 
-Capture idempotency is keyed by `(user_id, client_capture_id)`. Review idempotency is keyed by `(user_id, client_review_id)`. Review schedules use an optimistic `version` so stale multi-client answers return HTTP 409 and the client reconciles against server state. User-owned Library metadata has a separate optimistic `user_vocabularies.version`, so note/tag/favorite/archive edits cannot silently overwrite a concurrent edit. Library substring search across terms, meanings and personal metadata is backed by PostgreSQL `pg_trgm` GIN indexes. Library pagination supports opaque keyset cursors for `recent`, `alpha` and `due` while retaining the legacy `offset` request; cursors bind the normalized filter/sort contract and preserve an `as-of` timestamp so Due/Learning boundaries stay stable while traversing pages. Canonical senses store provider evidence such as the original English definition/example; deterministic contextual ranking writes only a score/source onto `user_vocabulary_meanings`. A `USER` selection is a hard boundary and is never replaced by automatic reranking. Adaptive card creation is part of the same successful review transaction: `RECALL_TERM`/`CLOZE` use the existing `(user_vocabulary_id, card_type)` uniqueness constraint and each receives an independent `review_schedules` row with `state=NEW`, `version=1`, and `introduced_at=NULL`.
+Capture idempotency is keyed by `(user_id, client_capture_id)`, and each source event stores the scored card returned for that exact capture so replay remains stable even if the learner later changes the primary sense. Review idempotency is keyed by `(user_id, client_review_id)`. Review schedules use an optimistic `version` so stale multi-client answers return HTTP 409 and the client reconciles against server state. User-owned Library metadata has a separate optimistic `user_vocabularies.version`, so note/tag/favorite/archive edits cannot silently overwrite a concurrent edit. Library substring search across terms, meanings and personal metadata is backed by PostgreSQL `pg_trgm` GIN indexes. Library pagination supports opaque keyset cursors for `recent`, `alpha` and `due` while retaining the legacy `offset` request; cursors bind the normalized filter/sort contract and preserve an `as-of` timestamp so Due/Learning boundaries stay stable while traversing pages. Canonical senses store provider evidence such as the original English definition/example and sense-scoped lexical relations; deterministic contextual ranking writes only a score/source onto `user_vocabulary_meanings`. A `USER` selection is a hard boundary and is never replaced by automatic reranking, while an explicit later capture choice is treated as a new USER decision. Every selected canonical sense has its own `RECALL_MEANING` card and independent `review_schedules` row; unselecting a sense disables its cards without deleting history, and reselecting it reuses the same card/schedule. Adaptive `RECALL_TERM`/`CLOZE` cards inherit the source sense and use `(user_vocabulary_id, vocabulary_meaning_id, card_type)` identity when sense-bound.
 
-`review_schedules.introduced_at` separates durable capture from active learning. `NULL` means the word is still in the New/Inbox pool and is excluded from due/reminder queries. The first scored study interaction atomically introduces it into FSRS.
+`review_schedules.introduced_at` separates durable capture from active learning. `NULL` means that particular sense/card is still in the New/Inbox pool and is excluded from due/reminder queries. The first scored study interaction atomically introduces that card into FSRS.
 
 Numbered auth/vocabulary migrations are applied through `vade-migrate`. `public.vade_schema_migrations` stores scope/version/checksum and PostgreSQL advisory locking serializes concurrent deploys. Applied migration SQL is immutable; production schema evolution is forward-only.
 

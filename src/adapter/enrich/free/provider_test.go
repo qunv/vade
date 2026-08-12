@@ -52,7 +52,7 @@ func TestProviderBuildsEnglishVietnameseLexicalResult(t *testing.T) {
 func TestProviderReturnsMultipleCanonicalSensesAndSourceEvidence(t *testing.T) {
 	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"word":"attack","phonetic":"/əˈtæk/","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"an aggressive military assault against an enemy","example":"The army began its attack at dawn."},{"definition":"a sudden episode of illness or pain","example":"He suffered a heart attack."}]}]}]`))
+		_, _ = w.Write([]byte(`[{"word":"attack","phonetic":"/əˈtæk/","meanings":[{"partOfSpeech":"noun","synonyms":["assault","offensive"],"definitions":[{"definition":"an aggressive military assault against an enemy","example":"The army began its attack at dawn.","synonyms":["raid","Assault"]},{"definition":"a sudden episode of illness or pain","example":"He suffered a heart attack.","synonyms":["episode"]}]}]}]`))
 	}))
 	defer dictionary.Close()
 	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +80,12 @@ func TestProviderReturnsMultipleCanonicalSensesAndSourceEvidence(t *testing.T) {
 	}
 	if !strings.Contains(string(result.Meanings[0].Metadata), `"definition_en":"an aggressive military assault against an enemy"`) {
 		t.Fatalf("missing source evidence metadata=%s", result.Meanings[0].Metadata)
+	}
+	if got := strings.Join(result.Meanings[0].Synonyms, ","); got != "assault,offensive,raid" {
+		t.Fatalf("first sense synonyms=%q", got)
+	}
+	if got := strings.Join(result.Meanings[1].Synonyms, ","); got != "assault,offensive,episode" {
+		t.Fatalf("second sense synonyms=%q", got)
 	}
 }
 

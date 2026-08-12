@@ -26,6 +26,7 @@ const (
 	maxProviderResponse     = 1 << 20
 	maxProviderCacheEntries = 2048
 	maxDictionarySenses     = 3
+	maxSynonymsPerSense     = 8
 )
 
 type Config struct {
@@ -205,7 +206,7 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		metadata, _ := json.Marshal(map[string]string{"definition_en": sense.Definition, "example_en": sense.Example})
 		meaning := model.EnrichedMeaning{
 			MeaningText: meaningText, DefinitionText: definitionTranslation, Position: index + 1,
-			IsVerified: false, SourceName: stringPtr(p.Name()), Metadata: metadata,
+			IsVerified: false, SourceName: stringPtr(p.Name()), Metadata: metadata, Synonyms: append([]string(nil), sense.Synonyms...),
 		}
 		if sense.PartOfSpeech != "" {
 			meaning.PartOfSpeech = stringPtr(sense.PartOfSpeech)
@@ -227,6 +228,7 @@ type dictionarySense struct {
 	PartOfSpeech string
 	Definition   string
 	Example      string
+	Synonyms     []string
 }
 
 type dictionaryEntry struct {
@@ -264,10 +266,12 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 			Text string `json:"text"`
 		} `json:"phonetics"`
 		Meanings []struct {
-			PartOfSpeech string `json:"partOfSpeech"`
+			PartOfSpeech string   `json:"partOfSpeech"`
+			Synonyms     []string `json:"synonyms"`
 			Definitions  []struct {
-				Definition string `json:"definition"`
-				Example    string `json:"example"`
+				Definition string   `json:"definition"`
+				Example    string   `json:"example"`
+				Synonyms   []string `json:"synonyms"`
 			} `json:"definitions"`
 		} `json:"meanings"`
 	}
@@ -288,7 +292,10 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 			if strings.TrimSpace(definition.Definition) == "" {
 				continue
 			}
-			entry.Senses = append(entry.Senses, dictionarySense{PartOfSpeech: meaning.PartOfSpeech, Definition: definition.Definition, Example: definition.Example})
+			entry.Senses = append(entry.Senses, dictionarySense{
+				PartOfSpeech: meaning.PartOfSpeech, Definition: definition.Definition, Example: definition.Example,
+				Synonyms: normalizedSynonyms(meaning.Synonyms, definition.Synonyms),
+			})
 			if len(entry.Senses) >= maxDictionarySenses {
 				break
 			}
@@ -299,6 +306,29 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 	}
 	p.putDictionary(cacheKey, entry)
 	return entry, nil
+}
+
+func normalizedSynonyms(groups ...[]string) []string {
+	out := make([]string, 0, maxSynonymsPerSense)
+	seen := make(map[string]struct{})
+	for _, group := range groups {
+		for _, raw := range group {
+			value := strings.Join(strings.Fields(raw), " ")
+			if value == "" {
+				continue
+			}
+			key := strings.ToLower(value)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			out = append(out, value)
+			if len(out) >= maxSynonymsPerSense {
+				return out
+			}
+		}
+	}
+	return out
 }
 
 func (p *Provider) translate(ctx context.Context, text string) (string, error) {

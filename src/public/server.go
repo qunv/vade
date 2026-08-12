@@ -69,6 +69,7 @@ func newRouter(server *apiServer, cfg Config) (*gin.Engine, error) {
 	protected.POST("/auth/logout-all", server.auth.logoutAll)
 	protected.POST("/clients/register", limitBody(), server.registerClient)
 	protected.POST("/vocabulary/captures", limitBody(), server.captureVocabulary)
+	protected.POST("/vocabulary/senses/preview", limitBody(), server.previewVocabularySenses)
 	protected.GET("/vocabulary", server.listVocabulary)
 	protected.GET("/library", server.searchLibrary)
 	protected.GET("/vocabulary/:id", server.getVocabularyDetail)

@@ -10,6 +10,7 @@ import (
 type DueCard struct {
 	CardID              uuid.UUID
 	UserVocabularyID    uuid.UUID
+	VocabularyMeaningID *uuid.UUID
 	DisplayText         string
 	Phonetic            *string
 	PartOfSpeech        *string
@@ -31,6 +32,7 @@ type ReviewContext struct {
 	CardID               uuid.UUID
 	UserID               uuid.UUID
 	UserVocabularyID     uuid.UUID
+	VocabularyMeaningID  *uuid.UUID
 	CardType             CardType
 	ProfileID            uuid.UUID
 	InstallationID       *uuid.UUID

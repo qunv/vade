@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizeSelectedText } from "../lib/capture.js";
+import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizePreferredSense, normalizeSelectedText } from "../lib/capture.js";
 import { normalizeApiBaseUrl, permissionPatternForBaseUrl, saveSettings } from "../lib/settings.js";
 import { unwrapResponse } from "../lib/api.js";
 
@@ -16,6 +16,18 @@ test("capture normalization and type inference", () => {
   assert.equal(payload.source_language, "en");
   assert.equal(payload.translation_language, "vi");
   assert.equal(payload.item_type, "WORD");
+});
+
+test("capture persists an optional preferred canonical sense in event metadata", () => {
+  const preferred = normalizePreferredSense({ position: 2, part_of_speech: " noun ", definition_en: " a sudden episode   of pain " });
+  assert.deepEqual(preferred, { position: 2, part_of_speech: "noun", definition_en: "a sudden episode of pain" });
+  const payload = buildCapturePayload({
+    text: "attack", sourceLanguage: "en", translationLanguage: "vi",
+    metadata: { extension_version: "0.1.0" }, preferredSense: preferred
+  });
+  assert.deepEqual(payload.metadata.preferred_sense, preferred);
+  assert.equal(payload.metadata.extension_version, "0.1.0");
+  assert.equal(normalizePreferredSense({ position: 0 }), null);
 });
 
 test("capture privacy strips disabled source metadata before queueing", () => {

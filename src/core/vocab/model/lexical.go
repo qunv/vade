@@ -52,6 +52,7 @@ type VocabularyMeaning struct {
 	SelectionSource    MeaningSelectionSource
 	ContextScore       *float64
 	ContextRecommended bool
+	Synonyms           []string
 }
 
 type VocabularyContext struct {
@@ -86,19 +87,20 @@ type ReviewHistoryEntry struct {
 }
 
 type LearningCardStatus struct {
-	CardID          uuid.UUID
-	CardType        CardType
-	State           string
-	DueAt           time.Time
-	ScheduleVersion int64
-	IntroducedAt    *time.Time
-	LastReviewAt    *time.Time
-	Difficulty      *float64
-	Stability       *float64
-	Repetitions     int
-	Lapses          int
-	ScheduledDays   *int64
-	History         []ReviewHistoryEntry
+	CardID              uuid.UUID
+	VocabularyMeaningID *uuid.UUID
+	CardType            CardType
+	State               string
+	DueAt               time.Time
+	ScheduleVersion     int64
+	IntroducedAt        *time.Time
+	LastReviewAt        *time.Time
+	Difficulty          *float64
+	Stability           *float64
+	Repetitions         int
+	Lapses              int
+	ScheduledDays       *int64
+	History             []ReviewHistoryEntry
 }
 
 type VocabularyDetail struct {
@@ -165,6 +167,7 @@ type EnrichedMeaning struct {
 	Position           int
 	IsVerified         bool
 	Metadata           []byte
+	Synonyms           []string
 }
 
 type EnrichmentResult struct {

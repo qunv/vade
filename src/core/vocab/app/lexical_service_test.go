@@ -57,6 +57,22 @@ func (f fakeEnricher) Enrich(context.Context, enrich.Request) (model.EnrichmentR
 	return f.result, f.err
 }
 
+func TestLexicalPreviewRanksContextWithoutPersisting(t *testing.T) {
+	contextSentence := "The army began its attack at dawn."
+	provider := fakeEnricher{result: model.EnrichmentResult{Provider: "fake", Meanings: []model.EnrichedMeaning{
+		{MeaningText: "cơn đau", Position: 1, Metadata: []byte(`{"definition_en":"a sudden episode of illness or pain","example_en":"He suffered a heart attack."}`)},
+		{MeaningText: "cuộc tấn công", Position: 2, Metadata: []byte(`{"definition_en":"an aggressive military assault against an enemy","example_en":"The army began its attack at dawn."}`)},
+	}}}
+	service := NewLexicalService(&fakeLexicalRepo{}, provider)
+	result, recommended, err := service.PreviewSenses(context.Background(), "attack", "en", "vi", model.ItemTypeWord, &contextSentence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Meanings) != 2 || recommended != 2 {
+		t.Fatalf("meanings=%+v recommended=%d", result.Meanings, recommended)
+	}
+}
+
 func TestLexicalServiceProcessesPersistedJob(t *testing.T) {
 	repo := &fakeLexicalRepo{found: true, job: model.EnrichmentJob{ID: uuid.New(), VocabularyItemID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", DisplayText: "resilient", EnrichmentVersion: 1, Attempts: 1}}
 	provider := fakeEnricher{result: model.EnrichmentResult{Provider: "fake", Meanings: []model.EnrichedMeaning{{MeaningText: "kiên cường", Position: 1}}}}

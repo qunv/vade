@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,7 +49,18 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		       ve.enrichment_version, ve.provider, ve.last_error_code, ve.last_attempt_at, ve.completed_at
 		FROM vocab.user_vocabularies uv
 		JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
-		LEFT JOIN vocab.study_cards sc ON sc.user_vocabulary_id=uv.id AND sc.user_id=uv.user_id AND sc.card_type=?
+		LEFT JOIN LATERAL (
+			SELECT candidate.id,candidate.vocabulary_meaning_id
+			FROM vocab.study_cards candidate
+			LEFT JOIN vocab.user_vocabulary_meanings mapped
+			  ON mapped.user_vocabulary_id=candidate.user_vocabulary_id
+			 AND mapped.vocabulary_meaning_id=candidate.vocabulary_meaning_id
+			WHERE candidate.user_vocabulary_id=uv.id AND candidate.user_id=uv.user_id AND candidate.card_type=?
+			ORDER BY (COALESCE(mapped.selected,false) AND COALESCE(mapped.is_primary,false)) DESC,
+			         COALESCE(mapped.selected,false) DESC,candidate.enabled DESC,
+			         (candidate.vocabulary_meaning_id IS NULL) DESC,candidate.created_at,candidate.id
+			LIMIT 1
+		) sc ON true
 		LEFT JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=uv.user_id
 		LEFT JOIN vocab.vocabulary_enrichments ve ON ve.vocabulary_item_id=vi.id AND ve.translation_language_code=uv.translation_language_code
 		WHERE uv.id=? AND uv.user_id=? LIMIT 1`, model.CardTypeRecallMeaning, userVocabularyID, userID).Scan(&base)
@@ -114,7 +127,29 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 	}
 	for _, row := range meanings {
 		source := model.MeaningSelectionSource(row.SelectionSource.String)
-		detail.Meanings = append(detail.Meanings, model.VocabularyMeaning{ID: row.ID, MeaningLanguage: model.LanguageCode(row.MeaningLanguage), PartOfSpeech: row.PartOfSpeech, MeaningText: row.MeaningText, DefinitionText: row.DefinitionText, ExampleSentence: row.ExampleSentence, ExampleTranslation: row.ExampleTranslation, SourceName: row.SourceName, SourceReference: row.SourceReference, Position: row.Position, IsVerified: row.IsVerified, Metadata: row.Metadata, Selected: row.Selected.Valid && row.Selected.Bool, IsPrimary: row.IsPrimary.Valid && row.IsPrimary.Bool, SelectionSource: source, ContextScore: row.ContextScore, ContextRecommended: source == model.MeaningSelectionContext && row.IsPrimary.Valid && row.IsPrimary.Bool})
+		detail.Meanings = append(detail.Meanings, model.VocabularyMeaning{ID: row.ID, MeaningLanguage: model.LanguageCode(row.MeaningLanguage), PartOfSpeech: row.PartOfSpeech, MeaningText: row.MeaningText, DefinitionText: row.DefinitionText, ExampleSentence: row.ExampleSentence, ExampleTranslation: row.ExampleTranslation, SourceName: row.SourceName, SourceReference: row.SourceReference, Position: row.Position, IsVerified: row.IsVerified, Metadata: row.Metadata, Selected: row.Selected.Valid && row.Selected.Bool, IsPrimary: row.IsPrimary.Valid && row.IsPrimary.Bool, SelectionSource: source, ContextScore: row.ContextScore, ContextRecommended: source == model.MeaningSelectionContext && row.IsPrimary.Valid && row.IsPrimary.Bool, Synonyms: []string{}})
+	}
+	type synonymRow struct {
+		MeaningID uuid.UUID
+		Target    string
+	}
+	var synonyms []synonymRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT rel.source_meaning_id AS meaning_id,rel.target_text AS target
+		FROM vocab.vocabulary_lexical_relations rel
+		JOIN vocab.vocabulary_meanings vm ON vm.id=rel.source_meaning_id
+		WHERE vm.vocabulary_item_id=? AND vm.meaning_language_code=? AND rel.relation_type='SYNONYM'
+		ORDER BY rel.source_meaning_id,rel.position,rel.id`, base.VocabularyItemID, base.TranslationLanguage).Scan(&synonyms).Error; err != nil {
+		return model.VocabularyDetail{}, err
+	}
+	meaningIndex := make(map[uuid.UUID]int, len(detail.Meanings))
+	for i := range detail.Meanings {
+		meaningIndex[detail.Meanings[i].ID] = i
+	}
+	for _, synonym := range synonyms {
+		if index, ok := meaningIndex[synonym.MeaningID]; ok {
+			detail.Meanings[index].Synonyms = append(detail.Meanings[index].Synonyms, synonym.Target)
+		}
 	}
 
 	type contextRow struct {
@@ -133,22 +168,23 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 	}
 
 	type learningCardRow struct {
-		CardID          uuid.UUID
-		CardType        string
-		State           string
-		DueAt           time.Time
-		ScheduleVersion int64
-		IntroducedAt    *time.Time
-		LastReviewAt    *time.Time
-		Difficulty      sql.NullFloat64
-		Stability       sql.NullFloat64
-		Repetitions     int
-		Lapses          int
-		ScheduledDays   sql.NullInt64
+		CardID              uuid.UUID
+		VocabularyMeaningID *uuid.UUID
+		CardType            string
+		State               string
+		DueAt               time.Time
+		ScheduleVersion     int64
+		IntroducedAt        *time.Time
+		LastReviewAt        *time.Time
+		Difficulty          sql.NullFloat64
+		Stability           sql.NullFloat64
+		Repetitions         int
+		Lapses              int
+		ScheduledDays       sql.NullInt64
 	}
 	var learningCards []learningCardRow
 	if err := r.db.WithContext(ctx).Raw(`
-		SELECT sc.id AS card_id,sc.card_type,rs.state,rs.due_at,rs.version AS schedule_version,rs.introduced_at,
+		SELECT sc.id AS card_id,sc.vocabulary_meaning_id,sc.card_type,rs.state,rs.due_at,rs.version AS schedule_version,rs.introduced_at,
 		       rs.last_review_at,rs.difficulty,rs.stability,rs.repetitions,rs.lapses,rs.scheduled_days
 		FROM vocab.study_cards sc
 		JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=sc.user_id
@@ -160,7 +196,7 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 	for _, row := range learningCards {
 		cardIndex[row.CardID] = len(detail.LearningCards)
 		detail.LearningCards = append(detail.LearningCards, model.LearningCardStatus{
-			CardID: row.CardID, CardType: model.CardType(row.CardType), State: row.State, DueAt: row.DueAt.UTC(),
+			CardID: row.CardID, VocabularyMeaningID: row.VocabularyMeaningID, CardType: model.CardType(row.CardType), State: row.State, DueAt: row.DueAt.UTC(),
 			ScheduleVersion: row.ScheduleVersion, IntroducedAt: utcTimePtr(row.IntroducedAt), LastReviewAt: utcTimePtr(row.LastReviewAt),
 			Difficulty: nullableFloatPtr(row.Difficulty), Stability: nullableFloatPtr(row.Stability), Repetitions: row.Repetitions,
 			Lapses: row.Lapses, ScheduledDays: nullableIntPtr(row.ScheduledDays), History: []model.ReviewHistoryEntry{},
@@ -285,6 +321,15 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 				return err
 			}
 		}
+		if err := tx.Exec(`
+			DELETE FROM vocab.vocabulary_lexical_relations rel
+			USING vocab.vocabulary_meanings vm
+			WHERE rel.source_meaning_id=vm.id
+			  AND rel.relation_type='SYNONYM'
+			  AND vm.vocabulary_item_id=?
+			  AND vm.meaning_language_code=?`, job.VocabularyItemID, job.TranslationLanguage).Error; err != nil {
+			return err
+		}
 		for _, m := range result.Meanings {
 			metadata := "{}"
 			if len(m.Metadata) > 0 {
@@ -293,6 +338,29 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 			var stored struct{ ID uuid.UUID }
 			if err := tx.Raw(`INSERT INTO vocab.vocabulary_meanings (vocabulary_item_id,meaning_language_code,part_of_speech,meaning_text,definition_text,example_sentence,example_translation,source_name,source_reference,position,is_verified,metadata) VALUES (?,?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb)) ON CONFLICT (vocabulary_item_id,meaning_language_code,position) DO UPDATE SET part_of_speech=EXCLUDED.part_of_speech,meaning_text=EXCLUDED.meaning_text,definition_text=EXCLUDED.definition_text,example_sentence=EXCLUDED.example_sentence,example_translation=EXCLUDED.example_translation,source_name=EXCLUDED.source_name,source_reference=EXCLUDED.source_reference,is_verified=EXCLUDED.is_verified,metadata=EXCLUDED.metadata,updated_at=now() RETURNING id`, job.VocabularyItemID, job.TranslationLanguage, m.PartOfSpeech, m.MeaningText, m.DefinitionText, m.ExampleSentence, m.ExampleTranslation, m.SourceName, m.SourceReference, m.Position, m.IsVerified, metadata).Scan(&stored).Error; err != nil {
 				return err
+			}
+			seenSynonyms := make(map[string]struct{}, len(m.Synonyms))
+			position := 0
+			for _, synonym := range m.Synonyms {
+				target := strings.Join(strings.Fields(synonym), " ")
+				normalized := strings.ToLower(target)
+				if target == "" {
+					continue
+				}
+				if _, exists := seenSynonyms[normalized]; exists {
+					continue
+				}
+				seenSynonyms[normalized] = struct{}{}
+				position++
+				if err := tx.Exec(`
+					INSERT INTO vocab.vocabulary_lexical_relations
+					  (source_meaning_id,relation_type,target_text,normalized_target_text,position,source_name)
+					VALUES (?,'SYNONYM',?,?,?,?)
+					ON CONFLICT (source_meaning_id,relation_type,normalized_target_text)
+					DO UPDATE SET target_text=EXCLUDED.target_text,position=EXCLUDED.position,source_name=EXCLUDED.source_name,updated_at=now()`,
+					stored.ID, target, normalized, position, m.SourceName).Error; err != nil {
+					return err
+				}
 			}
 		}
 		if err := tx.Exec(`
@@ -305,12 +373,18 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 			ON CONFLICT (user_vocabulary_id,vocabulary_meaning_id) DO NOTHING`, job.VocabularyItemID, job.TranslationLanguage).Error; err != nil {
 			return err
 		}
-		var users []struct{ ID uuid.UUID }
-		if err := tx.Raw(`SELECT id FROM vocab.user_vocabularies WHERE vocabulary_item_id=? AND translation_language_code=?`, job.VocabularyItemID, job.TranslationLanguage).Scan(&users).Error; err != nil {
+		var users []struct {
+			ID     uuid.UUID
+			UserID uuid.UUID
+		}
+		if err := tx.Raw(`SELECT id,user_id FROM vocab.user_vocabularies WHERE vocabulary_item_id=? AND translation_language_code=?`, job.VocabularyItemID, job.TranslationLanguage).Scan(&users).Error; err != nil {
 			return err
 		}
 		for _, userVocabulary := range users {
 			if err := r.rerankContextualMeaningsTx(ctx, tx, userVocabulary.ID, job.VocabularyItemID, job.TranslationLanguage); err != nil {
+				return err
+			}
+			if err := r.syncSenseLearningCardsTx(ctx, tx, userVocabulary.UserID, userVocabulary.ID, completedAt.UTC()); err != nil {
 				return err
 			}
 		}
@@ -388,26 +462,19 @@ func (r *Repository) SetMeaningSelection(ctx context.Context, userID, userVocabu
 				return err
 			}
 		}
-		return nil
+		return r.syncSenseLearningCardsTx(ctx, tx, userID, userVocabularyID, time.Now().UTC())
 	})
 }
 
 func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB, userVocabularyID, vocabularyItemID uuid.UUID, translationLanguage model.LanguageCode) error {
-	var manualCount int64
-	if err := tx.Raw(`SELECT count(*) FROM vocab.user_vocabulary_meanings WHERE user_vocabulary_id=? AND selection_source='USER'`, userVocabularyID).Scan(&manualCount).Error; err != nil {
-		return err
-	}
-	if manualCount > 0 {
-		return nil
-	}
-
 	type meaningRow struct {
-		ID       uuid.UUID
-		Position int
-		Metadata []byte
+		ID           uuid.UUID
+		Position     int
+		PartOfSpeech *string
+		Metadata     []byte
 	}
 	var meanings []meaningRow
-	if err := tx.Raw(`SELECT id,position,metadata FROM vocab.vocabulary_meanings WHERE vocabulary_item_id=? AND meaning_language_code=? ORDER BY position,id`, vocabularyItemID, translationLanguage).Scan(&meanings).Error; err != nil {
+	if err := tx.Raw(`SELECT id,position,part_of_speech,metadata FROM vocab.vocabulary_meanings WHERE vocabulary_item_id=? AND meaning_language_code=? ORDER BY position,id`, vocabularyItemID, translationLanguage).Scan(&meanings).Error; err != nil {
 		return err
 	}
 	if len(meanings) == 0 {
@@ -419,10 +486,35 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 		}
 	}
 
-	var source struct{ ContextSentence string }
-	if err := tx.Raw(`SELECT context_sentence FROM vocab.vocabulary_sources WHERE user_vocabulary_id=? AND context_sentence IS NOT NULL AND length(trim(context_sentence))>0 ORDER BY captured_at DESC,id DESC LIMIT 1`, userVocabularyID).Scan(&source).Error; err != nil {
+	var latestSource struct{ Metadata []byte }
+	if err := tx.Raw(`SELECT metadata FROM vocab.vocabulary_sources WHERE user_vocabulary_id=? ORDER BY captured_at DESC,id DESC LIMIT 1`, userVocabularyID).Scan(&latestSource).Error; err != nil {
 		return err
 	}
+	if preferred := preferredSenseFromCaptureMetadata(latestSource.Metadata); preferred.Position > 0 {
+		for _, meaning := range meanings {
+			if !preferredSenseMatchesMeaning(preferred, meaning.Position, meaning.PartOfSpeech, meaning.Metadata) {
+				continue
+			}
+			if err := tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=false,is_primary=false,selection_source='USER',context_score=NULL,context_ranked_at=NULL,updated_at=now() WHERE user_vocabulary_id=?`, userVocabularyID).Error; err != nil {
+				return err
+			}
+			return tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=true,is_primary=true,selection_source='USER',updated_at=now() WHERE user_vocabulary_id=? AND vocabulary_meaning_id=?`, userVocabularyID, meaning.ID).Error
+		}
+	}
+
+	var manualCount int64
+	if err := tx.Raw(`SELECT count(*) FROM vocab.user_vocabulary_meanings WHERE user_vocabulary_id=? AND selection_source='USER'`, userVocabularyID).Scan(&manualCount).Error; err != nil {
+		return err
+	}
+	if manualCount > 0 {
+		return nil
+	}
+
+	var contextSource struct{ ContextSentence string }
+	if err := tx.Raw(`SELECT context_sentence FROM vocab.vocabulary_sources WHERE user_vocabulary_id=? AND context_sentence IS NOT NULL AND length(trim(context_sentence))>0 ORDER BY captured_at DESC,id DESC LIMIT 1`, userVocabularyID).Scan(&contextSource).Error; err != nil {
+		return err
+	}
+
 	candidates := make([]lexicalrank.Candidate, 0, len(meanings))
 	for _, meaning := range meanings {
 		var evidence struct {
@@ -432,12 +524,12 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 		_ = json.Unmarshal(meaning.Metadata, &evidence)
 		candidates = append(candidates, lexicalrank.Candidate{MeaningID: meaning.ID, Definition: evidence.Definition, Example: evidence.Example, Position: meaning.Position})
 	}
-	scores := lexicalrank.RankContext(source.ContextSentence, candidates)
+	scores := lexicalrank.RankContext(contextSource.ContextSentence, candidates)
 	if len(scores) == 0 {
 		return nil
 	}
 	selectionSource := model.MeaningSelectionAutoDefault
-	if source.ContextSentence != "" && scores[0].Value > 0 {
+	if contextSource.ContextSentence != "" && scores[0].Value > 0 {
 		selectionSource = model.MeaningSelectionContext
 	}
 	if err := tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=false,is_primary=false,selection_source=?,context_score=NULL,context_ranked_at=now(),updated_at=now() WHERE user_vocabulary_id=? AND selection_source<>'USER'`, selectionSource, userVocabularyID).Error; err != nil {
@@ -449,6 +541,129 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 		}
 	}
 	return tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=true,is_primary=true,selection_source=?,updated_at=now() WHERE user_vocabulary_id=? AND vocabulary_meaning_id=? AND selection_source<>'USER'`, selectionSource, userVocabularyID, scores[0].MeaningID).Error
+}
+
+func (r *Repository) syncSenseLearningCardsTx(ctx context.Context, tx *gorm.DB, userID, userVocabularyID uuid.UUID, dueAt time.Time) error {
+	type selectedSense struct {
+		MeaningID uuid.UUID
+		IsPrimary bool
+	}
+	var selected []selectedSense
+	if err := tx.Raw(`
+		SELECT vocabulary_meaning_id AS meaning_id,is_primary
+		FROM vocab.user_vocabulary_meanings
+		WHERE user_vocabulary_id=? AND selected=true
+		ORDER BY is_primary DESC,vocabulary_meaning_id`, userVocabularyID).Scan(&selected).Error; err != nil {
+		return err
+	}
+	if len(selected) == 0 {
+		return tx.Exec(`UPDATE vocab.study_cards SET enabled=false,updated_at=now() WHERE user_id=? AND user_vocabulary_id=? AND vocabulary_meaning_id IS NOT NULL`, userID, userVocabularyID).Error
+	}
+	primaryMeaningID := selected[0].MeaningID
+
+	var unbound []struct {
+		ID       uuid.UUID
+		CardType string
+	}
+	if err := tx.Raw(`SELECT id,card_type FROM vocab.study_cards WHERE user_id=? AND user_vocabulary_id=? AND vocabulary_meaning_id IS NULL ORDER BY created_at,id`, userID, userVocabularyID).Scan(&unbound).Error; err != nil {
+		return err
+	}
+	for _, card := range unbound {
+		var existing int64
+		if err := tx.Raw(`SELECT count(*) FROM vocab.study_cards WHERE user_id=? AND user_vocabulary_id=? AND vocabulary_meaning_id=? AND card_type=?`, userID, userVocabularyID, primaryMeaningID, card.CardType).Scan(&existing).Error; err != nil {
+			return err
+		}
+		if existing == 0 {
+			if err := tx.Exec(`UPDATE vocab.study_cards SET vocabulary_meaning_id=?,enabled=true,updated_at=now() WHERE id=? AND user_id=?`, primaryMeaningID, card.ID, userID).Error; err != nil {
+				return err
+			}
+		}
+	}
+
+	if err := tx.Exec(`
+		UPDATE vocab.study_cards sc
+		SET enabled=EXISTS (
+			SELECT 1 FROM vocab.user_vocabulary_meanings uvm
+			WHERE uvm.user_vocabulary_id=sc.user_vocabulary_id
+			  AND uvm.vocabulary_meaning_id=sc.vocabulary_meaning_id
+			  AND uvm.selected=true
+		),updated_at=now()
+		WHERE sc.user_id=? AND sc.user_vocabulary_id=? AND sc.vocabulary_meaning_id IS NOT NULL`, userID, userVocabularyID).Error; err != nil {
+		return err
+	}
+
+	var profile struct{ ID uuid.UUID }
+	if err := tx.Raw(`SELECT id FROM vocab.srs_profiles WHERE user_id=? AND is_default=true LIMIT 1`, userID).Scan(&profile).Error; err != nil {
+		return err
+	}
+	if profile.ID == uuid.Nil {
+		return errors.New("sense learning requires a default SRS profile")
+	}
+	if dueAt.IsZero() {
+		dueAt = time.Now().UTC()
+	}
+	for _, sense := range selected {
+		var card struct{ ID uuid.UUID }
+		if err := tx.Raw(`
+			INSERT INTO vocab.study_cards (user_id,user_vocabulary_id,vocabulary_meaning_id,card_type,enabled)
+			VALUES (?,?,?,?,true)
+			ON CONFLICT (user_vocabulary_id,vocabulary_meaning_id,card_type) WHERE vocabulary_meaning_id IS NOT NULL
+			DO UPDATE SET enabled=true,updated_at=now()
+			RETURNING id`, userID, userVocabularyID, sense.MeaningID, model.CardTypeRecallMeaning).Scan(&card).Error; err != nil {
+			return err
+		}
+		if card.ID == uuid.Nil {
+			return errors.New("sense recall card upsert returned no card id")
+		}
+		if err := tx.Exec(`
+			INSERT INTO vocab.review_schedules (card_id,user_id,srs_profile_id,state,due_at,introduced_at)
+			VALUES (?, ?, ?, 'NEW', ?, NULL)
+			ON CONFLICT (card_id) DO NOTHING`, card.ID, userID, profile.ID, dueAt.UTC()).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type preferredCaptureSense struct {
+	Position     int    `json:"position"`
+	PartOfSpeech string `json:"part_of_speech"`
+	DefinitionEN string `json:"definition_en"`
+}
+
+func preferredSenseFromCaptureMetadata(metadata []byte) preferredCaptureSense {
+	if len(metadata) == 0 {
+		return preferredCaptureSense{}
+	}
+	var capture struct {
+		PreferredSense preferredCaptureSense `json:"preferred_sense"`
+	}
+	if json.Unmarshal(metadata, &capture) != nil || capture.PreferredSense.Position < 1 || capture.PreferredSense.Position > 20 {
+		return preferredCaptureSense{}
+	}
+	return capture.PreferredSense
+}
+
+func preferredSenseMatchesMeaning(preferred preferredCaptureSense, position int, partOfSpeech *string, metadata []byte) bool {
+	if position != preferred.Position {
+		return false
+	}
+	normalize := func(value string) string { return strings.ToLower(strings.Join(strings.Fields(value), " ")) }
+	if expected := normalize(preferred.PartOfSpeech); expected != "" {
+		if partOfSpeech == nil || normalize(*partOfSpeech) != expected {
+			return false
+		}
+	}
+	if expected := normalize(preferred.DefinitionEN); expected != "" {
+		var evidence struct {
+			Definition string `json:"definition_en"`
+		}
+		_ = json.Unmarshal(metadata, &evidence)
+		if normalize(evidence.Definition) != expected {
+			return false
+		}
+	}
+	return true
 }
 
 func nullableFloatPtr(value sql.NullFloat64) *float64 {

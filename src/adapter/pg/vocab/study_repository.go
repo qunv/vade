@@ -127,6 +127,7 @@ func (r *Repository) GetNewCards(ctx context.Context, userID uuid.UUID, limit in
 	type row struct {
 		CardID              uuid.UUID
 		UserVocabularyID    uuid.UUID
+		VocabularyMeaningID *uuid.UUID
 		DisplayText         string
 		Phonetic            *string
 		PartOfSpeech        *string
@@ -143,7 +144,7 @@ func (r *Repository) GetNewCards(ctx context.Context, userID uuid.UUID, limit in
 	}
 	var rows []row
 	if err := r.db.WithContext(ctx).Raw(`
-		SELECT sc.id AS card_id, uv.id AS user_vocabulary_id, vi.display_text, vi.phonetic,
+		SELECT sc.id AS card_id, uv.id AS user_vocabulary_id, sc.vocabulary_meaning_id, vi.display_text, vi.phonetic,
 		       primary_meaning.part_of_speech, primary_meaning.meaning_text AS primary_meaning,
 		       primary_meaning.example_sentence, primary_meaning.example_translation,
 		       uv.custom_meaning, latest_source.context_sentence,
@@ -158,7 +159,9 @@ func (r *Repository) GetNewCards(ctx context.Context, userID uuid.UUID, limit in
 		  FROM vocab.vocabulary_meanings vm
 		  LEFT JOIN vocab.user_vocabulary_meanings uvm ON uvm.vocabulary_meaning_id=vm.id AND uvm.user_vocabulary_id=uv.id
 		  WHERE vm.vocabulary_item_id=vi.id AND vm.meaning_language_code=uv.translation_language_code
-		  ORDER BY (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
+		    AND (sc.vocabulary_meaning_id IS NULL OR vm.id=sc.vocabulary_meaning_id)
+		  ORDER BY (sc.vocabulary_meaning_id IS NOT NULL AND vm.id=sc.vocabulary_meaning_id) DESC,
+		           (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
 		           COALESCE(uvm.selected,false) DESC, vm.position, vm.id LIMIT 1
 		) primary_meaning ON true
 		LEFT JOIN LATERAL (
@@ -175,7 +178,7 @@ func (r *Repository) GetNewCards(ctx context.Context, userID uuid.UUID, limit in
 	cards := make([]model.DueCard, 0, len(rows))
 	for _, row := range rows {
 		cards = append(cards, model.DueCard{
-			CardID: row.CardID, UserVocabularyID: row.UserVocabularyID, DisplayText: row.DisplayText,
+			CardID: row.CardID, UserVocabularyID: row.UserVocabularyID, VocabularyMeaningID: row.VocabularyMeaningID, DisplayText: row.DisplayText,
 			Phonetic: row.Phonetic, PartOfSpeech: row.PartOfSpeech, PrimaryMeaning: row.PrimaryMeaning,
 			ExampleSentence: row.ExampleSentence, ExampleTranslation: row.ExampleTranslation,
 			CustomMeaning: row.CustomMeaning, ContextSentence: row.ContextSentence,

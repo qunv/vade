@@ -271,6 +271,9 @@ func vocabularyListItemResponse(item model.UserVocabulary) gin.H {
 
 func reviewCardResponse(card model.DueCard) gin.H {
 	row := gin.H{"card_id": card.CardID.String(), "user_vocabulary_id": card.UserVocabularyID.String(), "display_text": card.DisplayText, "phonetic": card.Phonetic, "part_of_speech": card.PartOfSpeech, "primary_meaning": card.PrimaryMeaning, "example_sentence": card.ExampleSentence, "example_translation": card.ExampleTranslation, "custom_meaning": card.CustomMeaning, "context_sentence": card.ContextSentence, "source_language": card.SourceLanguage, "translation_language": card.TranslationLanguage, "card_type": card.CardType, "due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion, "is_new": card.IsNew, "introduced_at": formatTimePtr(card.IntroducedAt)}
+	if card.VocabularyMeaningID != nil {
+		row["vocabulary_meaning_id"] = card.VocabularyMeaningID.String()
+	}
 	return row
 }
 

@@ -7,6 +7,10 @@ const $ = (id) => document.getElementById(id);
 const settingsForm = $("settings-form");
 const signinForm = $("signin-form");
 const captureForm = $("capture-form");
+let sensePreviewTimer = null;
+let sensePreviewGeneration = 0;
+let sensePreviewTerm = "";
+let selectedSense = null;
 
 await initialize();
 
@@ -75,16 +79,21 @@ $("close-settings").addEventListener("click", async () => {
   await refreshAuthUI();
 });
 
+$("capture-text").addEventListener("input", scheduleSensePreview);
+
 captureForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const submit = captureForm.querySelector('button[type="submit"]');
   await runUIAction(async () => {
+    const text = $("capture-text").value;
     const result = await send("capture.manual", { capture: {
-      text: $("capture-text").value,
+      text,
       customMeaning: $("custom-meaning").value,
-      personalNote: $("personal-note").value
+      personalNote: $("personal-note").value,
+      preferredSense: normalizeSenseTerm(text) === sensePreviewTerm ? selectedSense : null
     }});
     captureForm.reset();
+    clearSensePreview();
     await refreshQueueStatus();
     showMessage(result.pending ? "Saved locally; sync is pending" : "Vocabulary saved", "success");
     requestAnimationFrame(() => $("capture-text")?.focus());
@@ -97,6 +106,99 @@ $("retry-sync").addEventListener("click", () => runUIAction(async () => {
   const pending = result.capture.pending + result.review.pending;
   showMessage(pending ? "Some items are still pending" : "Sync complete", pending ? "" : "success");
 }));
+
+function scheduleSensePreview() {
+  const term = normalizeSenseTerm($("capture-text").value);
+  clearTimeout(sensePreviewTimer);
+  selectedSense = null;
+  sensePreviewTerm = "";
+  if (!term || term.includes(" ") || term.length < 2) {
+    clearSensePreview();
+    return;
+  }
+  $("sense-preview").hidden = false;
+  $("sense-preview-state").textContent = "Looking up…";
+  $("sense-preview-list").replaceChildren();
+  const generation = ++sensePreviewGeneration;
+  sensePreviewTimer = setTimeout(() => void loadSensePreview(term, generation), 650);
+}
+
+async function loadSensePreview(term, generation) {
+  try {
+    const result = await send("capture.senses.preview", { capture: { text: term } });
+    if (generation !== sensePreviewGeneration || normalizeSenseTerm($("capture-text").value) !== term) return;
+    const meanings = Array.isArray(result?.meanings) ? result.meanings : [];
+    if (!meanings.length) {
+      clearSensePreview();
+      return;
+    }
+    sensePreviewTerm = term;
+    const recommended = meanings.find((item) => item.recommended) || meanings[0];
+    selectedSense = senseChoice(recommended);
+    $("sense-preview-state").textContent = meanings.length > 1 ? "Pick one or save suggested" : "Suggested";
+    $("sense-preview-list").replaceChildren(...meanings.map((meaning) => {
+      const label = document.createElement("label");
+      label.className = "sense-option";
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "capture-sense";
+      radio.checked = meaning.position === recommended.position;
+      radio.addEventListener("change", () => { if (radio.checked) selectedSense = senseChoice(meaning); });
+      const copy = document.createElement("span");
+      copy.className = "sense-option-copy";
+      const title = document.createElement("span");
+      title.className = "sense-option-title";
+      const strong = document.createElement("strong");
+      strong.textContent = meaning.meaning_text || meaning.definition_text || "Meaning";
+      title.append(strong);
+      if (meaning.part_of_speech) {
+        const pos = document.createElement("small");
+        pos.textContent = meaning.part_of_speech;
+        title.append(pos);
+      }
+      copy.append(title);
+      const detail = meaning.definition_en || meaning.example_sentence || "";
+      if (detail) {
+        const small = document.createElement("small");
+        small.textContent = detail;
+        copy.append(small);
+      }
+      const synonyms = Array.isArray(meaning.synonyms) ? meaning.synonyms.map((value) => String(value || "").trim()).filter(Boolean).slice(0, 4) : [];
+      if (synonyms.length) {
+        const small = document.createElement("small");
+        small.textContent = `Synonyms: ${synonyms.join(", ")}`;
+        copy.append(small);
+      }
+      label.append(radio, copy);
+      return label;
+    }));
+  } catch {
+    if (generation !== sensePreviewGeneration) return;
+    clearSensePreview();
+  }
+}
+
+function senseChoice(meaning) {
+  return {
+    position: Number(meaning?.position || 0),
+    part_of_speech: String(meaning?.part_of_speech || ""),
+    definition_en: String(meaning?.definition_en || "")
+  };
+}
+
+function normalizeSenseTerm(value) {
+  return String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function clearSensePreview() {
+  clearTimeout(sensePreviewTimer);
+  sensePreviewGeneration++;
+  sensePreviewTerm = "";
+  selectedSense = null;
+  $("sense-preview").hidden = true;
+  $("sense-preview-state").textContent = "";
+  $("sense-preview-list").replaceChildren();
+}
 
 async function initialize() {
   await loadSettings();

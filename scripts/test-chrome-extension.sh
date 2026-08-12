@@ -31,5 +31,12 @@ for path in production_js:
 for path in root.glob('*.html'):
     text=path.read_text()
     assert not re.search(r'<script[^>]+src=["\']https?://', text, re.I), f'remote script in {path}'
+popup=(root/'popup.html').read_text()
+app=(root/'app.js').read_text()
+icons=(root/'icons.svg').read_text()
+for provider in ('google', 'apple'):
+    assert f'id="{provider}"' in icons, f'missing {provider} SSO icon symbol'
+    assert f'icons.svg#{provider}' in popup, f'missing {provider} icon in popup SSO button'
+    assert f'icons.svg#${{provider}}' in app, 'full app SSO buttons are not wired to provider icons'
 PY
 echo "chrome capture extension checks: ok"

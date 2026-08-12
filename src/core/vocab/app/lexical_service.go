@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"vade.dev/core/vocab/enrich"
+	lexicalrank "vade.dev/core/vocab/lexical"
 	"vade.dev/core/vocab/model"
 	"vade.dev/core/vocab/repo"
 )
@@ -41,11 +42,64 @@ func (s *LexicalService) Retry(ctx context.Context, userID, userVocabularyID uui
 	return s.repository.RequeueEnrichment(ctx, userID, userVocabularyID)
 }
 
+func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, sourceLanguage, translationLanguage model.LanguageCode, itemType model.VocabularyItemType, contextSentence *string) (model.EnrichmentResult, int, error) {
+	if s.provider == nil || !sourceLanguage.Valid() || !translationLanguage.Valid() {
+		return model.EnrichmentResult{}, 0, ErrInvalidLexicalRequest
+	}
+	displayText = strings.TrimSpace(displayText)
+	if displayText == "" || len(displayText) > MaxVocabularyTextBytes || tooLong(contextSentence, MaxCaptureContextBytes) {
+		return model.EnrichmentResult{}, 0, ErrInvalidLexicalRequest
+	}
+	sourceLanguage = model.LanguageCode(strings.ToLower(strings.TrimSpace(string(sourceLanguage))))
+	translationLanguage = model.LanguageCode(strings.ToLower(strings.TrimSpace(string(translationLanguage))))
+	if itemType == "" {
+		itemType = model.ItemTypeWord
+		if strings.Contains(NormalizeText(displayText), " ") {
+			itemType = model.ItemTypePhrase
+		}
+	}
+	if !itemType.Valid() {
+		return model.EnrichmentResult{}, 0, ErrInvalidLexicalRequest
+	}
+	result, err := s.provider.Enrich(ctx, enrich.Request{
+		DisplayText: displayText, NormalizedText: NormalizeText(displayText),
+		SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage,
+		ItemType: itemType, ContextSentence: contextSentence,
+	})
+	if err != nil {
+		return model.EnrichmentResult{}, 0, err
+	}
+	if err := validateEnrichmentResult(result); err != nil {
+		return model.EnrichmentResult{}, 0, fmt.Errorf("%w: invalid provider preview", ErrInvalidLexicalRequest)
+	}
+	recommended := result.Meanings[0].Position
+	contextValue := ""
+	if contextSentence != nil {
+		contextValue = strings.TrimSpace(*contextSentence)
+	}
+	if contextValue != "" {
+		candidates := make([]lexicalrank.Candidate, 0, len(result.Meanings))
+		for _, meaning := range result.Meanings {
+			var evidence struct {
+				Definition string `json:"definition_en"`
+				Example    string `json:"example_en"`
+			}
+			_ = json.Unmarshal(meaning.Metadata, &evidence)
+			candidates = append(candidates, lexicalrank.Candidate{Definition: evidence.Definition, Example: evidence.Example, Position: meaning.Position})
+		}
+		if scores := lexicalrank.RankContext(contextValue, candidates); len(scores) > 0 {
+			recommended = scores[0].Position
+		}
+	}
+	return result, recommended, nil
+}
+
 func (s *LexicalService) SelectMeanings(ctx context.Context, userID, userVocabularyID uuid.UUID, selections []model.MeaningSelection) error {
 	if userID == uuid.Nil || userVocabularyID == uuid.Nil || len(selections) == 0 || len(selections) > 20 {
 		return ErrInvalidLexicalRequest
 	}
 	primary := 0
+	selected := 0
 	seen := make(map[uuid.UUID]struct{}, len(selections))
 	for _, selection := range selections {
 		if selection.MeaningID == uuid.Nil {
@@ -55,6 +109,9 @@ func (s *LexicalService) SelectMeanings(ctx context.Context, userID, userVocabul
 			return ErrInvalidLexicalRequest
 		}
 		seen[selection.MeaningID] = struct{}{}
+		if selection.Selected {
+			selected++
+		}
 		if selection.IsPrimary {
 			if !selection.Selected {
 				return ErrInvalidLexicalRequest
@@ -62,7 +119,7 @@ func (s *LexicalService) SelectMeanings(ctx context.Context, userID, userVocabul
 			primary++
 		}
 	}
-	if primary > 1 {
+	if selected == 0 || primary > 1 {
 		return ErrInvalidLexicalRequest
 	}
 	return s.repository.SetMeaningSelection(ctx, userID, userVocabularyID, selections)
@@ -158,6 +215,14 @@ func validateEnrichmentResult(result model.EnrichmentResult) error {
 		}
 		if len(meaning.Metadata) > MaxCaptureJSONBytes || (len(meaning.Metadata) > 0 && !json.Valid(meaning.Metadata)) {
 			return fmt.Errorf("invalid meaning metadata")
+		}
+		if len(meaning.Synonyms) > 20 {
+			return fmt.Errorf("too many synonyms")
+		}
+		for _, synonym := range meaning.Synonyms {
+			if strings.TrimSpace(synonym) == "" || len(synonym) > MaxVocabularyTextBytes {
+				return fmt.Errorf("invalid synonym")
+			}
 		}
 	}
 	for _, pronunciation := range result.Pronunciations {

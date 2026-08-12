@@ -25,6 +25,22 @@ export function filterVocabulary(items, query = "", filter = "all", now = Date.n
   });
 }
 
+export function senseSynonyms(meaning) {
+  const values = Array.isArray(meaning?.synonyms) ? meaning.synonyms : [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of values) {
+    const value = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!value) continue;
+    const key = value.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
 export function formatSavedTime(value, now = Date.now()) {
   const timestamp = value ? Date.parse(value) : NaN;
   if (!Number.isFinite(timestamp)) return "Saved";

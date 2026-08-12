@@ -36,8 +36,8 @@ TABLES="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT co
 ITEMS="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM vocab.vocabulary_items WHERE normalized_text='backup';")"
 USERS="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM auth.users WHERE email='backup@example.com';")"
 LEDGER="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM public.vade_schema_migrations;")"
-[[ "$TABLES" == "23" ]] || { echo "restored table count=$TABLES" >&2; exit 1; }
+[[ "$TABLES" == "24" ]] || { echo "restored table count=$TABLES" >&2; exit 1; }
 [[ "$ITEMS" == "1" ]] || { echo "restored vocabulary fixture count=$ITEMS" >&2; exit 1; }
 [[ "$USERS" == "1" ]] || { echo "restored auth fixture count=$USERS" >&2; exit 1; }
-[[ "$LEDGER" == "10" ]] || { echo "restored migration ledger count=$LEDGER" >&2; exit 1; }
+[[ "$LEDGER" == "13" ]] || { echo "restored migration ledger count=$LEDGER" >&2; exit 1; }
 echo "full database backup/restore smoke: ok"

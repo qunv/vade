@@ -172,6 +172,10 @@ export async function sendCapture(payload) {
   return apiFetch("/v1/vocabulary/captures", { method: "POST", body: JSON.stringify(payload) });
 }
 
+export async function previewVocabularySenses(payload) {
+  return apiFetch("/v1/vocabulary/senses/preview", { method: "POST", body: JSON.stringify(payload || {}) });
+}
+
 export async function getVocabulary(limit = 100) {
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 100));
   const result = await apiFetch(`/v1/vocabulary?limit=${encodeURIComponent(safeLimit)}`);

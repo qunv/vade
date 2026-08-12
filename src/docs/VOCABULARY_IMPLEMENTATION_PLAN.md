@@ -6,8 +6,8 @@ The original capture/review MVP has been expanded through product phases A-E. Th
 
 1. local email/password signup/signin with rotating, revocable hashed refresh-token sessions plus client registration;
 2. manual/web-selection capture with persistent offline capture outbox and source context;
-3. persisted, retryable lexical enrichment for EN -> VI with canonical meaning, part of speech, pronunciation and examples;
-4. user-selected senses plus personal meaning, note, tags, favorite and archive/restore;
+3. persisted, retryable lexical enrichment for EN -> VI with canonical meanings, part of speech, pronunciation, examples and sense-scoped synonyms;
+4. context-recommended/user-selected senses with independent scored cards/SRS schedules, plus personal meaning, note, tags, favorite and archive/restore;
 5. **Save != Learn**: unintroduced New words stay outside due/reminder queries until first scored study;
 6. daily New-card quota, Home due/new summary and an explicit Study Queue that orders Due before New;
 7. first-exposure New UX followed by server-authoritative FSRS-6 review;
@@ -22,7 +22,7 @@ The original capture/review MVP has been expanded through product phases A-E. Th
 
 ## Extension UX
 
-The popup is a compact companion for sign-in, quick capture, Saved words, Review and settings access. `app.html` is the full learning surface with deterministic Home / Library / Review / Progress / Settings navigation. The extension never schedules cards itself. Offline mutations receive client UUIDs before enqueueing and are retried against the authoritative API.
+The popup is a compact companion for sign-in, quick capture with optional pre-save sense selection, Saved words, Review and settings access. `app.html` is the full learning surface with deterministic Home / Library / Review / Progress / Settings navigation. The extension never schedules cards itself. Offline mutations receive client UUIDs before enqueueing and are retried against the authoritative API.
 
 ## Backend modules
 
@@ -39,7 +39,7 @@ The detailed product design lives in `VOCABULARY_LEARNING_PRODUCT_ARCHITECTURE.m
 Deliberate V1 choices:
 
 - productive recall, cloze, listening and typing are practice modes rather than automatically multiplying scored FSRS cards;
-- lexical enrichment uses a replaceable free-provider adapter and remains best-effort/retryable rather than blocking capture; up to three canonical senses retain English source evidence, while private capture context ranks senses only in the per-user mapping;
+- lexical enrichment uses a replaceable free-provider adapter and remains best-effort/retryable rather than blocking capture; up to three canonical senses retain English source evidence and sense-scoped synonyms, while private capture context ranks senses only in the per-user mapping;
 - the vanilla ES-module client remains in place because the current component/router split does not justify a framework migration;
 - Smart Capture is opt-in, dynamically registered, and does not send highlighted text to the API merely to display the bubble;
 - adaptive scored cards are policy-driven in core: `RECALL_TERM` unlocks after at least 3 recognition repetitions with a 7-day scheduled interval; `CLOZE` additionally requires saved context and at least 5 repetitions with a 21-day interval. Unlocked cards remain pressure-free New cards until explicit study, and the learner can disable adaptive unlocks.

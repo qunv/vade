@@ -35,8 +35,8 @@
       <div id="popup-sso" class="sso-options" hidden>
         <div class="auth-divider"><span>or continue with</span></div>
         <div class="sso-buttons">
-          <button type="button" class="sso-button" data-sso-provider="google" hidden>Continue with Google</button>
-          <button type="button" class="sso-button" data-sso-provider="apple" hidden>Continue with Apple</button>
+          <button type="button" class="sso-button" data-sso-provider="google" hidden><svg class="sso-brand-icon" aria-hidden="true"><use href="icons.svg#google"></use></svg><span>Continue with Google</span></button>
+          <button type="button" class="sso-button" data-sso-provider="apple" hidden><svg class="sso-brand-icon" aria-hidden="true"><use href="icons.svg#apple"></use></svg><span>Continue with Apple</span></button>
         </div>
       </div>
     </section>
@@ -50,6 +50,10 @@
       <section class="save-card" aria-labelledby="save-title">
         <form id="capture-form" class="stack-form">
           <label id="save-title">Word or phrase<textarea id="capture-text" rows="2" maxlength="1024" placeholder="e.g. resilient" required autofocus></textarea></label>
+          <section id="sense-preview" class="sense-preview" aria-live="polite" hidden>
+            <div class="sense-preview-head"><span>Choose the meaning</span><small id="sense-preview-state"></small></div>
+            <div id="sense-preview-list" class="sense-preview-list"></div>
+          </section>
           <details class="capture-extras">
             <summary><span>Add meaning or note</span><small>Optional</small><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary>
             <div class="capture-extra-fields">

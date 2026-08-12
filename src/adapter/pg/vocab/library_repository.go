@@ -94,7 +94,14 @@ func (r *Repository) SearchLibrary(ctx context.Context, userID uuid.UUID, query 
 		SELECT count(*)
 		FROM vocab.user_vocabularies uv
 		JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
-		LEFT JOIN vocab.study_cards sc ON sc.user_vocabulary_id=uv.id AND sc.user_id=uv.user_id AND sc.card_type=?
+		LEFT JOIN LATERAL (
+		  SELECT candidate.id,candidate.vocabulary_meaning_id
+		  FROM vocab.study_cards candidate
+		  LEFT JOIN vocab.user_vocabulary_meanings mapped ON mapped.user_vocabulary_id=candidate.user_vocabulary_id AND mapped.vocabulary_meaning_id=candidate.vocabulary_meaning_id
+		  WHERE candidate.user_vocabulary_id=uv.id AND candidate.user_id=uv.user_id AND candidate.card_type=?
+		  ORDER BY (COALESCE(mapped.selected,false) AND COALESCE(mapped.is_primary,false)) DESC,COALESCE(mapped.selected,false) DESC,candidate.enabled DESC,(candidate.vocabulary_meaning_id IS NULL) DESC,candidate.created_at,candidate.id
+		  LIMIT 1
+		) sc ON true
 		LEFT JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=uv.user_id
 		WHERE %s`, baseWhere)
 	countArgs := append([]any{model.CardTypeRecallMeaning}, args...)
@@ -135,7 +142,14 @@ func (r *Repository) SearchLibrary(ctx context.Context, userID uuid.UUID, query 
 		 rs.version AS schedule_version,rs.state AS review_state,rs.introduced_at,COALESCE(rs.lapses,0) AS lapses,
 		 COALESCE(rs.scheduled_days,0) AS scheduled_days,uv.favorite,uv.version,uv.archived_at,tags.tag_list
 		FROM vocab.user_vocabularies uv JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
-		LEFT JOIN vocab.study_cards sc ON sc.user_vocabulary_id=uv.id AND sc.user_id=uv.user_id AND sc.card_type=?
+		LEFT JOIN LATERAL (
+		  SELECT candidate.id,candidate.vocabulary_meaning_id
+		  FROM vocab.study_cards candidate
+		  LEFT JOIN vocab.user_vocabulary_meanings mapped ON mapped.user_vocabulary_id=candidate.user_vocabulary_id AND mapped.vocabulary_meaning_id=candidate.vocabulary_meaning_id
+		  WHERE candidate.user_vocabulary_id=uv.id AND candidate.user_id=uv.user_id AND candidate.card_type=?
+		  ORDER BY (COALESCE(mapped.selected,false) AND COALESCE(mapped.is_primary,false)) DESC,COALESCE(mapped.selected,false) DESC,candidate.enabled DESC,(candidate.vocabulary_meaning_id IS NULL) DESC,candidate.created_at,candidate.id
+		  LIMIT 1
+		) sc ON true
 		LEFT JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=uv.user_id
 		LEFT JOIN vocab.vocabulary_enrichments ve ON ve.vocabulary_item_id=vi.id AND ve.translation_language_code=uv.translation_language_code
 		LEFT JOIN LATERAL (SELECT vm.meaning_text,vm.part_of_speech FROM vocab.vocabulary_meanings vm LEFT JOIN vocab.user_vocabulary_meanings uvm ON uvm.vocabulary_meaning_id=vm.id AND uvm.user_vocabulary_id=uv.id WHERE vm.vocabulary_item_id=vi.id AND vm.meaning_language_code=uv.translation_language_code ORDER BY (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,COALESCE(uvm.selected,false) DESC,vm.position,vm.id LIMIT 1) primary_meaning ON true

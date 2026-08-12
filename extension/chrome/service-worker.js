@@ -1,5 +1,5 @@
 import { MENU_CAPTURE_SELECTION, STORAGE } from "./lib/constants.js";
-import { applyCapturePrivacy, buildCapturePayload } from "./lib/capture.js";
+import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizeSelectedText } from "./lib/capture.js";
 import {
   authStatus,
   getDueReviews,
@@ -13,6 +13,7 @@ import {
   getStudyQueue,
   getVocabulary,
   getVocabularyDetail,
+  previewVocabularySenses,
   registerClient,
   retryVocabularyEnrichment,
   searchLibrary,
@@ -135,6 +136,8 @@ async function handleMessage(message) {
       return syncSmartCaptureRegistration();
     case "capture.manual":
       return queueManualCapture(message.capture || {});
+    case "capture.senses.preview":
+      return previewManualCaptureSenses(message.capture || {});
     case "capture.status":
       return getOutboxStatus();
     case "vocabulary.list":
@@ -203,6 +206,19 @@ async function finishAuthentication(user) {
   return { user, clientRegistered };
 }
 
+async function previewManualCaptureSenses(input) {
+  const settings = await loadSettings();
+  const text = normalizeSelectedText(input.text);
+  if (!text) return { meanings: [] };
+  return previewVocabularySenses({
+    text,
+    source_language: input.sourceLanguage || settings.sourceLanguage,
+    translation_language: input.translationLanguage || settings.translationLanguage,
+    item_type: inferItemType(text),
+    context_sentence: input.contextSentence || null
+  });
+}
+
 async function queueManualCapture(input) {
   const settings = await loadSettings();
   const state = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
@@ -212,6 +228,7 @@ async function queueManualCapture(input) {
     translationLanguage: input.translationLanguage || settings.translationLanguage,
     sourceType: "MANUAL",
     installationId: state[STORAGE.INSTALLATION_ID] || null,
+    preferredSense: input.preferredSense || null,
     metadata: { extension_version: chrome.runtime.getManifest().version }
   });
   await enqueueCapture(payload);

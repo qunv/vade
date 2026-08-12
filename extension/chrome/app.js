@@ -4,6 +4,7 @@ import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/p
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
 import { formatDueRelative, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
+import { senseSynonyms } from "./lib/vocabulary-ui.js";
 
 await initializeTheme();
 
@@ -68,7 +69,7 @@ async function renderSignIn() {
         <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
         <button class="primary" type="submit">Sign in</button>
       </form>
-      ${enabledProviders.length ? `<div class="sso-options"><div class="auth-divider"><span>or continue with</span></div><div class="sso-buttons">${enabledProviders.map((provider) => `<button type="button" class="secondary sso-button" data-sso-provider="${provider}">Continue with ${provider === "google" ? "Google" : "Apple"}</button>`).join("")}</div></div>` : ""}
+      ${enabledProviders.length ? `<div class="sso-options"><div class="auth-divider"><span>or continue with</span></div><div class="sso-buttons">${enabledProviders.map((provider) => `<button type="button" class="secondary sso-button" data-sso-provider="${provider}"><svg class="sso-brand-icon" aria-hidden="true"><use href="icons.svg#${provider}"></use></svg><span>Continue with ${provider === "google" ? "Google" : "Apple"}</span></button>`).join("")}</div></div>` : ""}
     </section>`;
   document.getElementById("app-signin").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -385,6 +386,15 @@ function renderMeanings(detail) {
     pos.textContent = [meaning.part_of_speech || "meaning", meaning.context_recommended ? "Best match for your context" : ""].filter(Boolean).join(" · ");
     copy.append(pos, head);
     if (meaning.definition_text) { const p = document.createElement("p"); p.textContent = meaning.definition_text; copy.append(p); }
+    const synonyms = senseSynonyms(meaning);
+    if (synonyms.length) {
+      const synonymRow = document.createElement("div"); synonymRow.className = "meaning-synonyms";
+      const synonymLabel = document.createElement("span"); synonymLabel.className = "meaning-synonyms-label"; synonymLabel.textContent = "Synonyms";
+      synonymRow.append(synonymLabel, ...synonyms.map((synonym) => {
+        const chip = document.createElement("span"); chip.className = "synonym-chip"; chip.textContent = synonym; return chip;
+      }));
+      copy.append(synonymRow);
+    }
     if (meaning.example_sentence) { const p = document.createElement("p"); p.textContent = `“${meaning.example_sentence}”`; copy.append(p); }
     if (meaning.example_translation) { const p = document.createElement("p"); p.textContent = meaning.example_translation; copy.append(p); }
 

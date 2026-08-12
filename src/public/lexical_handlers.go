@@ -1,12 +1,23 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/model"
 )
+
+type sensePreviewRequest struct {
+	Text                string  `json:"text" binding:"required"`
+	SourceLanguage      string  `json:"source_language" binding:"required"`
+	TranslationLanguage string  `json:"translation_language" binding:"required"`
+	ItemType            string  `json:"item_type"`
+	ContextSentence     *string `json:"context_sentence"`
+}
 
 type meaningSelectionRequest struct {
 	Meanings []struct {
@@ -14,6 +25,37 @@ type meaningSelectionRequest struct {
 		Selected  bool   `json:"selected"`
 		IsPrimary bool   `json:"is_primary"`
 	} `json:"meanings" binding:"required"`
+}
+
+func (s *apiServer) previewVocabularySenses(c *gin.Context) {
+	var req sensePreviewRequest
+	if c.ShouldBindJSON(&req) != nil {
+		writeError(c, 400, errInvalidLexical)
+		return
+	}
+	result, recommended, err := s.lexical.PreviewSenses(c, req.Text, model.LanguageCode(req.SourceLanguage), model.LanguageCode(req.TranslationLanguage), model.VocabularyItemType(req.ItemType), req.ContextSentence)
+	if err != nil {
+		if errors.Is(err, vocabapp.ErrInvalidLexicalRequest) {
+			writeError(c, 400, errInvalidLexical)
+		} else {
+			writeError(c, 503, "VOCAB_SENSE_PREVIEW_UNAVAILABLE")
+		}
+		return
+	}
+	meanings := make([]gin.H, 0, len(result.Meanings))
+	for _, meaning := range result.Meanings {
+		var evidence struct {
+			Definition string `json:"definition_en"`
+		}
+		_ = json.Unmarshal(meaning.Metadata, &evidence)
+		meanings = append(meanings, gin.H{
+			"position": meaning.Position, "part_of_speech": meaning.PartOfSpeech,
+			"meaning_text": meaning.MeaningText, "definition_text": meaning.DefinitionText,
+			"definition_en": evidence.Definition, "example_sentence": meaning.ExampleSentence,
+			"example_translation": meaning.ExampleTranslation, "synonyms": meaning.Synonyms, "recommended": meaning.Position == recommended,
+		})
+	}
+	writeOK(c, gin.H{"meanings": meanings, "provider": result.Provider, "partial": result.Partial})
 }
 
 func (s *apiServer) getVocabularyDetail(c *gin.Context) {
@@ -90,7 +132,7 @@ func vocabularyDetailResponse(detail model.VocabularyDetail) gin.H {
 	}
 	meanings := make([]gin.H, 0, len(detail.Meanings))
 	for _, m := range detail.Meanings {
-		meanings = append(meanings, gin.H{"id": m.ID.String(), "meaning_language": m.MeaningLanguage, "part_of_speech": m.PartOfSpeech, "meaning_text": m.MeaningText, "definition_text": m.DefinitionText, "example_sentence": m.ExampleSentence, "example_translation": m.ExampleTranslation, "source_name": m.SourceName, "position": m.Position, "is_verified": m.IsVerified, "selected": m.Selected, "is_primary": m.IsPrimary, "selection_source": m.SelectionSource, "context_score": m.ContextScore, "context_recommended": m.ContextRecommended})
+		meanings = append(meanings, gin.H{"id": m.ID.String(), "meaning_language": m.MeaningLanguage, "part_of_speech": m.PartOfSpeech, "meaning_text": m.MeaningText, "definition_text": m.DefinitionText, "example_sentence": m.ExampleSentence, "example_translation": m.ExampleTranslation, "source_name": m.SourceName, "position": m.Position, "is_verified": m.IsVerified, "selected": m.Selected, "is_primary": m.IsPrimary, "selection_source": m.SelectionSource, "context_score": m.ContextScore, "context_recommended": m.ContextRecommended, "synonyms": m.Synonyms})
 	}
 	contexts := make([]gin.H, 0, len(detail.Contexts))
 	for _, x := range detail.Contexts {
@@ -108,12 +150,16 @@ func vocabularyDetailResponse(detail model.VocabularyDetail) gin.H {
 				"difficulty": event.Difficulty, "stability": event.Stability,
 			})
 		}
-		learningCards = append(learningCards, gin.H{
+		learningCard := gin.H{
 			"card_id": card.CardID.String(), "card_type": card.CardType, "state": card.State, "introduced_at": formatTimePtr(card.IntroducedAt),
 			"due_at": card.DueAt.UTC().Format(time.RFC3339Nano), "schedule_version": card.ScheduleVersion, "last_review_at": formatTimePtr(card.LastReviewAt),
 			"difficulty": card.Difficulty, "stability": card.Stability, "repetitions": card.Repetitions, "lapses": card.Lapses,
 			"scheduled_days": card.ScheduledDays, "history": history,
-		})
+		}
+		if card.VocabularyMeaningID != nil {
+			learningCard["vocabulary_meaning_id"] = card.VocabularyMeaningID.String()
+		}
+		learningCards = append(learningCards, learningCard)
 	}
 	out := gin.H{"id": detail.ID.String(), "item": item, "translation_language": detail.TranslationLanguage, "meanings": meanings, "custom_meaning": detail.CustomMeaning, "personal_note": detail.PersonalNote, "save_count": detail.SaveCount, "status": detail.UserStatus, "favorite": detail.Favorite, "version": detail.Version, "tags": detail.Tags, "archived_at": formatTimePtr(detail.ArchivedAt), "first_saved_at": detail.FirstSavedAt.UTC().Format(time.RFC3339Nano), "last_saved_at": detail.LastSavedAt.UTC().Format(time.RFC3339Nano), "contexts": contexts, "enrichment": gin.H{"status": detail.Enrichment.Status, "version": detail.Enrichment.EnrichmentVersion, "provider": detail.Enrichment.Provider, "last_error_code": detail.Enrichment.LastErrorCode, "last_attempt_at": formatTimePtr(detail.Enrichment.LastAttemptAt), "completed_at": formatTimePtr(detail.Enrichment.CompletedAt)}}
 	if detail.CardID != nil {

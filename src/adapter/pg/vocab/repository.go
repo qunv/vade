@@ -115,13 +115,31 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 
 		var card struct{ ID uuid.UUID }
 		q = `
-			INSERT INTO vocab.study_cards (user_id, user_vocabulary_id, card_type)
-			VALUES (?, ?, ?)
-			ON CONFLICT (user_vocabulary_id, card_type)
-			DO UPDATE SET updated_at = now()
-			RETURNING id`
+			SELECT sc.id
+			FROM vocab.study_cards sc
+			LEFT JOIN vocab.user_vocabulary_meanings uvm
+			  ON uvm.user_vocabulary_id=sc.user_vocabulary_id
+			 AND uvm.vocabulary_meaning_id=sc.vocabulary_meaning_id
+			WHERE sc.user_id=? AND sc.user_vocabulary_id=? AND sc.card_type=?
+			ORDER BY (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
+			         COALESCE(uvm.selected,false) DESC,
+			         sc.enabled DESC,
+			         (sc.vocabulary_meaning_id IS NULL) DESC,
+			         sc.created_at,sc.id
+			LIMIT 1`
 		if err := tx.Raw(q, userID, owned.ID, model.CardTypeRecallMeaning).Scan(&card).Error; err != nil {
 			return err
+		}
+		if card.ID == uuid.Nil {
+			q = `
+				INSERT INTO vocab.study_cards (user_id, user_vocabulary_id, vocabulary_meaning_id, card_type)
+				VALUES (?, ?, NULL, ?)
+				ON CONFLICT (user_vocabulary_id, card_type) WHERE vocabulary_meaning_id IS NULL
+				DO UPDATE SET enabled=true,updated_at=now()
+				RETURNING id`
+			if err := tx.Raw(q, userID, owned.ID, model.CardTypeRecallMeaning).Scan(&card).Error; err != nil {
+				return err
+			}
 		}
 
 		var profile struct{ ID uuid.UUID }
@@ -147,6 +165,12 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 			DO UPDATE SET card_id = EXCLUDED.card_id
 			RETURNING version, due_at`
 		if err := tx.Raw(q, card.ID, userID, profile.ID, capture.CapturedAt).Scan(&schedule).Error; err != nil {
+			return err
+		}
+		if err := r.syncSenseLearningCardsTx(ctx, tx, userID, owned.ID, capture.CapturedAt); err != nil {
+			return err
+		}
+		if err := tx.Exec(`UPDATE vocab.vocabulary_sources SET study_card_id=? WHERE user_id=? AND client_capture_id=?`, card.ID, userID, capture.ClientCaptureID).Error; err != nil {
 			return err
 		}
 
@@ -222,8 +246,18 @@ func (r *Repository) ListUserVocabulary(ctx context.Context, userID uuid.UUID, l
 			rs.introduced_at
 		FROM vocab.user_vocabularies uv
 		JOIN vocab.vocabulary_items vi ON vi.id = uv.vocabulary_item_id
-		LEFT JOIN vocab.study_cards sc
-			ON sc.user_vocabulary_id = uv.id AND sc.user_id = uv.user_id AND sc.card_type = ?
+		LEFT JOIN LATERAL (
+			SELECT candidate.id,candidate.vocabulary_meaning_id
+			FROM vocab.study_cards candidate
+			LEFT JOIN vocab.user_vocabulary_meanings mapped
+			  ON mapped.user_vocabulary_id=candidate.user_vocabulary_id
+			 AND mapped.vocabulary_meaning_id=candidate.vocabulary_meaning_id
+			WHERE candidate.user_vocabulary_id=uv.id AND candidate.user_id=uv.user_id AND candidate.card_type=?
+			ORDER BY (COALESCE(mapped.selected,false) AND COALESCE(mapped.is_primary,false)) DESC,
+			         COALESCE(mapped.selected,false) DESC,candidate.enabled DESC,
+			         (candidate.vocabulary_meaning_id IS NULL) DESC,candidate.created_at,candidate.id
+			LIMIT 1
+		) sc ON true
 		LEFT JOIN vocab.review_schedules rs
 			ON rs.card_id = sc.id AND rs.user_id = uv.user_id
 		LEFT JOIN vocab.vocabulary_enrichments ve
@@ -354,10 +388,10 @@ func (r *Repository) findCapture(ctx context.Context, db *gorm.DB, userID, clien
 		FROM vocab.vocabulary_sources vs
 		JOIN vocab.user_vocabularies uv ON uv.id = vs.user_vocabulary_id AND uv.user_id = vs.user_id
 		JOIN vocab.vocabulary_items vi ON vi.id = uv.vocabulary_item_id
-		JOIN vocab.study_cards sc ON sc.user_vocabulary_id = uv.id AND sc.user_id = uv.user_id AND sc.card_type = ?
+		JOIN vocab.study_cards sc ON sc.id = vs.study_card_id AND sc.user_id = vs.user_id
 		JOIN vocab.review_schedules rs ON rs.card_id = sc.id AND rs.user_id = uv.user_id
 		WHERE vs.user_id = ? AND vs.client_capture_id = ?
-		LIMIT 1`, model.CardTypeRecallMeaning, userID, clientCaptureID).Scan(&found)
+		LIMIT 1`, userID, clientCaptureID).Scan(&found)
 	if result.Error != nil {
 		return model.CaptureResult{}, false, result.Error
 	}

@@ -16,9 +16,9 @@ Production ZIPs are created by `scripts/build-release.py`: the requested HTTPS A
 
 ## Save, enrich, then learn
 
-Saving is intentionally separate from learning. A new capture is durable immediately (including offline via the local outbox), enters the **New** Inbox and may be lexically enriched in the background. It does **not** trigger an FSRS due notification until the learner explicitly studies it for the first time.
+Saving is intentionally separate from learning. For a manual single-word capture, the popup can preview canonical senses and persist the learner's chosen sense; preview failure never blocks Save, so offline captures still enter the local outbox immediately. A new capture enters the **New** Inbox and may be lexically enriched in the background. It does **not** trigger an FSRS due notification until the learner explicitly studies it for the first time.
 
-For EN -> VI, Word Detail can show canonical Vietnamese meaning, part of speech, IPA/pronunciation, examples and captured source contexts. The learner can choose the primary sense, add a personal meaning/note, tag or favorite the item, and archive/restore it. Failed enrichment is retryable without losing the capture.
+For EN -> VI, Word Detail can show canonical Vietnamese meanings, part of speech, IPA/pronunciation, examples, sense-scoped English synonyms and captured source contexts. The learner can include multiple senses and choose a primary one; every included canonical sense has its own scored recall card and FSRS schedule. Unselecting a sense disables its cards without deleting review history. The learner can also add a personal meaning/note, tag or favorite the item, and archive/restore it. Failed enrichment is retryable without losing the capture.
 
 The full app also offers productive recall, cloze, listening and optional typing practice. These exercises are deliberately unscored; only the formal review flow updates the server FSRS schedule. Frontend orchestration remains framework-free but is split by responsibility: `lib/study-session.js` owns the persisted study-session state machine, `lib/app-secondary-views.js` owns Progress/Settings rendering and form behavior, and the service-worker/app entry files stay focused on browser event routing and primary navigation/detail orchestration.
 

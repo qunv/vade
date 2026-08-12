@@ -3,7 +3,7 @@
 CAUTION: Do not modify this file unless you know what you are doing.
  Unexpected results may occur if the code is changed deliberately.
 -->
-<dbmodel pgmodeler-ver="1.2.3" use-changelog="false" max-obj-count="42"
+<dbmodel pgmodeler-ver="1.2.3" use-changelog="false" max-obj-count="48"
 	 gen-disabled-objs-code="false" show-sys-schemas-rects="true"
 	 last-position="0,0" last-zoom="1"
 	 default-schema="vocab"
@@ -790,7 +790,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
-<table name="vocabulary_sources" layers="0" collapse-mode="2" max-obj-count="19" z-value="0">
+<table name="vocabulary_sources" layers="0" collapse-mode="2" max-obj-count="20" z-value="0">
 	<schema name="vocab"/>
 	<position x="588.594" y="200"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
@@ -842,6 +842,10 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<column name="created_at" not-null="true" default-value="now()">
 		<type name="timestamp with time zone" length="0" with-timezone="true"/>
 	</column>
+	<column name="study_card_id">
+		<type name="uuid" length="0"/>
+		<comment> <![CDATA[Scored recall card returned for this idempotent capture event; preserves replay identity when the learner later changes selected senses]]> </comment>
+	</column>
 	<constraint name="vocabulary_sources_captured_text_not_blank" type="ck-constr" table="vocab.vocabulary_sources">
 			<expression> <![CDATA[(length(TRIM(BOTH FROM captured_text)) > 0)]]> </expression>
 	</constraint>
@@ -875,7 +879,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
-<table name="study_cards" layers="0" collapse-mode="2" max-obj-count="9" z-value="0">
+<table name="study_cards" layers="0" collapse-mode="2" max-obj-count="10" z-value="0">
 	<schema name="vocab"/>
 	<position x="663.594" y="200"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
@@ -902,11 +906,12 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<column name="updated_at" not-null="true" default-value="now()">
 		<type name="timestamp with time zone" length="0" with-timezone="true"/>
 	</column>
+	<column name="vocabulary_meaning_id">
+		<type name="uuid" length="0"/>
+		<comment> <![CDATA[Canonical sense learned by this scored card; NULL is a temporary/legacy state while lexical enrichment has not produced a sense yet]]> </comment>
+	</column>
 	<constraint name="study_cards_pkey" type="pk-constr" table="vocab.study_cards">
 		<columns names="id" ref-type="src-columns"/>
-	</constraint>
-	<constraint name="study_cards_identity_uq" type="uq-constr" table="vocab.study_cards">
-		<columns names="user_vocabulary_id,card_type" ref-type="src-columns"/>
 	</constraint>
 	<constraint name="study_cards_owner_uq" type="uq-constr" table="vocab.study_cards">
 		<columns names="id,user_id" ref-type="src-columns"/>
@@ -1674,6 +1679,135 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
+<table name="vocabulary_lexical_relations" layers="0" collapse-mode="2" max-obj-count="13" z-value="0">
+	<schema name="vocab"/>
+	<comment> <![CDATA[Canonical lexical relationships scoped to one vocabulary sense; synonym/antonym semantics must not leak across unrelated senses of the same surface word]]> </comment>
+	<position x="667" y="350"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="source_meaning_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="relation_type" not-null="true">
+		<type name="character varying" length="24"/>
+	</column>
+	<column name="target_text" not-null="true">
+		<type name="text" length="0"/>
+	</column>
+	<column name="normalized_target_text" not-null="true">
+		<type name="text" length="0"/>
+	</column>
+	<column name="target_vocabulary_item_id">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="position" not-null="true">
+		<type name="integer" length="0"/>
+	</column>
+	<column name="source_name">
+		<type name="character varying" length="100"/>
+	</column>
+	<column name="metadata" not-null="true" default-value="'{}'">
+		<type name="jsonb" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="updated_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="vocabulary_lexical_relations_type_check" type="ck-constr" table="vocab.vocabulary_lexical_relations">
+			<expression> <![CDATA[((relation_type)::text = ANY ((ARRAY['SYNONYM'::character varying, 'ANTONYM'::character varying, 'RELATED'::character varying])::text[]))]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_lexical_relations_target_not_blank" type="ck-constr" table="vocab.vocabulary_lexical_relations">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM target_text)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_lexical_relations_normalized_not_blank" type="ck-constr" table="vocab.vocabulary_lexical_relations">
+			<expression> <![CDATA[(length(TRIM(BOTH FROM normalized_target_text)) > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_lexical_relations_position_positive" type="ck-constr" table="vocab.vocabulary_lexical_relations">
+			<expression> <![CDATA[("position" > 0)]]> </expression>
+	</constraint>
+	<constraint name="vocabulary_lexical_relations_pkey" type="pk-constr" table="vocab.vocabulary_lexical_relations">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="vocabulary_lexical_relations_identity_uq" type="uq-constr" table="vocab.vocabulary_lexical_relations">
+		<columns names="source_meaning_id,relation_type,normalized_target_text" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="study_cards_sense_identity_uq" table="vocab.study_cards"
+	 concurrent="false" unique="true" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_vocabulary_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="vocabulary_meaning_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="card_type"/>
+		</idxelement>
+	<predicate> <![CDATA[vocabulary_meaning_id IS NOT NULL]]> </predicate>
+</index>
+<index name="study_cards_unbound_identity_uq" table="vocab.study_cards"
+	 concurrent="false" unique="true" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_vocabulary_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="card_type"/>
+		</idxelement>
+	<predicate> <![CDATA[vocabulary_meaning_id IS NULL]]> </predicate>
+</index>
+<index name="study_cards_sense_enabled_idx" table="vocab.study_cards"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="user_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="user_vocabulary_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="vocabulary_meaning_id"/>
+		</idxelement>
+	<predicate> <![CDATA[enabled = true]]> </predicate>
+</index>
+<index name="vocabulary_sources_study_card_idx" table="vocab.vocabulary_sources"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="study_card_id"/>
+		</idxelement>
+	<predicate> <![CDATA[study_card_id IS NOT NULL]]> </predicate>
+</index>
+<index name="vocabulary_lexical_relations_source_idx" table="vocab.vocabulary_lexical_relations"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="source_meaning_id"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="relation_type"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="position"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="id"/>
+		</idxelement>
+</index>
+<index name="vocabulary_lexical_relations_target_item_idx" table="vocab.vocabulary_lexical_relations"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="target_vocabulary_item_id"/>
+		</idxelement>
+	<predicate> <![CDATA[target_vocabulary_item_id IS NOT NULL]]> </predicate>
+</index>
+
 <extension name="pg_trgm" cur-version="1.6">
 	<schema name="public"/>
 	<comment> <![CDATA[text similarity measurement and index searching based on trigrams]]> </comment>
@@ -1951,6 +2085,27 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<columns names="id" ref-type="dst-columns"/>
 </constraint>
 
+<constraint name="vocabulary_sources_study_card_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="SET NULL" ref-table="vocab.study_cards" table="vocab.vocabulary_sources">
+	<columns names="study_card_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+<constraint name="study_cards_vocabulary_meaning_fk" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="NO ACTION" ref-table="vocab.vocabulary_meanings" table="vocab.study_cards">
+	<columns names="vocabulary_meaning_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+<constraint name="vocabulary_lexical_relations_source_meaning_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="vocab.vocabulary_meanings" table="vocab.vocabulary_lexical_relations">
+	<columns names="source_meaning_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+<constraint name="vocabulary_lexical_relations_target_vocabulary_item_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="SET NULL" ref-table="vocab.vocabulary_items" table="vocab.vocabulary_lexical_relations">
+	<columns names="target_vocabulary_item_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
 <relationship name="rel_sessions_users" type="relfk" layers="0"
 	 custom-color="#5552f5"
 	 src-table="auth.sessions"
@@ -2160,5 +2315,26 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	 src-table="vocab.user_vocabulary_tags"
 	 dst-table="vocab.tags" reference-fk="user_vocabulary_tags_tag_id_fkey"
 	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_vocabulary_sources_study_cards" type="relfk" layers="0"
+	 custom-color="#bf35f7"
+	 src-table="vocab.vocabulary_sources"
+	 dst-table="vocab.study_cards" reference-fk="vocabulary_sources_study_card_id_fkey"
+	 src-required="false" dst-required="false"/>
+<relationship name="rel_study_cards_vocabulary_meanings" type="relfk" layers="0"
+	 custom-color="#500787"
+	 src-table="vocab.study_cards"
+	 dst-table="vocab.vocabulary_meanings" reference-fk="study_cards_vocabulary_meaning_fk"
+	 src-required="false" dst-required="false"/>
+<relationship name="rel_vocabulary_lexical_relations_vocabulary_meanings" type="relfk" layers="0"
+	 custom-color="#016873"
+	 src-table="vocab.vocabulary_lexical_relations"
+	 dst-table="vocab.vocabulary_meanings" reference-fk="vocabulary_lexical_relations_source_meaning_id_fkey"
+	 src-required="false" dst-required="true"/>
+<relationship name="rel_vocabulary_lexical_relations_vocabulary_items" type="relfk" layers="0"
+	 custom-color="#f332c6"
+	 src-table="vocab.vocabulary_lexical_relations"
+	 dst-table="vocab.vocabulary_items" reference-fk="vocabulary_lexical_relations_target_vocabulary_item_id_fkey"
+	 src-required="false" dst-required="false"/>
 
 </dbmodel>
