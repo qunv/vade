@@ -89,6 +89,34 @@ func TestProviderReturnsMultipleCanonicalSensesAndSourceEvidence(t *testing.T) {
 	}
 }
 
+func TestProviderNormalizesTranslationMarkupArtifacts(t *testing.T) {
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		translated := "**&#10;ở trên"
+		if r.URL.Query().Get("q") == "ampersand" {
+			translated = "rock &amp; roll"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + translated + `"}}`))
+	}))
+	defer translator.Close()
+
+	provider := NewProviderWithClient(http.DefaultClient, "http://127.0.0.1:1", translator.URL)
+	translated, err := provider.translate(context.Background(), "above")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if translated != "ở trên" {
+		t.Fatalf("translated=%q, want %q", translated, "ở trên")
+	}
+	translated, err = provider.translate(context.Background(), "ampersand")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if translated != "rock & roll" {
+		t.Fatalf("translated=%q, want %q", translated, "rock & roll")
+	}
+}
+
 func TestProviderCachesSuccessfulExternalLookups(t *testing.T) {
 	var dictionaryCalls, translationCalls atomic.Int64
 	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

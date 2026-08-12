@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -331,6 +332,25 @@ func normalizedSynonyms(groups ...[]string) []string {
 	return out
 }
 
+func normalizeTranslationText(value string) string {
+	value = strings.TrimSpace(value)
+	for i := 0; i < 2; i++ {
+		decoded := html.UnescapeString(value)
+		if decoded == value {
+			break
+		}
+		value = decoded
+	}
+	value = strings.Join(strings.Fields(value), " ")
+	if strings.HasPrefix(value, "**") && strings.HasSuffix(value, "**") && len(value) > 4 {
+		value = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(value, "**"), "**"))
+	} else {
+		value = strings.TrimSpace(strings.TrimPrefix(value, "** "))
+		value = strings.TrimSpace(strings.TrimSuffix(value, " **"))
+	}
+	return value
+}
+
 func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 	cacheKey := strings.TrimSpace(text)
 	if cached, ok := p.getTranslation(cacheKey); ok {
@@ -369,7 +389,7 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil {
 		return "", fmt.Errorf("%w: invalid translation response", enrich.ErrUnavailable)
 	}
-	translated := strings.TrimSpace(payload.ResponseData.TranslatedText)
+	translated := normalizeTranslationText(payload.ResponseData.TranslatedText)
 	if translated == "" {
 		return "", fmt.Errorf("%w: empty translation", enrich.ErrUnavailable)
 	}
