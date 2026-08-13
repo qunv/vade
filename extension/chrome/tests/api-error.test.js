@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ApiError, localizeAPIError } from "../lib/api.js";
+import { initializeI18n } from "../lib/i18n.js";
+
+test("API error_code maps to localized copy while preserving server detail separately", async () => {
+  await initializeI18n({ preference: "vi", browserLocales: [], root: null });
+  const localized = localizeAPIError({
+    error_code: "VOCAB_LIBRARY_CONFLICT",
+    message: "VOCAB_LIBRARY_CONFLICT",
+    meta: { code: 409, message: "VOCAB_LIBRARY_CONFLICT", error_code: "VOCAB_LIBRARY_CONFLICT" }
+  }, 409);
+  assert.equal(localized.code, "VOCAB_LIBRARY_CONFLICT");
+  assert.equal(localized.message, "Từ này đã thay đổi ở nơi khác. Hãy tải lại phiên bản mới nhất.");
+  assert.equal(localized.serverMessage, "VOCAB_LIBRARY_CONFLICT");
+
+  const unknown = localizeAPIError({ error_code: "PROVIDER_PRIVATE_DETAIL", message: "upstream diagnostic text" }, 400);
+  assert.equal(unknown.message, "Đã xảy ra lỗi. Hãy thử lại.");
+  assert.equal(unknown.serverMessage, "upstream diagnostic text");
+  assert.doesNotMatch(unknown.message, /upstream diagnostic/i);
+  await initializeI18n({ preference: "en", browserLocales: [], root: null });
+});
+
+test("ApiError carries machine code and server message without requiring them in visible copy", () => {
+  const error = new ApiError("Friendly", { status: 409, retriable: false, code: "VOCAB_LIBRARY_CONFLICT", serverMessage: "diagnostic" });
+  assert.equal(error.message, "Friendly");
+  assert.equal(error.code, "VOCAB_LIBRARY_CONFLICT");
+  assert.equal(error.serverMessage, "diagnostic");
+  assert.equal(error.status, 409);
+  assert.equal(error.retriable, false);
+});

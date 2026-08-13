@@ -1,14 +1,46 @@
 import { STORAGE } from "./constants.js";
 import { loadSettings } from "./settings.js";
+import { getI18n } from "./i18n.js";
+
+const t = (key) => getI18n().t(key);
+const API_ERROR_KEYS = Object.freeze({
+  AUTH_INVALID_SIGNUP: "errors.authInvalidSignup",
+  AUTH_EMAIL_EXISTS: "errors.authEmailExists",
+  AUTH_INVALID_SIGNIN: "errors.authInvalidSignin",
+  AUTH_INVALID_CREDENTIALS: "errors.authInvalidCredentials",
+  AUTH_INVALID_REFRESH: "errors.authUnauthorized",
+  AUTH_UNAUTHORIZED: "errors.authUnauthorized",
+  RATE_LIMIT_EXCEEDED: "errors.rateLimited",
+  SSO_PROVIDER_UNAVAILABLE: "errors.ssoProviderUnavailable",
+  SSO_INVALID_REDIRECT: "errors.ssoInvalid",
+  SSO_START_FAILED: "errors.ssoInvalid",
+  SSO_ATTEMPT_INVALID: "errors.ssoInvalid",
+  SSO_EXCHANGE_INVALID: "errors.ssoInvalid",
+  SSO_EXCHANGE_EXPIRED: "errors.ssoInvalid",
+  VOCAB_INVALID_CAPTURE: "errors.vocabInvalidCapture",
+  VOCAB_UNSUPPORTED_LANGUAGE: "errors.vocabUnsupportedLanguage",
+  VOCAB_INVALID_REVIEW: "errors.vocabInvalidReview",
+  VOCAB_REVIEW_NOT_FOUND: "errors.vocabReviewNotFound",
+  VOCAB_NOT_FOUND: "errors.vocabNotFound",
+  VOCAB_SCHEDULE_CONFLICT: "errors.vocabScheduleConflict",
+  VOCAB_INVALID_LIBRARY_REQUEST: "errors.vocabInvalidLibrary",
+  VOCAB_LIBRARY_CONFLICT: "errors.vocabLibraryConflict",
+  VOCAB_INVALID_LEARNING_PREFERENCES: "errors.vocabInvalidLearning",
+  VOCAB_INVALID_REMINDER_PREFERENCES: "errors.vocabInvalidReminder",
+  VOCAB_INVALID_LEXICAL_REQUEST: "errors.vocabInvalidLexical",
+  VOCAB_SENSE_PREVIEW_UNAVAILABLE: "errors.vocabSensePreviewUnavailable"
+});
 
 let refreshPromise = null;
 
 export class ApiError extends Error {
-  constructor(message, { status = 0, retriable = true } = {}) {
+  constructor(message, { status = 0, retriable = true, code = "", serverMessage = "" } = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.retriable = retriable;
+    this.code = code;
+    this.serverMessage = serverMessage;
   }
 }
 
@@ -33,10 +65,10 @@ export async function getSSOProviders({ fetchImpl = fetch } = {}) {
 export async function signInWithSSO(provider, { fetchImpl = fetch, identity = chrome.identity } = {}) {
   provider = String(provider || "").trim().toLowerCase();
   if (!["google", "apple"].includes(provider)) {
-    throw new ApiError("Unsupported SSO provider", { retriable: false });
+    throw new ApiError(t("errors.ssoUnsupportedProvider"), { retriable: false, code: "CLIENT_SSO_UNSUPPORTED_PROVIDER" });
   }
   if (!identity?.getRedirectURL || !identity?.launchWebAuthFlow) {
-    throw new ApiError("Browser SSO is unavailable", { retriable: false });
+    throw new ApiError(t("errors.ssoBrowserUnavailable"), { retriable: false, code: "CLIENT_SSO_BROWSER_UNAVAILABLE" });
   }
   const settings = await loadSettings();
   const redirectURI = identity.getRedirectURL("vade-sso");
@@ -47,13 +79,13 @@ export async function signInWithSSO(provider, { fetchImpl = fetch, identity = ch
   }, fetchImpl);
   const start = unwrapResponse(startPayload);
   if (!start?.authorization_url) {
-    throw new ApiError("SSO response did not contain an authorization URL", { retriable: false });
+    throw new ApiError(t("errors.ssoMissingAuthorizationUrl"), { retriable: false, code: "CLIENT_SSO_INVALID_RESPONSE" });
   }
   let finalURL;
   try {
     finalURL = await identity.launchWebAuthFlow({ url: start.authorization_url, interactive: true });
   } catch (error) {
-    throw new ApiError(error?.message || "SSO was cancelled", { retriable: false });
+    throw new ApiError(t("errors.ssoCancelled"), { retriable: false, code: "CLIENT_SSO_CANCELLED", serverMessage: error?.message || "" });
   }
   const code = parseSSORedirect(finalURL, redirectURI);
   const installationKey = await ensureInstallationKey();
@@ -71,26 +103,26 @@ export function parseSSORedirect(finalURL, expectedRedirectURI) {
     actual = new URL(finalURL);
     expected = new URL(expectedRedirectURI);
   } catch {
-    throw new ApiError("Invalid SSO redirect", { retriable: false });
+    throw new ApiError(t("errors.ssoInvalidRedirect"), { retriable: false, code: "CLIENT_SSO_INVALID_REDIRECT" });
   }
   if (actual.origin !== expected.origin || actual.pathname !== expected.pathname) {
-    throw new ApiError("Unexpected SSO redirect", { retriable: false });
+    throw new ApiError(t("errors.ssoUnexpectedRedirect"), { retriable: false, code: "CLIENT_SSO_UNEXPECTED_REDIRECT" });
   }
   const providerError = actual.searchParams.get("error");
   if (providerError) {
-    const friendly = providerError === "authorization_cancelled" ? "SSO was cancelled" : "Could not sign in with this provider";
-    throw new ApiError(friendly, { retriable: false });
+    const key = providerError === "authorization_cancelled" ? "errors.ssoCancelled" : "errors.ssoProviderFailed";
+    throw new ApiError(t(key), { retriable: false, code: `CLIENT_SSO_${providerError.toUpperCase()}` });
   }
   const code = actual.searchParams.get("code");
   if (!code || code.length > 1024) {
-    throw new ApiError("SSO redirect did not contain a valid code", { retriable: false });
+    throw new ApiError(t("errors.ssoInvalidCode"), { retriable: false, code: "CLIENT_SSO_INVALID_CODE" });
   }
   return code;
 }
 
 async function persistAuthPayload(data) {
   if (!data?.access_token || !data?.refresh_token) {
-    throw new ApiError("Sign-in response did not contain tokens", { retriable: false });
+    throw new ApiError(t("errors.authMissingTokens"), { retriable: false, code: "CLIENT_AUTH_INVALID_RESPONSE" });
   }
   await chrome.storage.session.set({
     [STORAGE.AUTH_ACCESS]: data.access_token,
@@ -127,7 +159,7 @@ export async function apiFetch(path, options = {}, { fetchImpl = fetch, retryAut
   const session = await chrome.storage.session.get(STORAGE.AUTH_ACCESS);
   const accessToken = session[STORAGE.AUTH_ACCESS];
   if (!accessToken) {
-    throw new ApiError("Sign in to sync vocabulary", { status: 401, retriable: true });
+    throw new ApiError(t("errors.signInRequired"), { status: 401, retriable: true, code: "CLIENT_AUTH_REQUIRED" });
   }
   const headers = new Headers(options.headers || {});
   headers.set("Authorization", `Bearer ${accessToken}`);
@@ -140,14 +172,13 @@ export async function apiFetch(path, options = {}, { fetchImpl = fetch, retryAut
     }
     if (!response.ok) {
       const body = await safeJSON(response);
-      const message = extractErrorMessage(body) || `API request failed (${response.status})`;
-      throw new ApiError(message, { status: response.status, retriable: isRetriableStatus(response.status) });
+      throw apiErrorFromResponse(body, response.status);
     }
     if (response.status === 204) return null;
     return unwrapResponse(await safeJSON(response));
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError("Network error while contacting Vade", { retriable: true });
+    throw new ApiError(t("errors.network"), { retriable: true, code: "CLIENT_NETWORK_ERROR" });
   }
 }
 
@@ -319,14 +350,11 @@ async function requestJSON(url, options, fetchImpl) {
   try {
     response = await fetchImpl(url, options);
   } catch {
-    throw new ApiError("Network error while contacting Vade", { retriable: true });
+    throw new ApiError(t("errors.network"), { retriable: true, code: "CLIENT_NETWORK_ERROR" });
   }
   const body = await safeJSON(response);
   if (!response.ok) {
-    throw new ApiError(extractErrorMessage(body) || `API request failed (${response.status})`, {
-      status: response.status,
-      retriable: isRetriableStatus(response.status)
-    });
+    throw apiErrorFromResponse(body, response.status);
   }
   return body;
 }
@@ -344,11 +372,33 @@ export function unwrapResponse(payload) {
   return payload;
 }
 
+export function localizeAPIError(payload, status = 0) {
+  const code = extractErrorCode(payload) || (status ? `HTTP_${status}` : "UNKNOWN_ERROR");
+  const serverMessage = extractErrorMessage(payload);
+  const key = API_ERROR_KEYS[code] || (status >= 500 ? "errors.serverUnavailable" : status === 401 ? "errors.authUnauthorized" : status === 429 ? "errors.rateLimited" : "errors.generic");
+  return { code, message: t(key), serverMessage };
+}
+
+function apiErrorFromResponse(payload, status) {
+  const localized = localizeAPIError(payload, status);
+  return new ApiError(localized.message, {
+    status,
+    retriable: isRetriableStatus(status),
+    code: localized.code,
+    serverMessage: localized.serverMessage
+  });
+}
+
 function isRetriableStatus(status) {
   return status === 401 || status === 408 || status === 429 || status >= 500;
 }
 
+function extractErrorCode(payload) {
+  if (!payload || typeof payload !== "object") return "";
+  return String(payload.error_code || payload.meta?.error_code || "").trim();
+}
+
 function extractErrorMessage(payload) {
   if (!payload || typeof payload !== "object") return "";
-  return payload.message || payload.error || payload.code || payload.data?.message || "";
+  return payload.message || payload.error || payload.data?.message || "";
 }

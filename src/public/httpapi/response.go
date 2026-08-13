@@ -1,10 +1,16 @@
 package httpapi
 
-import "github.com/gin-gonic/gin"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
 
 type responseMeta struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code      int    `json:"code"`
+	Message   string `json:"message"`
+	ErrorCode string `json:"error_code,omitempty"`
 }
 
 func writeOK(c *gin.Context, data any) {
@@ -12,9 +18,48 @@ func writeOK(c *gin.Context, data any) {
 }
 
 func writeError(c *gin.Context, status int, message string) {
-	c.JSON(status, gin.H{"meta": responseMeta{Code: status, Message: message}, "message": message})
+	code := stableErrorCode(status, message)
+	c.JSON(status, gin.H{"meta": responseMeta{Code: status, Message: message, ErrorCode: code}, "message": message, "error_code": code})
 }
 
 func writeErrorWithData(c *gin.Context, status int, message string, data any) {
-	c.JSON(status, gin.H{"meta": responseMeta{Code: status, Message: message}, "message": message, "data": data})
+	code := stableErrorCode(status, message)
+	c.JSON(status, gin.H{"meta": responseMeta{Code: status, Message: message, ErrorCode: code}, "message": message, "error_code": code, "data": data})
+}
+
+func stableErrorCode(status int, message string) string {
+	message = strings.TrimSpace(message)
+	if strings.HasPrefix(message, "VOCAB_") {
+		return message
+	}
+	if code, ok := map[string]string{
+		"Invalid signup request":          "AUTH_INVALID_SIGNUP",
+		"Email already exists":            "AUTH_EMAIL_EXISTS",
+		"Could not create account":        "AUTH_CREATE_ACCOUNT_FAILED",
+		"Invalid sign-in request":         "AUTH_INVALID_SIGNIN",
+		"Invalid email or password":       "AUTH_INVALID_CREDENTIALS",
+		"Could not create session":        "AUTH_SESSION_FAILED",
+		"Invalid refresh token":           "AUTH_INVALID_REFRESH",
+		"Could not revoke sessions":       "AUTH_REVOKE_SESSIONS_FAILED",
+		"Could not list sessions":         "AUTH_LIST_SESSIONS_FAILED",
+		"Invalid session":                 "AUTH_INVALID_SESSION",
+		"Could not revoke session":        "AUTH_REVOKE_SESSION_FAILED",
+		"Session not found":               "AUTH_SESSION_NOT_FOUND",
+		"Unauthorized":                    "AUTH_UNAUTHORIZED",
+		"Rate limit exceeded":             "RATE_LIMIT_EXCEEDED",
+		"SSO provider is not available":   "SSO_PROVIDER_UNAVAILABLE",
+		"Invalid SSO redirect":            "SSO_INVALID_REDIRECT",
+		"Could not start SSO":             "SSO_START_FAILED",
+		"Invalid or expired SSO attempt":  "SSO_ATTEMPT_INVALID",
+		"Invalid SSO exchange":            "SSO_EXCHANGE_INVALID",
+		"Invalid or expired SSO exchange": "SSO_EXCHANGE_EXPIRED",
+		"Origin not allowed":              "HTTP_ORIGIN_NOT_ALLOWED",
+		"Invalid limit":                   "HTTP_INVALID_LIMIT",
+		"Internal error":                  "INTERNAL_ERROR",
+		"Datasource unavailable":          "SERVICE_DATASOURCE_UNAVAILABLE",
+		"Database migrations unavailable": "SERVICE_MIGRATIONS_UNAVAILABLE",
+	}[message]; ok {
+		return code
+	}
+	return fmt.Sprintf("HTTP_%d", status)
 }
