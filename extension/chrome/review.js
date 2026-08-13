@@ -1,6 +1,8 @@
 import { buildReviewPresentation, formatNextReviewFeedback, formatReviewInterval, reviewEmptyMessage } from "./lib/review.js";
 import { initializeTheme } from "./lib/theme.js";
+import { createI18n } from "./lib/i18n.js";
 
+createI18n();
 await initializeTheme();
 
 const $ = (id) => document.getElementById(id);

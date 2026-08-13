@@ -1,11 +1,13 @@
 import { detailRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
 import { initializeTheme } from "./lib/theme.js";
+import { createI18n } from "./lib/i18n.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
 import { formatDueRelative, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
 
+createI18n();
 await initializeTheme();
 
 const view = document.getElementById("view");

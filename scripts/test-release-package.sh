@@ -50,6 +50,9 @@ manifest="$TMP_DIR/chrome/manifest.json"
 for runtime_asset in design-system.css theme-init.js icons.svg brand-mark.svg; do
   [[ -f "$TMP_DIR/chrome/$runtime_asset" ]] || { echo "missing Chrome runtime asset: $runtime_asset" >&2; exit 1; }
 done
+for locale_asset in en.js vi.js; do
+  [[ -f "$TMP_DIR/chrome/locales/$locale_asset" ]] || { echo "missing Chrome runtime locale: $locale_asset" >&2; exit 1; }
+done
 grep -q 'apiBaseUrl: "https://api.vade.example.test"' "$TMP_DIR/chrome/lib/constants.js"
 for forbidden in tests node_modules package.json package-lock.json README.md .runtime; do
   if find "$TMP_DIR/chrome" \( -path "*/$forbidden" -o -path "*/$forbidden/*" \) | grep -q .; then
