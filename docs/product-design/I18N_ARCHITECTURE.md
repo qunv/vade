@@ -11,7 +11,7 @@ Initial runtime locales:
 - `en` — English (fallback/default catalog)
 - `vi` — Tiếng Việt
 
-The browser setting will later expose `system`, `en`, and `vi`. `system` resolves from the browser/OS language and falls back to `en` when unsupported.
+The browser setting exposes `system`, `en`, and `vi`. `system` resolves from the browser/OS language and falls back to `en` when unsupported.
 
 ## Language concepts must stay separate
 
@@ -67,7 +67,7 @@ All user-visible product copy is in scope, including accessibility text.
 - `extension/chrome/service-worker.js`
   - context-menu text, background-generated user errors and notification routing copy
 - `extension/chrome/manifest.json`
-  - extension metadata will use Chrome `_locales`; runtime UI locale remains independent
+  - extension metadata uses Chrome `_locales`; runtime UI locale remains independent
 
 ### Shared helpers
 
@@ -166,12 +166,13 @@ Vietnamese normally resolves to `other`, but catalogs still use the same plural 
 
 Client code must not translate arbitrary backend/provider messages by comparing English text.
 
-Target contract:
+Implemented contract:
 
 - backend retains HTTP status and current `message` for backward compatibility
-- backend adds a stable machine-readable error key/code for known domain errors
-- extension maps that stable key to `errors.*`
-- unknown/provider errors use a localized generic fallback while diagnostic detail remains non-localized/log-only where appropriate
+- backend returns a stable machine-readable `error_code` for known domain errors and a bounded HTTP-status fallback for unmapped errors
+- extension maps known codes to `errors.*`
+- `ApiError` keeps diagnostic `serverMessage` separately from the localized user-visible `message`
+- unknown/provider errors use a localized generic fallback rather than exposing arbitrary diagnostic text in the UI
 
 ## Testing contract
 
@@ -187,6 +188,27 @@ Localization work must preserve the existing behavior gates and add:
 - a static gate that catches missing translation keys and newly introduced obvious user-facing literals in localized surfaces
 
 Behavioral tests should prefer semantic selectors/state over literal English text unless the test explicitly verifies translation output for a fixed locale.
+
+The permanent gate is `make test-i18n` / `scripts/test-chrome-i18n.mjs`. It checks runtime-catalog key and placeholder parity, production key references, Chrome metadata parity/references, static HTML localization attributes, and obvious direct user-facing literals. `make test`, release packaging and the real-Chrome runtime gate include localization coverage; the runtime gate switches `en → vi → en` and verifies that learning/meaning language settings do not change.
+
+## Adding a locale
+
+Adding another interface locale should be additive; it must not require changes to vocabulary models, FSRS scheduling, database language rows, or learning preferences.
+
+1. Add `extension/chrome/locales/<locale>.js` with the **same runtime key set and placeholder names** as the English catalog. English remains the canonical fallback.
+2. Add the locale import and entry to `CATALOGS` in `extension/chrome/lib/i18n.js`; this is also what makes `normalizeLocalePreference()` and System locale resolution recognize it.
+3. Set the catalog's `code` and `dir`. Use `dir: "rtl"` for an RTL language; `applyDocumentLocale()` already applies both `<html lang>` and `dir`, so primary layouts must use logical CSS where direction matters.
+4. Add the locale to the App language selector in `lib/app-secondary-views.js`, including a localized language label. Do not infer learning/source or meaning/target language from this selection.
+5. Add `extension/chrome/_locales/<locale>/messages.json` for Chrome-controlled extension name/description/action metadata. Keep the proper brand name **Vade** untranslated.
+6. Translate UI labels, help, accessibility copy, generic notifications and stable client/API errors. Do **not** translate captured vocabulary, canonical/user meanings, examples, context, notes, tags, synonyms, IPA/phonetic data, IDs, storage keys, API paths, enums or provider diagnostics.
+7. Preserve named placeholders exactly. Use plural catalog variants and `Intl.PluralRules` rather than language-specific `count === 1` branches.
+8. Prefer `getI18n().formatDate/formatWeekday/formatNumber` for presentation. Continue to use the authoritative server timezone and `due_at`; locale changes formatting, never the schedule.
+9. Extend runtime tests for the new locale when it introduces new plural categories, writing direction or formatter behavior.
+10. Run `make test-i18n`, `make test`, `make test-release-package`, `make test-release-runtime` and `make test-release-resilience` before release.
+
+### RTL readiness
+
+The runtime contract already carries a locale direction and sets document `dir`. New RTL work should preserve semantic DOM order, use CSS logical properties (`margin-inline`, `padding-inline`, `inset-inline`, logical borders) where directional spacing is introduced, and avoid mirroring vocabulary data or phonetic/transcription content unless that content's own language requires it. Smart Capture receives the resolved copy/locale from the service worker, so it should use the same direction metadata rather than maintaining an independent RTL switch.
 
 ## Migration order
 

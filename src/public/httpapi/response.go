@@ -32,6 +32,7 @@ func stableErrorCode(status int, message string) string {
 	if strings.HasPrefix(message, "VOCAB_") {
 		return message
 	}
+	// #nosec G101 -- these are public API error messages mapped to machine codes; no credentials or secrets are stored here.
 	if code, ok := map[string]string{
 		"Invalid signup request":          "AUTH_INVALID_SIGNUP",
 		"Email already exists":            "AUTH_EMAIL_EXISTS",

@@ -1,6 +1,8 @@
-# vade
+# Vade
 
-vade is a standalone English-to-Vietnamese vocabulary learning application. It captures words and source context from the web, enriches them with Vietnamese meanings and pronunciation, keeps newly saved words in a pressure-free Inbox, and uses server-authoritative FSRS-6 scheduling once the learner starts studying them. The first client is a Chrome extension backed by a Go API and PostgreSQL.
+Vade is a standalone English-to-Vietnamese vocabulary learning application. It captures words and source context from the web, enriches them with Vietnamese meanings and pronunciation, keeps newly saved words in a pressure-free Inbox, and uses server-authoritative FSRS-6 scheduling once the learner starts studying them. The first client is a Chrome extension backed by a Go API and PostgreSQL.
+
+The Chrome client has a user-selectable multilingual interface with **System / English / Tiếng Việt**. UI language is independent from the language being learned, the meaning/translation language, pronunciation locale, review timezone and FSRS scheduling. Changing the interface language only changes presentation; it never rewrites vocabulary content or learning data.
 
 ## Local development
 
@@ -46,7 +48,7 @@ Important behavior:
 - Lexical enrichment is persisted and retryable. EN->VI currently uses a replaceable backend provider adapter; capture remains durable if enrichment is unavailable.
 - Canonical meanings, examples, part of speech and pronunciation are distinct from the learner's personal meaning, note and tags.
 - Study sessions are finite, teach New cards before recall, show server-generated Again/Hard/Good/Easy interval previews, and finish with a summary.
-- Adaptive scored cards are optional: after `RECALL_MEANING` becomes stable, vade can unlock `RECALL_TERM` and then `CLOZE`. Each unlocked card starts as New with its own FSRS schedule/version, consumes the daily new-card quota, and cannot create a reminder before explicit study.
+- Adaptive scored cards are optional: after `RECALL_MEANING` becomes stable, Vade can unlock `RECALL_TERM` and then `CLOZE`. Each unlocked card starts as New with its own FSRS schedule/version, consumes the daily new-card quota, and cannot create a reminder before explicit study.
 - Productive recall, cloze, listening and optional typing also remain available as separate **unscored practice** modes; those practice actions never silently mutate FSRS state.
 - Capture and review writes keep their offline outboxes, idempotency keys and multi-device optimistic conflict handling.
 
@@ -63,9 +65,12 @@ The intended direction remains `core <- adapter <- public`. `scripts/test-go-bou
 ## Tests
 
 ```bash
+make test-i18n
 make test
 make test-release-runtime
 ```
+
+`make test-i18n` enforces English/Vietnamese runtime-catalog parity, placeholder parity, referenced translation keys, Chrome `_locales` metadata parity and obvious untranslated literals. The real-Chrome runtime gate also switches the live UI to Vietnamese and back to English while asserting that `sourceLanguage=en` and `translationLanguage=vi` remain unchanged.
 
 The release runtime gate builds the Go module, boots disposable PostgreSQL, exercises auth, capture, enrichment-ready data contracts, New/Study behavior, Library edits/conflicts, review previews, Progress and preferences, then loads the real unpacked Chrome extension and verifies the end-to-end flow.
 

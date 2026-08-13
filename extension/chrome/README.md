@@ -1,18 +1,18 @@
-# vade Chrome extension
+# Vade Chrome extension
 
-Manifest V3 capture and learning client for the vade API.
+Manifest V3 capture and learning client for the Vade API.
 
 ## Development
 
 1. Run the backend and apply the vocabulary migration.
 2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/chrome`.
-3. Open the extension popup, configure the API URL and language pair, then sign in with an existing vade account.
-4. Save vocabulary manually in the popup, use **Save … to vade** from the context menu, or opt into **Smart Capture** to show a lightweight bubble after highlighting text.
+3. Open the extension popup, configure the API URL and language pair, then sign in with an existing Vade account.
+4. Save vocabulary manually in the popup, use **Save … to Vade** from the context menu, or opt into **Smart Capture** to show a lightweight bubble after highlighting text.
 5. Choose **Open learning app** in the popup to use Home, server-backed Library search/filtering with cursor-based **Load more**, Word Detail, Review, Progress and Settings.
 
 For an unpacked development build, the default API URL is `http://localhost:18081`. Arbitrary insecure HTTP origins are rejected. HTTPS API origins are optional host permissions and are requested only when the user saves that origin in the popup.
 
-Production ZIPs are created by `scripts/build-release.py`: the requested HTTPS API URL becomes the default, its exact origin becomes the required host permission, localhost permissions are removed, and tests/npm metadata are excluded. The ZIP is reproducible and checked by `make test-release-package`.
+Production ZIPs are created by `scripts/build-release.py`: the requested HTTPS API URL becomes the default, its exact origin becomes the required host permission, localhost permissions are removed, runtime catalogs and Chrome `_locales` metadata are packaged, and tests/npm metadata are excluded. The ZIP is reproducible and checked by `make test-release-package`.
 
 ## Save, enrich, then learn
 
@@ -23,6 +23,14 @@ For EN -> VI, Word Detail can show canonical Vietnamese meanings, part of speech
 The full app also offers productive recall, cloze, listening and optional typing practice. These exercises are deliberately unscored; only the formal review flow updates the server FSRS schedule. Frontend orchestration remains framework-free but is split by responsibility: `lib/study-session.js` owns the persisted study-session state machine, `lib/app-secondary-views.js` owns Progress/Settings rendering and form behavior, and the service-worker/app entry files stay focused on browser event routing and primary navigation/detail orchestration.
 
 Appearance is shared across extension surfaces. **System** follows the operating-system color preference, while **Light** and **Dark** explicitly override it. The preference applies to the full app, popup, focused Study page and Smart Capture bubble without changing learning or scheduling behavior.
+
+## Interface language
+
+Vade currently ships English and Vietnamese interface catalogs. In **Settings → Theme & language → App language**, the learner can choose **System**, **English**, or **Tiếng Việt**. **System** follows the browser/OS language when Vade supports it and falls back to English otherwise. The selected UI locale applies consistently to the full app, popup, focused Study page, Smart Capture, context-menu capture, system notifications, user-facing client/API errors, dates, weekdays, number formatting, and Chrome extension metadata where Chrome controls the locale.
+
+Interface language is deliberately independent from vocabulary-learning settings. Changing `uiLocale` never changes the learning/source language (`sourceLanguage` / `preferred_source_language`), meaning/target language (`translationLanguage` / `preferred_target_language`), pronunciation locale, review timezone, `due_at`, FSRS schedule/version, or stored vocabulary content. Vade does not machine-translate captured words, canonical meanings, examples, contexts, notes, tags, synonyms, or phonetic data as part of UI localization.
+
+Runtime UI copy lives in `locales/en.js` and `locales/vi.js` and is resolved by `lib/i18n.js`. Chrome-controlled name/description/action metadata lives separately under `_locales/en/messages.json` and `_locales/vi/messages.json`; `chrome.i18n` is therefore not used as the sole runtime engine because the learner can choose a Vade UI locale independently of Chrome's own UI language. Smart Capture receives already-resolved copy from the service worker instead of maintaining a separate content-script catalog.
 
 Authentication tokens are stored only in `chrome.storage.session`; passwords are never persisted. Optional Google/Apple SSO uses Chrome's `identity` web-auth flow and exchanges only a short-lived one-time callback code for the same Vade session tokens; provider availability comes from `/v1/auth/sso/providers`. Refresh is serialized inside the extension so concurrent 401 responses cannot race a rotating refresh token. The API persists only a SHA-256 refresh-token hash, rotates refresh tokens on use, detects replay, and the extension best-effort revokes its server session before clearing local session auth. Capture retry entries are stored per idempotency key in `chrome.storage.local`, and storage access is restricted to trusted extension contexts where Chrome supports `setAccessLevel`.
 
@@ -45,10 +53,16 @@ The extension has `alarms` and `notifications` permissions but deliberately does
 
 ## Tests
 
-Run the Go/static checks:
+Run the dedicated localization gate (catalog parity, placeholders, referenced keys, Chrome metadata and obvious untranslated UI literals):
 
 ```bash
-make test-chrome-capture
+make test-i18n
+```
+
+Run the Go/static/extension checks:
+
+```bash
+make test
 ```
 
 Run the integrated public API + real Chrome happy path:
