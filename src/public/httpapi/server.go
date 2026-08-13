@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	authapp "vade.dev/core/auth/app"
+	authprovider "vade.dev/core/auth/provider"
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/enrich"
 	appconfig "vade.dev/public/config"
@@ -34,6 +35,7 @@ type apiServer struct {
 // Construction remains in cmd/api; HTTP-specific auth and routing stay private here.
 type Dependencies struct {
 	Auth            *authapp.Service
+	SSOProviders    map[string]authprovider.IdentityProvider
 	SQLDB           *sql.DB
 	Vocabulary      *vocabapp.VocabularyService
 	Lexical         *vocabapp.LexicalService
@@ -50,7 +52,7 @@ type Dependencies struct {
 func NewRouter(deps Dependencies, cfg appconfig.Config) (*gin.Engine, error) {
 	server := &apiServer{
 		db:              deps.SQLDB,
-		auth:            newAuthAPI(deps.Auth, cfg),
+		auth:            newAuthAPI(deps.Auth, cfg, deps.SSOProviders),
 		vocab:           deps.Vocabulary,
 		lexical:         deps.Lexical,
 		library:         deps.Library,

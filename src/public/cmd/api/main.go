@@ -15,11 +15,13 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	authlocal "vade.dev/adapter/auth/local"
+	authoidc "vade.dev/adapter/auth/oidc"
 	freeenrich "vade.dev/adapter/enrich/free"
 	pgauth "vade.dev/adapter/pg/auth"
 	pgvocab "vade.dev/adapter/pg/vocab"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	authapp "vade.dev/core/auth/app"
+	authprovider "vade.dev/core/auth/provider"
 	vocabapp "vade.dev/core/vocab/app"
 	appconfig "vade.dev/public/config"
 	"vade.dev/public/httpapi"
@@ -52,6 +54,21 @@ func main() {
 			RefreshTTL: time.Duration(cfg.App.Auth.RefreshTokenTTLMinutes) * time.Minute,
 		},
 	)
+	ssoProviders := make(map[string]authprovider.IdentityProvider, 2)
+	if cfg.GoogleSSOEnabled() {
+		g := cfg.App.Auth.SSO.Google
+		ssoProviders[authprovider.Google] = authoidc.NewGoogle(authoidc.GoogleConfig{
+			ClientID: g.ClientID, ClientSecret: g.ClientSecret, CallbackURL: g.CallbackURL,
+			AuthorizationURL: g.AuthorizationURL, TokenURL: g.TokenURL, JWKSURL: g.JWKSURL,
+		}, nil)
+	}
+	if cfg.AppleSSOEnabled() {
+		a := cfg.App.Auth.SSO.Apple
+		ssoProviders[authprovider.Apple] = authoidc.NewApple(authoidc.AppleConfig{
+			ClientID: a.ClientID, TeamID: a.TeamID, KeyID: a.KeyID, PrivateKey: a.PrivateKey, CallbackURL: a.CallbackURL,
+			AuthorizationURL: a.AuthorizationURL, TokenURL: a.TokenURL, JWKSURL: a.JWKSURL,
+		}, nil)
+	}
 	repository := pgvocab.NewRepository(db)
 	enrichmentProvider := freeenrich.NewProviderWithConfig(freeenrich.Config{
 		DictionaryBaseURL: cfg.App.Enrichment.DictionaryBaseURL, TranslationBaseURL: cfg.App.Enrichment.TranslationBaseURL,
@@ -73,6 +90,7 @@ func main() {
 
 	router, err := httpapi.NewRouter(httpapi.Dependencies{
 		Auth:            authService,
+		SSOProviders:    ssoProviders,
 		SQLDB:           sqlDB,
 		Vocabulary:      vocabapp.NewVocabularyService(repository),
 		Lexical:         lexical,

@@ -55,5 +55,5 @@ func newAuthAPIForTest(db *gorm.DB, cfg Config) *authAPI {
 			RefreshTTL: time.Duration(cfg.App.Auth.RefreshTokenTTLMinutes) * time.Minute,
 		},
 	)
-	return newAuthAPI(service, cfg)
+	return newAuthAPI(service, cfg, nil)
 }

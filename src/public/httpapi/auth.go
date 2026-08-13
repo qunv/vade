@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	authapp "vade.dev/core/auth/app"
 	authmodel "vade.dev/core/auth/model"
+	authprovider "vade.dev/core/auth/provider"
 	appconfig "vade.dev/public/config"
 )
 
@@ -29,13 +30,13 @@ type signinRequest struct {
 }
 
 type authAPI struct {
-	service    *authapp.Service
-	cfg        appconfig.Config
-	httpClient *http.Client
+	service   *authapp.Service
+	cfg       appconfig.Config
+	providers map[string]authprovider.IdentityProvider
 }
 
-func newAuthAPI(service *authapp.Service, cfg appconfig.Config) *authAPI {
-	return &authAPI{service: service, cfg: cfg, httpClient: &http.Client{Timeout: 10 * time.Second}}
+func newAuthAPI(service *authapp.Service, cfg appconfig.Config, providers map[string]authprovider.IdentityProvider) *authAPI {
+	return &authAPI{service: service, cfg: cfg, providers: providers}
 }
 
 func (a *authAPI) signup(c *gin.Context) {

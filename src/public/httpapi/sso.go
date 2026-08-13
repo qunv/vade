@@ -2,37 +2,28 @@ package httpapi
 
 import (
 	"context"
-	"crypto/ecdsa"
 	cryptorand "crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/subtle"
-	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
-	"io"
-	"math/big"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v4"
 	"github.com/google/uuid"
 	authapp "vade.dev/core/auth/app"
 	authmodel "vade.dev/core/auth/model"
+	authprovider "vade.dev/core/auth/provider"
 )
 
 const (
-	ssoGoogle = "google"
-	ssoApple  = "apple"
+	ssoGoogle = authprovider.Google
+	ssoApple  = authprovider.Apple
 )
 
 var (
@@ -55,33 +46,16 @@ type oauthAttempt = authmodel.OAuthAttempt
 
 type providerIdentity = authmodel.ProviderIdentity
 
-type providerTokenResponse struct {
-	IDToken     string `json:"id_token"`
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	ExpiresIn   int    `json:"expires_in"`
-	Error       string `json:"error"`
-}
-
-type jwkSet struct {
-	Keys []jwk `json:"keys"`
-}
-
-type jwk struct {
-	Kty string `json:"kty"`
-	Kid string `json:"kid"`
-	Alg string `json:"alg"`
-	N   string `json:"n"`
-	E   string `json:"e"`
-}
-
 func (a *authAPI) ssoProviders(c *gin.Context) {
-	writeOK(c, gin.H{"google": a.cfg.GoogleSSOEnabled(), "apple": a.cfg.AppleSSOEnabled()})
+	_, google := a.provider(ssoGoogle)
+	_, apple := a.provider(ssoApple)
+	writeOK(c, gin.H{"google": google, "apple": apple})
 }
 
 func (a *authAPI) ssoStart(c *gin.Context) {
-	provider := strings.ToLower(strings.TrimSpace(c.Param("provider")))
-	if !a.ssoProviderEnabled(provider) {
+	providerName := strings.ToLower(strings.TrimSpace(c.Param("provider")))
+	provider, ok := a.provider(providerName)
+	if !ok {
 		writeError(c, http.StatusNotFound, "SSO provider is not available")
 		return
 	}
@@ -92,17 +66,17 @@ func (a *authAPI) ssoStart(c *gin.Context) {
 	}
 	state, err := randomOpaque(32)
 	if err != nil {
-		writeError(c, 500, "Could not start SSO")
+		writeError(c, http.StatusInternalServerError, "Could not start SSO")
 		return
 	}
 	verifier, err := randomOpaque(48)
 	if err != nil {
-		writeError(c, 500, "Could not start SSO")
+		writeError(c, http.StatusInternalServerError, "Could not start SSO")
 		return
 	}
 	nonce, err := randomOpaque(32)
 	if err != nil {
-		writeError(c, 500, "Could not start SSO")
+		writeError(c, http.StatusInternalServerError, "Could not start SSO")
 		return
 	}
 
@@ -110,15 +84,15 @@ func (a *authAPI) ssoStart(c *gin.Context) {
 	expiresAt := now.Add(time.Duration(a.cfg.App.Auth.SSO.AttemptTTLMinutes) * time.Minute)
 	_ = a.service.DeleteExpiredSSO(c, now.Add(-time.Hour))
 	if err := a.service.CreateOAuthAttempt(c, authmodel.OAuthAttempt{
-		Provider: provider, StateHash: opaqueHash(state), CodeVerifier: verifier, Nonce: nonce,
+		Provider: providerName, StateHash: opaqueHash(state), CodeVerifier: verifier, Nonce: nonce,
 		ClientRedirectURI: req.RedirectURI, CreatedAt: now, ExpiresAt: expiresAt,
 	}); err != nil {
-		writeError(c, 500, "Could not start SSO")
+		writeError(c, http.StatusInternalServerError, "Could not start SSO")
 		return
 	}
-	authorizationURL, err := a.authorizationURL(provider, state, verifier, nonce)
+	authorizationURL, err := provider.AuthorizationURL(state, verifier, nonce)
 	if err != nil {
-		writeError(c, 500, "Could not start SSO")
+		writeError(c, http.StatusInternalServerError, "Could not start SSO")
 		return
 	}
 	writeOK(c, gin.H{"authorization_url": authorizationURL})
@@ -127,9 +101,14 @@ func (a *authAPI) ssoStart(c *gin.Context) {
 func (a *authAPI) googleSSOCallback(c *gin.Context) { a.ssoCallback(c, ssoGoogle) }
 func (a *authAPI) appleSSOCallback(c *gin.Context)  { a.ssoCallback(c, ssoApple) }
 
-func (a *authAPI) ssoCallback(c *gin.Context, provider string) {
+func (a *authAPI) ssoCallback(c *gin.Context, providerName string) {
+	provider, ok := a.provider(providerName)
+	if !ok {
+		writeError(c, http.StatusNotFound, "SSO provider is not available")
+		return
+	}
 	state := requestFormOrQuery(c, "state")
-	attempt, err := a.consumeOAuthAttempt(c, provider, state)
+	attempt, err := a.consumeOAuthAttempt(c, providerName, state)
 	if err != nil {
 		writeError(c, http.StatusBadRequest, "Invalid or expired SSO attempt")
 		return
@@ -144,12 +123,7 @@ func (a *authAPI) ssoCallback(c *gin.Context, provider string) {
 		return
 	}
 
-	idToken, err := a.exchangeProviderCode(c, provider, code, attempt.CodeVerifier)
-	if err != nil {
-		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "authentication_failed")
-		return
-	}
-	identity, err := a.verifyProviderIDToken(c, provider, idToken, attempt.Nonce)
+	identity, err := provider.Authenticate(c, code, attempt.CodeVerifier, attempt.Nonce)
 	if err != nil {
 		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "authentication_failed")
 		return
@@ -159,7 +133,7 @@ func (a *authAPI) ssoCallback(c *gin.Context, provider string) {
 		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "account_link_failed")
 		return
 	}
-	exchangeCode, err := a.createSSOExchangeCode(c, user.ID, provider)
+	exchangeCode, err := a.createSSOExchangeCode(c, user.ID, providerName)
 	if err != nil {
 		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "authentication_failed")
 		return
@@ -180,53 +154,18 @@ func (a *authAPI) ssoExchange(c *gin.Context) {
 	}
 	payload, err := a.createSession(c, user, req.IDFA, req.ClientType)
 	if err != nil {
-		writeError(c, 500, "Could not create session")
+		writeError(c, http.StatusInternalServerError, "Could not create session")
 		return
 	}
 	writeOK(c, payload)
 }
 
-func (a *authAPI) ssoProviderEnabled(provider string) bool {
-	switch provider {
-	case ssoGoogle:
-		return a.cfg.GoogleSSOEnabled()
-	case ssoApple:
-		return a.cfg.AppleSSOEnabled()
-	default:
-		return false
+func (a *authAPI) provider(name string) (authprovider.IdentityProvider, bool) {
+	if a.providers == nil {
+		return nil, false
 	}
-}
-
-func (a *authAPI) authorizationURL(provider, state, verifier, nonce string) (string, error) {
-	var raw, clientID, callback string
-	values := url.Values{}
-	values.Set("client_id", "")
-	values.Set("response_type", "code")
-	values.Set("state", state)
-	values.Set("nonce", nonce)
-	switch provider {
-	case ssoGoogle:
-		g := a.cfg.App.Auth.SSO.Google
-		raw, clientID, callback = g.AuthorizationURL, g.ClientID, g.CallbackURL
-		values.Set("scope", "openid email profile")
-		values.Set("code_challenge", pkceChallenge(verifier))
-		values.Set("code_challenge_method", "S256")
-	case ssoApple:
-		ap := a.cfg.App.Auth.SSO.Apple
-		raw, clientID, callback = ap.AuthorizationURL, ap.ClientID, ap.CallbackURL
-		values.Set("scope", "name email")
-		values.Set("response_mode", "form_post")
-	default:
-		return "", errors.New("unsupported provider")
-	}
-	values.Set("client_id", clientID)
-	values.Set("redirect_uri", callback)
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "", err
-	}
-	u.RawQuery = values.Encode()
-	return u.String(), nil
+	provider, ok := a.providers[name]
+	return provider, ok && provider != nil
 }
 
 func (a *authAPI) consumeOAuthAttempt(ctx context.Context, provider, state string) (oauthAttempt, error) {
@@ -234,158 +173,6 @@ func (a *authAPI) consumeOAuthAttempt(ctx context.Context, provider, state strin
 		return oauthAttempt{}, errSSOInvalidAttempt
 	}
 	return a.service.ConsumeOAuthAttempt(ctx, provider, opaqueHash(state), time.Now().UTC())
-}
-
-func (a *authAPI) exchangeProviderCode(ctx context.Context, provider, code, verifier string) (string, error) {
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}}
-	var endpoint string
-	switch provider {
-	case ssoGoogle:
-		g := a.cfg.App.Auth.SSO.Google
-		endpoint = g.TokenURL
-		form.Set("client_id", g.ClientID)
-		form.Set("client_secret", g.ClientSecret)
-		form.Set("redirect_uri", g.CallbackURL)
-		form.Set("code_verifier", verifier)
-	case ssoApple:
-		ap := a.cfg.App.Auth.SSO.Apple
-		endpoint = ap.TokenURL
-		secret, err := appleClientSecret(ap.TeamID, ap.ClientID, ap.KeyID, ap.PrivateKey, time.Now().UTC())
-		if err != nil {
-			return "", err
-		}
-		form.Set("client_id", ap.ClientID)
-		form.Set("client_secret", secret)
-		form.Set("redirect_uri", ap.CallbackURL)
-	default:
-		return "", errors.New("unsupported provider")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	response, err := a.httpClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	var payload providerTokenResponse
-	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&payload); err != nil {
-		return "", err
-	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 || payload.Error != "" || strings.TrimSpace(payload.IDToken) == "" {
-		return "", errors.New("provider token exchange failed")
-	}
-	return payload.IDToken, nil
-}
-
-func (a *authAPI) verifyProviderIDToken(ctx context.Context, provider, raw, nonce string) (providerIdentity, error) {
-	var identity providerIdentity
-	var clientID, jwksURL string
-	issuers := map[string]bool{}
-	switch provider {
-	case ssoGoogle:
-		clientID = a.cfg.App.Auth.SSO.Google.ClientID
-		jwksURL = a.cfg.App.Auth.SSO.Google.JWKSURL
-		issuers["https://accounts.google.com"] = true
-		issuers["accounts.google.com"] = true
-	case ssoApple:
-		clientID = a.cfg.App.Auth.SSO.Apple.ClientID
-		jwksURL = a.cfg.App.Auth.SSO.Apple.JWKSURL
-		issuers["https://appleid.apple.com"] = true
-	default:
-		return identity, errors.New("unsupported provider")
-	}
-	parser := jwt.NewParser(jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}))
-	token, err := parser.Parse(raw, func(token *jwt.Token) (any, error) {
-		kid, _ := token.Header["kid"].(string)
-		if strings.TrimSpace(kid) == "" {
-			return nil, errors.New("missing key id")
-		}
-		return a.fetchRSAJWK(ctx, jwksURL, kid)
-	})
-	if err != nil || !token.Valid {
-		return identity, errors.New("invalid identity token")
-	}
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		return identity, errors.New("invalid identity claims")
-	}
-	now := time.Now().UTC().Unix()
-	if !claims.VerifyExpiresAt(now, true) || !claims.VerifyAudience(clientID, true) {
-		return identity, errors.New("invalid identity audience or expiry")
-	}
-	issuer, _ := claims["iss"].(string)
-	if !issuers[issuer] {
-		return identity, errors.New("invalid identity issuer")
-	}
-	claimNonce, _ := claims["nonce"].(string)
-	if !constantStringEqual(claimNonce, nonce) {
-		return identity, errors.New("invalid identity nonce")
-	}
-	subject, _ := claims["sub"].(string)
-	if subject = strings.TrimSpace(subject); subject == "" || len(subject) > 255 {
-		return identity, errors.New("invalid identity subject")
-	}
-	email, _ := claims["email"].(string)
-	email = strings.ToLower(strings.TrimSpace(email))
-	if email != "" && !validProviderEmail(email) {
-		return identity, errors.New("invalid provider email")
-	}
-	displayName, _ := claims["name"].(string)
-	displayName = safeDisplayName(displayName, email)
-	identity = providerIdentity{
-		Provider: provider, Subject: subject, Email: email,
-		EmailVerified: truthyClaim(claims["email_verified"]), DisplayName: displayName,
-		AuthTime: time.Now().UTC(),
-	}
-	if authTime, ok := numericDateClaim(claims["auth_time"]); ok {
-		identity.AuthTime = authTime
-	}
-	return identity, nil
-}
-
-func (a *authAPI) fetchRSAJWK(ctx context.Context, endpoint, kid string) (*rsa.PublicKey, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-	response, err := a.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, errors.New("JWKS fetch failed")
-	}
-	var set jwkSet
-	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&set); err != nil {
-		return nil, err
-	}
-	for _, key := range set.Keys {
-		if key.Kid != kid || key.Kty != "RSA" || (key.Alg != "" && key.Alg != "RS256") {
-			continue
-		}
-		modulusBytes, err := base64.RawURLEncoding.DecodeString(key.N)
-		if err != nil {
-			return nil, err
-		}
-		exponentBytes, err := base64.RawURLEncoding.DecodeString(key.E)
-		if err != nil || len(exponentBytes) == 0 || len(exponentBytes) > 4 {
-			return nil, errors.New("invalid RSA exponent")
-		}
-		exponent := 0
-		for _, value := range exponentBytes {
-			exponent = exponent<<8 | int(value)
-		}
-		if exponent < 3 {
-			return nil, errors.New("invalid RSA exponent")
-		}
-		return &rsa.PublicKey{N: new(big.Int).SetBytes(modulusBytes), E: exponent}, nil
-	}
-	return nil, errors.New("matching JWK not found")
 }
 
 func (a *authAPI) findOrLinkSSOIdentity(ctx context.Context, identity providerIdentity) (authUser, error) {
@@ -470,11 +257,6 @@ func opaqueHash(value string) string {
 	return fmt.Sprintf("%x", sum[:])
 }
 
-func pkceChallenge(verifier string) string {
-	sum := sha256.Sum256([]byte(verifier))
-	return base64.RawURLEncoding.EncodeToString(sum[:])
-}
-
 func constantStringEqual(left, right string) bool {
 	if len(left) != len(right) {
 		return false
@@ -487,92 +269,4 @@ func requestFormOrQuery(c *gin.Context, key string) string {
 		return value
 	}
 	return strings.TrimSpace(c.Query(key))
-}
-
-func validProviderEmail(value string) bool {
-	value = strings.TrimSpace(value)
-	if value == "" || len(value) > 320 {
-		return false
-	}
-	parsed, err := mail.ParseAddress(value)
-	return err == nil && strings.EqualFold(parsed.Address, value)
-}
-
-func safeDisplayName(name, email string) string {
-	name = strings.TrimSpace(strings.Join(strings.Fields(name), " "))
-	if name == "" {
-		if at := strings.IndexByte(email, '@'); at > 0 {
-			name = email[:at]
-		}
-	}
-	if name == "" {
-		name = "Vade learner"
-	}
-	if len(name) > 256 {
-		name = name[:256]
-	}
-	return name
-}
-
-func truthyClaim(value any) bool {
-	switch typed := value.(type) {
-	case bool:
-		return typed
-	case string:
-		parsed, _ := strconv.ParseBool(typed)
-		return parsed
-	default:
-		return false
-	}
-}
-
-func numericDateClaim(value any) (time.Time, bool) {
-	var seconds int64
-	switch typed := value.(type) {
-	case float64:
-		seconds = int64(typed)
-	case json.Number:
-		parsed, err := typed.Int64()
-		if err != nil {
-			return time.Time{}, false
-		}
-		seconds = parsed
-	default:
-		return time.Time{}, false
-	}
-	if seconds <= 0 {
-		return time.Time{}, false
-	}
-	return time.Unix(seconds, 0).UTC(), true
-}
-
-func appleClientSecret(teamID, clientID, keyID, rawPrivateKey string, now time.Time) (string, error) {
-	key, err := parseApplePrivateKey(rawPrivateKey)
-	if err != nil {
-		return "", err
-	}
-	claims := jwt.RegisteredClaims{
-		Issuer: teamID, Subject: clientID, Audience: jwt.ClaimStrings{"https://appleid.apple.com"},
-		IssuedAt: jwt.NewNumericDate(now.UTC()), ExpiresAt: jwt.NewNumericDate(now.UTC().Add(5 * time.Minute)),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
-	token.Header["kid"] = keyID
-	return token.SignedString(key)
-}
-
-func parseApplePrivateKey(raw string) (*ecdsa.PrivateKey, error) {
-	raw = strings.ReplaceAll(strings.TrimSpace(raw), `\n`, "\n")
-	block, _ := pem.Decode([]byte(raw))
-	if block == nil {
-		return nil, errors.New("invalid Apple private key")
-	}
-	if parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
-		if key, ok := parsed.(*ecdsa.PrivateKey); ok && key.Curve.Params().Name == "P-256" {
-			return key, nil
-		}
-	}
-	if key, err := x509.ParseECPrivateKey(block.Bytes); err == nil && key.Curve.Params().Name == "P-256" {
-		return key, nil
-	}
-	return nil, errors.New("apple private key must be a P-256 EC key")
 }

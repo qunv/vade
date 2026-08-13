@@ -4,10 +4,11 @@
 - `src/core/auth`: dependency-light authentication models, application services, and repository/crypto ports.
 - `src/core/vocab`: dependency-light vocabulary domain and application services.
 - `src/adapter/auth/local`: bcrypt password and JWT session-token adapters.
+- `src/adapter/auth/oidc`: Google/Apple OAuth/OIDC protocol adapters.
 - `src/adapter/pg/auth`: PostgreSQL authentication/session/SSO persistence.
 - `src/adapter/pg/vocab`: PostgreSQL vocabulary repositories.
 - `src/adapter/srs/fsrs`: FSRS scheduler adapter.
-- `src/public/httpapi`: Gin HTTP transport and current Google/Apple SSO protocol handling.
+- `src/public/httpapi`: Gin HTTP transport and SSO flow/redirect orchestration.
 - `src/public/cmd/api`: API composition root and process lifecycle wiring.
 - `src/public/config`: runtime configuration loading and validation.
 - `extension/chrome`: Manifest V3 client.
