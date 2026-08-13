@@ -1,4 +1,4 @@
-package main
+package httpapi
 
 import (
 	"database/sql"
@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/enrich"
 	appconfig "vade.dev/public/config"
@@ -27,6 +28,40 @@ type apiServer struct {
 	reminders       *vocabapp.ReminderService
 	metrics         *httpMetrics
 	enrichmentStats func() enrich.ProviderStats
+}
+
+// Dependencies contains the runtime services required by the HTTP transport.
+// Construction remains in cmd/api; HTTP-specific auth and routing stay private here.
+type Dependencies struct {
+	Database        *gorm.DB
+	SQLDB           *sql.DB
+	Vocabulary      *vocabapp.VocabularyService
+	Lexical         *vocabapp.LexicalService
+	Library         *vocabapp.LibraryService
+	Clients         *vocabapp.ClientService
+	Reviews         *vocabapp.ReviewService
+	Study           *vocabapp.StudyService
+	Progress        *vocabapp.ProgressService
+	Reminders       *vocabapp.ReminderService
+	EnrichmentStats func() enrich.ProviderStats
+}
+
+// NewRouter wires the HTTP transport around already-constructed application services.
+func NewRouter(deps Dependencies, cfg appconfig.Config) (*gin.Engine, error) {
+	server := &apiServer{
+		db:              deps.SQLDB,
+		auth:            newAuthAPI(deps.Database, cfg),
+		vocab:           deps.Vocabulary,
+		lexical:         deps.Lexical,
+		library:         deps.Library,
+		clients:         deps.Clients,
+		reviews:         deps.Reviews,
+		study:           deps.Study,
+		progress:        deps.Progress,
+		reminders:       deps.Reminders,
+		enrichmentStats: deps.EnrichmentStats,
+	}
+	return newRouter(server, cfg)
 }
 
 func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {

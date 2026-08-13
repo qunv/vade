@@ -13,7 +13,7 @@ COPY src/core ./src/core
 COPY src/adapter ./src/adapter
 COPY src/public ./src/public
 RUN cd src/public \
-    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-api . \
+    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-api ./cmd/api \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-migrate ./cmd/migrate \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-healthcheck ./cmd/healthcheck
 

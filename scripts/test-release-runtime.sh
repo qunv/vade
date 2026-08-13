@@ -48,7 +48,7 @@ mkdir -p "$PGSOCKET" "$CONFIG_DIR" "$RUNTIME_DIR/bin" "$RUNTIME_DIR/http"
 (
   cd "$ROOT_DIR/src/public"
   go test ./...
-  go build -o "$RUNTIME_DIR/bin/vade-public" .
+  go build -o "$RUNTIME_DIR/bin/vade-public" ./cmd/api
   go build -o "$RUNTIME_DIR/bin/vade-migrate" ./cmd/migrate
 )
 echo "public_module_build=PASS"
@@ -75,7 +75,7 @@ echo "enrichment_claim_lease_and_library_pagination=PASS"
 (
   cd "$ROOT_DIR/src/public"
   VADE_AUTH_TEST_DSN="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
-    go test . -run '^(TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession|TestSSOAccountLinkingAndExchangeCodes)$' -count=1
+    go test ./httpapi -run '^(TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession|TestSSOAccountLinkingAndExchangeCodes)$' -count=1
 )
 echo "auth_session_and_sso_linking=PASS"
 

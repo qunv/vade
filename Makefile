@@ -16,7 +16,7 @@ tidy:
 	cd src/public && go mod tidy
 
 run-public:
-	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run .
+	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/api
 
 db-up:
 	docker compose up -d postgres

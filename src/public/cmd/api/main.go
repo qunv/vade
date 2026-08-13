@@ -19,6 +19,7 @@ import (
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	vocabapp "vade.dev/core/vocab/app"
 	appconfig "vade.dev/public/config"
+	"vade.dev/public/httpapi"
 )
 
 func main() {
@@ -50,19 +51,6 @@ func main() {
 	study := vocabapp.NewStudyService(repository, repository, repository)
 	library := vocabapp.NewLibraryService(repository)
 	progress := vocabapp.NewProgressService(repository, repository)
-	server := &apiServer{
-		db:              sqlDB,
-		auth:            newAuthAPI(db, cfg),
-		vocab:           vocabapp.NewVocabularyService(repository),
-		lexical:         lexical,
-		library:         library,
-		clients:         vocabapp.NewClientService(repository),
-		reviews:         vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
-		study:           study,
-		progress:        progress,
-		reminders:       vocabapp.NewReminderService(repository),
-		enrichmentStats: enrichmentProvider.Stats,
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	workerDone := make(chan struct{})
@@ -71,7 +59,19 @@ func main() {
 		runEnrichmentWorker(ctx, lexical)
 	}()
 
-	router, err := newRouter(server, cfg)
+	router, err := httpapi.NewRouter(httpapi.Dependencies{
+		Database:        db,
+		SQLDB:           sqlDB,
+		Vocabulary:      vocabapp.NewVocabularyService(repository),
+		Lexical:         lexical,
+		Library:         library,
+		Clients:         vocabapp.NewClientService(repository),
+		Reviews:         vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
+		Study:           study,
+		Progress:        progress,
+		Reminders:       vocabapp.NewReminderService(repository),
+		EnrichmentStats: enrichmentProvider.Stats,
+	}, cfg)
 	if err != nil {
 		fatal("configure HTTP router", err)
 	}

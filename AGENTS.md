@@ -4,7 +4,9 @@
 - `src/core/vocab`: dependency-light vocabulary domain and application services.
 - `src/adapter/pg/vocab`: PostgreSQL repositories.
 - `src/adapter/srs/fsrs`: FSRS scheduler adapter.
-- `src/public`: standalone Gin HTTP API, local auth, JWT middleware, and wiring.
+- `src/public/httpapi`: Gin HTTP API, local auth, JWT middleware, and transport adapters.
+- `src/public/cmd/api`: API composition root and process lifecycle wiring.
+- `src/public/config`: runtime configuration loading and validation.
 - `extension/chrome`: Manifest V3 client.
 - `src/migrations/auth` and `src/migrations/vocab`: database migrations.
 

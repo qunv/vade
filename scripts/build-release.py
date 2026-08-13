@@ -85,7 +85,7 @@ def write_json(path: Path, value: object) -> None:
 def stage_server(stage: Path, version: str, commit: str, epoch: int, dirty: bool, goos: str, goarch: str) -> Path:
     root = stage / f"vade-server-{version}-{goos}-{goarch}"
     suffix = ".exe" if goos == "windows" else ""
-    build_go_binary(".", root / "bin" / f"vade-api{suffix}", goos, goarch)
+    build_go_binary("./cmd/api", root / "bin" / f"vade-api{suffix}", goos, goarch)
     build_go_binary("./cmd/migrate", root / "bin" / f"vade-migrate{suffix}", goos, goarch)
     copy_file(PUBLIC_ROOT / "config" / "production.example.yaml", root / "config" / "production.example.yaml")
     for scope in ("auth", "vocab"):
