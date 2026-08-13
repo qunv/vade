@@ -1,0 +1,359 @@
+package auth
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"vade.dev/core/auth/model"
+	authrepo "vade.dev/core/auth/repo"
+)
+
+type Repository struct {
+	db *gorm.DB
+}
+
+func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
+
+func (r *Repository) CreateLocalUser(ctx context.Context, email, displayName, passwordHash string) (model.User, error) {
+	var user model.User
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var created struct{ ID uuid.UUID }
+		if err := tx.Raw(`INSERT INTO auth.users (email,display_name,password_hash) VALUES (?,?,?) RETURNING id`, email, displayName, passwordHash).Scan(&created).Error; err != nil {
+			if isDuplicate(err) {
+				return authrepo.ErrDuplicateEmail
+			}
+			return err
+		}
+		if err := tx.Exec(`INSERT INTO auth.email (user_id,address,"primary",status) VALUES (?,?,true,'PENDING')`, created.ID, email).Error; err != nil {
+			if isDuplicate(err) {
+				return authrepo.ErrDuplicateEmail
+			}
+			return err
+		}
+		if err := tx.Exec(`INSERT INTO auth.password (user_id,active,bcrypt_hash) VALUES (?,true,?)`, created.ID, passwordHash).Error; err != nil {
+			return err
+		}
+		user = model.User{ID: created.ID, Email: email, DisplayName: displayName, PasswordHash: passwordHash}
+		return nil
+	})
+	return user, err
+}
+
+func (r *Repository) FindLocalUserByEmail(ctx context.Context, email string) (model.User, bool, error) {
+	var user model.User
+	result := r.db.WithContext(ctx).Raw(`
+		SELECT u.id,e.address AS email,u.display_name,p.bcrypt_hash AS password_hash
+		FROM auth.users u
+		JOIN auth.email e ON e.user_id=u.id AND e.deleted=false
+		JOIN auth.password p ON p.user_id=u.id AND p.active=true
+		WHERE lower(e.address)=lower(?) AND u.active=true
+		ORDER BY e."primary" DESC,e.created_at ASC LIMIT 1`, email).Scan(&user)
+	return user, result.RowsAffected > 0, result.Error
+}
+
+func (r *Repository) CreateSession(ctx context.Context, session model.Session) error {
+	return r.db.WithContext(ctx).Exec(`
+		INSERT INTO auth.sessions
+			(id,user_id,client_key,client_type,user_agent,refresh_token_hash,created_at,last_used_at,expires_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`,
+		session.ID, session.UserID, session.ClientKey, session.ClientType, session.UserAgent,
+		session.RefreshTokenHash, session.CreatedAt, session.LastUsedAt, session.ExpiresAt,
+	).Error
+}
+
+func (r *Repository) RotateRefreshSession(ctx context.Context, command model.RefreshSessionCommand, replacementHash func(model.Session) (string, error)) (model.Session, error) {
+	var session model.Session
+	reuseDetected := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if command.Legacy {
+			if command.LegacyExpiresAt.IsZero() || !command.Now.Before(command.LegacyExpiresAt) {
+				return authrepo.ErrInvalidSession
+			}
+			if err := tx.Exec(`
+				INSERT INTO auth.sessions (id,user_id,client_type,user_agent,refresh_token_hash,created_at,last_used_at,expires_at)
+				VALUES (?,?,?,?,?,?,?,?)
+				ON CONFLICT (id) DO NOTHING`,
+				command.SessionID, command.UserID, "LEGACY_UPGRADE", command.LegacyUserAgent,
+				command.CurrentHash, command.Now, command.Now, command.LegacyExpiresAt,
+			).Error; err != nil {
+				return err
+			}
+		}
+		result := tx.Raw(`
+			SELECT s.id,s.user_id,s.client_key,s.client_type,s.user_agent,s.refresh_token_hash,
+			       s.rotation_count,s.created_at,s.last_used_at,s.expires_at,s.revoked_at,s.revoke_reason,
+			       u.active AS user_active
+			FROM auth.sessions s
+			JOIN auth.users u ON u.id=s.user_id
+			WHERE s.id=? AND s.user_id=?
+			FOR UPDATE OF s`, command.SessionID, command.UserID).Scan(&session)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 || session.RevokedAt != nil || !session.UserActive || !command.Now.Before(session.ExpiresAt) {
+			return authrepo.ErrInvalidSession
+		}
+		if len(command.CurrentHash) != len(session.RefreshTokenHash) || subtle.ConstantTimeCompare([]byte(command.CurrentHash), []byte(session.RefreshTokenHash)) != 1 {
+			reuseDetected = true
+			return tx.Exec(`UPDATE auth.sessions SET revoked_at=?, revoke_reason='REFRESH_REUSE' WHERE id=? AND revoked_at IS NULL`, command.Now, command.SessionID).Error
+		}
+		rotatedHash, err := replacementHash(session)
+		if err != nil {
+			return err
+		}
+		if err := tx.Exec(`
+			UPDATE auth.sessions
+			SET refresh_token_hash=?, last_used_at=?, rotation_count=rotation_count+1
+			WHERE id=?`, rotatedHash, command.Now, command.SessionID).Error; err != nil {
+			return err
+		}
+		session.RefreshTokenHash = rotatedHash
+		session.LastUsedAt = command.Now
+		session.RotationCount++
+		return nil
+	})
+	if err != nil {
+		return model.Session{}, err
+	}
+	if reuseDetected {
+		return model.Session{}, authrepo.ErrRefreshReuse
+	}
+	return session, nil
+}
+
+func (r *Repository) RevokeSession(ctx context.Context, userID, sessionID uuid.UUID, now time.Time, reason string) error {
+	return r.db.WithContext(ctx).Exec(`
+		UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,?), revoke_reason=COALESCE(revoke_reason,?)
+		WHERE id=? AND user_id=?`, now, reason, sessionID, userID).Error
+}
+
+func (r *Repository) RevokeLegacySession(ctx context.Context, session model.Session, now time.Time, reason string) error {
+	return r.db.WithContext(ctx).Exec(`
+		INSERT INTO auth.sessions (id,user_id,client_type,user_agent,refresh_token_hash,created_at,last_used_at,expires_at,revoked_at,revoke_reason)
+		VALUES (?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT (id) DO UPDATE SET revoked_at=COALESCE(auth.sessions.revoked_at,EXCLUDED.revoked_at), revoke_reason=COALESCE(auth.sessions.revoke_reason,EXCLUDED.revoke_reason)`,
+		session.ID, session.UserID, session.ClientType, session.UserAgent, session.RefreshTokenHash,
+		session.CreatedAt, session.LastUsedAt, session.ExpiresAt, now, reason,
+	).Error
+}
+
+func (r *Repository) RevokeAllSessions(ctx context.Context, userID uuid.UUID, now time.Time, reason string) error {
+	return r.db.WithContext(ctx).Exec(`
+		UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,?), revoke_reason=COALESCE(revoke_reason,?)
+		WHERE user_id=? AND revoked_at IS NULL`, now, reason, userID).Error
+}
+
+func (r *Repository) ListSessions(ctx context.Context, userID uuid.UUID, limit int) ([]model.Session, error) {
+	var sessions []model.Session
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT id,user_id,client_key,client_type,user_agent,rotation_count,created_at,last_used_at,expires_at,revoked_at,revoke_reason
+		FROM auth.sessions WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT ?`, userID, limit).Scan(&sessions).Error
+	return sessions, err
+}
+
+func (r *Repository) RevokeUserSession(ctx context.Context, userID, sessionID uuid.UUID, now time.Time, reason string) (bool, error) {
+	result := r.db.WithContext(ctx).Exec(`
+		UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,?), revoke_reason=COALESCE(revoke_reason,?)
+		WHERE id=? AND user_id=?`, now, reason, sessionID, userID)
+	return result.RowsAffected > 0, result.Error
+}
+
+func (r *Repository) DeleteExpiredSSO(ctx context.Context, before time.Time) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`DELETE FROM auth.oauth_attempts WHERE expires_at < ?`, before).Error; err != nil {
+			return err
+		}
+		return tx.Exec(`DELETE FROM auth.sso_exchange_codes WHERE expires_at < ?`, before).Error
+	})
+}
+
+func (r *Repository) CreateOAuthAttempt(ctx context.Context, attempt model.OAuthAttempt) error {
+	return r.db.WithContext(ctx).Exec(`
+		INSERT INTO auth.oauth_attempts(provider,state_hash,code_verifier,nonce,client_redirect_uri,created_at,expires_at)
+		VALUES (?,?,?,?,?,?,?)`, attempt.Provider, attempt.StateHash, attempt.CodeVerifier, attempt.Nonce,
+		attempt.ClientRedirectURI, attempt.CreatedAt, attempt.ExpiresAt).Error
+}
+
+func (r *Repository) ConsumeOAuthAttempt(ctx context.Context, provider, stateHash string, now time.Time) (model.OAuthAttempt, error) {
+	var attempt model.OAuthAttempt
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Raw(`
+			SELECT id,provider,state_hash,code_verifier,nonce,client_redirect_uri,created_at,expires_at,used_at
+			FROM auth.oauth_attempts
+			WHERE state_hash=? AND provider=?
+			FOR UPDATE`, stateHash, provider).Scan(&attempt)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 || attempt.UsedAt != nil || !now.Before(attempt.ExpiresAt) {
+			return authrepo.ErrInvalidSSOAttempt
+		}
+		return tx.Exec(`UPDATE auth.oauth_attempts SET used_at=? WHERE id=?`, now, attempt.ID).Error
+	})
+	return attempt, err
+}
+
+func (r *Repository) FindUserByProviderSubject(ctx context.Context, provider, subject string) (model.User, bool, error) {
+	return loadUserByProviderSubject(r.db.WithContext(ctx), provider, subject)
+}
+
+func (r *Repository) LinkOrCreateProviderIdentity(ctx context.Context, identity model.ProviderIdentity) (model.User, error) {
+	var user model.User
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		foundUser, found, err := loadUserByProviderSubject(tx, identity.Provider, identity.Subject)
+		if err != nil {
+			return err
+		}
+		if found {
+			user = foundUser
+			return nil
+		}
+		var existing struct {
+			EmailID     uuid.UUID
+			ID          uuid.UUID
+			Email       string
+			DisplayName string
+			Active      bool
+		}
+		result := tx.Raw(`
+			SELECT e.id AS email_id,u.id,e.address AS email,u.display_name,u.active
+			FROM auth.email e JOIN auth.users u ON u.id=e.user_id
+			WHERE lower(e.address)=lower(?) AND e.deleted=false
+			LIMIT 1 FOR UPDATE OF e,u`, identity.Email).Scan(&existing)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected > 0 {
+			if !existing.Active {
+				return authrepo.ErrSSOLinkConflict
+			}
+			now := time.Now().UTC()
+			if err := tx.Exec(`UPDATE auth.email SET status='VERIFIED',verified_at=COALESCE(verified_at,?) WHERE id=?`, now, existing.EmailID).Error; err != nil {
+				return err
+			}
+			if err := attachProviderIdentity(tx, identity, existing.EmailID); err != nil {
+				return err
+			}
+			user = model.User{ID: existing.ID, Email: existing.Email, DisplayName: existing.DisplayName}
+			return nil
+		}
+
+		var created struct{ ID uuid.UUID }
+		if err := tx.Raw(`INSERT INTO auth.users(email,display_name,password_hash,active) VALUES (?,?,NULL,true) RETURNING id`, identity.Email, identity.DisplayName).Scan(&created).Error; err != nil {
+			if isDuplicate(err) {
+				return authrepo.ErrSSOLinkConflict
+			}
+			return err
+		}
+		now := time.Now().UTC()
+		var emailRecord struct{ ID uuid.UUID }
+		if err := tx.Raw(`
+			INSERT INTO auth.email(user_id,address,"primary",status,verified_at)
+			VALUES (?,?,true,'VERIFIED',?) RETURNING id`, created.ID, identity.Email, now).Scan(&emailRecord).Error; err != nil {
+			return err
+		}
+		if err := attachProviderIdentity(tx, identity, emailRecord.ID); err != nil {
+			return err
+		}
+		user = model.User{ID: created.ID, Email: identity.Email, DisplayName: identity.DisplayName}
+		return nil
+	})
+	return user, err
+}
+
+func (r *Repository) CreateSSOExchangeCode(ctx context.Context, code model.SSOExchangeCode) error {
+	return r.db.WithContext(ctx).Exec(`
+		INSERT INTO auth.sso_exchange_codes(code_hash,user_id,provider,created_at,expires_at)
+		VALUES (?,?,?,?,?)`, code.CodeHash, code.UserID, code.Provider, code.CreatedAt, code.ExpiresAt).Error
+}
+
+func (r *Repository) ConsumeSSOExchangeCode(ctx context.Context, codeHash string, now time.Time) (model.User, error) {
+	var user model.User
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var record struct {
+			UserID    uuid.UUID
+			ExpiresAt time.Time
+			UsedAt    *time.Time
+		}
+		result := tx.Raw(`SELECT user_id,expires_at,used_at FROM auth.sso_exchange_codes WHERE code_hash=? FOR UPDATE`, codeHash).Scan(&record)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 || record.UsedAt != nil || !now.Before(record.ExpiresAt) {
+			return authrepo.ErrInvalidSSOAttempt
+		}
+		result = tx.Raw(`
+			SELECT u.id,e.address AS email,u.display_name
+			FROM auth.users u JOIN auth.email e ON e.user_id=u.id AND e.deleted=false
+			WHERE u.id=? AND u.active=true ORDER BY e."primary" DESC,e.created_at ASC LIMIT 1`, record.UserID).Scan(&user)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return authrepo.ErrInvalidSSOAttempt
+		}
+		return tx.Exec(`UPDATE auth.sso_exchange_codes SET used_at=? WHERE code_hash=?`, now, codeHash).Error
+	})
+	return user, err
+}
+
+func loadUserByProviderSubject(db *gorm.DB, provider, subject string) (model.User, bool, error) {
+	var user model.User
+	var result *gorm.DB
+	switch provider {
+	case "google":
+		result = db.Raw(`
+			SELECT u.id,e.address AS email,u.display_name
+			FROM auth.google_connect p JOIN auth.email e ON e.id=p.email_id JOIN auth.users u ON u.id=e.user_id
+			WHERE p.google_user_id=? AND e.deleted=false AND u.active=true LIMIT 1`, subject).Scan(&user)
+	case "apple":
+		result = db.Raw(`
+			SELECT u.id,e.address AS email,u.display_name
+			FROM auth.apple_connect p JOIN auth.email e ON e.id=p.email_id JOIN auth.users u ON u.id=e.user_id
+			WHERE p.sub=? AND e.deleted=false AND u.active=true LIMIT 1`, subject).Scan(&user)
+	default:
+		return model.User{}, false, errors.New("unsupported provider")
+	}
+	return user, result.RowsAffected > 0, result.Error
+}
+
+func attachProviderIdentity(tx *gorm.DB, identity model.ProviderIdentity, emailID uuid.UUID) error {
+	authTime := identity.AuthTime
+	if authTime.IsZero() {
+		authTime = time.Now().UTC()
+	}
+	var result *gorm.DB
+	switch identity.Provider {
+	case "google":
+		result = tx.Exec(`INSERT INTO auth.google_connect(email_id,google_user_id) VALUES (?,?) ON CONFLICT (google_user_id) DO NOTHING`, emailID, identity.Subject)
+	case "apple":
+		result = tx.Exec(`INSERT INTO auth.apple_connect(email_id,sub,auth_time) VALUES (?,?,?) ON CONFLICT (sub) DO UPDATE SET auth_time=EXCLUDED.auth_time`, emailID, identity.Subject, authTime.UTC())
+	default:
+		return errors.New("unsupported provider")
+	}
+	if result.Error != nil {
+		return result.Error
+	}
+	var linked struct{ EmailID uuid.UUID }
+	switch identity.Provider {
+	case "google":
+		result = tx.Raw(`SELECT email_id FROM auth.google_connect WHERE google_user_id=?`, identity.Subject).Scan(&linked)
+	case "apple":
+		result = tx.Raw(`SELECT email_id FROM auth.apple_connect WHERE sub=?`, identity.Subject).Scan(&linked)
+	}
+	if result.Error != nil || result.RowsAffected == 0 || linked.EmailID != emailID {
+		return authrepo.ErrSSOLinkConflict
+	}
+	return nil
+}
+
+func isDuplicate(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "duplicate")
+}
+
+var _ authrepo.Repository = (*Repository)(nil)

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
+	authapp "vade.dev/core/auth/app"
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/enrich"
 	appconfig "vade.dev/public/config"
@@ -33,7 +33,7 @@ type apiServer struct {
 // Dependencies contains the runtime services required by the HTTP transport.
 // Construction remains in cmd/api; HTTP-specific auth and routing stay private here.
 type Dependencies struct {
-	Database        *gorm.DB
+	Auth            *authapp.Service
 	SQLDB           *sql.DB
 	Vocabulary      *vocabapp.VocabularyService
 	Lexical         *vocabapp.LexicalService
@@ -50,7 +50,7 @@ type Dependencies struct {
 func NewRouter(deps Dependencies, cfg appconfig.Config) (*gin.Engine, error) {
 	server := &apiServer{
 		db:              deps.SQLDB,
-		auth:            newAuthAPI(deps.Database, cfg),
+		auth:            newAuthAPI(deps.Auth, cfg),
 		vocab:           deps.Vocabulary,
 		lexical:         deps.Lexical,
 		library:         deps.Library,

@@ -34,7 +34,7 @@ func TestClientRedirectURIOnlyAcceptsChromeIdentityCallback(t *testing.T) {
 func TestConfiguredSSORedirectMustBelongToVadeExtension(t *testing.T) {
 	cfg := validConfigForTest()
 	cfg.App.Auth.SSO.AllowedExtensionIDs = []string{"abcdefghijklmnopabcdefghijklmnop"}
-	auth := newAuthAPI(nil, cfg)
+	auth := newAuthAPIForTest(nil, cfg)
 	if err := auth.validateClientRedirectURI("https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/vade-sso"); err != nil {
 		t.Fatalf("allowed extension rejected: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestAuthorizationURLsUseProviderSpecificReplayProtection(t *testing.T) {
 	cfg.App.Auth.SSO.Apple.KeyID = "KEYID"
 	cfg.App.Auth.SSO.Apple.PrivateKey = testApplePrivateKey(t)
 	cfg.App.Auth.SSO.Apple.CallbackURL = "https://api.example.com/v1/auth/sso/apple/callback"
-	auth := newAuthAPI(nil, cfg)
+	auth := newAuthAPIForTest(nil, cfg)
 
 	googleRaw, err := auth.authorizationURL(ssoGoogle, "state", "verifier", "nonce")
 	if err != nil {

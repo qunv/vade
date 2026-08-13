@@ -26,7 +26,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/google/uuid"
-	"gorm.io/gorm"
+	authapp "vade.dev/core/auth/app"
+	authmodel "vade.dev/core/auth/model"
 )
 
 const (
@@ -35,9 +36,8 @@ const (
 )
 
 var (
-	errSSOInvalidAttempt      = errors.New("invalid SSO attempt")
-	errSSOVerifiedEmailNeeded = errors.New("verified provider email is required")
-	errSSOLinkConflict        = errors.New("provider identity is linked elsewhere")
+	errSSOInvalidAttempt      = authapp.ErrInvalidSSOAttempt
+	errSSOVerifiedEmailNeeded = authapp.ErrVerifiedEmailNeeded
 	extensionRedirectHost     = regexp.MustCompile(`^[a-p]{32}\.chromiumapp\.org$`)
 )
 
@@ -51,24 +51,9 @@ type ssoExchangeRequest struct {
 	ClientType string `json:"client_type" binding:"omitempty,max=40"`
 }
 
-type oauthAttempt struct {
-	ID                uuid.UUID
-	Provider          string
-	CodeVerifier      string
-	Nonce             string
-	ClientRedirectURI string
-	ExpiresAt         time.Time
-	UsedAt            *time.Time
-}
+type oauthAttempt = authmodel.OAuthAttempt
 
-type providerIdentity struct {
-	Provider      string
-	Subject       string
-	Email         string
-	EmailVerified bool
-	DisplayName   string
-	AuthTime      time.Time
-}
+type providerIdentity = authmodel.ProviderIdentity
 
 type providerTokenResponse struct {
 	IDToken     string `json:"id_token"`
@@ -123,11 +108,11 @@ func (a *authAPI) ssoStart(c *gin.Context) {
 
 	now := time.Now().UTC()
 	expiresAt := now.Add(time.Duration(a.cfg.App.Auth.SSO.AttemptTTLMinutes) * time.Minute)
-	_ = a.db.WithContext(c).Exec(`DELETE FROM auth.oauth_attempts WHERE expires_at < ?`, now.Add(-time.Hour)).Error
-	_ = a.db.WithContext(c).Exec(`DELETE FROM auth.sso_exchange_codes WHERE expires_at < ?`, now.Add(-time.Hour)).Error
-	if err := a.db.WithContext(c).Exec(`
-		INSERT INTO auth.oauth_attempts(provider,state_hash,code_verifier,nonce,client_redirect_uri,created_at,expires_at)
-		VALUES (?,?,?,?,?,?,?)`, provider, opaqueHash(state), verifier, nonce, req.RedirectURI, now, expiresAt).Error; err != nil {
+	_ = a.service.DeleteExpiredSSO(c, now.Add(-time.Hour))
+	if err := a.service.CreateOAuthAttempt(c, authmodel.OAuthAttempt{
+		Provider: provider, StateHash: opaqueHash(state), CodeVerifier: verifier, Nonce: nonce,
+		ClientRedirectURI: req.RedirectURI, CreatedAt: now, ExpiresAt: expiresAt,
+	}); err != nil {
 		writeError(c, 500, "Could not start SSO")
 		return
 	}
@@ -245,23 +230,10 @@ func (a *authAPI) authorizationURL(provider, state, verifier, nonce string) (str
 }
 
 func (a *authAPI) consumeOAuthAttempt(ctx context.Context, provider, state string) (oauthAttempt, error) {
-	var attempt oauthAttempt
 	if strings.TrimSpace(state) == "" {
-		return attempt, errSSOInvalidAttempt
+		return oauthAttempt{}, errSSOInvalidAttempt
 	}
-	now := time.Now().UTC()
-	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		result := tx.Raw(`
-			SELECT id,provider,code_verifier,nonce,client_redirect_uri,expires_at,used_at
-			FROM auth.oauth_attempts
-			WHERE state_hash=? AND provider=?
-			FOR UPDATE`, opaqueHash(state), provider).Scan(&attempt)
-		if result.Error != nil || result.RowsAffected == 0 || attempt.UsedAt != nil || !now.Before(attempt.ExpiresAt) {
-			return errSSOInvalidAttempt
-		}
-		return tx.Exec(`UPDATE auth.oauth_attempts SET used_at=? WHERE id=?`, now, attempt.ID).Error
-	})
-	return attempt, err
+	return a.service.ConsumeOAuthAttempt(ctx, provider, opaqueHash(state), time.Now().UTC())
 }
 
 func (a *authAPI) exchangeProviderCode(ctx context.Context, provider, code, verifier string) (string, error) {
@@ -326,7 +298,7 @@ func (a *authAPI) verifyProviderIDToken(ctx context.Context, provider, raw, nonc
 	default:
 		return identity, errors.New("unsupported provider")
 	}
-	parser := jwt.Parser{ValidMethods: []string{jwt.SigningMethodRS256.Alg()}}
+	parser := jwt.NewParser(jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}))
 	token, err := parser.Parse(raw, func(token *jwt.Token) (any, error) {
 		kid, _ := token.Header["kid"].(string)
 		if strings.TrimSpace(kid) == "" {
@@ -417,116 +389,7 @@ func (a *authAPI) fetchRSAJWK(ctx context.Context, endpoint, kid string) (*rsa.P
 }
 
 func (a *authAPI) findOrLinkSSOIdentity(ctx context.Context, identity providerIdentity) (authUser, error) {
-	var user authUser
-	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		found, err := loadUserByProviderSubject(tx, identity.Provider, identity.Subject, &user)
-		if err != nil {
-			return err
-		}
-		if found {
-			return nil
-		}
-		if !identity.EmailVerified || !validProviderEmail(identity.Email) {
-			return errSSOVerifiedEmailNeeded
-		}
-
-		var existing struct {
-			EmailID     uuid.UUID
-			ID          uuid.UUID
-			Email       string
-			DisplayName string
-			Active      bool
-		}
-		result := tx.Raw(`
-			SELECT e.id AS email_id,u.id,e.address AS email,u.display_name,u.active
-			FROM auth.email e JOIN auth.users u ON u.id=e.user_id
-			WHERE lower(e.address)=lower(?) AND e.deleted=false
-			LIMIT 1 FOR UPDATE OF e,u`, identity.Email).Scan(&existing)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected > 0 {
-			if !existing.Active {
-				return errSSOLinkConflict
-			}
-			now := time.Now().UTC()
-			if err := tx.Exec(`UPDATE auth.email SET status='VERIFIED',verified_at=COALESCE(verified_at,?) WHERE id=?`, now, existing.EmailID).Error; err != nil {
-				return err
-			}
-			if err := attachProviderIdentity(tx, identity.Provider, identity.Subject, existing.EmailID, identity.AuthTime); err != nil {
-				return err
-			}
-			user = authUser{ID: existing.ID, Email: existing.Email, DisplayName: existing.DisplayName}
-			return nil
-		}
-
-		displayName := safeDisplayName(identity.DisplayName, identity.Email)
-		var created struct{ ID uuid.UUID }
-		if err := tx.Raw(`INSERT INTO auth.users(email,display_name,password_hash,active) VALUES (?,?,NULL,true) RETURNING id`, identity.Email, displayName).Scan(&created).Error; err != nil {
-			return err
-		}
-		now := time.Now().UTC()
-		var emailRecord struct{ ID uuid.UUID }
-		if err := tx.Raw(`
-			INSERT INTO auth.email(user_id,address,"primary",status,verified_at)
-			VALUES (?,?,true,'VERIFIED',?) RETURNING id`, created.ID, identity.Email, now).Scan(&emailRecord).Error; err != nil {
-			return err
-		}
-		if err := attachProviderIdentity(tx, identity.Provider, identity.Subject, emailRecord.ID, identity.AuthTime); err != nil {
-			return err
-		}
-		user = authUser{ID: created.ID, Email: identity.Email, DisplayName: displayName}
-		return nil
-	})
-	return user, err
-}
-
-func loadUserByProviderSubject(tx *gorm.DB, provider, subject string, user *authUser) (bool, error) {
-	var result *gorm.DB
-	switch provider {
-	case ssoGoogle:
-		result = tx.Raw(`
-			SELECT u.id,e.address AS email,u.display_name
-			FROM auth.google_connect p JOIN auth.email e ON e.id=p.email_id JOIN auth.users u ON u.id=e.user_id
-			WHERE p.google_user_id=? AND e.deleted=false AND u.active=true LIMIT 1`, subject).Scan(user)
-	case ssoApple:
-		result = tx.Raw(`
-			SELECT u.id,e.address AS email,u.display_name
-			FROM auth.apple_connect p JOIN auth.email e ON e.id=p.email_id JOIN auth.users u ON u.id=e.user_id
-			WHERE p.sub=? AND e.deleted=false AND u.active=true LIMIT 1`, subject).Scan(user)
-	default:
-		return false, errors.New("unsupported provider")
-	}
-	return result.RowsAffected > 0, result.Error
-}
-
-func attachProviderIdentity(tx *gorm.DB, provider, subject string, emailID uuid.UUID, authTime time.Time) error {
-	if authTime.IsZero() {
-		authTime = time.Now().UTC()
-	}
-	var result *gorm.DB
-	switch provider {
-	case ssoGoogle:
-		result = tx.Exec(`INSERT INTO auth.google_connect(email_id,google_user_id) VALUES (?,?) ON CONFLICT (google_user_id) DO NOTHING`, emailID, subject)
-	case ssoApple:
-		result = tx.Exec(`INSERT INTO auth.apple_connect(email_id,sub,auth_time) VALUES (?,?,?) ON CONFLICT (sub) DO UPDATE SET auth_time=EXCLUDED.auth_time`, emailID, subject, authTime.UTC())
-	default:
-		return errors.New("unsupported provider")
-	}
-	if result.Error != nil {
-		return result.Error
-	}
-	var linked struct{ EmailID uuid.UUID }
-	switch provider {
-	case ssoGoogle:
-		result = tx.Raw(`SELECT email_id FROM auth.google_connect WHERE google_user_id=?`, subject).Scan(&linked)
-	case ssoApple:
-		result = tx.Raw(`SELECT email_id FROM auth.apple_connect WHERE sub=?`, subject).Scan(&linked)
-	}
-	if result.Error != nil || result.RowsAffected == 0 || linked.EmailID != emailID {
-		return errSSOLinkConflict
-	}
-	return nil
+	return a.service.ResolveProviderIdentity(ctx, identity)
 }
 
 func (a *authAPI) createSSOExchangeCode(ctx context.Context, userID uuid.UUID, provider string) (string, error) {
@@ -536,40 +399,19 @@ func (a *authAPI) createSSOExchangeCode(ctx context.Context, userID uuid.UUID, p
 	}
 	now := time.Now().UTC()
 	expiresAt := now.Add(time.Duration(a.cfg.App.Auth.SSO.ExchangeTTLMinutes) * time.Minute)
-	if err := a.db.WithContext(ctx).Exec(`
-		INSERT INTO auth.sso_exchange_codes(code_hash,user_id,provider,created_at,expires_at)
-		VALUES (?,?,?,?,?)`, opaqueHash(code), userID, provider, now, expiresAt).Error; err != nil {
+	if err := a.service.CreateSSOExchangeCode(ctx, authmodel.SSOExchangeCode{
+		CodeHash: opaqueHash(code), UserID: userID, Provider: provider, CreatedAt: now, ExpiresAt: expiresAt,
+	}); err != nil {
 		return "", err
 	}
 	return code, nil
 }
 
 func (a *authAPI) consumeSSOExchangeCode(ctx context.Context, code string) (authUser, error) {
-	var user authUser
-	if code == "" {
-		return user, errSSOInvalidAttempt
+	if strings.TrimSpace(code) == "" {
+		return authUser{}, errSSOInvalidAttempt
 	}
-	now := time.Now().UTC()
-	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var record struct {
-			UserID    uuid.UUID
-			ExpiresAt time.Time
-			UsedAt    *time.Time
-		}
-		result := tx.Raw(`SELECT user_id,expires_at,used_at FROM auth.sso_exchange_codes WHERE code_hash=? FOR UPDATE`, opaqueHash(code)).Scan(&record)
-		if result.Error != nil || result.RowsAffected == 0 || record.UsedAt != nil || !now.Before(record.ExpiresAt) {
-			return errSSOInvalidAttempt
-		}
-		result = tx.Raw(`
-			SELECT u.id,e.address AS email,u.display_name
-			FROM auth.users u JOIN auth.email e ON e.user_id=u.id AND e.deleted=false
-			WHERE u.id=? AND u.active=true ORDER BY e."primary" DESC,e.created_at ASC LIMIT 1`, record.UserID).Scan(&user)
-		if result.Error != nil || result.RowsAffected == 0 {
-			return errSSOInvalidAttempt
-		}
-		return tx.Exec(`UPDATE auth.sso_exchange_codes SET used_at=? WHERE code_hash=?`, now, opaqueHash(code)).Error
-	})
-	return user, err
+	return a.service.ConsumeSSOExchangeCode(ctx, opaqueHash(code), time.Now().UTC())
 }
 
 func (a *authAPI) redirectSSOResult(c *gin.Context, redirectURI, code, errorCode string) {
@@ -732,5 +574,5 @@ func parseApplePrivateKey(raw string) (*ecdsa.PrivateKey, error) {
 	if key, err := x509.ParseECPrivateKey(block.Bytes); err == nil && key.Curve.Params().Name == "P-256" {
 		return key, nil
 	}
-	return nil, errors.New("Apple private key must be a P-256 EC key")
+	return nil, errors.New("apple private key must be a P-256 EC key")
 }

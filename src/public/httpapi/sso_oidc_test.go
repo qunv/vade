@@ -34,7 +34,7 @@ func TestVerifyGoogleIDTokenChecksSignatureAudienceIssuerNonceAndVerifiedEmail(t
 	applyConfigDefaults(&cfg)
 	cfg.App.Auth.SSO.Google.ClientID = "google-client"
 	cfg.App.Auth.SSO.Google.JWKSURL = server.URL + "/jwks"
-	auth := newAuthAPI(nil, cfg)
+	auth := newAuthAPIForTest(nil, cfg)
 
 	now := time.Now().UTC()
 	claims := jwt.MapClaims{
@@ -73,7 +73,7 @@ func TestAppleVerifiedEmailStringClaimIsAccepted(t *testing.T) {
 	applyConfigDefaults(&cfg)
 	cfg.App.Auth.SSO.Apple.ClientID = "com.example.web"
 	cfg.App.Auth.SSO.Apple.JWKSURL = server.URL
-	auth := newAuthAPI(nil, cfg)
+	auth := newAuthAPIForTest(nil, cfg)
 	now := time.Now().UTC()
 	raw := signedRS256Token(t, privateKey, kid, jwt.MapClaims{
 		"iss": "https://appleid.apple.com", "aud": "com.example.web", "sub": "apple-subject",

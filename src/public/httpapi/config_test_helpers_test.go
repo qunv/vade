@@ -2,7 +2,13 @@ package httpapi
 
 import (
 	"strings"
+	"time"
 
+	"gorm.io/gorm"
+	authlocal "vade.dev/adapter/auth/local"
+	pgauth "vade.dev/adapter/pg/auth"
+	authapp "vade.dev/core/auth/app"
+	authrepo "vade.dev/core/auth/repo"
 	appconfig "vade.dev/public/config"
 )
 
@@ -33,6 +39,21 @@ func validConfigForTest() Config {
 	return cfg
 }
 
-func applyConfigDefaults(cfg *Config) {
-	appconfig.ApplyDefaults(cfg)
+func applyConfigDefaults(cfg *Config) { appconfig.ApplyDefaults(cfg) }
+
+func newAuthAPIForTest(db *gorm.DB, cfg Config) *authAPI {
+	var repository authrepo.Repository
+	if db != nil {
+		repository = pgauth.NewRepository(db)
+	}
+	service := authapp.NewService(
+		repository,
+		authlocal.NewPasswordHasher(),
+		authlocal.NewTokenManager(cfg.App.Auth.JWTSecret),
+		authapp.Config{
+			AccessTTL:  time.Duration(cfg.App.Auth.AccessTokenTTLMinutes) * time.Minute,
+			RefreshTTL: time.Duration(cfg.App.Auth.RefreshTokenTTLMinutes) * time.Minute,
+		},
+	)
+	return newAuthAPI(service, cfg)
 }

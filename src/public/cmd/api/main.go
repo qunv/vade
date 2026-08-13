@@ -14,9 +14,12 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	authlocal "vade.dev/adapter/auth/local"
 	freeenrich "vade.dev/adapter/enrich/free"
+	pgauth "vade.dev/adapter/pg/auth"
 	pgvocab "vade.dev/adapter/pg/vocab"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
+	authapp "vade.dev/core/auth/app"
 	vocabapp "vade.dev/core/vocab/app"
 	appconfig "vade.dev/public/config"
 	"vade.dev/public/httpapi"
@@ -40,6 +43,15 @@ func main() {
 		fatal("database ping", err)
 	}
 
+	authService := authapp.NewService(
+		pgauth.NewRepository(db),
+		authlocal.NewPasswordHasher(),
+		authlocal.NewTokenManager(cfg.App.Auth.JWTSecret),
+		authapp.Config{
+			AccessTTL:  time.Duration(cfg.App.Auth.AccessTokenTTLMinutes) * time.Minute,
+			RefreshTTL: time.Duration(cfg.App.Auth.RefreshTokenTTLMinutes) * time.Minute,
+		},
+	)
 	repository := pgvocab.NewRepository(db)
 	enrichmentProvider := freeenrich.NewProviderWithConfig(freeenrich.Config{
 		DictionaryBaseURL: cfg.App.Enrichment.DictionaryBaseURL, TranslationBaseURL: cfg.App.Enrichment.TranslationBaseURL,
@@ -60,7 +72,7 @@ func main() {
 	}()
 
 	router, err := httpapi.NewRouter(httpapi.Dependencies{
-		Database:        db,
+		Auth:            authService,
 		SQLDB:           sqlDB,
 		Vocabulary:      vocabapp.NewVocabularyService(repository),
 		Lexical:         lexical,

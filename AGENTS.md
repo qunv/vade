@@ -1,10 +1,13 @@
 # vade repository guidelines
 
 ## Architecture
+- `src/core/auth`: dependency-light authentication models, application services, and repository/crypto ports.
 - `src/core/vocab`: dependency-light vocabulary domain and application services.
-- `src/adapter/pg/vocab`: PostgreSQL repositories.
+- `src/adapter/auth/local`: bcrypt password and JWT session-token adapters.
+- `src/adapter/pg/auth`: PostgreSQL authentication/session/SSO persistence.
+- `src/adapter/pg/vocab`: PostgreSQL vocabulary repositories.
 - `src/adapter/srs/fsrs`: FSRS scheduler adapter.
-- `src/public/httpapi`: Gin HTTP API, local auth, JWT middleware, and transport adapters.
+- `src/public/httpapi`: Gin HTTP transport and current Google/Apple SSO protocol handling.
 - `src/public/cmd/api`: API composition root and process lifecycle wiring.
 - `src/public/config`: runtime configuration loading and validation.
 - `extension/chrome`: Manifest V3 client.

@@ -24,7 +24,7 @@ func TestSSOAccountLinkingAndExchangeCodes(t *testing.T) {
 	}
 	cfg := validConfigForTest()
 	applyConfigDefaults(&cfg)
-	auth := newAuthAPI(db, cfg)
+	auth := newAuthAPIForTest(db, cfg)
 
 	prefix := "sso-" + uuid.NewString()
 	existingID := uuid.New()

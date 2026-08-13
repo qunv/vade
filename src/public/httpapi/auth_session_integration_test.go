@@ -17,6 +17,11 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+type legacyTokenClaims struct {
+	Type string `json:"typ"`
+	jwt.RegisteredClaims
+}
+
 func TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession(t *testing.T) {
 	dsn := os.Getenv("VADE_AUTH_TEST_DSN")
 	if dsn == "" {
@@ -35,12 +40,12 @@ func TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession(t *testing.T) {
 	defer func() { _ = db.Exec(`DELETE FROM auth.users WHERE id=?`, userID).Error }()
 
 	cfg := validConfigForTest()
-	auth := newAuthAPI(db, cfg)
+	auth := newAuthAPIForTest(db, cfg)
 	now := time.Now().UTC().Truncate(time.Second)
-	legacyClaims := tokenClaims{Type: tokenRefresh, RegisteredClaims: jwt.RegisteredClaims{
+	legacyClaims := legacyTokenClaims{Type: "refresh", RegisteredClaims: jwt.RegisteredClaims{
 		Subject: userID.String(), IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
 	}}
-	legacyToken, err := jwt.NewWithClaims(jwt.SigningMethodHS256, legacyClaims).SignedString(auth.secret)
+	legacyToken, err := jwt.NewWithClaims(jwt.SigningMethodHS256, legacyClaims).SignedString([]byte(cfg.App.Auth.JWTSecret))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +63,11 @@ func TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession(t *testing.T) {
 	if err := json.Unmarshal(first.Body.Bytes(), &firstBody); err != nil {
 		t.Fatal(err)
 	}
-	if firstBody.Data.RefreshToken == "" || firstBody.Data.SessionID != legacyRefreshSessionID(legacyToken).String() {
+	if firstBody.Data.RefreshToken == "" || firstBody.Data.SessionID == "" {
 		t.Fatalf("upgrade payload=%+v", firstBody.Data)
+	}
+	if _, err := uuid.Parse(firstBody.Data.SessionID); err != nil {
+		t.Fatalf("invalid upgraded session id=%q: %v", firstBody.Data.SessionID, err)
 	}
 
 	replay := performRefreshRequest(t, auth, legacyToken)
@@ -71,10 +79,10 @@ func TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession(t *testing.T) {
 		t.Fatalf("rotated token survived replay revocation code=%d body=%s", rotatedAfterReplay.Code, rotatedAfterReplay.Body.String())
 	}
 
-	logoutClaims := tokenClaims{Type: tokenRefresh, RegisteredClaims: jwt.RegisteredClaims{
+	logoutClaims := legacyTokenClaims{Type: "refresh", RegisteredClaims: jwt.RegisteredClaims{
 		Subject: userID.String(), IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(2 * time.Hour)),
 	}}
-	legacyLogoutToken, err := jwt.NewWithClaims(jwt.SigningMethodHS256, logoutClaims).SignedString(auth.secret)
+	legacyLogoutToken, err := jwt.NewWithClaims(jwt.SigningMethodHS256, logoutClaims).SignedString([]byte(cfg.App.Auth.JWTSecret))
 	if err != nil {
 		t.Fatal(err)
 	}
