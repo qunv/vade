@@ -26,11 +26,11 @@ The popup is a compact companion for sign-in, quick capture with optional pre-sa
 
 ## Backend modules
 
-- `vade.dev/core`: vocabulary domain, services, scheduler/repository ports.
-- `vade.dev/adapter`: PostgreSQL and FSRS adapters.
-- `vade.dev/public`: standalone HTTP/auth layer.
+- `vade.dev/core`: dependency-light authentication and vocabulary models, application services, and repository/provider/scheduler ports.
+- `vade.dev/adapter`: PostgreSQL auth/vocabulary persistence, bcrypt/JWT local-auth adapters, Google/Apple OIDC providers, lexical enrichment, and FSRS.
+- `vade.dev/public`: runtime configuration, Gin HTTP transport, and the `cmd/api` composition root.
 
-Only public open-source dependencies are used. No sibling checkout or private module is required.
+These remain separate Go modules intentionally. The direction is `core <- adapter <- public`; keeping separate module manifests makes an outward dependency from `core` fail at dependency resolution instead of relying only on code-review convention. Build/test/release automation already absorbs the small multi-module maintenance cost. Only public open-source dependencies are used, and no sibling checkout or private module is required.
 
 ## Product architecture and implementation status
 

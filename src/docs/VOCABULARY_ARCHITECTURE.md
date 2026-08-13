@@ -20,6 +20,22 @@ Vocabulary application services
 
 The vocabulary domain does not know about Chrome, Gin, JWT, or GORM. `user_id` remains an opaque UUID supplied by authentication. Because Vade currently deploys `auth` and `vocab` in the same PostgreSQL database, root user-owned vocabulary aggregates enforce that UUID against `auth.users(id)`; child vocabulary tables continue to enforce ownership through their existing intra-vocab composite foreign keys.
 
+### Go module boundaries
+
+Vade intentionally keeps the backend in three Go modules rather than one monolithic module:
+
+```text
+vade.dev/core
+    ^
+    |
+vade.dev/adapter
+    ^
+    |
+vade.dev/public
+```
+
+`core` contains auth/vocabulary application logic and ports and currently has no Gin, GORM, JWT, bcrypt, PostgreSQL-driver, or provider-SDK dependency. `adapter` implements those inward-facing ports, while `public` owns HTTP/configuration/process composition and constructs the concrete adapters in `cmd/api`. This split is retained as a compile-time architecture guard. A single module would simplify a few `go.mod`/`go.sum` and build commands, but those costs are already automated and do not outweigh losing the explicit dependency boundary. Revisit consolidation only if the modules start creating measurable release/versioning friction or need to be published/versioned as one library surface.
+
 ## Persistence
 
 The current `vocab` schema contains 24 tables after numbered migrations `000001` through `000011`. Migration `000006` adds per-user contextual sense ranking metadata without copying private capture context into the shared canonical lexical catalog; migration `000007` adds the learner preference that governs adaptive scored-card unlocks; migration `000008` adds `pg_trgm` search indexes and a recent-page index for scalable Library traversal; migration `000009` binds scored cards and idempotent capture events to canonical senses; migration `000010` adds sense-scoped lexical relations such as synonyms; migration `000011` anchors the six root user-owned aggregates (`user_vocabularies`, `client_installations`, `srs_profiles`, `learning_preferences`, `reminder_preferences`, and `tags`) to `auth.users` with cascading account ownership. Main aggregates and supporting structures are:

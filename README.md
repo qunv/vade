@@ -52,13 +52,13 @@ Important behavior:
 
 ## Architecture
 
-The repository uses three Go modules with only local replacements between vade modules:
+The repository intentionally keeps three Go modules with only local replacements between vade modules:
 
-- `vade.dev/core`
-- `vade.dev/adapter`
-- `vade.dev/public`
+- `vade.dev/core` — dependency-light auth/vocabulary models, application services, and ports.
+- `vade.dev/adapter` — PostgreSQL, bcrypt/JWT, Google/Apple OIDC, lexical-enrichment, and FSRS implementations.
+- `vade.dev/public` — configuration, Gin HTTP transport, process lifecycle, and the `cmd/api` composition root.
 
-The public API uses Gin, GORM, PostgreSQL, JWT and bcrypt directly. No private sibling repository is required.
+The module split is a compile-time dependency guard: `core` cannot accidentally import transport or infrastructure dependencies, `adapter` depends inward on `core`, and `public` composes both. The small cost of three `go.mod`/`go.sum` files is already handled by the Makefile, CI, Docker build, and release scripts, so Vade does not collapse these modules merely to reduce repository plumbing. No private sibling repository is required.
 
 ## Tests
 
