@@ -9,8 +9,10 @@ body { margin:0; min-height:100vh; background:var(--page); color:var(--text); fo
 .app-layout { min-height:100vh; display:grid; grid-template-columns:240px 1fr; }
 .sidebar { position:sticky; top:0; height:100vh; display:flex; flex-direction:column; padding:24px 16px 18px; border-right:1px solid var(--border); background:color-mix(in srgb, var(--surface) 94%, transparent); }
 .brand { display:flex; align-items:center; gap:11px; padding:0 8px 24px; color:inherit; text-decoration:none; }
-.brand-mark { display:grid; place-items:center; width:40px; height:40px; border-radius:13px; color:#fff; background:var(--primary); box-shadow:0 8px 18px color-mix(in srgb, var(--primary) 24%, transparent); font-weight:850; }
-.brand span:last-child { display:grid; gap:1px; } .brand strong { font-size:15px; } .brand small { color:var(--subtle); font-size:11px; }
+.brand-mark { display:block; width:40px; height:40px; flex:0 0 40px; border-radius:13px; box-shadow:0 9px 20px color-mix(in srgb, #5b3cf5 24%, transparent); }
+.brand-copy { display:grid; gap:2px; min-width:0; }
+.brand-wordmark { color:var(--text); font-size:16px; line-height:1; font-weight:820; letter-spacing:-.045em; }
+.brand small { color:var(--subtle); font-size:11px; }
 .nav { display:grid; gap:5px; }
 .nav a { position:relative; display:flex; align-items:center; gap:12px; min-height:46px; padding:10px 12px; border-radius:12px; color:var(--muted); text-decoration:none; font-size:13px; font-weight:700; }
 .nav a:hover { background:var(--surface-2); color:var(--text); }

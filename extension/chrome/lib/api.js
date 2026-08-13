@@ -147,7 +147,7 @@ export async function apiFetch(path, options = {}, { fetchImpl = fetch, retryAut
     return unwrapResponse(await safeJSON(response));
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError("Network error while contacting vade", { retriable: true });
+    throw new ApiError("Network error while contacting Vade", { retriable: true });
   }
 }
 
@@ -319,7 +319,7 @@ async function requestJSON(url, options, fetchImpl) {
   try {
     response = await fetchImpl(url, options);
   } catch {
-    throw new ApiError("Network error while contacting vade", { retriable: true });
+    throw new ApiError("Network error while contacting Vade", { retriable: true });
   }
   const body = await safeJSON(response);
   if (!response.ok) {

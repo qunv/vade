@@ -47,7 +47,7 @@
       renderBubble(current, { lookup });
     } catch {
       if (token !== generation) return;
-      renderBubble(snapshot, { error: "vade is unavailable" });
+      renderBubble(snapshot, { error: "Vade is unavailable" });
     }
   }
 
@@ -115,14 +115,14 @@
       actions.append(button("Close", "secondary", "Close"));
       actions.lastChild.addEventListener("click", hideBubble);
     } else if (!snapshot.authenticated) {
-      meta.textContent = "Sign in to vade";
-      meaning.textContent = "Open vade to sign in, then highlight the word again.";
-      const open = button("Open vade", "primary", "Open vade");
+      meta.textContent = "Sign in to Vade";
+      meaning.textContent = "Open Vade to sign in, then highlight the word again.";
+      const open = button("Open Vade", "primary", "Open Vade");
       open.addEventListener("click", () => void send("smart.open", {}));
       actions.append(open);
     } else if (existing) {
       meta.textContent = [existing.phonetic, humanState(existing.learningState)].filter(Boolean).join(" · ") || "Saved";
-      meaning.textContent = existing.primaryMeaning || (existing.enrichmentStatus === "READY" ? "Saved in vade" : "Meaning is being enriched");
+      meaning.textContent = existing.primaryMeaning || (existing.enrichmentStatus === "READY" ? "Saved in Vade" : "Meaning is being enriched");
       actions.append(disabledButton("Saved", "saved"));
       const open = button("Open", "secondary", "Open word details");
       open.addEventListener("click", () => void send("smart.open", { id: existing.id }));
@@ -130,7 +130,7 @@
     } else {
       meta.textContent = "EN → VI · Ready to save";
       meaning.textContent = "Save now; Vietnamese meaning and pronunciation are enriched in the background.";
-      const save = button("Save", "primary", "Save selection to vade");
+      const save = button("Save", "primary", "Save selection to Vade");
       save.addEventListener("click", () => void saveSelection(save, snapshot));
       actions.append(save);
     }
@@ -187,7 +187,7 @@
     const shell = document.createElement("div");
     shell.className = "shell";
     shell.setAttribute("role", "dialog");
-    shell.setAttribute("aria-label", "vade smart capture");
+    shell.setAttribute("aria-label", "Vade smart capture");
     shadow.append(style, shell);
     document.documentElement.append(host);
   }

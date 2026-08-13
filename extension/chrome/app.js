@@ -52,7 +52,7 @@ function renderRouteLoading(routeName) {
     progress: ["Progress", "Calculating your learning activity"],
     settings: ["Settings", "Loading your preferences"]
   };
-  const [eyebrow, title] = labels[routeName] || ["vade", "Loading"];
+  const [eyebrow, title] = labels[routeName] || ["Vade", "Loading"];
   view.innerHTML = `<section class="route-loading" role="status" aria-live="polite" aria-busy="true"><span class="eyebrow">${escapeText(eyebrow)}</span><h1>${escapeText(title)}</h1><div class="loading-skeleton"><span></span><span></span><span></span></div></section>`;
 }
 
@@ -532,7 +532,7 @@ function renderEnrichment(detail) {
   const root = document.getElementById("enrichment-state");
   const status = String(detail.enrichment?.status || "PENDING");
   const ready = status === "READY" || status === "PARTIAL";
-  root.innerHTML = `<strong>${escapeText(statusLabel(status))}</strong><p>${ready ? "Vietnamese meaning and lexical data are available." : status.startsWith("FAILED") ? "Automatic lookup failed. Your saved word and contexts are safe." : "vade is looking up translation and pronunciation in the background."}</p>${status.startsWith("FAILED") ? '<button id="retry-enrichment" class="secondary" type="button">Retry enrichment</button>' : ""}`;
+  root.innerHTML = `<strong>${escapeText(statusLabel(status))}</strong><p>${ready ? "Vietnamese meaning and lexical data are available." : status.startsWith("FAILED") ? "Automatic lookup failed. Your saved word and contexts are safe." : "Vade is looking up translation and pronunciation in the background."}</p>${status.startsWith("FAILED") ? '<button id="retry-enrichment" class="secondary" type="button">Retry enrichment</button>' : ""}`;
   document.getElementById("retry-enrichment")?.addEventListener("click", async () => {
     try { await send("vocabulary.enrich", { id: detail.id }); await renderDetail(detail.id, parseRoute(location.hash).tab || "word"); showToast("Enrichment queued"); }
     catch (error) { showToast(error.message || String(error), "error"); }

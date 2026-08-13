@@ -65,7 +65,7 @@ for (const button of document.querySelectorAll("[data-rating]")) {
       if (result.failed) {
         showMessage("The answer could not be applied. Check sync and try again.", "error");
       } else if (result.conflict) {
-        showMessage("This card changed on another device; vade reconciled the server schedule.", "success");
+        showMessage("This card changed on another device; Vade reconciled the server schedule.", "success");
       } else if (result.queued) {
         showMessage("Answer saved offline. It will sync automatically.", "success");
       } else {

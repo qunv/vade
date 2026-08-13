@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "vade",
+  "name": "Vade",
   "description": "Capture vocabulary from the web and review it with spaced repetition.",
   "version": "0.1.0",
   "minimum_chrome_version": "127",
@@ -25,7 +25,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "vade",
+    "default_title": "Vade",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

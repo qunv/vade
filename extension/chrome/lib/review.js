@@ -79,10 +79,10 @@ export function formatNextReviewFeedback(review, rating, now = Date.now()) {
 }
 
 export function reviewEmptyMessage(source, authenticated) {
-  if (!authenticated) return "Open the vade extension and sign in first.";
+  if (!authenticated) return "Open the Vade extension and sign in first.";
   if (source === "notification-stale") return "This reminder is no longer due. Your schedule changed before the notification was opened.";
   if (source === "notification-pending-sync") return "A previous review is waiting to sync. Reconnect, sync it, then check the updated schedule.";
-  if (source === "notification-error") return "vade could not load the due review. Check your connection and try again.";
+  if (source === "notification-error") return "Vade could not load the due review. Check your connection and try again.";
   if (source === "notification-signed-out") return "This reminder was created before you signed out. Sign in again to continue reviewing.";
   return "No reviews are due and no new words are available today.";
 }
@@ -124,7 +124,7 @@ export function notificationOptions(iconUrl = "icons/icon128.png") {
   return {
     type: "basic",
     iconUrl,
-    title: "vade review is ready",
+    title: "Vade review is ready",
     message: "You have vocabulary due for review.",
     priority: 0
   };

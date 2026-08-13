@@ -26,6 +26,7 @@ CHROME_RUNTIME_FILES = [
     "popup.css", "popup.html", "popup.js",
     "review.css", "review.html", "review.js",
     "service-worker.js", "smart-capture.js",
+    "design-system.css", "theme-init.js", "icons.svg", "brand-mark.svg",
 ]
 
 

@@ -55,7 +55,7 @@ test("cloze prompt is deterministic when source context is incomplete", () => {
 
 test("system notification is privacy generic", () => {
   const options = notificationOptions("icon.png");
-  assert.equal(options.title, "vade review is ready");
+  assert.equal(options.title, "Vade review is ready");
   assert.equal(options.message, "You have vocabulary due for review.");
   assert.equal(options.iconUrl, "icon.png");
   assert.doesNotMatch(options.title + options.message, /display_text|meaning|context/i);

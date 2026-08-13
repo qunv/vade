@@ -62,7 +62,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_CAPTURE_SELECTION,
-      title: "Save “%s” to vade",
+      title: "Save “%s” to Vade",
       contexts: ["selection"]
     });
   });
@@ -299,7 +299,7 @@ async function smartLookup(text) {
 
 async function queueSmartCapture(input) {
   const status = await authStatus();
-  if (!status.authenticated) throw new Error("Sign in to vade before saving");
+  if (!status.authenticated) throw new Error("Sign in to Vade before saving");
   const settings = await loadSettings();
   const installation = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
   const retained = applyCapturePrivacy({
