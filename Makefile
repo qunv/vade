@@ -50,6 +50,9 @@ test-go:
 test-boundaries:
 	bash scripts/test-go-boundaries.sh
 
+test-i18n:
+	node scripts/test-chrome-i18n.mjs
+
 test-extension:
 	bash scripts/test-chrome-extension.sh
 

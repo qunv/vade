@@ -323,6 +323,30 @@ try {
   assert(progressUi.bars === 7, `progress workload did not render seven days: ${JSON.stringify(progressUi)}`);
   console.log(`progress_ui=PASS ${JSON.stringify(progressUi)}`);
 
+  await appPage.evaluate(() => {
+    setTimeout(async () => {
+      const current = await new Promise((resolve) => chrome.runtime.sendMessage({ type: "settings.get" }, (response) => resolve(response?.data || {})));
+      chrome.runtime.sendMessage({ type: "settings.save", settings: { ...current, uiLocale: "vi" } });
+    }, 0);
+  });
+  await appPage.waitForFunction(() => document.documentElement.lang === "vi" && [...document.querySelectorAll(".nav a span")].some((el) => el.textContent === "Hôm nay") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Lượt ôn hôm nay"), { timeout: 15000 });
+  await popup.waitForFunction(() => document.documentElement.lang === "vi" && [...document.querySelectorAll(".shortcut-button strong")].map((el) => el.textContent).join("|") === "Học|Thư viện", { timeout: 15000 });
+  const viRuntime = await appPage.evaluate(async () => {
+    const settings = (await chrome.storage.local.get("settings")).settings || {};
+    return { lang: document.documentElement.lang, uiLocale: settings.uiLocale || "", sourceLanguage: settings.sourceLanguage || "", translationLanguage: settings.translationLanguage || "" };
+  });
+  assert(viRuntime.lang === "vi" && viRuntime.uiLocale === "vi" && viRuntime.sourceLanguage === "en" && viRuntime.translationLanguage === "vi", `UI locale changed learning-language settings: ${JSON.stringify(viRuntime)}`);
+  console.log(`i18n_vi_runtime=PASS ${JSON.stringify(viRuntime)}`);
+
+  await appPage.evaluate(() => {
+    setTimeout(async () => {
+      const current = await new Promise((resolve) => chrome.runtime.sendMessage({ type: "settings.get" }, (response) => resolve(response?.data || {})));
+      chrome.runtime.sendMessage({ type: "settings.save", settings: { ...current, uiLocale: "en" } });
+    }, 0);
+  });
+  await appPage.waitForFunction(() => document.documentElement.lang === "en" && [...document.querySelectorAll(".nav a span")].some((el) => el.textContent === "Today") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Reviews today"), { timeout: 15000 });
+  await popup.waitForFunction(() => document.documentElement.lang === "en" && [...document.querySelectorAll(".shortcut-button strong")].map((el) => el.textContent).join("|") === "Study|Library", { timeout: 15000 });
+
   const responsiveStates = [];
   for (const viewport of [{ width: 375, height: 812 }, { width: 768, height: 900 }, { width: 812, height: 375 }, { width: 1024, height: 900 }, { width: 1440, height: 900 }]) {
     await appPage.setViewport(viewport);

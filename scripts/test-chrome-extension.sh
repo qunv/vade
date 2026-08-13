@@ -3,6 +3,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXT="$ROOT_DIR/extension/chrome"
 
+node "$ROOT_DIR/scripts/test-chrome-i18n.mjs"
 node --check "$EXT/service-worker.js"
 node --check "$EXT/smart-capture.js"
 node --check "$EXT/popup.js"

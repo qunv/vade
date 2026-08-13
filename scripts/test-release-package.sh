@@ -4,6 +4,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR="$(mktemp -d /tmp/vade-release-package.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+node "$ROOT_DIR/scripts/test-chrome-i18n.mjs"
 python3 "$ROOT_DIR/scripts/build-release.py" \
   --api-url 'https://api.vade.example.test' \
   --output "$TMP_DIR/dist" \
