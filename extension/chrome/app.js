@@ -4,7 +4,7 @@ import { getI18n, initializeI18n } from "./lib/i18n.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
-import { formatDueRelative, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
+import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
 
 await initializeI18n({ onChange: () => location.reload() });
@@ -344,8 +344,8 @@ function learningOverviewHTML(detail) {
   if (due.length) return `<div class="learning-overview due"><strong>${tp("learning.dueCards", due.length)}</strong><span>${t("learning.scheduledReady")}</span></div>`;
   const next = introduced.filter((card) => card.due_at).sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at))[0];
   if (!next) return `<div class="learning-overview"><strong>${t("learning.inProgress")}</strong><span>${t("learning.nextAfterReview")}</span></div>`;
-  const relative = formatDueRelative(next.due_at);
-  return `<div class="learning-overview"><strong>${t("learning.nextReview", { relative: escapeText(relative.replace(/^In /, "in ")) })}</strong><span>${escapeText(formatReviewDate(next.due_at))}</span></div>`;
+  const relative = formatDueRelativeInline(next.due_at);
+  return `<div class="learning-overview"><strong>${t("learning.nextReview", { relative: escapeText(relative) })}</strong><span>${escapeText(formatReviewDate(next.due_at))}</span></div>`;
 }
 
 function renderMeanings(detail) {
@@ -470,8 +470,8 @@ function renderLearningCards(detail) {
       const schedule = document.createElement("div");
       schedule.className = "learning-card-schedule";
       const next = document.createElement("strong");
-      const relative = formatDueRelative(card.due_at);
-      next.textContent = relative === "Due now" ? t("home.dueNow") : t("learning.nextReview", { relative: relative.replace(/^In /, "in ") });
+      const relative = formatDueRelativeInline(card.due_at);
+      next.textContent = Date.parse(card.due_at) <= Date.now() ? t("home.dueNow") : t("learning.nextReview", { relative });
       const absolute = document.createElement("small"); absolute.textContent = formatReviewDate(card.due_at);
       schedule.append(next, absolute);
       row.append(schedule);
@@ -727,7 +727,7 @@ function statusLabel(status) {
 function formatDate(value) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return getI18n().formatDate(date, { dateStyle: "medium", timeStyle: "short" });
 }
 
 function escapeText(value) {

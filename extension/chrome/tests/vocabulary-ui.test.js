@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { filterVocabulary, formatSavedTime, senseSynonyms, vocabularyStatus } from "../lib/vocabulary-ui.js";
+import { initializeI18n } from "../lib/i18n.js";
 
 const now = Date.parse("2026-08-09T12:00:00Z");
 const items = [
@@ -28,4 +29,12 @@ test("sense synonyms are normalized, deduplicated, and bounded", () => {
 
 test("saved time copy is compact", () => {
   assert.equal(formatSavedTime("2026-08-09T11:30:00Z", now), "Saved 30m ago");
+});
+
+test("saved vocabulary presentation follows UI locale without changing filter semantics", async () => {
+  await initializeI18n({ preference: "vi", browserLocales: [], root: null });
+  assert.equal(formatSavedTime("2026-08-09T11:30:00Z", now), "Đã lưu 30ph trước");
+  assert.deepEqual(vocabularyStatus({ ...items[0], learning_state: "REVIEW", introduced_at: "2026-08-01T12:00:00Z" }, now), { label: "Đến hạn", className: "due" });
+  assert.equal(filterVocabulary(items, "recover", "all", now).length, 1);
+  await initializeI18n({ preference: "en", browserLocales: [], root: null });
 });

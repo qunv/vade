@@ -1,3 +1,7 @@
+import { getI18n } from "./i18n.js";
+
+const t = (key, params = {}) => getI18n().t(key, params);
+
 export const REVIEW_ALARM = "vade-review-due";
 export const REVIEW_SAFETY_ALARM = "vade-review-safety-sync";
 export const REVIEW_NOTIFICATION = "vade-review-due";
@@ -42,71 +46,78 @@ export function formatReviewInterval(preview, now = Date.now()) {
   const due = Date.parse(preview.due_at);
   if (!Number.isFinite(due)) return "—";
   const seconds = Math.max(0, Math.round((due - now) / 1000));
-  if (seconds < 90) return `${Math.max(1, Math.round(seconds / 60))}m`;
+  if (seconds < 90) return t("time.minutesShort", { count: Math.max(1, Math.round(seconds / 60)) });
   const minutes = Math.round(seconds / 60);
-  if (minutes < 90) return `${minutes}m`;
+  if (minutes < 90) return t("time.minutesShort", { count: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 36) return `${hours}h`;
+  if (hours < 36) return t("time.hoursShort", { count: hours });
   const days = Math.max(1, Math.round(hours / 24));
-  if (days < 45) return `${days}d`;
+  if (days < 45) return t("time.daysShort", { count: days });
   const months = Math.round(days / 30);
-  if (months < 18) return `${months}mo`;
-  return `${Math.round(days / 365)}y`;
+  if (months < 18) return t("time.monthsShort", { count: months });
+  return t("time.yearsShort", { count: Math.round(days / 365) });
 }
 
 export function formatDueRelative(dueAt, now = Date.now()) {
   const due = dueAt ? Date.parse(dueAt) : NaN;
   if (!Number.isFinite(due)) return "";
-  if (due <= now) return "Due now";
-  return `In ${formatReviewInterval({ due_at: dueAt }, now)}`;
+  if (due <= now) return t("time.dueNow");
+  return t("time.inInterval", { interval: formatReviewInterval({ due_at: dueAt }, now) });
+}
+
+export function formatDueRelativeInline(dueAt, now = Date.now()) {
+  const due = dueAt ? Date.parse(dueAt) : NaN;
+  if (!Number.isFinite(due)) return "";
+  if (due <= now) return t("time.now");
+  return t("time.inIntervalInline", { interval: formatReviewInterval({ due_at: dueAt }, now) });
 }
 
 export function formatReviewDate(value) {
   const date = value ? new Date(value) : null;
   if (!date || !Number.isFinite(date.getTime())) return "";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return getI18n().formatDate(date, { dateStyle: "medium", timeStyle: "short" });
 }
 
 export function ratingLabel(rating) {
-  return ["Again", "Hard", "Good", "Easy"][Number(rating) - 1] || "Review";
+  return [t("rating.again"), t("rating.hard"), t("rating.good"), t("rating.easy")][Number(rating) - 1] || t("status.review");
 }
 
 export function formatNextReviewFeedback(review, rating, now = Date.now()) {
-  if (!review?.due_at) return "Review saved.";
-  const relative = formatDueRelative(review.due_at, now).replace(/^In /, "in ").replace(/^Due now$/, "now");
+  if (!review?.due_at) return t("review.saved");
+  const relative = formatDueRelativeInline(review.due_at, now);
   const absolute = formatReviewDate(review.due_at);
-  return `${ratingLabel(rating)} · Next review ${relative}${absolute ? ` · ${absolute}` : ""}`;
+  return t("review.nextFeedback", { rating: ratingLabel(rating), relative, absolute: absolute ? ` · ${absolute}` : "" });
 }
 
 export function reviewEmptyMessage(source, authenticated) {
-  if (!authenticated) return "Open the Vade extension and sign in first.";
-  if (source === "notification-stale") return "This reminder is no longer due. Your schedule changed before the notification was opened.";
-  if (source === "notification-pending-sync") return "A previous review is waiting to sync. Reconnect, sync it, then check the updated schedule.";
-  if (source === "notification-error") return "Vade could not load the due review. Check your connection and try again.";
-  if (source === "notification-signed-out") return "This reminder was created before you signed out. Sign in again to continue reviewing.";
-  return "No reviews are due and no new words are available today.";
+  if (!authenticated) return t("review.empty.signedOut");
+  if (source === "notification-stale") return t("review.empty.stale");
+  if (source === "notification-pending-sync") return t("review.empty.pendingSync");
+  if (source === "notification-error") return t("review.empty.error");
+  if (source === "notification-signed-out") return t("review.empty.reminderSignedOut");
+  return t("review.empty.default");
 }
 
 export function buildReviewPresentation(card) {
   const type = String(card?.card_type || "RECALL_MEANING").toUpperCase();
-  const term = String(card?.display_text || "Vocabulary").trim();
-  const meaning = String(card?.custom_meaning || card?.primary_meaning || "Meaning is still being enriched.").trim();
+  const term = String(card?.display_text || t("review.presentation.vocabulary")).trim();
+  const meaning = String(card?.custom_meaning || card?.primary_meaning || t("review.presentation.meaningPending")).trim();
   const partOfSpeech = String(card?.part_of_speech || "").trim();
   if (type === "RECALL_TERM") {
     return {
-      type, mode: "Recall the English term", prompt: meaning, answer: term, answerLabel: "English term", direction: "reverse",
-      hint: partOfSpeech || "Recall the English term from its meaning.", canPronounceBeforeReveal: false
+      type, mode: t("review.modeRecallTerm"), prompt: meaning, answer: term, answerLabel: t("review.answerEnglishTerm"), direction: "reverse",
+      hint: partOfSpeech || t("review.hintRecallTerm"), canPronounceBeforeReveal: false
     };
   }
   if (type === "CLOZE") {
     return {
-      type, mode: "Complete the context", prompt: clozePrompt(card?.context_sentence, term), answer: term, answerLabel: "Missing term", direction: "context",
-      hint: partOfSpeech || "Recall the missing English term from the sentence.", canPronounceBeforeReveal: false
+      type, mode: t("review.modeCloze"), prompt: clozePrompt(card?.context_sentence, term), answer: term, answerLabel: t("review.answerMissingTerm"), direction: "context",
+      hint: partOfSpeech || t("review.hintCloze"), canPronounceBeforeReveal: false
     };
   }
   return {
-    type: "RECALL_MEANING", mode: "Recall the meaning", prompt: term, answer: meaning, answerLabel: "Meaning", direction: "forward",
-    hint: [partOfSpeech, card?.context_sentence].filter(Boolean).join(" · ") || "No additional hint was captured for this word.",
+    type: "RECALL_MEANING", mode: t("review.modeRecallMeaning"), prompt: term, answer: meaning, answerLabel: t("review.answerMeaningLabel"), direction: "forward",
+    hint: [partOfSpeech, card?.context_sentence].filter(Boolean).join(" · ") || t("review.hintMeaning"),
     canPronounceBeforeReveal: true
   };
 }
@@ -114,7 +125,7 @@ export function buildReviewPresentation(card) {
 export function clozePrompt(context, term) {
   const sentence = String(context || "").trim();
   const target = String(term || "").trim();
-  if (!sentence || !target) return "Recall the missing term: ______";
+  if (!sentence || !target) return t("review.presentation.recallMissing");
   const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const replaced = sentence.replace(new RegExp(`\\b${escaped}\\b`, "i"), "______");
   return replaced === sentence ? `______ · ${sentence}` : replaced;

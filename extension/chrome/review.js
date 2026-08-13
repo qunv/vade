@@ -265,7 +265,10 @@ function reviewHint(card, presentation) {
 }
 
 function goHome() { location.href = chrome.runtime.getURL("app.html#/home"); }
-function formatDuration(seconds) { if (seconds < 60) return `${seconds}s`; return `${Math.floor(seconds/60)}m ${seconds%60}s`; }
+function formatDuration(seconds) {
+  if (seconds < 60) return t("time.secondsShort", { value: getI18n().formatNumber(seconds) });
+  return t("time.durationMinutesSeconds", { minutes: getI18n().formatNumber(Math.floor(seconds / 60)), seconds: getI18n().formatNumber(seconds % 60) });
+}
 function send(type, payload = {}) { return new Promise((resolve,reject) => chrome.runtime.sendMessage({type,...payload}, (response) => { if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message)); if (!response?.ok) return reject(new Error(response?.error || "Extension request failed")); resolve(response.data); })); }
 function setBusy(busy) { for (const button of document.querySelectorAll("button")) button.disabled = busy; }
 function showMessage(message, kind = "") { $("message").textContent = message; $("message").className = `toast${kind ? ` ${kind}` : ""}`; }

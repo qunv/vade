@@ -132,12 +132,13 @@ function practiceToggle(name, title, copy, checked) {
 function formatMillis(value) {
   const ms = Number(value || 0);
   if (!ms) return "—";
-  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+  if (ms < 1000) return t("time.millisecondsShort", { value: getI18n().formatNumber(ms) });
+  return t("time.secondsShort", { value: getI18n().formatNumber(ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
 }
 
 function shortDay(value) {
   const date = new Date(`${value}T00:00:00`);
-  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date) : value;
+  return Number.isFinite(date.getTime()) ? getI18n().formatWeekday(date, { weekday: "short" }) : value;
 }
 
 function escapeText(value) {

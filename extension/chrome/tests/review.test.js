@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReviewPresentation, buildReviewSubmission, clozePrompt, formatDueRelative, formatNextReviewFeedback, formatReviewInterval, notificationOptions, reviewEmptyMessage, selectReviewAlarmTime } from "../lib/review.js";
+import { buildReviewPresentation, buildReviewSubmission, clozePrompt, formatDueRelative, formatDueRelativeInline, formatNextReviewFeedback, formatReviewInterval, notificationOptions, reviewEmptyMessage, selectReviewAlarmTime } from "../lib/review.js";
+import { initializeI18n } from "../lib/i18n.js";
 
 test("review alarm uses server notify_at and honors disabled delivery", () => {
   const now = Date.parse("2026-08-08T14:00:00Z");
@@ -61,6 +62,19 @@ test("system notification is privacy generic", () => {
   assert.doesNotMatch(options.title + options.message, /display_text|meaning|context/i);
 });
 
+
+test("Vietnamese review formatters localize relative time, ratings and empty states without changing due_at", async () => {
+  await initializeI18n({ preference: "vi", browserLocales: [], root: null });
+  const now = Date.parse("2026-08-11T12:00:00Z");
+  const dueAt = "2026-08-15T12:00:00Z";
+  assert.equal(formatReviewInterval({ due_at: dueAt }, now), "4ng");
+  assert.equal(formatDueRelative(dueAt, now), "Sau 4ng");
+  assert.equal(formatDueRelativeInline(dueAt, now), "sau 4ng");
+  assert.match(formatNextReviewFeedback({ due_at: dueAt }, 3, now), /^Tốt · Ôn lại sau 4ng · /);
+  assert.match(reviewEmptyMessage("notification-stale", true), /không còn đến hạn/i);
+  assert.equal(clozePrompt(null, "resilient"), "Nhớ lại từ còn thiếu: ______");
+  await initializeI18n({ preference: "en", browserLocales: [], root: null });
+});
 
 test("authoritative review result becomes clear next-review feedback", () => {
   const now = Date.parse("2026-08-11T12:00:00Z");
