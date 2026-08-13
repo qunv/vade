@@ -1,11 +1,13 @@
 import { buildReviewPresentation, formatNextReviewFeedback, formatReviewInterval, reviewEmptyMessage } from "./lib/review.js";
 import { initializeTheme } from "./lib/theme.js";
-import { initializeI18n } from "./lib/i18n.js";
+import { getI18n, initializeI18n } from "./lib/i18n.js";
 
 await initializeI18n({ onChange: () => location.reload() });
 await initializeTheme();
 
 const $ = (id) => document.getElementById(id);
+const t = (key, params = {}) => getI18n().t(key, params);
+const tp = (key, count, params = {}) => getI18n().plural(key, count, params);
 let currentCard = null;
 let currentSession = null;
 let reviewStartedAt = performance.now();
@@ -65,11 +67,11 @@ for (const button of document.querySelectorAll("[data-rating]")) {
         responseData: { hint_used: hintUsed, first_exposure: Boolean(currentCard?.is_new) }
       });
       if (result.failed) {
-        showMessage("The answer could not be applied. Check sync and try again.", "error");
+        showMessage(t("review.answerFailed"), "error");
       } else if (result.conflict) {
-        showMessage("This card changed on another device; Vade reconciled the server schedule.", "success");
+        showMessage(t("review.reconciled"), "success");
       } else if (result.queued) {
-        showMessage("Answer saved offline. It will sync automatically.", "success");
+        showMessage(t("review.savedOffline"), "success");
       } else {
         showMessage(formatNextReviewFeedback(result.review, rating), "success");
       }
@@ -108,22 +110,24 @@ async function loadCard() {
   $("reveal").hidden = false;
   $("hint-copy").hidden = true;
   $("hint").disabled = false;
-  $("review-mode").textContent = firstExposure ? `Learn · ${currentPresentation.mode}` : currentPresentation.mode;
-  $("card-kind").textContent = firstExposure ? `New · ${cardTypeLabel(currentPresentation.type)}` : cardTypeLabel(currentPresentation.type);
-  $("reveal-label").textContent = firstExposure ? "Try to recall" : "Reveal answer";
+  const localizedMode = reviewModeLabel(currentPresentation.type);
+  const localizedKind = cardTypeLabel(currentPresentation.type);
+  $("review-mode").textContent = firstExposure ? t("review.learnPrefix", { mode: localizedMode }) : localizedMode;
+  $("card-kind").textContent = firstExposure ? t("review.newKind", { kind: localizedKind }) : localizedKind;
+  $("reveal-label").textContent = firstExposure ? t("review.tryRecall") : t("review.revealAnswer");
   $("prompt").textContent = currentPresentation.prompt;
   $("phonetic").textContent = currentCard.phonetic || "";
   const canSpeakNow = firstExposure || currentPresentation.canPronounceBeforeReveal;
   $("speak").hidden = !currentCard.display_text || !canSpeakNow;
   $("phonetic").hidden = !currentCard.phonetic || !canSpeakNow;
   $("language-pair").textContent = reviewDirectionLabel(currentCard, currentPresentation);
-  $("answer-label").textContent = currentPresentation.answerLabel;
+  $("answer-label").textContent = reviewAnswerLabel(currentPresentation.type);
   $("meaning").textContent = currentPresentation.answer;
   $("example").textContent = currentCard.example_sentence || "";
   $("example").hidden = !currentCard.example_sentence;
   $("example-translation").textContent = currentCard.example_translation || "";
   $("example-translation").hidden = !currentCard.example_translation;
-  $("status").textContent = firstExposure ? "New word" : "Review";
+  $("status").textContent = firstExposure ? t("review.newWord") : t("review.kindReview");
   if (firstExposure) revealHint(true);
   if (learningPreferences?.auto_play_pronunciation && canSpeakNow) speakCurrentWord();
   await loadPreviews();
@@ -136,8 +140,8 @@ function revealOrStartRecall() {
     $("answer-area").hidden = true;
     $("hint-copy").hidden = true;
     $("hint").disabled = false;
-    $("review-mode").textContent = currentPresentation.mode;
-    $("reveal-label").textContent = "Reveal answer";
+    $("review-mode").textContent = reviewModeLabel(currentPresentation.type);
+    $("reveal-label").textContent = t("review.revealAnswer");
     $("speak").hidden = !currentPresentation.canPronounceBeforeReveal;
     $("phonetic").hidden = !currentPresentation.canPronounceBeforeReveal || !currentCard.phonetic;
     reviewStartedAt = performance.now();
@@ -152,7 +156,7 @@ function revealOrStartRecall() {
 
 function revealHint(firstExposureOnly = false) {
   if (!currentCard) return;
-  $("hint-copy").textContent = currentPresentation?.hint || "No additional hint is available for this card.";
+  $("hint-copy").textContent = reviewHint(currentCard, currentPresentation);
   $("hint-copy").hidden = false;
   $("hint").disabled = true;
   if (!firstExposureOnly) hintUsed = true;
@@ -175,7 +179,7 @@ async function loadPreviews() {
 async function showSummary() {
   currentCard = null;
   const summary = await send("review.session.summary");
-  if (summary) renderSummary(summary); else showEmpty("Study session complete.");
+  if (summary) renderSummary(summary); else showEmpty(t("review.sessionCompleteMessage"));
 }
 
 function renderSummary(summary) {
@@ -184,21 +188,24 @@ function renderSummary(summary) {
   $("progress").textContent = `${summary.total}/${summary.total}`;
   $("progress-bar").style.width = "100%";
   const seconds = Math.round((summary.durationMs || 0) / 1000);
-  $("summary-copy").textContent = `${summary.total} ${summary.total === 1 ? "card" : "cards"} completed${summary.newIntroduced ? ` · ${summary.newIntroduced} new` : ""}${summary.hintsUsed ? ` · ${summary.hintsUsed} hints` : ""} in ${formatDuration(seconds)}.`;
+  const cards = tp("review.summary.cardsCompleted", summary.total);
+  const newPart = summary.newIntroduced ? ` · ${t("review.summaryNew", { count: summary.newIntroduced })}` : "";
+  const hintPart = summary.hintsUsed ? ` · ${t("review.summaryHints", { count: summary.hintsUsed })}` : "";
+  $("summary-copy").textContent = t("review.summaryLine", { cards, newPart, hintPart, duration: formatDuration(seconds) });
   const stats = [
-    [summary.again || 0, "Again"], [summary.hard || 0, "Hard"],
-    [summary.good || 0, "Good"], [summary.easy || 0, "Easy"]
+    [summary.again || 0, t("rating.again")], [summary.hard || 0, t("rating.hard")],
+    [summary.good || 0, t("rating.good")], [summary.easy || 0, t("rating.easy")]
   ];
   $("summary-stats").innerHTML = stats.map(([value,label]) => `<div class="summary-stat"><strong>${value}</strong><small>${label}</small></div>`).join("");
-  $("status").textContent = "Complete";
+  $("status").textContent = t("review.complete");
 }
 
 function showEmpty(message) {
   hideAllPanels();
   $("empty").hidden = false;
   $("empty-message").textContent = message;
-  $("status").textContent = "Up to date";
-  $("progress").textContent = "0 cards";
+  $("status").textContent = t("review.upToDate");
+  $("progress").textContent = t("review.zeroCards");
   $("progress-bar").style.width = "0";
 }
 
@@ -209,7 +216,7 @@ function hideAllPanels() {
 }
 
 function updateProgress(session) {
-  if (!session?.total) { $("progress").textContent = "0 cards"; $("progress-bar").style.width = "0"; return; }
+  if (!session?.total) { $("progress").textContent = t("review.zeroCards"); $("progress-bar").style.width = "0"; return; }
   $("progress").textContent = `${session.current}/${session.total}`;
   $("progress-bar").style.width = `${Math.min(100, Math.round((session.index / session.total) * 100))}%`;
 }
@@ -226,14 +233,35 @@ function reviewDirectionLabel(card, presentation) {
   const source = String(card?.source_language || "").toUpperCase();
   const target = String(card?.translation_language || "").toUpperCase();
   if (presentation?.direction === "reverse") return `${target} → ${source}`;
-  if (presentation?.direction === "context") return `${source} context → ${source}`;
+  if (presentation?.direction === "context") return t("review.directionContext", { source });
   return `${source} → ${target}`;
 }
 
 function cardTypeLabel(type) {
-  if (type === "RECALL_TERM") return "Productive recall";
-  if (type === "CLOZE") return "Context cloze";
-  return "Meaning recall";
+  if (type === "RECALL_TERM") return t("review.cardProductive");
+  if (type === "CLOZE") return t("review.cardCloze");
+  return t("review.cardMeaning");
+}
+
+function reviewModeLabel(type) {
+  if (type === "RECALL_TERM") return t("review.modeRecallTerm");
+  if (type === "CLOZE") return t("review.modeCloze");
+  return t("review.modeRecallMeaning");
+}
+
+function reviewAnswerLabel(type) {
+  if (type === "RECALL_TERM") return t("review.answerEnglishTerm");
+  if (type === "CLOZE") return t("review.answerMissingTerm");
+  return t("review.answerMeaningLabel");
+}
+
+function reviewHint(card, presentation) {
+  const partOfSpeech = String(card?.part_of_speech || "").trim();
+  if (partOfSpeech) return partOfSpeech;
+  if (presentation?.type === "RECALL_TERM") return t("review.hintRecallTerm");
+  if (presentation?.type === "CLOZE") return t("review.hintCloze");
+  const context = String(card?.context_sentence || "").trim();
+  return context || t("review.hintMeaning");
 }
 
 function goHome() { location.href = chrome.runtime.getURL("app.html#/home"); }

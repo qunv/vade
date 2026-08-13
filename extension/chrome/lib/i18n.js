@@ -56,6 +56,7 @@ export async function initializeI18n(options = {}) {
     } catch {}
   }
   activeI18n = createI18n({ preference, browserLocales, root });
+  localizeDocument(options.documentRoot || globalThis.document, activeI18n);
 
   const handleStorageChange = (changes, areaName) => {
     if (areaName && areaName !== "local") return;
@@ -64,6 +65,7 @@ export async function initializeI18n(options = {}) {
     const previousLocale = activeI18n.locale;
     preference = normalizeLocalePreference(next.uiLocale);
     activeI18n = createI18n({ preference, browserLocales, root });
+    localizeDocument(options.documentRoot || globalThis.document, activeI18n);
     if (activeI18n.locale !== previousLocale) options.onChange?.(activeI18n);
   };
   storageEvents?.addListener?.(handleStorageChange);
@@ -74,6 +76,14 @@ export async function initializeI18n(options = {}) {
     get i18n() { return activeI18n; },
     destroy() { storageEvents?.removeListener?.(handleStorageChange); }
   };
+}
+
+export function localizeDocument(root = globalThis.document, i18n = getI18n()) {
+  if (!root?.querySelectorAll || !i18n) return;
+  for (const element of root.querySelectorAll("[data-i18n]")) element.textContent = i18n.t(element.dataset.i18n);
+  for (const element of root.querySelectorAll("[data-i18n-placeholder]")) element.setAttribute("placeholder", i18n.t(element.dataset.i18nPlaceholder));
+  for (const element of root.querySelectorAll("[data-i18n-title]")) element.setAttribute("title", i18n.t(element.dataset.i18nTitle));
+  for (const element of root.querySelectorAll("[data-i18n-aria-label]")) element.setAttribute("aria-label", i18n.t(element.dataset.i18nAriaLabel));
 }
 
 export function createI18n({ preference = SYSTEM_UI_LOCALE, browserLocales = defaultBrowserLocales(), root = globalThis.document?.documentElement } = {}) {

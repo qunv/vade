@@ -8,7 +8,8 @@ import {
   localeDirection,
   normalizeLocalePreference,
   resolveLocale,
-  initializeI18n
+  initializeI18n,
+  localizeDocument
 } from "../lib/i18n.js";
 
 test("locale preference normalization keeps system and supported base locales", () => {
@@ -51,6 +52,20 @@ test("initializeI18n reads stored UI locale and reacts to locale changes", async
   assert.equal(controller.locale, "en");
   assert.equal(reloads, 1);
   controller.destroy();
+});
+
+test("static document localization updates text and translated attributes", () => {
+  const text = { dataset: { i18n: "nav.today" }, textContent: "Today", setAttribute() {} };
+  const placeholder = { dataset: { i18nPlaceholder: "capture.termPlaceholder" }, attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } };
+  const title = { dataset: { i18nTitle: "popup.browserSettings" }, attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } };
+  const aria = { dataset: { i18nAriaLabel: "nav.primary" }, attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } };
+  const lists = { "[data-i18n]": [text], "[data-i18n-placeholder]": [placeholder], "[data-i18n-title]": [title], "[data-i18n-aria-label]": [aria] };
+  const root = { querySelectorAll(selector) { return lists[selector] || []; } };
+  localizeDocument(root, createI18n({ preference: "vi", browserLocales: [], root: null }));
+  assert.equal(text.textContent, "Hôm nay");
+  assert.equal(placeholder.attrs.placeholder, "ví dụ: resilient");
+  assert.equal(title.attrs.title, "Cài đặt trình duyệt");
+  assert.equal(aria.attrs["aria-label"], "Điều hướng chính");
 });
 
 test("document locale metadata and Intl formatters use the resolved UI locale", () => {

@@ -3,27 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vade Learning</title>
+  <title data-i18n="app.title">Vade Learning</title>
   <script src="theme-init.js"></script>
   <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <button id="skip-to-content" class="skip-link" type="button">Skip to learning content</button>
+  <button id="skip-to-content" class="skip-link" type="button" data-i18n="app.skipToContent">Skip to learning content</button>
   <div class="app-layout">
     <aside class="sidebar">
-      <a class="brand" href="#/home" aria-label="Vade today">
+      <a class="brand" href="#/home" aria-label="Vade today" data-i18n-aria-label="a11y.vadeToday">
         <img class="brand-mark" src="brand-mark.svg" alt="" aria-hidden="true">
-        <span class="brand-copy"><strong class="brand-wordmark">Vade</strong><small>Words that stick</small></span>
+        <span class="brand-copy"><strong class="brand-wordmark">Vade</strong><small data-i18n="brand.tagline">Words that stick</small></span>
       </a>
-      <nav class="nav" aria-label="Primary navigation">
-        <a href="#/home" data-route="home"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#home"></use></svg><span>Today</span></a>
-        <a href="#/library" data-route="library"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#library"></use></svg><span>Library</span></a>
-        <a href="#/progress" data-route="progress"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#progress"></use></svg><span>Progress</span></a>
+      <nav class="nav" aria-label="Primary navigation" data-i18n-aria-label="nav.primary">
+        <a href="#/home" data-route="home"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#home"></use></svg><span data-i18n="nav.today">Today</span></a>
+        <a href="#/library" data-route="library"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#library"></use></svg><span data-i18n="nav.library">Library</span></a>
+        <a href="#/progress" data-route="progress"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#progress"></use></svg><span data-i18n="nav.progress">Progress</span></a>
       </nav>
       <div class="sidebar-utility">
-        <a class="utility-link" href="#/settings" data-route="settings" aria-label="Settings"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#settings"></use></svg><span>Settings</span></a>
-        <div id="sidebar-sync" class="sidebar-note"><span class="sidebar-status-dot" aria-hidden="true"></span>Ready</div>
+        <a class="utility-link" href="#/settings" data-route="settings" aria-label="Settings" data-i18n-aria-label="nav.settings"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#settings"></use></svg><span data-i18n="nav.settings">Settings</span></a>
+        <div id="sidebar-sync" class="sidebar-note"><span class="sidebar-status-dot" aria-hidden="true"></span><span data-i18n="common.ready">Ready</span></div>
       </div>
     </aside>
     <main class="main-shell">

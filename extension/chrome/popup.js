@@ -1,11 +1,12 @@
 import { permissionPatternForBaseUrl } from "./lib/settings.js";
 import { initializeTheme } from "./lib/theme.js";
-import { initializeI18n } from "./lib/i18n.js";
+import { getI18n, initializeI18n } from "./lib/i18n.js";
 
 await initializeI18n({ onChange: () => location.reload() });
 await initializeTheme();
 
 const $ = (id) => document.getElementById(id);
+const t = (key, params = {}) => getI18n().t(key, params);
 const settingsForm = $("settings-form");
 const signinForm = $("signin-form");
 const captureForm = $("capture-form");
@@ -23,7 +24,7 @@ settingsForm.addEventListener("submit", async (event) => {
     const pattern = permissionPatternForBaseUrl(apiBaseUrl);
     if (pattern.startsWith("https://")) {
       const granted = await chrome.permissions.request({ origins: [pattern] });
-      if (!granted) throw new Error("API host permission was not granted");
+      if (!granted) throw new Error(t("settings.permissionApi"));
     }
     const smartCaptureEnabled = $("smart-capture-enabled").checked;
     await ensureSmartCapturePermission(smartCaptureEnabled);
@@ -36,7 +37,7 @@ settingsForm.addEventListener("submit", async (event) => {
       saveContext: $("save-context").checked,
       smartCaptureEnabled
     }});
-    showMessage("Settings saved", "success");
+    showMessage(t("settings.saved"), "success");
   });
 });
 
@@ -48,7 +49,7 @@ signinForm.addEventListener("submit", async (event) => {
     $("password").value = "";
     await refreshAuthUI();
     await refreshQueueStatus();
-    showMessage("Signed in", "success");
+    showMessage(t("auth.signedIn"), "success");
     requestAnimationFrame(() => $("capture-text")?.focus());
   }, () => { $("password").value = ""; });
 });
@@ -56,7 +57,7 @@ signinForm.addEventListener("submit", async (event) => {
 $("signout").addEventListener("click", () => runUIAction(async () => {
   await send("auth.signout");
   await refreshAuthUI();
-  showMessage("Signed out", "success");
+  showMessage(t("auth.signedOut"), "success");
 }));
 
 $("open-settings").addEventListener("click", showSettingsView);
@@ -65,8 +66,8 @@ for (const button of document.querySelectorAll("[data-sso-provider]")) {
     await send("auth.sso.signin", { provider: button.dataset.ssoProvider });
     await refreshAuthUI();
     await refreshQueueStatus();
-    showMessage("Signed in", "success");
-  }, null, button, "Opening…"));
+    showMessage(t("auth.signedIn"), "success");
+  }, null, button, t("common.opening")));
 }
 
 $("open-app").addEventListener("click", () => openAppRoute("#/home"));
@@ -97,16 +98,16 @@ captureForm.addEventListener("submit", async (event) => {
     captureForm.reset();
     clearSensePreview();
     await refreshQueueStatus();
-    showMessage(result.pending ? "Saved locally; sync is pending" : "Vocabulary saved", "success");
+    showMessage(result.pending ? t("capture.savedPending") : t("capture.saved"), "success");
     requestAnimationFrame(() => $("capture-text")?.focus());
-  }, null, submit, "Saving…");
+  }, null, submit, t("common.saving"));
 });
 
 $("retry-sync").addEventListener("click", () => runUIAction(async () => {
   const result = await send("outbox.flush");
   await refreshQueueStatus();
   const pending = result.capture.pending + result.review.pending;
-  showMessage(pending ? "Some items are still pending" : "Sync complete", pending ? "" : "success");
+  showMessage(pending ? t("sync.pending") : t("sync.complete"), pending ? "" : "success");
 }));
 
 function scheduleSensePreview() {
@@ -119,7 +120,7 @@ function scheduleSensePreview() {
     return;
   }
   $("sense-preview").hidden = false;
-  $("sense-preview-state").textContent = "Looking up…";
+  $("sense-preview-state").textContent = t("capture.lookingUp");
   $("sense-preview-list").replaceChildren();
   const generation = ++sensePreviewGeneration;
   sensePreviewTimer = setTimeout(() => void loadSensePreview(term, generation), 650);
@@ -137,7 +138,7 @@ async function loadSensePreview(term, generation) {
     sensePreviewTerm = term;
     const recommended = meanings.find((item) => item.recommended) || meanings[0];
     selectedSense = senseChoice(recommended);
-    $("sense-preview-state").textContent = meanings.length > 1 ? "Pick one or save suggested" : "Suggested";
+    $("sense-preview-state").textContent = meanings.length > 1 ? t("capture.pickSense") : t("capture.suggested");
     $("sense-preview-list").replaceChildren(...meanings.map((meaning) => {
       const label = document.createElement("label");
       label.className = "sense-option";
@@ -151,7 +152,7 @@ async function loadSensePreview(term, generation) {
       const title = document.createElement("span");
       title.className = "sense-option-title";
       const strong = document.createElement("strong");
-      strong.textContent = meaning.meaning_text || meaning.definition_text || "Meaning";
+      strong.textContent = meaning.meaning_text || meaning.definition_text || t("capture.meaningFallback");
       title.append(strong);
       if (meaning.part_of_speech) {
         const pos = document.createElement("small");
@@ -168,7 +169,7 @@ async function loadSensePreview(term, generation) {
       const synonyms = Array.isArray(meaning.synonyms) ? meaning.synonyms.map((value) => String(value || "").trim()).filter(Boolean).slice(0, 4) : [];
       if (synonyms.length) {
         const small = document.createElement("small");
-        small.textContent = `Synonyms: ${synonyms.join(", ")}`;
+        small.textContent = t("capture.synonyms", { items: synonyms.join(", ") });
         copy.append(small);
       }
       label.append(radio, copy);
@@ -250,10 +251,10 @@ async function refreshAuthUI() {
 async function refreshQueueStatus() {
   try {
     const status = await send("outbox.status");
-    $("queue-status").textContent = status.pending || status.failed ? `${status.pending} pending · ${status.failed} failed` : "Everything synced";
+    $("queue-status").textContent = status.pending || status.failed ? t("sync.status", { pending: status.pending, failed: status.failed }) : t("sync.everything");
     document.querySelector(".sync-dot")?.classList.toggle("ok", status.pending === 0 && status.failed === 0);
   } catch {
-    $("queue-status").textContent = "Sync unavailable";
+    $("queue-status").textContent = t("sync.unavailable");
     document.querySelector(".sync-dot")?.classList.remove("ok");
   }
 }
@@ -272,7 +273,7 @@ async function openAppRoute(route) {
 async function ensureSmartCapturePermission(enabled) {
   if (!enabled) return;
   const granted = await chrome.permissions.request({ origins: ["https://*/*"] });
-  if (!granted) throw new Error("HTTPS page access is required for the selection bubble");
+  if (!granted) throw new Error(t("settings.permissionSelection"));
 }
 
 function send(type, payload = {}) {
