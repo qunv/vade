@@ -17,7 +17,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME_ROOT = ROOT / "extension" / "chrome"
-PUBLIC_ROOT = ROOT / "src" / "public"
+SRC_ROOT = ROOT / "src"
+PUBLIC_ROOT = SRC_ROOT / "public"
 MIGRATIONS_ROOT = ROOT / "src" / "migrations"
 CHROME_VERSION_RE = re.compile(r"^\d+(?:\.\d+){0,3}$")
 CHROME_RUNTIME_FILES = [
@@ -70,7 +71,7 @@ def build_go_binary(package: str, destination: Path, goos: str, goarch: str) -> 
     env.update({"CGO_ENABLED": "0", "GOOS": goos, "GOARCH": goarch})
     subprocess.run(
         ["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w -buildid=", "-o", str(destination), package],
-        cwd=PUBLIC_ROOT,
+        cwd=SRC_ROOT,
         env=env,
         check=True,
     )
@@ -85,8 +86,8 @@ def write_json(path: Path, value: object) -> None:
 def stage_server(stage: Path, version: str, commit: str, epoch: int, dirty: bool, goos: str, goarch: str) -> Path:
     root = stage / f"vade-server-{version}-{goos}-{goarch}"
     suffix = ".exe" if goos == "windows" else ""
-    build_go_binary("./cmd/api", root / "bin" / f"vade-api{suffix}", goos, goarch)
-    build_go_binary("./cmd/migrate", root / "bin" / f"vade-migrate{suffix}", goos, goarch)
+    build_go_binary("./public/cmd/api", root / "bin" / f"vade-api{suffix}", goos, goarch)
+    build_go_binary("./public/cmd/migrate", root / "bin" / f"vade-migrate{suffix}", goos, goarch)
     copy_file(PUBLIC_ROOT / "config" / "production.example.yaml", root / "config" / "production.example.yaml")
     for scope in ("auth", "vocab"):
         for migration in sorted((MIGRATIONS_ROOT / scope).glob("*.sql")):

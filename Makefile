@@ -11,12 +11,10 @@ export VADE_APPLE_AUTHORIZATION_URL VADE_APPLE_TOKEN_URL VADE_APPLE_JWKS_URL
 DATABASE_URL ?= postgresql://vade:12345678@127.0.0.1:55432/vade?sslmode=disable
 
 tidy:
-	cd src/core && go mod tidy
-	cd src/adapter && go mod tidy
-	cd src/public && go mod tidy
+	cd src && go mod tidy
 
 run-public:
-	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/api
+	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/api
 
 db-up:
 	docker compose up -d postgres
@@ -25,26 +23,32 @@ db-down:
 	docker compose down
 
 db-init:
-	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab
+	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab
 
 migrate-up:
-	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab
+	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab
 
 migrate-baseline:
-	@cd src/public && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate -root ../migrations -scopes auth,vocab -baseline
+	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab -baseline
 
 migrate-down:
 	@echo "migrate-down is intentionally disabled: production migrations are forward-only; use disposable DB tests for down scripts" >&2
 	@exit 1
 
 test-core:
-	cd src/core && go test ./vocab/... && go vet ./vocab/...
+	cd src && go test ./core/... && go vet ./core/...
 
 test-adapter:
-	cd src/adapter && go test ./enrich/free ./pg/vocab ./srs/fsrs && go vet ./enrich/free ./pg/vocab ./srs/fsrs
+	cd src && go test ./adapter/... && go vet ./adapter/...
 
 test-public:
-	cd src/public && go test ./... && go vet ./...
+	cd src && go test ./public/... && go vet ./public/...
+
+test-go:
+	cd src && go test ./... && go vet ./...
+
+test-boundaries:
+	bash scripts/test-go-boundaries.sh
 
 test-extension:
 	bash scripts/test-chrome-extension.sh
@@ -53,9 +57,8 @@ test-security:
 	bash scripts/test-security-static.sh
 
 test:
-	$(MAKE) test-core
-	$(MAKE) test-adapter
-	$(MAKE) test-public
+	$(MAKE) test-go
+	$(MAKE) test-boundaries
 	$(MAKE) test-extension
 
 test-release-runtime:

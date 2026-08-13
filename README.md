@@ -52,13 +52,13 @@ Important behavior:
 
 ## Architecture
 
-The repository intentionally keeps three Go modules with only local replacements between vade modules:
+The backend uses one Go module rooted at `src/` (`module vade.dev`) while keeping the dependency layers as separate package trees:
 
-- `vade.dev/core` — dependency-light auth/vocabulary models, application services, and ports.
-- `vade.dev/adapter` — PostgreSQL, bcrypt/JWT, Google/Apple OIDC, lexical-enrichment, and FSRS implementations.
-- `vade.dev/public` — configuration, Gin HTTP transport, process lifecycle, and the `cmd/api` composition root.
+- `src/core` (`vade.dev/core/...`) — dependency-light auth/vocabulary models, application services, and ports.
+- `src/adapter` (`vade.dev/adapter/...`) — PostgreSQL, bcrypt/JWT, Google/Apple OIDC, lexical-enrichment, and FSRS implementations.
+- `src/public` (`vade.dev/public/...`) — configuration, Gin HTTP transport, process lifecycle, and the `cmd/api` composition root.
 
-The module split is a compile-time dependency guard: `core` cannot accidentally import transport or infrastructure dependencies, `adapter` depends inward on `core`, and `public` composes both. The small cost of three `go.mod`/`go.sum` files is already handled by the Makefile, CI, Docker build, and release scripts, so Vade does not collapse these modules merely to reduce repository plumbing. No private sibling repository is required.
+The intended direction remains `core <- adapter <- public`. `scripts/test-go-boundaries.sh` enforces that `core` cannot import adapter/public or the main infrastructure packages, and that adapter cannot import public. This keeps the architecture guard without maintaining three nested `go.mod`/`go.sum` pairs. No private sibling repository is required.
 
 ## Tests
 
@@ -67,7 +67,7 @@ make test
 make test-release-runtime
 ```
 
-The release runtime gate builds all modules, boots disposable PostgreSQL, exercises auth, capture, enrichment-ready data contracts, New/Study behavior, Library edits/conflicts, review previews, Progress and preferences, then loads the real unpacked Chrome extension and verifies the end-to-end flow.
+The release runtime gate builds the Go module, boots disposable PostgreSQL, exercises auth, capture, enrichment-ready data contracts, New/Study behavior, Library edits/conflicts, review previews, Progress and preferences, then loads the real unpacked Chrome extension and verifies the end-to-end flow.
 
 For offline/reconnect, browser-restart and multi-profile schedule-conflict coverage:
 

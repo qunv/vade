@@ -45,7 +45,7 @@ The extension has `alarms` and `notifications` permissions but deliberately does
 
 ## Tests
 
-Run the module/static checks:
+Run the Go/static checks:
 
 ```bash
 make test-chrome-capture

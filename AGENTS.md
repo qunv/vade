@@ -1,6 +1,7 @@
 # vade repository guidelines
 
 ## Architecture
+- The backend is one Go module rooted at `src/` (`module vade.dev`); keep dependency direction `core <- adapter <- public`.
 - `src/core/auth`: dependency-light authentication models, application services, and repository/crypto ports.
 - `src/core/vocab`: dependency-light vocabulary domain and application services.
 - `src/adapter/auth/local`: bcrypt password and JWT session-token adapters.
@@ -15,7 +16,7 @@
 - `src/migrations/auth` and `src/migrations/vocab`: database migrations.
 
 ## Independence
-vade must not depend on private sibling repositories or organization-specific Go packages. Public dependencies must be declared in the module `go.mod` files and resolvable with normal `go mod` tooling.
+vade must not depend on private sibling repositories or organization-specific Go packages. Public dependencies must be declared in `src/go.mod` and resolvable with normal `go mod` tooling.
 
 ## Commands
 - `make db-up`: start the local PostgreSQL container on port `55432`.

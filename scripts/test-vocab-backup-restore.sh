@@ -19,8 +19,8 @@ initdb -D "$DATA_DIR" -A trust >/dev/null
 pg_ctl -D "$DATA_DIR" -o "-p $PORT -k $SOCKET_DIR" -w start >/dev/null
 createdb -h "$SOCKET_DIR" -p "$PORT" "$SOURCE_DB"
 (
-  cd "$ROOT_DIR/src/public"
-  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$SOURCE_DB?sslmode=disable" go run ./cmd/migrate -root ../migrations -scopes auth,vocab >/dev/null
+  cd "$ROOT_DIR/src"
+  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$SOURCE_DB?sslmode=disable" go run ./public/cmd/migrate -root migrations -scopes auth,vocab >/dev/null
 )
 psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" <<'SQL' >/dev/null
 INSERT INTO auth.users(email,display_name,password_hash)

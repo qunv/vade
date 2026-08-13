@@ -7,19 +7,16 @@ GOSEC_VERSION="${GOSEC_VERSION:-v2.28.0}"
 GOVULNCHECK_VERSION="${GOVULNCHECK_VERSION:-v1.6.0}"
 
 run_module_security() {
-  local module="$1"
-  echo "security_module=$module staticcheck=$STATICCHECK_VERSION gosec=$GOSEC_VERSION govulncheck=$GOVULNCHECK_VERSION"
+  echo "security_module=src staticcheck=$STATICCHECK_VERSION gosec=$GOSEC_VERSION govulncheck=$GOVULNCHECK_VERSION"
   (
-    cd "$ROOT_DIR/$module"
+    cd "$ROOT_DIR/src"
     go run "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION" ./...
     go run "github.com/securego/gosec/v2/cmd/gosec@$GOSEC_VERSION" -quiet ./...
     go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...
   )
 }
 
-run_module_security src/core
-run_module_security src/adapter
-run_module_security src/public
+run_module_security
 
 npm ci --prefix "$ROOT_DIR/extension/chrome" --ignore-scripts --no-fund >/dev/null
 npm audit --prefix "$ROOT_DIR/extension/chrome" --audit-level=high

@@ -38,20 +38,12 @@ rm -rf "$RUNTIME_DIR"
 mkdir -p "$PGSOCKET" "$CONFIG_DIR" "$RUNTIME_DIR/bin" "$RUNTIME_DIR/http"
 
 (
-  cd "$ROOT_DIR/src/core"
-  go test ./vocab/...
-)
-(
-  cd "$ROOT_DIR/src/adapter"
-  go test ./pg/vocab ./srs/fsrs
-)
-(
-  cd "$ROOT_DIR/src/public"
+  cd "$ROOT_DIR/src"
   go test ./...
-  go build -o "$RUNTIME_DIR/bin/vade-public" ./cmd/api
-  go build -o "$RUNTIME_DIR/bin/vade-migrate" ./cmd/migrate
+  go build -o "$RUNTIME_DIR/bin/vade-public" ./public/cmd/api
+  go build -o "$RUNTIME_DIR/bin/vade-migrate" ./public/cmd/migrate
 )
-echo "public_module_build=PASS"
+echo "go_module_build=PASS"
 
 PG_PORT="$(free_port)"
 API_PORT="$(free_port)"
@@ -67,15 +59,15 @@ ledger_count="$(psql -X -At -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -c "SELEC
 [[ "$ledger_count" == "14" ]] || { echo "runtime migration ledger count=$ledger_count" >&2; exit 1; }
 echo "migration_ledger=PASS rows=$ledger_count"
 (
-  cd "$ROOT_DIR/src/adapter"
+  cd "$ROOT_DIR/src"
   VOCAB_TEST_DSN="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
-    go test ./pg/vocab -run '^(TestEnrichmentClaimLeaseRecoversStaleRunningJob|TestLibraryKeysetPaginationPreservesOrderAndTotal)$' -count=1
+    go test ./adapter/pg/vocab -run '^(TestEnrichmentClaimLeaseRecoversStaleRunningJob|TestLibraryKeysetPaginationPreservesOrderAndTotal)$' -count=1
 )
 echo "enrichment_claim_lease_and_library_pagination=PASS"
 (
-  cd "$ROOT_DIR/src/public"
+  cd "$ROOT_DIR/src"
   VADE_AUTH_TEST_DSN="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
-    go test ./httpapi -run '^(TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession|TestSSOAccountLinkingAndExchangeCodes)$' -count=1
+    go test ./public/httpapi -run '^(TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession|TestSSOAccountLinkingAndExchangeCodes)$' -count=1
 )
 echo "auth_session_and_sso_linking=PASS"
 

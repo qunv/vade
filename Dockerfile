@@ -2,20 +2,16 @@
 FROM golang:1.26.5-bookworm AS build
 WORKDIR /workspace
 
-COPY src/core/go.mod src/core/go.sum ./src/core/
-COPY src/adapter/go.mod src/adapter/go.sum ./src/adapter/
-COPY src/public/go.mod src/public/go.sum ./src/public/
-RUN cd src/core && go mod download \
-    && cd ../adapter && go mod download \
-    && cd ../public && go mod download
+COPY src/go.mod src/go.sum ./src/
+RUN cd src && go mod download
 
 COPY src/core ./src/core
 COPY src/adapter ./src/adapter
 COPY src/public ./src/public
-RUN cd src/public \
-    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-api ./cmd/api \
-    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-migrate ./cmd/migrate \
-    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-healthcheck ./cmd/healthcheck
+RUN cd src \
+    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-api ./public/cmd/api \
+    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-migrate ./public/cmd/migrate \
+    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-healthcheck ./public/cmd/healthcheck
 
 FROM scratch
 WORKDIR /app

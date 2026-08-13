@@ -20,21 +20,23 @@ Vocabulary application services
 
 The vocabulary domain does not know about Chrome, Gin, JWT, or GORM. `user_id` remains an opaque UUID supplied by authentication. Because Vade currently deploys `auth` and `vocab` in the same PostgreSQL database, root user-owned vocabulary aggregates enforce that UUID against `auth.users(id)`; child vocabulary tables continue to enforce ownership through their existing intra-vocab composite foreign keys.
 
-### Go module boundaries
+### Go package boundaries
 
-Vade intentionally keeps the backend in three Go modules rather than one monolithic module:
+Vade uses a single Go module rooted at `src/`:
 
 ```text
-vade.dev/core
-    ^
-    |
-vade.dev/adapter
-    ^
-    |
-vade.dev/public
+module vade.dev
+
+core/
+  ^
+  |
+adapter/
+  ^
+  |
+public/
 ```
 
-`core` contains auth/vocabulary application logic and ports and currently has no Gin, GORM, JWT, bcrypt, PostgreSQL-driver, or provider-SDK dependency. `adapter` implements those inward-facing ports, while `public` owns HTTP/configuration/process composition and constructs the concrete adapters in `cmd/api`. This split is retained as a compile-time architecture guard. A single module would simplify a few `go.mod`/`go.sum` and build commands, but those costs are already automated and do not outweigh losing the explicit dependency boundary. Revisit consolidation only if the modules start creating measurable release/versioning friction or need to be published/versioned as one library surface.
+`core` contains auth/vocabulary application logic and ports and has no Gin, GORM, JWT, bcrypt, PostgreSQL-driver, or provider-SDK dependency. `adapter` implements those inward-facing ports, while `public` owns HTTP/configuration/process composition and constructs concrete adapters in `public/cmd/api`. The package direction is checked by `scripts/test-go-boundaries.sh`: `core` may not import `adapter` or `public` (or the main infrastructure packages), and `adapter` may not import `public`. This gives the repository one dependency manifest without relying solely on code-review convention for architecture boundaries.
 
 ## Persistence
 

@@ -39,9 +39,9 @@ psql_cmd=(psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$DB_NAME")
 run_migrate_db() {
   local database="$1"; shift
   (
-    cd "$ROOT_DIR/src/public"
+    cd "$ROOT_DIR/src"
     DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$database?sslmode=disable" \
-      go run ./cmd/migrate -root "$MIGRATION_ROOT" -scopes auth,vocab "$@"
+      go run ./public/cmd/migrate -root "$MIGRATION_ROOT" -scopes auth,vocab "$@"
   )
 }
 

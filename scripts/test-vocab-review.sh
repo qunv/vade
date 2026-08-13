@@ -18,12 +18,12 @@ initdb -D "$DATA_DIR" -A trust >/dev/null
 pg_ctl -D "$DATA_DIR" -o "-p $PORT -k $SOCKET_DIR" -w start >/dev/null
 createdb -h "$SOCKET_DIR" -p "$PORT" "$DB_NAME"
 (
-  cd "$ROOT_DIR/src/public"
-  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$DB_NAME?sslmode=disable" go run ./cmd/migrate -root ../migrations -scopes auth,vocab >/dev/null
+  cd "$ROOT_DIR/src"
+  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$DB_NAME?sslmode=disable" go run ./public/cmd/migrate -root migrations -scopes auth,vocab >/dev/null
 )
 export VOCAB_TEST_DSN="host=$SOCKET_DIR port=$PORT dbname=$DB_NAME sslmode=disable"
 (
-  cd "$ROOT_DIR/src/adapter"
+  cd "$ROOT_DIR/src"
   read -r -a extra_flags <<< "${VOCAB_GO_TEST_FLAGS:-}"
-  go test "${extra_flags[@]}" -mod=mod ./pg/vocab -run 'TestReviewFlowIntegration|TestAdaptiveCardUnlockIntegration|TestAdaptiveCardPreferenceDisablesUnlockIntegration' -count=1 -v
+  go test "${extra_flags[@]}" ./adapter/pg/vocab -run 'TestReviewFlowIntegration|TestAdaptiveCardUnlockIntegration|TestAdaptiveCardPreferenceDisablesUnlockIntegration' -count=1 -v
 )

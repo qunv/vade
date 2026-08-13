@@ -27,8 +27,8 @@ grep -qx '.git' "$ROOT_DIR/.dockerignore"
 grep -qx 'dist' "$ROOT_DIR/.dockerignore"
 
 (
-  cd "$ROOT_DIR/src/public"
-  CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$TMP_DIR/vade-healthcheck" ./cmd/healthcheck
+  cd "$ROOT_DIR/src"
+  CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$TMP_DIR/vade-healthcheck" ./public/cmd/healthcheck
 )
 mkdir -p "$TMP_DIR/http/actuator"
 printf 'UP\n' > "$TMP_DIR/http/actuator/live"

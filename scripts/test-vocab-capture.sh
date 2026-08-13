@@ -21,12 +21,12 @@ initdb -D "$DATA_DIR" -A trust >/dev/null
 pg_ctl -D "$DATA_DIR" -o "-p $PORT -k $SOCKET_DIR" -w start >/dev/null
 createdb -h "$SOCKET_DIR" -p "$PORT" "$DB_NAME"
 (
-  cd "$ROOT_DIR/src/public"
-  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$DB_NAME?sslmode=disable" go run ./cmd/migrate -root ../migrations -scopes auth,vocab >/dev/null
+  cd "$ROOT_DIR/src"
+  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$DB_NAME?sslmode=disable" go run ./public/cmd/migrate -root migrations -scopes auth,vocab >/dev/null
 )
 
 export VOCAB_TEST_DSN="host=$SOCKET_DIR port=$PORT dbname=$DB_NAME sslmode=disable"
 (
-  cd "$ROOT_DIR/src/adapter"
-  go test -mod=mod ./pg/vocab -run 'TestRepositoryCaptureIntegration|TestContextualSenseRankingAndManualLock|TestSenseScopedLearningCardsIntegration|TestSenseSynonymsPersistAndReplaceIntegration' -count=1 -v
+  cd "$ROOT_DIR/src"
+  go test ./adapter/pg/vocab -run 'TestRepositoryCaptureIntegration|TestContextualSenseRankingAndManualLock|TestSenseScopedLearningCardsIntegration|TestSenseSynonymsPersistAndReplaceIntegration' -count=1 -v
 )
