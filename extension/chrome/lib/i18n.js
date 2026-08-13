@@ -1,5 +1,6 @@
 import { EN_LOCALE } from "../locales/en.js";
 import { VI_LOCALE } from "../locales/vi.js";
+import { STORAGE } from "./constants.js";
 
 export const DEFAULT_UI_LOCALE = "en";
 export const SYSTEM_UI_LOCALE = "system";
@@ -34,6 +35,45 @@ export function applyDocumentLocale(locale, root = globalThis.document?.document
   root.dir = localeDirection(resolved);
   if (root.dataset) root.dataset.uiLocale = resolved;
   return resolved;
+}
+
+let activeI18n = null;
+
+export function getI18n() {
+  return activeI18n || (activeI18n = createI18n({ root: null }));
+}
+
+export async function initializeI18n(options = {}) {
+  const storage = options.storage || globalThis.chrome?.storage?.local;
+  const storageEvents = options.storageEvents || globalThis.chrome?.storage?.onChanged;
+  const root = options.root || globalThis.document?.documentElement;
+  const browserLocales = options.browserLocales || defaultBrowserLocales();
+  let preference = normalizeLocalePreference(options.preference);
+  if (storage?.get) {
+    try {
+      const stored = await storage.get(STORAGE.SETTINGS);
+      preference = normalizeLocalePreference(stored?.[STORAGE.SETTINGS]?.uiLocale);
+    } catch {}
+  }
+  activeI18n = createI18n({ preference, browserLocales, root });
+
+  const handleStorageChange = (changes, areaName) => {
+    if (areaName && areaName !== "local") return;
+    const next = changes?.[STORAGE.SETTINGS]?.newValue;
+    if (!next) return;
+    const previousLocale = activeI18n.locale;
+    preference = normalizeLocalePreference(next.uiLocale);
+    activeI18n = createI18n({ preference, browserLocales, root });
+    if (activeI18n.locale !== previousLocale) options.onChange?.(activeI18n);
+  };
+  storageEvents?.addListener?.(handleStorageChange);
+
+  return {
+    get locale() { return activeI18n.locale; },
+    get preference() { return preference; },
+    get i18n() { return activeI18n; },
+    destroy() { storageEvents?.removeListener?.(handleStorageChange); }
+  };
 }
 
 export function createI18n({ preference = SYSTEM_UI_LOCALE, browserLocales = defaultBrowserLocales(), root = globalThis.document?.documentElement } = {}) {

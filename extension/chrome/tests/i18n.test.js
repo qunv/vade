@@ -7,7 +7,8 @@ import {
   createI18n,
   localeDirection,
   normalizeLocalePreference,
-  resolveLocale
+  resolveLocale,
+  initializeI18n
 } from "../lib/i18n.js";
 
 test("locale preference normalization keeps system and supported base locales", () => {
@@ -35,6 +36,21 @@ test("runtime translation supports English fallback, named interpolation and plu
   assert.equal(vi.t("common.save"), "Lưu");
   assert.equal(vi.plural("review.summary.cardsCompleted", 3), "Đã hoàn thành 3 thẻ");
   assert.equal(vi.t("missing.translation.key"), "missing.translation.key");
+});
+
+test("initializeI18n reads stored UI locale and reacts to locale changes", async () => {
+  let listener = null;
+  let reloads = 0;
+  const root = { lang: "", dir: "", dataset: {} };
+  const storage = { async get() { return { settings: { uiLocale: "vi" } }; } };
+  const storageEvents = { addListener(fn) { listener = fn; }, removeListener() {} };
+  const controller = await initializeI18n({ storage, storageEvents, root, browserLocales: ["en-US"], onChange: () => { reloads += 1; } });
+  assert.equal(controller.locale, "vi");
+  assert.equal(root.lang, "vi");
+  listener({ settings: { newValue: { uiLocale: "en" } } }, "local");
+  assert.equal(controller.locale, "en");
+  assert.equal(reloads, 1);
+  controller.destroy();
 });
 
 test("document locale metadata and Intl formatters use the resolved UI locale", () => {

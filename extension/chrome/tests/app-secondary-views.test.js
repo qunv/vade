@@ -22,7 +22,7 @@ test("settings view preserves safe privacy defaults and adaptive opt-out state",
   const html = settingsViewHTML(
     { new_cards_per_day: 8, review_goal_per_day: 25, adaptive_cards_enabled: false },
     { enabled: true, timezone: "Asia/Bangkok" },
-    { smartCaptureEnabled: false, savePageUrl: false, savePageTitle: true, saveContext: false, themeMode: "dark" }
+    { smartCaptureEnabled: false, savePageUrl: false, savePageTitle: true, saveContext: false, themeMode: "dark", uiLocale: "vi" }
   );
   assert.match(html, /name="new_cards_per_day"[^>]*value="8"/);
   assert.doesNotMatch(html, /name="adaptive_cards_enabled"[^>]*checked/);
@@ -30,6 +30,7 @@ test("settings view preserves safe privacy defaults and adaptive opt-out state",
   assert.match(html, /name="save_page_title"[^>]*checked/);
   assert.doesNotMatch(html, /name="save_context"[^>]*checked/);
   assert.match(html, /name="theme_mode"[^>]*value="dark"[^>]*checked/);
+  assert.match(html, /name="ui_locale"[\s\S]*value="vi" selected/);
   assert.match(html, /Appearance/);
   assert.match(html, /settings-disclosure/);
   assert.match(html, /Capture privacy/);

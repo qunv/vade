@@ -55,14 +55,16 @@ test("capture privacy settings persist with backward-compatible defaults", async
   assert.equal(saved.saveContext, false);
   assert.equal(saved.smartCaptureEnabled, true);
   assert.equal(saved.themeMode, "system");
+  assert.equal(saved.uiLocale, "system");
   assert.equal(state.settings.saveContext, false);
 });
 
 test("partial browser settings updates preserve an explicit theme", async () => {
-  const state = { settings: { apiBaseUrl: "https://api.example.com", sourceLanguage: "en", translationLanguage: "vi", themeMode: "dark", savePageUrl: true, savePageTitle: true, saveContext: true, smartCaptureEnabled: false } };
+  const state = { settings: { apiBaseUrl: "https://api.example.com", sourceLanguage: "en", translationLanguage: "vi", themeMode: "dark", uiLocale: "vi", savePageUrl: true, savePageTitle: true, saveContext: true, smartCaptureEnabled: false } };
   const storage = { async get(key) { return { [key]: structuredClone(state[key]) }; }, async set(values) { Object.assign(state, structuredClone(values)); } };
   const saved = await saveSettings({ saveContext: false }, storage);
   assert.equal(saved.themeMode, "dark");
+  assert.equal(saved.uiLocale, "vi");
   assert.equal(saved.saveContext, false);
   assert.equal(saved.apiBaseUrl, "https://api.example.com");
 });

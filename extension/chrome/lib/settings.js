@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS, STORAGE } from "./constants.js";
 import { normalizeThemeMode } from "./theme.js";
+import { normalizeLocalePreference } from "./i18n.js";
 
 export function normalizeApiBaseUrl(value) {
   const url = new URL(String(value || "").trim());
@@ -29,7 +30,8 @@ export async function saveSettings(settings, storage = chrome.storage.local) {
     savePageTitle: source.savePageTitle !== false,
     saveContext: source.saveContext !== false,
     smartCaptureEnabled: source.smartCaptureEnabled === true,
-    themeMode: normalizeThemeMode(source.themeMode)
+    themeMode: normalizeThemeMode(source.themeMode),
+    uiLocale: normalizeLocalePreference(source.uiLocale)
   };
   if (!next.sourceLanguage || !next.translationLanguage) {
     throw new Error("Source and translation languages are required");

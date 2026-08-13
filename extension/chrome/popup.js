@@ -1,8 +1,8 @@
 import { permissionPatternForBaseUrl } from "./lib/settings.js";
 import { initializeTheme } from "./lib/theme.js";
-import { createI18n } from "./lib/i18n.js";
+import { initializeI18n } from "./lib/i18n.js";
 
-createI18n();
+await initializeI18n({ onChange: () => location.reload() });
 await initializeTheme();
 
 const $ = (id) => document.getElementById(id);
