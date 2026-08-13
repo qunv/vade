@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/enrich"
+	appconfig "vade.dev/public/config"
 )
 
 const maxRequestBodyBytes int64 = 128 * 1024
@@ -28,7 +29,7 @@ type apiServer struct {
 	enrichmentStats func() enrich.ProviderStats
 }
 
-func newRouter(server *apiServer, cfg Config) (*gin.Engine, error) {
+func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	if cfg.App.Environment == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}

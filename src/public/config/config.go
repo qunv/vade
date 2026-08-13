@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"fmt"
@@ -70,7 +70,7 @@ type Config struct {
 	} `yaml:"app"`
 }
 
-func loadConfig() (Config, error) {
+func Load() (Config, error) {
 	var cfg Config
 	configRoot, err := os.OpenRoot("config")
 	if err != nil {
@@ -89,7 +89,7 @@ func loadConfig() (Config, error) {
 			return cfg, fmt.Errorf("load %s: %w", name, err)
 		}
 	}
-	applyConfigDefaults(&cfg)
+	ApplyDefaults(&cfg)
 	if err := applyEnv(&cfg); err != nil {
 		return cfg, err
 	}
@@ -99,7 +99,7 @@ func loadConfig() (Config, error) {
 	return cfg, nil
 }
 
-func applyConfigDefaults(cfg *Config) {
+func ApplyDefaults(cfg *Config) {
 	if strings.TrimSpace(cfg.App.Environment) == "" {
 		cfg.App.Environment = "local"
 	}
@@ -525,7 +525,7 @@ func validateOrigin(origin string) error {
 	}
 }
 
-func (c Config) dsn() string {
+func (c Config) DSN() string {
 	d := c.App.Datasource
 	u := &url.URL{Scheme: "postgres", Host: net.JoinHostPort(d.Host, strconv.Itoa(d.Port)), Path: "/" + d.Database}
 	if d.Password == "" {
@@ -537,4 +537,14 @@ func (c Config) dsn() string {
 	query.Set("sslmode", d.SSLMode)
 	u.RawQuery = query.Encode()
 	return u.String()
+}
+
+// GoogleSSOEnabled reports whether the Google SSO provider has all required runtime credentials.
+func (c Config) GoogleSSOEnabled() bool {
+	return googleSSOEnabled(c)
+}
+
+// AppleSSOEnabled reports whether the Apple SSO provider has all required runtime credentials.
+func (c Config) AppleSSOEnabled() bool {
+	return appleSSOEnabled(c)
 }

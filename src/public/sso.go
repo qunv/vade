@@ -91,7 +91,7 @@ type jwk struct {
 }
 
 func (a *authAPI) ssoProviders(c *gin.Context) {
-	writeOK(c, gin.H{"google": googleSSOEnabled(a.cfg), "apple": appleSSOEnabled(a.cfg)})
+	writeOK(c, gin.H{"google": a.cfg.GoogleSSOEnabled(), "apple": a.cfg.AppleSSOEnabled()})
 }
 
 func (a *authAPI) ssoStart(c *gin.Context) {
@@ -204,9 +204,9 @@ func (a *authAPI) ssoExchange(c *gin.Context) {
 func (a *authAPI) ssoProviderEnabled(provider string) bool {
 	switch provider {
 	case ssoGoogle:
-		return googleSSOEnabled(a.cfg)
+		return a.cfg.GoogleSSOEnabled()
 	case ssoApple:
-		return appleSSOEnabled(a.cfg)
+		return a.cfg.AppleSSOEnabled()
 	default:
 		return false
 	}

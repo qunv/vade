@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	appconfig "vade.dev/public/config"
 )
 
 const (
@@ -70,11 +71,11 @@ type authAPI struct {
 	secret     []byte
 	accessTTL  time.Duration
 	refreshTTL time.Duration
-	cfg        Config
+	cfg        appconfig.Config
 	httpClient *http.Client
 }
 
-func newAuthAPI(db *gorm.DB, cfg Config) *authAPI {
+func newAuthAPI(db *gorm.DB, cfg appconfig.Config) *authAPI {
 	return &authAPI{
 		db: db, secret: []byte(cfg.App.Auth.JWTSecret),
 		accessTTL:  time.Duration(cfg.App.Auth.AccessTokenTTLMinutes) * time.Minute,

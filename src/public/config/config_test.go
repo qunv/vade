@@ -1,6 +1,11 @@
-package main
+package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"strings"
 	"testing"
 )
@@ -70,7 +75,7 @@ func TestValidateConfigAcceptsChromeExtensionOriginAndRejectsBadProxy(t *testing
 
 func TestValidateProductionRequiresHTTPSEnrichmentEndpoints(t *testing.T) {
 	cfg := validConfigForTest()
-	applyConfigDefaults(&cfg)
+	ApplyDefaults(&cfg)
 	cfg.App.Environment = "production"
 	cfg.App.HTTP.AllowedOrigins = []string{"https://app.example.com"}
 	cfg.App.Auth.JWTSecret = "0123456789abcdef0123456789abcdef"
@@ -90,7 +95,7 @@ func TestValidateProductionRequiresHTTPSEnrichmentEndpoints(t *testing.T) {
 
 func TestValidateSSOConfigurationAllowsPartialLocalSetupButRequiresCompleteProductionConfig(t *testing.T) {
 	cfg := validConfigForTest()
-	applyConfigDefaults(&cfg)
+	ApplyDefaults(&cfg)
 	cfg.App.Auth.SSO.Google.ClientID = "client"
 	cfg.App.Auth.SSO.Google.CallbackURL = "http://localhost:18081/v1/auth/sso/google/callback"
 	if err := validateConfig(cfg); err != nil {
@@ -106,7 +111,7 @@ func TestValidateSSOConfigurationAllowsPartialLocalSetupButRequiresCompleteProdu
 		t.Fatalf("expected partial production Google config rejection, got %v", err)
 	}
 	cfg = validConfigForTest()
-	applyConfigDefaults(&cfg)
+	ApplyDefaults(&cfg)
 	cfg.App.Auth.SSO.Google.ClientID = "client"
 	cfg.App.Auth.SSO.Google.ClientSecret = strings.Repeat("s", 12)
 	cfg.App.Auth.SSO.Google.CallbackURL = "http://127.0.0.1:18081/v1/auth/sso/google/callback"
@@ -127,7 +132,7 @@ func TestValidateSSOConfigurationAllowsPartialLocalSetupButRequiresCompleteProdu
 
 func TestAppleSSOCallbackAlwaysRequiresHTTPSDomain(t *testing.T) {
 	cfg := validConfigForTest()
-	applyConfigDefaults(&cfg)
+	ApplyDefaults(&cfg)
 	cfg.App.Auth.SSO.Apple.ClientID = "com.example.web"
 	cfg.App.Auth.SSO.Apple.TeamID = "TEAM"
 	cfg.App.Auth.SSO.Apple.KeyID = "KEY"
@@ -145,7 +150,7 @@ func TestAppleSSOCallbackAlwaysRequiresHTTPSDomain(t *testing.T) {
 
 func TestApplyEnvReadsSSOProviderConfiguration(t *testing.T) {
 	cfg := validConfigForTest()
-	applyConfigDefaults(&cfg)
+	ApplyDefaults(&cfg)
 	googleClientSecret := strings.Repeat("g", 24)
 	t.Setenv("VADE_GOOGLE_CLIENT_ID", "google-client")
 	t.Setenv("VADE_GOOGLE_CLIENT_SECRET", googleClientSecret)
@@ -183,7 +188,7 @@ func TestApplyEnvRejectsMalformedDatabaseURL(t *testing.T) {
 
 func TestApplyEnvReadsEnrichmentControls(t *testing.T) {
 	cfg := validConfigForTest()
-	applyConfigDefaults(&cfg)
+	ApplyDefaults(&cfg)
 	t.Setenv("VADE_ENRICH_TIMEOUT_MS", "2500")
 	t.Setenv("VADE_ENRICH_CACHE_TTL_MINUTES", "90")
 	t.Setenv("VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "42")
@@ -206,4 +211,17 @@ func TestApplyEnvRejectsMalformedNumericConfiguration(t *testing.T) {
 	if err := applyEnv(&cfg); err == nil || !strings.Contains(err.Error(), "VADE_AUTH_RATE_LIMIT_PER_MINUTE") {
 		t.Fatalf("expected malformed rate limit error, got %v", err)
 	}
+}
+
+func testApplePrivateKey(t *testing.T) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded}))
 }

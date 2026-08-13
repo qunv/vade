@@ -18,15 +18,16 @@ import (
 	pgvocab "vade.dev/adapter/pg/vocab"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	vocabapp "vade.dev/core/vocab/app"
+	appconfig "vade.dev/public/config"
 )
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	cfg, err := loadConfig()
+	cfg, err := appconfig.Load()
 	if err != nil {
 		fatal("load configuration", err)
 	}
-	db, err := gorm.Open(postgres.Open(cfg.dsn()), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	db, err := gorm.Open(postgres.Open(cfg.DSN()), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		fatal("connect database", err)
 	}
