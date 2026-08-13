@@ -109,6 +109,9 @@ def stage_chrome(stage: Path, version: str, api_url: str, api_origin: str) -> Pa
         copy_file(source, root / "lib" / source.name)
     for source in sorted((CHROME_ROOT / "locales").glob("*.js")):
         copy_file(source, root / "locales" / source.name)
+    metadata_locales = CHROME_ROOT / "_locales"
+    for source in sorted(path for path in metadata_locales.rglob("*") if path.is_file()):
+        copy_file(source, root / "_locales" / source.relative_to(metadata_locales))
     for source in sorted((CHROME_ROOT / "icons").glob("*.png")):
         copy_file(source, root / "icons" / source.name)
 

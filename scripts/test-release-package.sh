@@ -46,6 +46,10 @@ manifest="$TMP_DIR/chrome/manifest.json"
 [[ "$(jq -r '.host_permissions | length' "$manifest")" == "1" ]]
 [[ "$(jq -r '.host_permissions[0]' "$manifest")" == 'https://api.vade.example.test/*' ]]
 [[ "$(jq -r '.optional_host_permissions[0]' "$manifest")" == 'https://*/*' ]]
+[[ "$(jq -r '.default_locale' "$manifest")" == 'en' ]]
+[[ "$(jq -r '.name' "$manifest")" == '__MSG_appName__' ]]
+[[ "$(jq -r '.description' "$manifest")" == '__MSG_appDescription__' ]]
+[[ "$(jq -r '.action.default_title' "$manifest")" == '__MSG_actionTitle__' ]]
 [[ -f "$TMP_DIR/chrome/smart-capture.js" ]]
 for runtime_asset in design-system.css theme-init.js icons.svg brand-mark.svg; do
   [[ -f "$TMP_DIR/chrome/$runtime_asset" ]] || { echo "missing Chrome runtime asset: $runtime_asset" >&2; exit 1; }
@@ -53,6 +57,11 @@ done
 for locale_asset in en.js vi.js; do
   [[ -f "$TMP_DIR/chrome/locales/$locale_asset" ]] || { echo "missing Chrome runtime locale: $locale_asset" >&2; exit 1; }
 done
+for metadata_locale in en vi; do
+  messages="$TMP_DIR/chrome/_locales/$metadata_locale/messages.json"
+  [[ -f "$messages" ]] || { echo "missing Chrome metadata locale: $metadata_locale" >&2; exit 1; }
+  jq -e '.appName.message == "Vade" and (.appDescription.message | length > 0) and .actionTitle.message == "Vade"' "$messages" >/dev/null
+ done
 grep -q 'apiBaseUrl: "https://api.vade.example.test"' "$TMP_DIR/chrome/lib/constants.js"
 for forbidden in tests node_modules package.json package-lock.json README.md .runtime; do
   if find "$TMP_DIR/chrome" \( -path "*/$forbidden" -o -path "*/$forbidden/*" \) | grep -q .; then
