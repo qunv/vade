@@ -41,13 +41,14 @@
       const lookup = await send("smart.lookup", { text: snapshot.text });
       if (token !== generation || current?.text !== snapshot.text) return;
       current.config = lookup?.config || {};
+      current.copy = lookup?.copy || {};
       if (current.config.saveContext !== false) current.context = extractContext(snapshot.range);
       current.existing = lookup?.item || null;
       current.authenticated = Boolean(lookup?.authenticated);
       renderBubble(current, { lookup });
     } catch {
       if (token !== generation) return;
-      renderBubble(snapshot, { error: "Vade is unavailable" });
+      renderBubble(snapshot, { error: snapshot.copy?.unavailable || "Vade" });
     }
   }
 
@@ -67,7 +68,8 @@
       context: null,
       config: null,
       existing: null,
-      authenticated: false
+      authenticated: false,
+      copy: null
     };
   }
 
@@ -90,6 +92,8 @@
     applyBubbleTheme(snapshot.config?.themeMode);
     positionBubble(snapshot.rect);
     const root = shadow.querySelector(".shell");
+    const ui = snapshot.copy || {};
+    root.setAttribute("aria-label", ui.dialogA11y || "Vade");
     root.replaceChildren();
 
     const header = element("div", "header");
@@ -97,40 +101,43 @@
     const term = element("strong", "term", snapshot.text);
     const meta = element("div", "meta");
     copy.append(term, meta);
-    const listen = button("Listen", "icon", "Listen");
-    listen.addEventListener("click", () => speak(snapshot.text));
-    header.append(copy, listen);
+    header.append(copy);
+    if (!state.loading) {
+      const listen = button(ui.listen || "♪", "icon", ui.listen || "Vade");
+      listen.addEventListener("click", () => speak(snapshot.text));
+      header.append(listen);
+    }
 
     const meaning = element("div", "meaning");
     const actions = element("div", "actions");
     const existing = snapshot.existing;
 
     if (state.loading) {
-      meta.textContent = "Checking your local vade index…";
-      meaning.textContent = "No selected text is sent to the API just for showing this bubble.";
-      actions.append(disabledButton("Checking…", "primary"));
+      meta.textContent = ui.checkingIndex || "…";
+      meaning.textContent = ui.lookupPrivacy || "";
+      actions.append(disabledButton(ui.checking || "…", "primary"));
     } else if (state.error) {
       meta.textContent = state.error;
-      meaning.textContent = "You can still use the vade context-menu capture action.";
-      actions.append(button("Close", "secondary", "Close"));
+      meaning.textContent = ui.contextMenuFallback || "";
+      actions.append(button(ui.close || "×", "secondary", ui.close || "Vade"));
       actions.lastChild.addEventListener("click", hideBubble);
     } else if (!snapshot.authenticated) {
-      meta.textContent = "Sign in to Vade";
-      meaning.textContent = "Open Vade to sign in, then highlight the word again.";
-      const open = button("Open Vade", "primary", "Open Vade");
+      meta.textContent = ui.signIn;
+      meaning.textContent = ui.signInCopy;
+      const open = button(ui.openVade, "primary", ui.openVade);
       open.addEventListener("click", () => void send("smart.open", {}));
       actions.append(open);
     } else if (existing) {
-      meta.textContent = [existing.phonetic, humanState(existing.learningState)].filter(Boolean).join(" · ") || "Saved";
-      meaning.textContent = existing.primaryMeaning || (existing.enrichmentStatus === "READY" ? "Saved in Vade" : "Meaning is being enriched");
-      actions.append(disabledButton("Saved", "saved"));
-      const open = button("Open", "secondary", "Open word details");
+      meta.textContent = [existing.phonetic, humanState(existing.learningState, ui)].filter(Boolean).join(" · ") || ui.saved;
+      meaning.textContent = existing.primaryMeaning || (existing.enrichmentStatus === "READY" ? ui.savedInVade : ui.meaningEnriching);
+      actions.append(disabledButton(ui.saved, "saved"));
+      const open = button(ui.open, "secondary", ui.openDetails);
       open.addEventListener("click", () => void send("smart.open", { id: existing.id }));
       actions.append(open);
     } else {
-      meta.textContent = "EN → VI · Ready to save";
-      meaning.textContent = "Save now; Vietnamese meaning and pronunciation are enriched in the background.";
-      const save = button("Save", "primary", "Save selection to Vade");
+      meta.textContent = ui.readyToSave;
+      meaning.textContent = ui.saveBackground;
+      const save = button(ui.save, "primary", ui.saveSelection);
       save.addEventListener("click", () => void saveSelection(save, snapshot));
       actions.append(save);
     }
@@ -141,7 +148,7 @@
 
   async function saveSelection(saveButton, snapshot) {
     saveButton.disabled = true;
-    saveButton.textContent = "Saving…";
+    saveButton.textContent = snapshot.copy?.saving || "…";
     const config = snapshot.config || {};
     const context = config.saveContext === false ? null : snapshot.context;
     try {
@@ -160,11 +167,11 @@
       snapshot.authenticated = true;
       renderBubble(snapshot, {});
       const meta = shadow.querySelector(".meta");
-      if (result?.pending) meta.textContent = "Saved locally · sync pending";
-      else if (!snapshot.existing) meta.textContent = "Saved · enrichment queued";
+      if (result?.pending) meta.textContent = snapshot.copy?.savedLocalPending || "Vade";
+      else if (!snapshot.existing) meta.textContent = snapshot.copy?.enrichmentQueued || "Vade";
     } catch (error) {
       saveButton.disabled = false;
-      saveButton.textContent = "Retry save";
+      saveButton.textContent = snapshot.copy?.retrySave || "Vade";
       const meta = shadow.querySelector(".meta");
       if (meta) meta.textContent = String(error?.message || error);
     }
@@ -187,7 +194,7 @@
     const shell = document.createElement("div");
     shell.className = "shell";
     shell.setAttribute("role", "dialog");
-    shell.setAttribute("aria-label", "Vade smart capture");
+    shell.setAttribute("aria-label", "Vade");
     shadow.append(style, shell);
     document.documentElement.append(host);
   }
@@ -257,13 +264,13 @@
     speechSynthesis.speak(utterance);
   }
 
-  function humanState(value) {
+  function humanState(value, ui = {}) {
     const state = String(value || "").toUpperCase();
-    if (!state || state === "NEW") return "New";
-    if (state === "DUE") return "Due";
-    if (state === "MATURE") return "Mature";
-    if (state === "DIFFICULT") return "Difficult";
-    return "Learning";
+    if (!state || state === "NEW") return ui.stateNew || "";
+    if (state === "DUE") return ui.stateDue || "";
+    if (state === "MATURE") return ui.stateMature || "";
+    if (state === "DIFFICULT") return ui.stateDifficult || "";
+    return ui.stateLearning || "";
   }
 
   function normalize(value) {
@@ -273,7 +280,7 @@
   function send(type, payload = {}) {
     return new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
       if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-      if (!response?.ok) return reject(new Error(response?.error || "vade request failed"));
+      if (!response?.ok) return reject(new Error(response?.error || "Vade"));
       resolve(response.data);
     }));
   }

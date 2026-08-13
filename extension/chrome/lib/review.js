@@ -131,12 +131,12 @@ export function clozePrompt(context, term) {
   return replaced === sentence ? `______ · ${sentence}` : replaced;
 }
 
-export function notificationOptions(iconUrl = "icons/icon128.png") {
+export function notificationOptions(iconUrl = "icons/icon128.png", i18n = getI18n()) {
   return {
     type: "basic",
     iconUrl,
-    title: "Vade review is ready",
-    message: "You have vocabulary due for review.",
+    title: i18n.t("notification.reviewReadyTitle"),
+    message: i18n.t("notification.reviewReadyMessage"),
     priority: 0
   };
 }

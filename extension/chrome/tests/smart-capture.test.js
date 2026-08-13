@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSmartIndex, findSmartIndexItem, normalizeSmartTerm } from "../lib/smart-capture.js";
+import { buildSmartCaptureCopy, buildSmartIndex, findSmartIndexItem, normalizeSmartTerm } from "../lib/smart-capture.js";
+import { createI18n } from "../lib/i18n.js";
+
+test("Smart Capture copy is resolved by the shared runtime catalog", () => {
+  const en = buildSmartCaptureCopy(createI18n({ preference: "en", browserLocales: [], root: null }), { sourceLanguage: "en", translationLanguage: "vi" });
+  const vi = buildSmartCaptureCopy(createI18n({ preference: "vi", browserLocales: [], root: null }), { sourceLanguage: "en", translationLanguage: "vi" });
+  assert.equal(en.readyToSave, "EN → VI · Ready to save");
+  assert.equal(vi.readyToSave, "EN → VI · Sẵn sàng lưu");
+  assert.equal(vi.signIn, "Đăng nhập Vade");
+  assert.equal(vi.stateDue, "Đến hạn");
+});
 
 test("smart capture index matches normalized saved vocabulary without a network lookup", () => {
   const index = buildSmartIndex([

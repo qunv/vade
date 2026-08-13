@@ -39,8 +39,10 @@ import {
   selectReviewAlarmTime
 } from "./lib/review.js";
 import { loadSettings, saveSettings } from "./lib/settings.js";
+import { createI18n } from "./lib/i18n.js";
 import { createStudySessionController } from "./lib/study-session.js";
 import {
+  buildSmartCaptureCopy,
   buildSmartIndex,
   findSmartIndexItem,
   normalizeSmartTerm,
@@ -59,13 +61,7 @@ void restrictStorageAccess();
 
 chrome.runtime.onInstalled.addListener(async () => {
   await restrictStorageAccess();
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: MENU_CAPTURE_SELECTION,
-      title: "Save “%s” to Vade",
-      contexts: ["selection"]
-    });
-  });
+  await syncContextMenu();
   await ensureSafetyAlarm();
   await syncSmartCaptureRegistration();
   await synchronizeReviews();
@@ -73,6 +69,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onStartup.addListener(() => {
   void restrictStorageAccess();
+  void syncContextMenu();
   void flushAllOutboxes();
   void ensureSafetyAlarm();
   void syncSmartCaptureRegistration();
@@ -123,7 +120,7 @@ async function handleMessage(message) {
       return loadSettings();
     case "settings.save": {
       const settings = await saveSettings(message.settings || {});
-      await syncSmartCaptureRegistration(settings);
+      await Promise.all([syncSmartCaptureRegistration(settings), syncContextMenu(settings)]);
       return settings;
     }
     case "smart.lookup":
@@ -285,22 +282,24 @@ async function smartLookup(text) {
     loadSettings(),
     chrome.storage.local.get(STORAGE.SMART_INDEX)
   ]);
+  const i18n = runtimeI18n(settings);
   return {
     authenticated: status.authenticated,
+    copy: buildSmartCaptureCopy(i18n, { sourceLanguage: settings.sourceLanguage, translationLanguage: settings.translationLanguage }),
     config: {
       savePageUrl: settings.savePageUrl !== false,
       savePageTitle: settings.savePageTitle !== false,
       saveContext: settings.saveContext !== false,
-      themeMode: settings.themeMode || "system"
+      themeMode: settings.themeMode || "system",
+      uiLocale: settings.uiLocale || "system"
     },
     item: status.authenticated ? findSmartIndexItem(stored[STORAGE.SMART_INDEX] || [], text) : null
   };
 }
 
 async function queueSmartCapture(input) {
-  const status = await authStatus();
-  if (!status.authenticated) throw new Error("Sign in to Vade before saving");
-  const settings = await loadSettings();
+  const [status, settings] = await Promise.all([authStatus(), loadSettings()]);
+  if (!status.authenticated) throw new Error(runtimeI18n(settings).t("smart.signInRequired"));
   const installation = await chrome.storage.local.get(STORAGE.INSTALLATION_ID);
   const retained = applyCapturePrivacy({
     pageUrl: input.pageUrl ?? null,
@@ -438,7 +437,8 @@ async function synchronizeReviews() {
     await chrome.alarms.clear(REVIEW_ALARM);
     const visibleNotifications = await chrome.notifications.getAll();
     if (!visibleNotifications[REVIEW_NOTIFICATION]) {
-      await chrome.notifications.create(REVIEW_NOTIFICATION, notificationOptions(chrome.runtime.getURL("icons/icon128.png")));
+      const settings = await loadSettings();
+      await chrome.notifications.create(REVIEW_NOTIFICATION, notificationOptions(chrome.runtime.getURL("icons/icon128.png"), runtimeI18n(settings)));
     }
     return { authenticated: true, due: true, cardId: cards[0].card_id };
   }
@@ -529,6 +529,18 @@ async function updateOutboxBadge(status = null) {
 
 async function openReviewPage() {
   await chrome.tabs.create({ url: chrome.runtime.getURL("review.html") });
+}
+
+function runtimeI18n(settings) {
+  return createI18n({ preference: settings?.uiLocale || "system", root: null });
+}
+
+async function syncContextMenu(settings = null) {
+  const current = settings || await loadSettings();
+  const title = runtimeI18n(current).t("capture.contextMenu");
+  await new Promise((resolve) => chrome.contextMenus.removeAll(() => resolve()));
+  chrome.contextMenus.create({ id: MENU_CAPTURE_SELECTION, title, contexts: ["selection"] });
+  return { title };
 }
 
 async function restrictStorageAccess() {

@@ -76,6 +76,15 @@ test("Vietnamese review formatters localize relative time, ratings and empty sta
   await initializeI18n({ preference: "en", browserLocales: [], root: null });
 });
 
+test("system notification uses the selected UI locale without exposing vocabulary", async () => {
+  await initializeI18n({ preference: "vi", browserLocales: [], root: null });
+  const options = notificationOptions("icon.png");
+  assert.equal(options.title, "Đã đến lúc ôn với Vade");
+  assert.equal(options.message, "Bạn có từ vựng đến hạn cần ôn.");
+  assert.doesNotMatch(options.title + options.message, /resilient|display_text|context/i);
+  await initializeI18n({ preference: "en", browserLocales: [], root: null });
+});
+
 test("authoritative review result becomes clear next-review feedback", () => {
   const now = Date.parse("2026-08-11T12:00:00Z");
   assert.equal(formatDueRelative("2026-08-15T12:00:00Z", now), "In 4d");
