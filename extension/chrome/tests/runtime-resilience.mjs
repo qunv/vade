@@ -40,7 +40,7 @@ async function offlineAndRestartFlow() {
   assert(status.capture.pending === 0, `capture queue did not flush: ${JSON.stringify(status)}`);
   await send(runtime.popup, "review.sync");
   let card = await send(runtime.popup, "review.current");
-  assert(card?.display_text === offlineCaptureWord, "synced offline capture did not become due");
+  assert(card?.display_text === offlineCaptureWord && card?.custom_meaning === "offline capture meaning", `synced offline capture did not enter the explicit study queue intact: ${JSON.stringify(card)}`);
   let answer = await send(runtime.popup, "review.answer", { rating: 3, durationMs: 600 });
   assert(!answer.queued && !answer.failed, `cleanup review after offline capture failed: ${JSON.stringify(answer)}`);
   console.log("offline_capture_reconnect=PASS");
@@ -177,10 +177,16 @@ async function signIn(popup) {
 }
 
 async function capture(popup, word, meaning) {
-  await popup.$eval("#capture-text", (el) => { el.value = ""; });
-  await popup.$eval("#custom-meaning", (el) => { el.value = ""; });
-  await popup.type("#capture-text", word);
-  await popup.type("#custom-meaning", meaning);
+  // custom-meaning lives inside a closed <details>; Puppeteer.type() cannot
+  // focus it there and would keep typing into the previously focused term field.
+  await popup.$eval("#capture-text", (el, value) => {
+    el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, word);
+  await popup.$eval("#custom-meaning", (el, value) => {
+    el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, meaning);
   await popup.click("#capture-form button[type=submit]");
   await waitForOneOfMessages(popup, ["Vocabulary saved", "Saved locally; sync is pending"]);
 }
