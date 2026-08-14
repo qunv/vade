@@ -1,6 +1,9 @@
+import { normalizePreferredSense } from "./capture.js";
+
 export const SMART_CAPTURE_SCRIPT_ID = "vade-smart-capture";
 export const SMART_CAPTURE_HTTPS_PATTERN = "https://*/*";
 export const SMART_CAPTURE_LOCAL_MATCHES = ["http://localhost/*", "http://127.0.0.1/*"];
+export const SMART_CAPTURE_PREVIEW_LIMIT = 4;
 
 export function buildSmartCaptureCopy(i18n, { sourceLanguage = "en", translationLanguage = "vi" } = {}) {
   const t = (key, params = {}) => i18n.t(key, params);
@@ -16,11 +19,17 @@ export function buildSmartCaptureCopy(i18n, { sourceLanguage = "en", translation
     signInCopy: t("smart.signInCopy"),
     openVade: t("smart.openVade"),
     saved: t("smart.saved"),
+    savedForPair: t("smart.savedForPair", { source: String(sourceLanguage || "en").toUpperCase(), target: String(translationLanguage || "vi").toUpperCase() }),
     savedInVade: t("smart.savedInVade"),
     meaningEnriching: t("smart.meaningEnriching"),
     open: t("smart.open"),
     openDetails: t("smart.openDetails"),
     readyToSave: t("smart.readyToSave", { source: String(sourceLanguage || "en").toUpperCase(), target: String(translationLanguage || "vi").toUpperCase() }),
+    lookingUpMeaning: t("smart.lookingUpMeaning"),
+    lookupMeaningCopy: t("smart.lookupMeaningCopy"),
+    chooseMeaning: t("smart.chooseMeaning"),
+    recommended: t("smart.recommended"),
+    previewUnavailable: t("smart.previewUnavailable"),
     saveBackground: t("smart.saveBackground"),
     save: t("smart.save"),
     saveSelection: t("smart.saveSelection"),
@@ -51,6 +60,8 @@ export function buildSmartIndex(items = []) {
       id: item.id || null,
       displayText: item.display_text || item.normalized_text || "",
       primaryMeaning: item.custom_meaning || item.primary_meaning || "",
+      sourceLanguage: String(item.source_language || "").toLowerCase(),
+      translationLanguage: String(item.translation_language || "").toLowerCase(),
       phonetic: item.phonetic || "",
       learningState: item.learning_state || (item.introduced_at ? "LEARNING" : "NEW"),
       enrichmentStatus: item.enrichment_status || "PENDING"
@@ -59,8 +70,57 @@ export function buildSmartIndex(items = []) {
   return out;
 }
 
-export function findSmartIndexItem(index, text) {
+export function findSmartIndexItem(index, text, { sourceLanguage = "", translationLanguage = "" } = {}) {
   const normalized = normalizeSmartTerm(text);
   if (!normalized) return null;
-  return (Array.isArray(index) ? index : []).find((item) => item?.normalized === normalized) || null;
+  const source = String(sourceLanguage || "").toLowerCase();
+  const target = String(translationLanguage || "").toLowerCase();
+  return (Array.isArray(index) ? index : []).find((item) => {
+    if (item?.normalized !== normalized) return false;
+    if (source && String(item.sourceLanguage || "").toLowerCase() !== source) return false;
+    if (target && String(item.translationLanguage || "").toLowerCase() !== target) return false;
+    return true;
+  }) || null;
+}
+
+export function buildSmartSensePreview(preview = {}, limit = SMART_CAPTURE_PREVIEW_LIMIT) {
+  const meanings = (Array.isArray(preview?.meanings) ? preview.meanings : [])
+    .map((meaning) => normalizePreviewSense(meaning))
+    .filter(Boolean);
+  const recommended = meanings.find((meaning) => meaning.recommended) || meanings[0] || null;
+  const bounded = [];
+  if (recommended) bounded.push(recommended);
+  for (const meaning of meanings) {
+    if (bounded.length >= Math.max(1, Number(limit) || SMART_CAPTURE_PREVIEW_LIMIT)) break;
+    if (meaning.position === recommended?.position) continue;
+    bounded.push(meaning);
+  }
+  return Object.freeze({
+    provider: String(preview?.provider || ""),
+    partial: preview?.partial === true,
+    selectedPosition: recommended?.position || null,
+    senses: bounded
+  });
+}
+
+function normalizePreviewSense(meaning) {
+  const position = Number(meaning?.position);
+  const meaningText = String(meaning?.meaning_text || "").trim();
+  if (!Number.isInteger(position) || position < 1 || position > 20 || !meaningText) return null;
+  const partOfSpeech = String(meaning?.part_of_speech || "").trim();
+  const definitionEn = String(meaning?.definition_en || "").replace(/\s+/g, " ").trim();
+  return Object.freeze({
+    position,
+    partOfSpeech,
+    meaningText,
+    definitionText: String(meaning?.definition_text || "").trim(),
+    definitionEn,
+    exampleSentence: String(meaning?.example_sentence || "").trim(),
+    recommended: meaning?.recommended === true,
+    preferredSense: normalizePreferredSense({
+      position,
+      part_of_speech: partOfSpeech,
+      definition_en: definitionEn
+    })
+  });
 }

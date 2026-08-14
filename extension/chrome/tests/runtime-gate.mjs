@@ -31,11 +31,6 @@ try {
   const popup = await browser.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await popup.waitForSelector("#api-base-url");
-  const defaultSSO = await popup.evaluate(() => ({
-    containerHidden: document.querySelector("#popup-sso")?.hidden,
-    visibleProviders: [...document.querySelectorAll("[data-sso-provider]")].filter((button) => !button.hidden).map((button) => button.dataset.ssoProvider)
-  }));
-  assert(defaultSSO.containerHidden === true && defaultSSO.visibleProviders.length === 0, `unconfigured SSO providers leaked into popup: ${JSON.stringify(defaultSSO)}`);
 
   await popup.click("#open-settings");
   await popup.$eval("#api-base-url", (el, value) => { el.value = value; }, apiBaseUrl);
@@ -43,7 +38,13 @@ try {
   await popup.$eval("#translation-language", (el) => { el.value = "vi"; });
   await popup.click("#settings-form button[type=submit]");
   await waitForMessage(popup, "Settings saved");
-  await popup.click("#close-settings");
+  await popup.reload();
+  await popup.waitForSelector("#api-base-url");
+  const defaultSSO = await popup.evaluate(() => ({
+    containerHidden: document.querySelector("#popup-sso")?.hidden,
+    visibleProviders: [...document.querySelectorAll("[data-sso-provider]")].filter((button) => !button.hidden).map((button) => button.dataset.ssoProvider)
+  }));
+  assert(defaultSSO.containerHidden === true && defaultSSO.visibleProviders.length === 0, `unconfigured SSO providers leaked into popup: ${JSON.stringify(defaultSSO)}`);
   console.log("popup_settings=PASS");
 
   await popup.type("#email", email);
@@ -69,7 +70,7 @@ try {
   const word = `ChromeGate${Date.now()}`;
   await popup.type("#capture-text", word);
   await popup.click(".capture-extras summary");
-  await popup.type("#custom-meaning", "runtime gate meaning");
+  await popup.type("#custom-meaning", "nghĩa kiểm thử");
   await popup.click("#capture-form button[type=submit]");
   await waitForOneOfMessages(popup, ["Vocabulary saved", "Saved locally; sync is pending"]);
   const captureMessage = await popup.$eval("#message", (el) => el.textContent || "");
@@ -473,6 +474,28 @@ try {
     smartServer.listen(0, "127.0.0.1", resolve);
   });
   try {
+    const address = smartServer.address();
+    const smartUrl = `http://127.0.0.1:${address.port}/`;
+    const smartPage = await browser.newPage();
+    await smartPage.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+    await smartPage.goto(smartUrl);
+
+    const legacyTabId = await popup.evaluate(async (url) => {
+      const [tab] = await chrome.tabs.query({ url: `${url}*` });
+      if (!tab?.id) throw new Error(`smart capture fixture tab not found for ${url}`);
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => {
+          globalThis.__vadeSmartCaptureInstalled = "legacy-instance";
+          const stale = document.createElement("div");
+          stale.id = "vade-smart-capture-host";
+          stale.dataset.legacyFixture = "preexisting";
+          document.documentElement.append(stale);
+        }
+      });
+      return tab.id;
+    }, smartUrl);
+
     const smartSettings = await popup.evaluate(async () => {
       const send = (type, payload = {}) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
         if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
@@ -486,11 +509,21 @@ try {
     });
     assert(smartSettings.settings.smartCaptureEnabled === true, `smart capture setting not enabled: ${JSON.stringify(smartSettings)}`);
     assert(smartSettings.ids.includes("vade-smart-capture"), `smart capture content script not registered: ${JSON.stringify(smartSettings)}`);
+    const takeoverState = await popup.evaluate(async (tabId) => {
+      const [result] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => ({
+          marker: globalThis.__vadeSmartCaptureInstalled,
+          owner: document.documentElement.getAttribute("data-vade-smart-capture-owner"),
+          legacyHosts: document.querySelectorAll('#vade-smart-capture-host[data-legacy-fixture="preexisting"]').length
+        })
+      });
+      return result?.result || null;
+    }, legacyTabId);
+    assert(takeoverState?.marker && takeoverState.marker !== "legacy-instance", `smart capture did not take over legacy tab state: ${JSON.stringify(takeoverState)}`);
+    assert(takeoverState.owner === takeoverState.marker && takeoverState.legacyHosts === 0, `smart capture legacy host was not reconciled: ${JSON.stringify(takeoverState)}`);
+    console.log("smart_capture_legacy_takeover=PASS");
 
-    const address = smartServer.address();
-    const smartPage = await browser.newPage();
-    await smartPage.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
-    await smartPage.goto(`http://127.0.0.1:${address.port}/`);
     await smartPage.evaluate((selected) => {
       const paragraph = document.querySelector("#smart-source");
       paragraph.textContent = `This context contains ${selected} for the runtime gate.`;
@@ -507,8 +540,78 @@ try {
     await smartPage.waitForFunction((expected) => {
       const host = document.querySelector("#vade-smart-capture-host");
       const root = host?.shadowRoot;
-      return host?.dataset.theme === "dark" && root?.querySelector(".term")?.textContent === expected && root?.querySelector("button.primary")?.textContent === "Save";
+      return host?.dataset.theme === "dark" && root?.querySelector(".term")?.textContent === expected && root?.querySelector("button.primary")?.textContent === "Save to Vade";
     }, {}, smartWord);
+    await smartPage.waitForFunction(() => {
+      const root = document.querySelector("#vade-smart-capture-host")?.shadowRoot?.querySelector(".shell");
+      return root && ["preview-ready", "preview-unavailable", "ready"].includes(root.dataset.state);
+    }, { timeout: 15000 });
+    const smartPreviewState = await smartPage.$eval("#vade-smart-capture-host", (host) => ({
+      state: host.shadowRoot?.querySelector(".shell")?.dataset.state || "",
+      senseCount: host.shadowRoot?.querySelectorAll(".sense-choice")?.length || 0
+    }));
+    assert(["preview-ready", "preview-unavailable", "ready"].includes(smartPreviewState.state), `smart capture preview did not settle: ${JSON.stringify(smartPreviewState)}`);
+    await smartPage.evaluate(() => {
+      const stale = document.createElement("div");
+      stale.id = "vade-smart-capture-host";
+      stale.dataset.legacyFixture = "true";
+      document.documentElement.append(stale);
+    });
+    await smartPage.waitForFunction(() => {
+      const hosts = [...document.querySelectorAll("#vade-smart-capture-host")];
+      return hosts.length === 1 && hosts[0]?.dataset.legacyFixture !== "true";
+    }, { timeout: 3000 });
+    console.log(`smart_capture_preview=PASS ${JSON.stringify(smartPreviewState)}`);
+
+    await smartPage.evaluate(() => document.querySelector("#vade-smart-capture-host")?.shadowRoot?.querySelector(".header-actions button:last-child")?.click());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const closeDismissed = await smartPage.$eval("#vade-smart-capture-host", (host) => host.hidden);
+    assert(closeDismissed === true, "smart capture close button did not dismiss the bubble");
+    console.log("smart_capture_close_button=PASS");
+
+    await smartPage.evaluate((selected) => {
+      const paragraph = document.querySelector("#smart-source");
+      const node = paragraph.firstChild;
+      const start = node.textContent.indexOf(selected);
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + selected.length);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+    }, smartWord);
+    await smartPage.waitForFunction(() => {
+      const host = document.querySelector("#vade-smart-capture-host");
+      return host && !host.hidden;
+    });
+
+    await smartPage.evaluate(() => {
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+      document.body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const dismissed = await smartPage.$eval("#vade-smart-capture-host", (host) => host.hidden);
+    assert(dismissed === true, "smart capture reopened after an outside click on the same selection");
+    console.log("smart_capture_outside_dismiss=PASS");
+
+    await smartPage.evaluate((selected) => {
+      const paragraph = document.querySelector("#smart-source");
+      const node = paragraph.firstChild;
+      const start = node.textContent.indexOf(selected);
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + selected.length);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+    }, smartWord);
+    await smartPage.waitForFunction(() => {
+      const host = document.querySelector("#vade-smart-capture-host");
+      return host && !host.hidden && host.shadowRoot?.querySelector("button.primary")?.textContent === "Save to Vade";
+    });
+
     const beforeSave = await popup.evaluate(async (query) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type: "library.search", query: { query, limit: 10 } }, (response) => {
       if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
       if (!response?.ok) return reject(new Error(response?.error || "library search failed"));
@@ -518,7 +621,7 @@ try {
     await smartPage.evaluate(() => document.querySelector("#vade-smart-capture-host")?.shadowRoot?.querySelector("button.primary")?.click());
     await smartPage.waitForFunction(() => {
       const root = document.querySelector("#vade-smart-capture-host")?.shadowRoot;
-      return root && [...root.querySelectorAll("button")].some((button) => button.textContent === "Saved");
+      return root?.querySelector(".saved-status")?.textContent?.includes("Saved") && root?.querySelector("button.text-action")?.textContent?.includes("Open");
     });
     const savedSmart = await popup.evaluate(async (query) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type: "library.search", query: { query, limit: 10 } }, (response) => {
       if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
@@ -527,6 +630,35 @@ try {
     })), smartWord);
     assert(savedSmart.total === 1, `smart capture did not save exactly one vocabulary item: ${JSON.stringify(savedSmart)}`);
     assert(savedSmart.items[0]?.learning_state === "NEW", `smart capture did not preserve Save != Learn: ${JSON.stringify(savedSmart)}`);
+
+    await smartPage.evaluate((selected) => {
+      document.querySelector("#vade-smart-capture-host")?.shadowRoot?.querySelector(".header-actions button:last-child")?.click();
+      const paragraph = document.querySelector("#smart-source");
+      paragraph.textContent = `This context contains ${selected} as an already saved word.`;
+      const node = paragraph.firstChild;
+      const start = node.textContent.indexOf(selected);
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + selected.length);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+    }, word);
+    await smartPage.waitForFunction((expectedMeaning) => {
+      const root = document.querySelector("#vade-smart-capture-host")?.shadowRoot;
+      const meta = root?.querySelector(".meta")?.textContent || "";
+      const meaning = root?.querySelector(".saved-meaning")?.textContent?.trim() || "";
+      return meta.includes("EN → VI") && meta.includes("Saved") && meaning === expectedMeaning && !root?.querySelector("button.saved") && root?.querySelector("button.text-action")?.textContent?.includes("Open");
+    }, { timeout: 15000 }, "nghĩa kiểm thử");
+    const existingSmartUI = await smartPage.$eval("#vade-smart-capture-host", (host) => ({
+      meta: host.shadowRoot?.querySelector(".meta")?.textContent || "",
+      meaning: host.shadowRoot?.querySelector(".saved-meaning")?.textContent || "",
+      savedButtonCount: host.shadowRoot?.querySelectorAll("button.saved")?.length || 0,
+      openAction: host.shadowRoot?.querySelector("button.text-action")?.textContent || ""
+    }));
+    console.log(`smart_capture_existing_translation=PASS ${JSON.stringify(existingSmartUI)}`);
+
     const smartOutbox = await popup.evaluate(async () => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type: "outbox.status" }, (response) => {
       if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
       if (!response?.ok) return reject(new Error(response?.error || "outbox status failed"));

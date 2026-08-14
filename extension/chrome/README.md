@@ -36,7 +36,7 @@ Authentication tokens are stored only in `chrome.storage.session`; passwords are
 
 Capture Privacy settings independently control whether web captures retain the page URL, page title, and surrounding context. These controls are applied before a payload is written to the local capture outbox; disabling context also prevents Smart Capture and the service worker from reading surrounding DOM text for that capture.
 
-Smart Capture is opt-in. Enabling it requests the already-declared optional HTTPS site permission and dynamically registers `smart-capture.js`; disabling it unregisters the script. Merely highlighting text never performs an API lookup: the bubble checks a browser-local index of recent saved vocabulary. Network capture happens only after the learner presses **Save**. The existing context-menu capture remains available independently.
+Smart Capture is opt-in. Enabling it requests the already-declared optional HTTPS site permission and dynamically registers `smart-capture.js`; disabling it unregisters the script. Highlighting text checks the browser-local saved-vocabulary index first. If the selection is not already saved, the bubble waits briefly, then asks the Vade API for a lexical preview; the backend reuses persisted lexical cache before calling its enrichment provider. When Capture Privacy disables context, that preview sends only the selected term/language pair, not surrounding text; page URL/title are never needed for preview. The learner can choose a previewed canonical sense and **Save** persists that preference with the capture. Preview failure never blocks Save, and saving still creates a New library item rather than starting FSRS learning. The existing context-menu capture remains available independently.
 
 ## Review delivery
 

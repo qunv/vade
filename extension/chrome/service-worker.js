@@ -44,6 +44,7 @@ import { createStudySessionController } from "./lib/study-session.js";
 import {
   buildSmartCaptureCopy,
   buildSmartIndex,
+  buildSmartSensePreview,
   findSmartIndexItem,
   normalizeSmartTerm,
   SMART_CAPTURE_HTTPS_PATTERN,
@@ -74,6 +75,10 @@ chrome.runtime.onStartup.addListener(() => {
   void ensureSafetyAlarm();
   void syncSmartCaptureRegistration();
   void synchronizeReviews();
+});
+
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  void injectSmartCaptureIntoTabIfEnabled(tabId);
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -125,6 +130,8 @@ async function handleMessage(message) {
     }
     case "smart.lookup":
       return smartLookup(message.text);
+    case "smart.preview":
+      return previewSmartCapture(message.preview || {});
     case "smart.capture":
       return queueSmartCapture(message.capture || {});
     case "smart.open":
@@ -283,6 +290,13 @@ async function smartLookup(text) {
     chrome.storage.local.get(STORAGE.SMART_INDEX)
   ]);
   const i18n = runtimeI18n(settings);
+  const index = stored[STORAGE.SMART_INDEX] || [];
+  const exactItem = status.authenticated ? findSmartIndexItem(index, text, {
+    sourceLanguage: settings.sourceLanguage,
+    translationLanguage: settings.translationLanguage
+  }) : null;
+  const fallbackItem = status.authenticated && !exactItem ? findSmartIndexItem(index, text) : null;
+  const item = exactItem || fallbackItem;
   return {
     authenticated: status.authenticated,
     copy: buildSmartCaptureCopy(i18n, { sourceLanguage: settings.sourceLanguage, translationLanguage: settings.translationLanguage }),
@@ -293,8 +307,43 @@ async function smartLookup(text) {
       themeMode: settings.themeMode || "system",
       uiLocale: settings.uiLocale || "system"
     },
-    item: status.authenticated ? findSmartIndexItem(stored[STORAGE.SMART_INDEX] || [], text) : null
+    item,
+    needsMeaningPreview: Boolean(item && (!exactItem || !String(item.primaryMeaning || "").trim()))
   };
+}
+
+async function previewSmartCapture(input) {
+  const [status, settings] = await Promise.all([authStatus(), loadSettings()]);
+  const i18n = runtimeI18n(settings);
+  if (!status.authenticated) throw new Error(i18n.t("smart.signInRequired"));
+  const text = normalizeSelectedText(input.text);
+  if (!text) return buildSmartSensePreview({ meanings: [] });
+  if (input.existingId) {
+    try {
+      const detail = await getVocabularyDetail(input.existingId);
+      const sameTarget = String(detail?.translation_language || "").toLowerCase() === String(settings.translationLanguage || "").toLowerCase();
+      const meanings = sameTarget && Array.isArray(detail?.meanings) ? detail.meanings : [];
+      if (meanings.length) {
+        return buildSmartSensePreview({
+          provider: "library",
+          meanings: meanings.map((meaning) => ({
+            ...meaning,
+            recommended: meaning?.is_primary === true || meaning?.selected === true
+          }))
+        });
+      }
+    } catch {
+      // Fall through to lexical preview so a stale detail never blocks translation display.
+    }
+  }
+  const preview = await previewVocabularySenses({
+    text,
+    source_language: settings.sourceLanguage,
+    translation_language: settings.translationLanguage,
+    item_type: inferItemType(text),
+    context_sentence: settings.saveContext === false ? null : input.contextSentence || null
+  });
+  return buildSmartSensePreview(preview);
 }
 
 async function queueSmartCapture(input) {
@@ -321,6 +370,7 @@ async function queueSmartCapture(input) {
     contextBefore: retained.contextBefore,
     contextAfter: retained.contextAfter,
     anchorData: retained.anchorData,
+    preferredSense: input.preferredSense || null,
     metadata: { extension_version: chrome.runtime.getManifest().version, capture_surface: "selection_bubble" }
   });
   await enqueueCapture(payload);
@@ -371,7 +421,43 @@ async function syncSmartCaptureRegistration(settings = null) {
     runAt: "document_idle",
     persistAcrossSessions: true
   }]);
-  return { enabled: true, httpsGranted, matches };
+  const injectedTabs = await injectSmartCaptureIntoOpenTabs(matches);
+  return { enabled: true, httpsGranted, matches, injectedTabs };
+}
+
+async function injectSmartCaptureIntoOpenTabs(matches = []) {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: matches });
+  } catch {
+    return 0;
+  }
+  let injected = 0;
+  for (const tab of tabs) {
+    if (!tab?.id || !isScriptableURL(tab.url || "")) continue;
+    if (await injectSmartCaptureIntoTab(tab.id)) injected += 1;
+  }
+  return injected;
+}
+
+async function injectSmartCaptureIntoTabIfEnabled(tabId) {
+  const settings = await loadSettings().catch(() => null);
+  if (!settings?.smartCaptureEnabled) return false;
+  return injectSmartCaptureIntoTab(tabId);
+}
+
+async function injectSmartCaptureIntoTab(tabId) {
+  if (!tabId) return false;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["smart-capture.js"]
+    });
+    return true;
+  } catch {
+    // Restricted pages, missing host permission, or tabs closing during reconciliation are safe to skip.
+    return false;
+  }
 }
 
 async function openSmartCaptureTarget(id = null) {
