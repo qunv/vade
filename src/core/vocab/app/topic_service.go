@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -32,14 +33,21 @@ func NewTopicService(repository repo.TopicRepository, capturer topicCapturer) *T
 	return &TopicService{repository: repository, capturer: capturer}
 }
 
-func (s *TopicService) List(ctx context.Context, userID uuid.UUID, sourceLanguage, translationLanguage model.LanguageCode) ([]model.TopicSummary, error) {
+func (s *TopicService) List(ctx context.Context, userID uuid.UUID, sourceLanguage, translationLanguage model.LanguageCode) (model.TopicCatalog, error) {
 	sourceLanguage, translationLanguage, err := normalizeTopicLanguages(userID, sourceLanguage, translationLanguage)
 	if err != nil {
-		return nil, err
+		return model.TopicCatalog{}, err
 	}
-	definitions := topicDefinitionsForPair(sourceLanguage, translationLanguage)
-	if len(definitions) == 0 {
-		return []model.TopicSummary{}, nil
+	meta, supported, err := topicCatalogMeta(sourceLanguage, translationLanguage)
+	if err != nil {
+		return model.TopicCatalog{}, err
+	}
+	definitions, err := topicDefinitionsForPair(sourceLanguage, translationLanguage)
+	if err != nil {
+		return model.TopicCatalog{}, err
+	}
+	if !supported || len(definitions) == 0 {
+		return model.TopicCatalog{Items: []model.TopicSummary{}}, nil
 	}
 	terms := make([]string, 0, len(definitions)*10)
 	for _, definition := range definitions {
@@ -49,7 +57,7 @@ func (s *TopicService) List(ctx context.Context, userID uuid.UUID, sourceLanguag
 	}
 	saved, err := s.repository.SavedTopicTerms(ctx, userID, sourceLanguage, translationLanguage, terms)
 	if err != nil {
-		return nil, err
+		return model.TopicCatalog{}, err
 	}
 	out := make([]model.TopicSummary, 0, len(definitions))
 	for _, definition := range definitions {
@@ -61,7 +69,7 @@ func (s *TopicService) List(ctx context.Context, userID uuid.UUID, sourceLanguag
 		}
 		out = append(out, model.TopicSummary{Slug: definition.Slug, SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage, WordCount: len(definition.Entries), SavedCount: savedCount})
 	}
-	return out, nil
+	return model.TopicCatalog{TopicCatalogMeta: meta, Items: out}, nil
 }
 
 func (s *TopicService) Detail(ctx context.Context, userID uuid.UUID, slug string, sourceLanguage, translationLanguage model.LanguageCode) (model.TopicDetail, error) {
@@ -69,7 +77,10 @@ func (s *TopicService) Detail(ctx context.Context, userID uuid.UUID, slug string
 	if err != nil {
 		return model.TopicDetail{}, err
 	}
-	definition, ok := topicDefinitionBySlug(strings.ToLower(strings.TrimSpace(slug)), sourceLanguage, translationLanguage)
+	definition, ok, err := topicDefinitionBySlug(strings.ToLower(strings.TrimSpace(slug)), sourceLanguage, translationLanguage)
+	if err != nil {
+		return model.TopicDetail{}, err
+	}
 	if !ok {
 		return model.TopicDetail{}, ErrTopicNotFound
 	}
@@ -78,6 +89,10 @@ func (s *TopicService) Detail(ctx context.Context, userID uuid.UUID, slug string
 		terms = append(terms, NormalizeText(entry.Text))
 	}
 	saved, err := s.repository.SavedTopicTerms(ctx, userID, sourceLanguage, translationLanguage, terms)
+	if err != nil {
+		return model.TopicDetail{}, err
+	}
+	meta, _, err := topicCatalogMeta(sourceLanguage, translationLanguage)
 	if err != nil {
 		return model.TopicDetail{}, err
 	}
@@ -91,7 +106,8 @@ func (s *TopicService) Detail(ctx context.Context, userID uuid.UUID, slug string
 		}
 		entries = append(entries, entry)
 	}
-	return model.TopicDetail{TopicSummary: model.TopicSummary{Slug: definition.Slug, SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage, WordCount: len(entries), SavedCount: savedCount}, Entries: entries}, nil
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].FrequencyZipf > entries[j].FrequencyZipf })
+	return model.TopicDetail{TopicSummary: model.TopicSummary{Slug: definition.Slug, SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage, WordCount: len(entries), SavedCount: savedCount}, TopicCatalogMeta: meta, Entries: entries}, nil
 }
 
 func (s *TopicService) Save(ctx context.Context, userID uuid.UUID, slug string, entryIDs []string, sourceLanguage, translationLanguage model.LanguageCode, now time.Time) (model.TopicSaveResult, error) {
@@ -99,7 +115,10 @@ func (s *TopicService) Save(ctx context.Context, userID uuid.UUID, slug string, 
 	if err != nil || len(entryIDs) == 0 || len(entryIDs) > MaxTopicSaveEntries {
 		return model.TopicSaveResult{}, ErrInvalidTopicRequest
 	}
-	definition, ok := topicDefinitionBySlug(strings.ToLower(strings.TrimSpace(slug)), sourceLanguage, translationLanguage)
+	definition, ok, err := topicDefinitionBySlug(strings.ToLower(strings.TrimSpace(slug)), sourceLanguage, translationLanguage)
+	if err != nil {
+		return model.TopicSaveResult{}, err
+	}
 	if !ok {
 		return model.TopicSaveResult{}, ErrTopicNotFound
 	}
@@ -142,7 +161,16 @@ func (s *TopicService) Save(ctx context.Context, userID uuid.UUID, slug string, 
 			result.UserVocabulary[entry.ID] = userVocabularyID
 			continue
 		}
-		metadata, _ := json.Marshal(map[string]string{"origin": "CURATED_TOPIC", "topic_slug": definition.Slug, "topic_entry_id": entry.ID})
+		meta, _, err := topicCatalogMeta(sourceLanguage, translationLanguage)
+		if err != nil {
+			return model.TopicSaveResult{}, err
+		}
+		metadata, _ := json.Marshal(map[string]any{
+			"origin": "CURATED_TOPIC", "topic_slug": definition.Slug, "topic_entry_id": entry.ID,
+			"topic_catalog_version": meta.CatalogVersion,
+			"frequency_source":      meta.FrequencySource.ID, "frequency_source_version": meta.FrequencySource.Version,
+			"frequency_zipf": entry.FrequencyZipf, "frequency_band": entry.FrequencyBand,
+		})
 		capture, err := s.capturer.Capture(ctx, userID, model.Capture{
 			ClientCaptureID: uuid.New(), SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage,
 			ItemType: entry.ItemType, DisplayText: entry.Text, SourceType: model.SourceTypeManual,
@@ -167,23 +195,4 @@ func normalizeTopicLanguages(userID uuid.UUID, sourceLanguage, translationLangua
 		return "", "", ErrInvalidTopicRequest
 	}
 	return sourceLanguage, translationLanguage, nil
-}
-
-func topicDefinitionsForPair(sourceLanguage, translationLanguage model.LanguageCode) []topicDefinition {
-	out := make([]topicDefinition, 0, len(curatedTopics))
-	for _, definition := range curatedTopics {
-		if definition.SourceLanguage == sourceLanguage && definition.TranslationLanguage == translationLanguage {
-			out = append(out, definition)
-		}
-	}
-	return out
-}
-
-func topicDefinitionBySlug(slug string, sourceLanguage, translationLanguage model.LanguageCode) (topicDefinition, bool) {
-	for _, definition := range curatedTopics {
-		if definition.Slug == slug && definition.SourceLanguage == sourceLanguage && definition.TranslationLanguage == translationLanguage {
-			return definition, true
-		}
-	}
-	return topicDefinition{}, false
 }

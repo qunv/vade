@@ -18,18 +18,20 @@ func (s *apiServer) listVocabularyTopics(c *gin.Context) {
 	if !ok {
 		return
 	}
-	topics, err := s.topics.List(c, currentUser(c), sourceLanguage, translationLanguage)
+	catalog, err := s.topics.List(c, currentUser(c), sourceLanguage, translationLanguage)
 	if err != nil {
 		if !writeDomainError(c, err) {
 			writeError(c, 500, "Internal error")
 		}
 		return
 	}
-	items := make([]gin.H, 0, len(topics))
-	for _, topic := range topics {
+	items := make([]gin.H, 0, len(catalog.Items))
+	for _, topic := range catalog.Items {
 		items = append(items, topicSummaryResponse(topic))
 	}
-	writeOK(c, gin.H{"items": items, "source_language": sourceLanguage, "translation_language": translationLanguage})
+	out := gin.H{"items": items, "source_language": sourceLanguage, "translation_language": translationLanguage}
+	addTopicCatalogMeta(out, catalog.TopicCatalogMeta)
+	writeOK(c, out)
 }
 
 func (s *apiServer) getVocabularyTopic(c *gin.Context) {
@@ -49,9 +51,12 @@ func (s *apiServer) getVocabularyTopic(c *gin.Context) {
 		entries = append(entries, gin.H{
 			"id": entry.ID, "text": entry.Text, "meaning": entry.Meaning,
 			"part_of_speech": entry.PartOfSpeech, "item_type": entry.ItemType, "saved": entry.Saved,
+			"frequency_zipf": entry.FrequencyZipf, "frequency_band": entry.FrequencyBand,
+			"cefr_level": entry.CEFRLevel,
 		})
 	}
 	out := topicSummaryResponse(topic.TopicSummary)
+	addTopicCatalogMeta(out, topic.TopicCatalogMeta)
 	out["entries"] = entries
 	writeOK(c, out)
 }
@@ -94,5 +99,26 @@ func topicSummaryResponse(topic model.TopicSummary) gin.H {
 	return gin.H{
 		"slug": topic.Slug, "source_language": topic.SourceLanguage, "translation_language": topic.TranslationLanguage,
 		"word_count": topic.WordCount, "saved_count": topic.SavedCount,
+	}
+}
+
+func addTopicCatalogMeta(out gin.H, meta model.TopicCatalogMeta) {
+	if meta.CatalogVersion == "" {
+		return
+	}
+	out["catalog_version"] = meta.CatalogVersion
+	out["curation"] = gin.H{"method": meta.Curation.Method, "meaning_source": meta.Curation.MeaningSource}
+	out["frequency_source"] = topicSourceResponse(meta.FrequencySource)
+	if meta.CEFRSource != nil {
+		out["cefr_source"] = topicSourceResponse(*meta.CEFRSource)
+	} else {
+		out["cefr_source"] = nil
+	}
+}
+
+func topicSourceResponse(source model.TopicSource) gin.H {
+	return gin.H{
+		"id": source.ID, "name": source.Name, "version": source.Version, "metric": source.Metric,
+		"attribution": source.Attribution, "license_note": source.LicenseNote,
 	}
 }

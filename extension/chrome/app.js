@@ -148,7 +148,8 @@ async function renderTopics() {
     <section class="topic-principle" aria-label="${escapeText(t("topics.saveNotLearnTitle"))}">${iconMarkup("info", "sm")}<div><strong>${t("topics.saveNotLearnTitle")}</strong><span>${t("topics.saveNotLearnCopy")}</span></div></section>
     <section class="topic-catalog" aria-label="${escapeText(t("topics.catalogA11y"))}">
       ${topics.length ? topics.map(topicCardHTML).join("") : `<div class="card empty topics-empty"><div class="empty-icon">Aa</div><strong>${t("topics.emptyTitle")}</strong><span class="muted">${t("topics.emptyCopy")}</span></div>`}
-    </section>`;
+    </section>
+    ${topicEvidenceHTML(catalog)}`;
   for (const card of document.querySelectorAll("[data-topic-slug]")) {
     card.addEventListener("click", () => { location.hash = topicRoute(card.dataset.topicSlug || ""); });
   }
@@ -169,6 +170,7 @@ async function renderTopicDetail(slug) {
     <section class="card topic-word-list" aria-label="${escapeText(t("topics.wordsA11y", { topic: topicTitle(slug) }))}">
       ${entries.map(topicEntryHTML).join("")}
     </section>
+    ${topicEvidenceHTML(topic)}
     <div class="topic-save-bar">
       <span id="topic-selection-state" class="topic-selection-state" role="status" aria-live="polite">${unsaved.length ? t("topics.noneSelected") : t("topics.allSaved")}</span>
       <a class="secondary" href="#/library">${t("topics.openLibrary")}</a>
@@ -220,7 +222,26 @@ function topicCardHTML(topic) {
 
 function topicEntryHTML(entry) {
   const saved = entry?.saved === true;
-  return `<label class="topic-word-row${saved ? " saved" : ""}">${saved ? `<span class="topic-saved-check" aria-hidden="true">${iconMarkup("check", "sm")}</span>` : `<input type="checkbox" data-topic-entry="${escapeText(entry?.id || "")}" aria-label="${escapeText(t("topics.selectWord", { word: entry?.text || "" }))}">`}<span class="topic-word-copy"><span class="topic-word-title"><strong>${escapeText(entry?.text || "")}</strong><small>${escapeText(entry?.part_of_speech || "")}</small></span><span>${escapeText(entry?.meaning || "")}</span></span><span class="topic-word-status">${saved ? t("common.saved") : t("topics.newToLibrary")}</span></label>`;
+  const zipf = Number(entry?.frequency_zipf || 0);
+  const band = String(entry?.frequency_band || "");
+  const frequency = band ? `<span class="topic-frequency topic-frequency-${escapeText(band)}" title="${escapeText(t("topics.frequencyScore", { score: zipf.toFixed(2) }))}">${escapeText(topicFrequencyLabel(band))}</span>` : "";
+  const cefr = entry?.cefr_level ? `<span class="topic-cefr">${escapeText(String(entry.cefr_level))}</span>` : "";
+  return `<label class="topic-word-row${saved ? " saved" : ""}">${saved ? `<span class="topic-saved-check" aria-hidden="true">${iconMarkup("check", "sm")}</span>` : `<input type="checkbox" data-topic-entry="${escapeText(entry?.id || "")}" aria-label="${escapeText(t("topics.selectWord", { word: entry?.text || "" }))}">`}<span class="topic-word-copy"><span class="topic-word-title"><strong>${escapeText(entry?.text || "")}</strong><small>${escapeText(entry?.part_of_speech || "")}</small>${frequency}${cefr}</span><span>${escapeText(entry?.meaning || "")}</span></span><span class="topic-word-status">${saved ? t("common.saved") : t("topics.newToLibrary")}</span></label>`;
+}
+
+function topicFrequencyLabel(band) {
+  const key = ["very_common", "common", "useful", "specialized"].includes(band) ? band : "useful";
+  return t(`topics.frequency.${key}`);
+}
+
+function topicEvidenceHTML(topic) {
+  const source = topic?.frequency_source || {};
+  if (!source?.id) return "";
+  const catalogVersion = String(topic?.catalog_version || "");
+  const sourceName = String(source.name || source.id || "");
+  const sourceVersion = String(source.version || "");
+  const attribution = String(source.attribution || "");
+  return `<details class="topic-evidence"><summary>${iconMarkup("info", "sm")}<span>${t("topics.evidenceTitle")}</span><span class="topic-evidence-summary">${escapeText(sourceName)} ${escapeText(sourceVersion)}</span></summary><div class="topic-evidence-body"><p>${t("topics.evidenceCopy")}</p><dl><div><dt>${t("topics.catalogVersion")}</dt><dd>${escapeText(catalogVersion)}</dd></div><div><dt>${t("topics.frequencySource")}</dt><dd>${escapeText(`${sourceName} ${sourceVersion}`.trim())}</dd></div><div><dt>${t("topics.attribution")}</dt><dd>${escapeText(attribution)}</dd></div><div><dt>${t("topics.cefrSource")}</dt><dd>${topic?.cefr_source ? escapeText(`${topic.cefr_source.name || topic.cefr_source.id} ${topic.cefr_source.version || ""}`.trim()) : t("topics.cefrPending")}</dd></div></dl><p class="topic-evidence-footnote">${t("topics.meaningSourceNote")}</p></div></details>`;
 }
 
 function topicTitle(slug) { return t(`topics.${slug}.title`); }

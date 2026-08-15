@@ -1396,11 +1396,14 @@ Highest product value without changing scheduling behavior too much.
 
 - nested `Library -> Explore topics` discovery flow without adding primary navigation;
 - first-party EN -> VI catalog across everyday English, work, travel, technology, news, feelings, academic English, and wellbeing;
+- versioned topic data with explicit provenance: Vade editorial taxonomy/glosses plus source-backed corpus-frequency evidence; the client exposes source/version instead of presenting curation as opaque authority;
+- frequency-derived usefulness bands are kept distinct from CEFR; CEFR remains unset until a distribution-compatible sourced dataset is adopted;
 - per-topic Library progress and per-word Saved state;
 - selective multi-add rather than forced whole-pack import;
 - topic additions reuse the ordinary capture/enrichment pipeline and remain New/unintroduced;
-- topic origin is retained as capture metadata and is intentionally separate from personal Tags;
-- topic API and client requests stay language-pair aware.
+- topic origin, catalog version, frequency source/version, and frequency evidence are retained as capture metadata and are intentionally separate from personal Tags;
+- topic API and client requests stay language-pair aware;
+- data provenance and regeneration policy live in `VOCABULARY_DATA_SOURCES.md`.
 
 ---
 

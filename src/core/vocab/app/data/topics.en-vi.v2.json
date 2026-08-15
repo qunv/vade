@@ -1,0 +1,780 @@
+{
+  "catalog_version": "2026-08-15.2",
+  "source_language": "en",
+  "translation_language": "vi",
+  "curation": {
+    "method": "Vade editorial topic taxonomy; entries are screened with corpus frequency evidence before publication.",
+    "meaning_source": "Vade editorial Vietnamese discovery gloss; never persisted as canonical or personal meaning."
+  },
+  "frequency_source": {
+    "id": "wordfreq",
+    "name": "wordfreq",
+    "version": "3.1.1",
+    "metric": "zipf_frequency",
+    "attribution": "Robyn Speer / wordfreq contributors",
+    "license_note": "wordfreq code is Apache-2.0; redistributed data has attribution/share-alike conditions documented in wordfreq NOTICE.md."
+  },
+  "cefr_source": null,
+  "topics": [
+    {
+      "slug": "everyday",
+      "entries": [
+        {
+          "id": "afford",
+          "text": "afford",
+          "meaning": "có đủ khả năng chi trả",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.57,
+          "frequency_band": "common"
+        },
+        {
+          "id": "available",
+          "text": "available",
+          "meaning": "có sẵn; rảnh",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 5.28,
+          "frequency_band": "very_common"
+        },
+        {
+          "id": "borrow",
+          "text": "borrow",
+          "meaning": "mượn",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.0,
+          "frequency_band": "common"
+        },
+        {
+          "id": "convenient",
+          "text": "convenient",
+          "meaning": "thuận tiện",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.15,
+          "frequency_band": "common"
+        },
+        {
+          "id": "depend",
+          "text": "depend",
+          "meaning": "phụ thuộc",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.2,
+          "frequency_band": "common"
+        },
+        {
+          "id": "hesitate",
+          "text": "hesitate",
+          "meaning": "do dự",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 3.79,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "notice",
+          "text": "notice",
+          "meaning": "nhận thấy; thông báo",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.9,
+          "frequency_band": "common"
+        },
+        {
+          "id": "prefer",
+          "text": "prefer",
+          "meaning": "thích hơn",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.57,
+          "frequency_band": "common"
+        },
+        {
+          "id": "remind",
+          "text": "remind",
+          "meaning": "nhắc nhở",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.37,
+          "frequency_band": "common"
+        },
+        {
+          "id": "schedule",
+          "text": "schedule",
+          "meaning": "lịch trình; lên lịch",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.67,
+          "frequency_band": "common"
+        }
+      ]
+    },
+    {
+      "slug": "work",
+      "entries": [
+        {
+          "id": "agenda",
+          "text": "agenda",
+          "meaning": "chương trình nghị sự",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.3,
+          "frequency_band": "common"
+        },
+        {
+          "id": "clarify",
+          "text": "clarify",
+          "meaning": "làm rõ",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 3.85,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "coordinate",
+          "text": "coordinate",
+          "meaning": "phối hợp",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 3.82,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "deadline",
+          "text": "deadline",
+          "meaning": "hạn chót",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.12,
+          "frequency_band": "common"
+        },
+        {
+          "id": "efficient",
+          "text": "efficient",
+          "meaning": "hiệu quả",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.42,
+          "frequency_band": "common"
+        },
+        {
+          "id": "feedback",
+          "text": "feedback",
+          "meaning": "phản hồi",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.32,
+          "frequency_band": "common"
+        },
+        {
+          "id": "negotiate",
+          "text": "negotiate",
+          "meaning": "đàm phán",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 3.99,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "outcome",
+          "text": "outcome",
+          "meaning": "kết quả",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.35,
+          "frequency_band": "common"
+        },
+        {
+          "id": "prioritize",
+          "text": "prioritize",
+          "meaning": "ưu tiên",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 3.31,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "stakeholder",
+          "text": "stakeholder",
+          "meaning": "bên liên quan",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.01,
+          "frequency_band": "useful"
+        }
+      ]
+    },
+    {
+      "slug": "travel",
+      "entries": [
+        {
+          "id": "accommodation",
+          "text": "accommodation",
+          "meaning": "chỗ ở",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.06,
+          "frequency_band": "common"
+        },
+        {
+          "id": "departure",
+          "text": "departure",
+          "meaning": "sự khởi hành",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.22,
+          "frequency_band": "common"
+        },
+        {
+          "id": "destination",
+          "text": "destination",
+          "meaning": "điểm đến",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.24,
+          "frequency_band": "common"
+        },
+        {
+          "id": "explore",
+          "text": "explore",
+          "meaning": "khám phá",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.31,
+          "frequency_band": "common"
+        },
+        {
+          "id": "itinerary",
+          "text": "itinerary",
+          "meaning": "lịch trình chuyến đi",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.23,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "luggage",
+          "text": "luggage",
+          "meaning": "hành lý",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.8,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "reservation",
+          "text": "reservation",
+          "meaning": "đặt chỗ",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.95,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "sightseeing",
+          "text": "sightseeing",
+          "meaning": "tham quan",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.14,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "transfer",
+          "text": "transfer",
+          "meaning": "chuyển tuyến; trung chuyển",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.72,
+          "frequency_band": "common"
+        },
+        {
+          "id": "crowded",
+          "text": "crowded",
+          "meaning": "đông đúc",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 3.98,
+          "frequency_band": "useful"
+        }
+      ]
+    },
+    {
+      "slug": "technology",
+      "entries": [
+        {
+          "id": "bandwidth",
+          "text": "bandwidth",
+          "meaning": "băng thông",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.62,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "cache",
+          "text": "cache",
+          "meaning": "bộ nhớ đệm",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.63,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "credential",
+          "text": "credential",
+          "meaning": "thông tin xác thực",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 2.75,
+          "frequency_band": "specialized"
+        },
+        {
+          "id": "dependency",
+          "text": "dependency",
+          "meaning": "phần phụ thuộc",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.52,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "deploy",
+          "text": "deploy",
+          "meaning": "triển khai",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 3.7,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "encrypt",
+          "text": "encrypt",
+          "meaning": "mã hóa",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 2.76,
+          "frequency_band": "specialized"
+        },
+        {
+          "id": "integration",
+          "text": "integration",
+          "meaning": "sự tích hợp",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.22,
+          "frequency_band": "common"
+        },
+        {
+          "id": "latency",
+          "text": "latency",
+          "meaning": "độ trễ",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.31,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "outage",
+          "text": "outage",
+          "meaning": "sự cố gián đoạn",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.26,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "scalable",
+          "text": "scalable",
+          "meaning": "có khả năng mở rộng",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 2.93,
+          "frequency_band": "specialized"
+        }
+      ]
+    },
+    {
+      "slug": "news",
+      "entries": [
+        {
+          "id": "claim",
+          "text": "claim",
+          "meaning": "tuyên bố; khẳng định",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.95,
+          "frequency_band": "common"
+        },
+        {
+          "id": "controversy",
+          "text": "controversy",
+          "meaning": "tranh cãi",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.26,
+          "frequency_band": "common"
+        },
+        {
+          "id": "coverage",
+          "text": "coverage",
+          "meaning": "sự đưa tin",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.63,
+          "frequency_band": "common"
+        },
+        {
+          "id": "evidence",
+          "text": "evidence",
+          "meaning": "bằng chứng",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 5.14,
+          "frequency_band": "very_common"
+        },
+        {
+          "id": "headline",
+          "text": "headline",
+          "meaning": "tiêu đề tin",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.03,
+          "frequency_band": "common"
+        },
+        {
+          "id": "impact",
+          "text": "impact",
+          "meaning": "tác động",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.92,
+          "frequency_band": "common"
+        },
+        {
+          "id": "policy",
+          "text": "policy",
+          "meaning": "chính sách",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 5.17,
+          "frequency_band": "very_common"
+        },
+        {
+          "id": "source",
+          "text": "source",
+          "meaning": "nguồn tin",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 5.15,
+          "frequency_band": "very_common"
+        },
+        {
+          "id": "survey",
+          "text": "survey",
+          "meaning": "khảo sát",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.69,
+          "frequency_band": "common"
+        },
+        {
+          "id": "trend",
+          "text": "trend",
+          "meaning": "xu hướng",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.51,
+          "frequency_band": "common"
+        }
+      ]
+    },
+    {
+      "slug": "feelings",
+      "entries": [
+        {
+          "id": "anxious",
+          "text": "anxious",
+          "meaning": "lo lắng",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.09,
+          "frequency_band": "common"
+        },
+        {
+          "id": "confident",
+          "text": "confident",
+          "meaning": "tự tin",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.43,
+          "frequency_band": "common"
+        },
+        {
+          "id": "curious",
+          "text": "curious",
+          "meaning": "tò mò",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.45,
+          "frequency_band": "common"
+        },
+        {
+          "id": "disappointed",
+          "text": "disappointed",
+          "meaning": "thất vọng",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.42,
+          "frequency_band": "common"
+        },
+        {
+          "id": "embarrassed",
+          "text": "embarrassed",
+          "meaning": "xấu hổ; ngượng",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.05,
+          "frequency_band": "common"
+        },
+        {
+          "id": "frustrated",
+          "text": "frustrated",
+          "meaning": "bực bội; nản lòng",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.08,
+          "frequency_band": "common"
+        },
+        {
+          "id": "grateful",
+          "text": "grateful",
+          "meaning": "biết ơn",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.35,
+          "frequency_band": "common"
+        },
+        {
+          "id": "motivated",
+          "text": "motivated",
+          "meaning": "có động lực",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.14,
+          "frequency_band": "common"
+        },
+        {
+          "id": "overwhelmed",
+          "text": "overwhelmed",
+          "meaning": "quá tải; choáng ngợp",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 3.88,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "relieved",
+          "text": "relieved",
+          "meaning": "nhẹ nhõm",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 3.95,
+          "frequency_band": "useful"
+        }
+      ]
+    },
+    {
+      "slug": "academic",
+      "entries": [
+        {
+          "id": "analyze",
+          "text": "analyze",
+          "meaning": "phân tích",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 3.84,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "approach",
+          "text": "approach",
+          "meaning": "cách tiếp cận",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.93,
+          "frequency_band": "common"
+        },
+        {
+          "id": "assess",
+          "text": "assess",
+          "meaning": "đánh giá",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.07,
+          "frequency_band": "common"
+        },
+        {
+          "id": "consequence",
+          "text": "consequence",
+          "meaning": "hệ quả",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.07,
+          "frequency_band": "common"
+        },
+        {
+          "id": "establish",
+          "text": "establish",
+          "meaning": "thiết lập; xác lập",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.46,
+          "frequency_band": "common"
+        },
+        {
+          "id": "factor",
+          "text": "factor",
+          "meaning": "yếu tố",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.67,
+          "frequency_band": "common"
+        },
+        {
+          "id": "indicate",
+          "text": "indicate",
+          "meaning": "chỉ ra; cho thấy",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.35,
+          "frequency_band": "common"
+        },
+        {
+          "id": "relevant",
+          "text": "relevant",
+          "meaning": "có liên quan",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.61,
+          "frequency_band": "common"
+        },
+        {
+          "id": "significant",
+          "text": "significant",
+          "meaning": "đáng kể; quan trọng",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.98,
+          "frequency_band": "common"
+        },
+        {
+          "id": "whereas",
+          "text": "whereas",
+          "meaning": "trong khi; trái lại",
+          "part_of_speech": "conjunction",
+          "item_type": "WORD",
+          "frequency_zipf": 4.41,
+          "frequency_band": "common"
+        }
+      ]
+    },
+    {
+      "slug": "wellbeing",
+      "entries": [
+        {
+          "id": "balanced",
+          "text": "balanced",
+          "meaning": "cân bằng",
+          "part_of_speech": "adjective",
+          "item_type": "WORD",
+          "frequency_zipf": 4.18,
+          "frequency_band": "common"
+        },
+        {
+          "id": "fatigue",
+          "text": "fatigue",
+          "meaning": "sự mệt mỏi",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.86,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "maintain",
+          "text": "maintain",
+          "meaning": "duy trì",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.65,
+          "frequency_band": "common"
+        },
+        {
+          "id": "prevent",
+          "text": "prevent",
+          "meaning": "ngăn ngừa",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.79,
+          "frequency_band": "common"
+        },
+        {
+          "id": "recover",
+          "text": "recover",
+          "meaning": "hồi phục",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.29,
+          "frequency_band": "common"
+        },
+        {
+          "id": "stress",
+          "text": "stress",
+          "meaning": "căng thẳng",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 4.73,
+          "frequency_band": "common"
+        },
+        {
+          "id": "symptom",
+          "text": "symptom",
+          "meaning": "triệu chứng",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.64,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "treatment",
+          "text": "treatment",
+          "meaning": "sự điều trị",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 5.01,
+          "frequency_band": "very_common"
+        },
+        {
+          "id": "wellbeing",
+          "text": "wellbeing",
+          "meaning": "sức khỏe và trạng thái an lành",
+          "part_of_speech": "noun",
+          "item_type": "WORD",
+          "frequency_zipf": 3.52,
+          "frequency_band": "useful"
+        },
+        {
+          "id": "improve",
+          "text": "improve",
+          "meaning": "cải thiện",
+          "part_of_speech": "verb",
+          "item_type": "WORD",
+          "frequency_zipf": 4.79,
+          "frequency_band": "common"
+        }
+      ]
+    }
+  ]
+}

@@ -37,15 +37,18 @@ func TestTopicListAndDetailReflectSavedLibraryState(t *testing.T) {
 	savedID := uuid.New()
 	service := NewTopicService(&topicRepoFake{saved: map[string]uuid.UUID{"deadline": savedID}}, &topicCaptureFake{})
 	userID := uuid.New()
-	topics, err := service.List(context.Background(), userID, "en", "vi")
+	catalog, err := service.List(context.Background(), userID, "en", "vi")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(topics) != 8 {
-		t.Fatalf("topics=%d", len(topics))
+	if len(catalog.Items) != 8 {
+		t.Fatalf("topics=%d", len(catalog.Items))
+	}
+	if catalog.CatalogVersion != "2026-08-15.2" || catalog.FrequencySource.ID != "wordfreq" || catalog.FrequencySource.Version != "3.1.1" || catalog.CEFRSource != nil {
+		t.Fatalf("catalog provenance=%+v", catalog.TopicCatalogMeta)
 	}
 	var work model.TopicSummary
-	for _, topic := range topics {
+	for _, topic := range catalog.Items {
 		if topic.Slug == "work" {
 			work = topic
 		}
@@ -57,9 +60,18 @@ func TestTopicListAndDetailReflectSavedLibraryState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if detail.FrequencySource.ID != "wordfreq" || detail.CatalogVersion != catalog.CatalogVersion {
+		t.Fatalf("detail provenance=%+v", detail.TopicCatalogMeta)
+	}
+	if len(detail.Entries) != 10 || detail.Entries[0].FrequencyZipf < detail.Entries[len(detail.Entries)-1].FrequencyZipf {
+		t.Fatalf("entries are not ordered by frequency: %+v", detail.Entries)
+	}
 	for _, entry := range detail.Entries {
 		if entry.ID == "deadline" && !entry.Saved {
 			t.Fatal("deadline was not marked saved")
+		}
+		if entry.FrequencyZipf <= 0 || entry.FrequencyBand != frequencyBandForZipf(entry.FrequencyZipf) {
+			t.Fatalf("entry frequency evidence=%+v", entry)
 		}
 	}
 }
@@ -81,12 +93,15 @@ func TestTopicSaveSkipsExistingAndUsesNormalCapturePipeline(t *testing.T) {
 	if got.DisplayText != "feedback" || got.SourceType != model.SourceTypeManual || got.SourceLanguage != "en" || got.TranslationLanguage != "vi" || got.ClientCaptureID == uuid.Nil {
 		t.Fatalf("capture=%+v", got)
 	}
-	var metadata map[string]string
+	var metadata map[string]any
 	if err := json.Unmarshal(got.Metadata, &metadata); err != nil {
 		t.Fatal(err)
 	}
-	if metadata["origin"] != "CURATED_TOPIC" || metadata["topic_slug"] != "work" || metadata["topic_entry_id"] != "feedback" {
+	if metadata["origin"] != "CURATED_TOPIC" || metadata["topic_slug"] != "work" || metadata["topic_entry_id"] != "feedback" || metadata["topic_catalog_version"] != "2026-08-15.2" || metadata["frequency_source"] != "wordfreq" || metadata["frequency_source_version"] != "3.1.1" {
 		t.Fatalf("metadata=%v", metadata)
+	}
+	if metadata["frequency_zipf"] == nil || metadata["frequency_band"] == nil {
+		t.Fatalf("frequency provenance missing: %v", metadata)
 	}
 }
 
@@ -95,8 +110,8 @@ func TestTopicSaveRejectsUnknownEntriesAndPair(t *testing.T) {
 	if _, err := service.Save(context.Background(), uuid.New(), "work", []string{"missing"}, "en", "vi", time.Now()); err != ErrInvalidTopicRequest {
 		t.Fatalf("unknown entry err=%v", err)
 	}
-	if topics, err := service.List(context.Background(), uuid.New(), "en", "ja"); err != nil || len(topics) != 0 {
-		t.Fatalf("unsupported pair topics=%v err=%v", topics, err)
+	if catalog, err := service.List(context.Background(), uuid.New(), "en", "ja"); err != nil || len(catalog.Items) != 0 {
+		t.Fatalf("unsupported pair topics=%v err=%v", catalog, err)
 	}
 	if _, err := service.Detail(context.Background(), uuid.New(), "work", "en", "ja"); err != ErrTopicNotFound {
 		t.Fatalf("unsupported pair detail err=%v", err)

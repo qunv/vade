@@ -257,7 +257,10 @@ export async function getVocabularyTopics() {
     translation_language: settings.translationLanguage || "vi"
   });
   const result = await apiFetch(`/v1/vocabulary/topics?${params.toString()}`);
-  return { items: Array.isArray(result?.items) ? result.items : [] };
+  return {
+    ...(result || {}),
+    items: Array.isArray(result?.items) ? result.items : []
+  };
 }
 
 export async function getVocabularyTopic(slug) {
