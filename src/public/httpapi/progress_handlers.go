@@ -17,11 +17,13 @@ func (s *apiServer) progressOverview(c *gin.Context) {
 	}
 	workload := make([]gin.H, 0, len(overview.Workload))
 	for _, day := range overview.Workload {
-		workload = append(workload, gin.H{"date": day.Date, "count": day.Count})
+		workload = append(workload, gin.H{"date": day.Date, "count": day.Count, "planned_new": day.PlannedNew})
 	}
 	writeOK(c, gin.H{
 		"due_now": overview.DueNow, "reviews_today": overview.ReviewsToday, "reviews_7d": overview.Reviews7Days,
-		"new_today": overview.NewToday, "new_7d": overview.New7Days, "active_words": overview.ActiveWords,
+		"new_today": overview.NewToday, "new_7d": overview.New7Days,
+		"new_waiting": overview.NewWaiting, "new_available_today": overview.NewAvailableToday, "new_daily_limit": overview.NewDailyLimit,
+		"active_words": overview.ActiveWords,
 		"mature_words": overview.MatureWords, "difficult_words": overview.DifficultWords,
 		"remembered_reviews_30d": overview.RememberedReviews30, "total_reviews_30d": overview.TotalReviews30,
 		"remembered_rate_30d":    math.Round(overview.RememberedRate30*1000) / 1000,

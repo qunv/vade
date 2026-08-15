@@ -11,18 +11,51 @@ test("progress view renders an actionable clear state, retention context, and ac
     total_reviews_30d: 4,
     reviews_today: 4,
     due_now: 0,
-    workload: [{ date: "2026-08-10", count: 2 }, { date: "2026-08-11", count: 4 }]
+    new_waiting: 5,
+    new_daily_limit: 3,
+    workload: [{ date: "2026-08-10", count: 2, planned_new: 3 }, { date: "2026-08-11", count: 4, planned_new: 2 }]
   });
   assert.match(html, /75%/);
   assert.match(html, /3 of 4 scored reviews were Good or Easy/);
-  assert.match(html, /All caught up/);
+  assert.match(html, /3 new words planned today/);
   assert.match(html, /See today’s plan/);
   assert.match(html, /Reviews today/);
   assert.match(html, /Vocabulary health/);
-  assert.match(html, /Today: 2 reviews/);
+  assert.match(html, /6 reviews scheduled · 5 new words planned/);
+  assert.doesNotMatch(html, /New waiting/);
+  assert.match(html, /Next: 2 reviews \+ 3 new · Today/);
+  assert.match(html, /Today: 2 reviews and 3 new words planned/);
   assert.match(html, /Tue: 4 reviews/);
   assert.doesNotMatch(html, /<img src=x/);
-  assert.equal((html.match(/workload-day/g) || []).length, 2);
+  assert.equal((html.match(/class="workload-day(?: is-today)?"/g) || []).length, 2);
+});
+
+test("progress view puts New words into the seven-day plan without inventing review dates", () => {
+  const html = progressViewHTML({
+    due_now: 0,
+    new_waiting: 8,
+    new_daily_limit: 3,
+    workload: [
+      { date: "2026-08-10", count: 0, planned_new: 3 },
+      { date: "2026-08-11", count: 0, planned_new: 3 },
+      { date: "2026-08-12", count: 0, planned_new: 2 }
+    ]
+  });
+  assert.match(html, /8 new words planned/);
+  assert.match(html, /3 new words planned today/);
+  assert.doesNotMatch(html, /New waiting/);
+  assert.doesNotMatch(html, /beyond this 7-day plan/);
+});
+
+test("progress view only calls out New backlog that exceeds seven-day capacity", () => {
+  const html = progressViewHTML({
+    due_now: 0,
+    new_waiting: 10,
+    new_daily_limit: 1,
+    workload: Array.from({ length: 7 }, (_, index) => ({ date: `2026-08-${10 + index}`, count: 0, planned_new: 1 }))
+  });
+  assert.match(html, /7 new words planned/);
+  assert.match(html, /3 more New words are beyond this 7-day plan/);
 });
 
 test("progress view prioritizes due reviews when work is waiting", () => {
@@ -36,7 +69,7 @@ test("Vietnamese locale renders Progress and Settings without changing learning-
   await initializeI18n({ preference: "vi", browserLocales: [], root: null });
   const progress = progressViewHTML({ timezone: "Asia/Saigon", reviews_today: 3, due_now: 0, workload: [] });
   assert.match(progress, /Tiến độ/);
-  assert.match(progress, /Lịch ôn sắp tới/);
+  assert.match(progress, /Lịch học sắp tới/);
   const settings = settingsViewHTML(
     { preferred_source_language: "en", preferred_target_language: "vi", new_cards_per_day: 10, review_goal_per_day: 30 },
     { timezone: "Asia/Saigon" },

@@ -283,6 +283,8 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:36px; letter-spac
 .progress-section { margin-top:18px; }
 .progress-section .section-copy { max-width:620px; margin:-7px 0 0; }
 .workload-summary { align-self:flex-start; max-width:220px; padding-top:2px; color:var(--primary); font-size:11px; line-height:1.4; font-weight:750; text-align:right; }
+.workload-new-note { display:flex; align-items:flex-start; gap:9px; margin-top:18px; padding:12px 13px; border:1px solid var(--border); border-radius:12px; color:var(--muted); background:var(--surface-2); font-size:11px; line-height:1.5; }
+.workload-new-note .ui-icon { flex:0 0 17px; width:17px; height:17px; margin-top:1px; color:var(--primary); }
 .health-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:18px; border-top:1px solid var(--border); }
 .health-stat { min-width:0; display:grid; gap:3px; padding:15px 16px 4px; border-left:1px solid var(--border); }
 .health-stat:first-child { padding-left:0; border-left:0; }
@@ -301,12 +303,13 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:36px; letter-spac
 .progress-explainer-body p { margin:0; }
 .progress-explainer-body .progress-timezone { margin-top:8px; color:var(--subtle); font-size:11px; }
 .workload-chart { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:12px; align-items:end; margin-top:20px; }
-.workload-day { min-width:0; display:grid; grid-template-rows:124px auto auto 17px; justify-items:center; gap:4px; }
+.workload-day { min-width:0; display:grid; grid-template-rows:124px auto 14px auto 17px; justify-items:center; gap:4px; }
 .workload-bar-wrap { width:100%; height:124px; display:flex; align-items:flex-end; justify-content:center; border-bottom:1px solid var(--border); }
 .workload-day.is-today .workload-bar-wrap { border-bottom-color:color-mix(in srgb,var(--primary) 55%,var(--border)); }
 .workload-bar { width:min(58%,52px); border-radius:8px 8px 3px 3px; background:var(--primary); transition:height var(--motion-fast) ease; }
 .workload-bar.is-empty { opacity:0; }
 .workload-day strong { font-size:12px; font-variant-numeric:tabular-nums; }
+.workload-day-mix { color:var(--subtle); font-size:9px; line-height:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .workload-day small { color:var(--muted); font-size:10.5px; }
 .workload-day.is-today small { color:var(--text); font-weight:750; }
 .workload-today { min-height:17px; color:var(--primary); font-size:9px; line-height:17px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; }
@@ -373,7 +376,7 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:36px; letter-spac
 .settings-save-state.error { color:var(--danger); }
 .settings-save button:disabled { opacity:.45; box-shadow:none; cursor:default; }
 @media (max-width:900px) { .progress-focus { grid-template-columns:auto minmax(0,1fr); } .progress-focus-action { grid-column:2; justify-self:start; } .health-stats { grid-template-columns:repeat(2,1fr); } .health-stat:nth-child(3) { padding-left:0; border-left:0; } .settings-grid { grid-template-columns:1fr; } }
-@media (max-width:560px) { .account-security-head { display:grid; gap:10px; } .account-security-status { justify-self:start; } .password-setup-actions { align-items:stretch; flex-direction:column; } .password-setup-actions .primary { width:100%; } .password-setup-state { margin-right:0; } .progress-focus { grid-template-columns:1fr; gap:12px; padding:18px; } .progress-focus-icon { width:44px; height:44px; } .progress-focus-action { grid-column:1; width:100%; } .progress-stats { grid-template-columns:1fr; } .progress-stat { min-height:0; padding:14px 0; border-left:0; border-top:1px solid var(--border); } .progress-stat:first-child { border-top:0; } .progress-stat strong { font-size:26px; } .health-stats { grid-template-columns:1fr 1fr; } .health-stat { padding:13px 10px 4px; } .health-stat:nth-child(odd) { padding-left:0; border-left:0; } .workload-chart { gap:5px; padding-bottom:2px; } .workload-day { grid-template-rows:104px auto auto 17px; } .workload-bar-wrap { height:104px; } .workload-summary { max-width:150px; font-size:10.5px; } .settings-fields { grid-template-columns:1fr; }.theme-choice-group { grid-template-columns:1fr; }.typing-practice { flex-direction:column; } .meaning-item { grid-template-columns:1fr; } .meaning-selected-control,.meaning-primary { justify-content:flex-start; width:max-content; } .meaning-primary { grid-row:3; } .library-toolbar { padding:13px; } .search-row { flex-direction:column; } .select-control { width:100%; } }
+@media (max-width:560px) { .account-security-head { display:grid; gap:10px; } .account-security-status { justify-self:start; } .password-setup-actions { align-items:stretch; flex-direction:column; } .password-setup-actions .primary { width:100%; } .password-setup-state { margin-right:0; } .progress-focus { grid-template-columns:1fr; gap:12px; padding:18px; } .progress-focus-icon { width:44px; height:44px; } .progress-focus-action { grid-column:1; width:100%; } .progress-stats { grid-template-columns:1fr; } .progress-stat { min-height:0; padding:14px 0; border-left:0; border-top:1px solid var(--border); } .progress-stat:first-child { border-top:0; } .progress-stat strong { font-size:26px; } .health-stats { grid-template-columns:1fr 1fr; } .health-stat { padding:13px 10px 4px; } .health-stat:nth-child(odd) { padding-left:0; border-left:0; } .workload-chart { gap:5px; padding-bottom:2px; } .workload-day { grid-template-rows:104px auto 14px auto 17px; } .workload-bar-wrap { height:104px; } .workload-summary { max-width:150px; font-size:10.5px; } .settings-fields { grid-template-columns:1fr; }.theme-choice-group { grid-template-columns:1fr; }.typing-practice { flex-direction:column; } .meaning-item { grid-template-columns:1fr; } .meaning-selected-control,.meaning-primary { justify-content:flex-start; width:max-content; } .meaning-primary { grid-row:3; } .library-toolbar { padding:13px; } .search-row { flex-direction:column; } .select-control { width:100%; } }
 :root[data-theme="dark"] .practice-safe,:root[data-theme="dark"] .practice-answer.correct { color:#8dddbb; background:#152820; }
 :root[data-theme="dark"] .practice-answer.incorrect { color:#ef9ba2; background:#281a1d; }
 

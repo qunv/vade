@@ -48,6 +48,24 @@ func (s *ProgressService) Overview(ctx context.Context, userID uuid.UUID, now ti
 	if err != nil {
 		return model.ProgressOverview{}, err
 	}
+	prefs, found, err := s.study.GetLearningPreferences(ctx, userID)
+	if err != nil {
+		return model.ProgressOverview{}, err
+	}
+	if !found {
+		prefs = DefaultLearningPreferences()
+	}
+	studyCounts, err := s.study.GetStudyCounts(ctx, userID, now, todayStart)
+	if err != nil {
+		return model.ProgressOverview{}, err
+	}
+	newAvailableToday := prefs.NewCardsPerDay - studyCounts.IntroducedToday
+	if newAvailableToday < 0 {
+		newAvailableToday = 0
+	}
+	if newAvailableToday > studyCounts.NewCount {
+		newAvailableToday = studyCounts.NewCount
+	}
 	activity, err := s.progress.GetReviewActivityDates(ctx, userID, todayStartLocal.AddDate(0, 0, -365).UTC(), timezone)
 	if err != nil {
 		return model.ProgressOverview{}, err
@@ -57,18 +75,20 @@ func (s *ProgressService) Overview(ctx context.Context, userID uuid.UUID, now ti
 	if err != nil {
 		return model.ProgressOverview{}, err
 	}
+	workload = planNewWorkload(fillWorkload(workload, todayStartLocal), studyCounts.NewCount, prefs.NewCardsPerDay, studyCounts.IntroducedToday)
 	rate := 0.0
 	if metrics.TotalReviews30 > 0 {
 		rate = float64(metrics.RememberedReviews30) / float64(metrics.TotalReviews30)
 	}
 	return model.ProgressOverview{
 		DueNow: metrics.DueNow, ReviewsToday: metrics.ReviewsToday, Reviews7Days: metrics.Reviews7Days,
-		NewToday: metrics.NewToday, New7Days: metrics.New7Days, ActiveWords: metrics.ActiveWords,
+		NewToday: metrics.NewToday, New7Days: metrics.New7Days, NewWaiting: studyCounts.NewCount,
+		NewAvailableToday: newAvailableToday, NewDailyLimit: prefs.NewCardsPerDay, ActiveWords: metrics.ActiveWords,
 		MatureWords: metrics.MatureWords, DifficultWords: metrics.DifficultWords,
 		RememberedReviews30: metrics.RememberedReviews30, TotalReviews30: metrics.TotalReviews30,
 		RememberedRate30: rate, AverageDurationMS7: metrics.AverageDurationMS7,
 		StreakDays: consecutiveStreak(activity, localNow.Format("2006-01-02")), Timezone: timezone,
-		Workload: fillWorkload(workload, todayStartLocal), GeneratedAt: now,
+		Workload: workload, GeneratedAt: now,
 	}, nil
 }
 
@@ -95,6 +115,34 @@ func consecutiveStreak(activity []string, today string) int {
 		base = base.AddDate(0, 0, -1)
 	}
 	return streak
+}
+
+func planNewWorkload(days []model.ProgressWorkloadDay, newCount, dailyLimit, introducedToday int) []model.ProgressWorkloadDay {
+	remaining := newCount
+	if remaining < 0 {
+		remaining = 0
+	}
+	if dailyLimit < 0 {
+		dailyLimit = 0
+	}
+	for i := range days {
+		capacity := dailyLimit
+		if i == 0 {
+			capacity -= introducedToday
+			if capacity < 0 {
+				capacity = 0
+			}
+		}
+		if capacity > remaining {
+			capacity = remaining
+		}
+		days[i].PlannedNew = capacity
+		remaining -= capacity
+		if remaining == 0 {
+			break
+		}
+	}
+	return days
 }
 
 func fillWorkload(rows []model.ProgressWorkloadDay, start time.Time) []model.ProgressWorkloadDay {

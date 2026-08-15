@@ -17,8 +17,9 @@ type ProgressMetrics struct {
 }
 
 type ProgressWorkloadDay struct {
-	Date  string
-	Count int
+	Date       string
+	Count      int
+	PlannedNew int
 }
 
 type ProgressOverview struct {
@@ -27,6 +28,9 @@ type ProgressOverview struct {
 	Reviews7Days        int
 	NewToday            int
 	New7Days            int
+	NewWaiting          int
+	NewAvailableToday   int
+	NewDailyLimit       int
 	ActiveWords         int
 	MatureWords         int
 	DifficultWords      int

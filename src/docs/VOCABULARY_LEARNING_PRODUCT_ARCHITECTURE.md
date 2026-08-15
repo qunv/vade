@@ -877,6 +877,8 @@ Derived server-side from schedules/events:
 - words with no selected meaning;
 - items saved repeatedly but never introduced.
 
+The 7-day workload must distinguish **scheduled reviews** from **planned New introductions**. Introduced cards use their real server-authored `due_at`; unintroduced cards may be allocated into deterministic daily study slots using the learner's `new_cards_per_day` limit (today uses only the remaining allowance, later days use the full limit). This planning layer is a forecast, not an FSRS schedule: it must not write `due_at`, introduce a card, generate reminders, or mutate review state. Once the learner completes the first scored study interaction, the planned-New slot is replaced by the real FSRS schedule. New backlog that exceeds seven-day capacity may be shown separately as work beyond the current plan.
+
 ### Definition of Mature
 
 Avoid claiming a word is permanently “mastered”. Use a product label like Mature based on a transparent threshold such as scheduled interval/stability >= N days. Keep this server-defined so clients stay consistent.
