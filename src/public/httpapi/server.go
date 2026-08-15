@@ -107,6 +107,7 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	protected.POST("/auth/logout-all", server.auth.logoutAll)
 	protected.GET("/auth/password", server.auth.passwordStatus)
 	protected.POST("/auth/password", limitBody(), rateLimitMiddleware(authLimiter), server.auth.createPassword)
+	protected.PATCH("/auth/password", limitBody(), rateLimitMiddleware(authLimiter), server.auth.changePassword)
 	protected.POST("/clients/register", limitBody(), server.registerClient)
 	protected.POST("/vocabulary/captures", limitBody(), server.captureVocabulary)
 	protected.POST("/vocabulary/senses/preview", limitBody(), server.previewVocabularySenses)

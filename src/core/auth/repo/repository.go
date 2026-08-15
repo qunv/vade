@@ -22,7 +22,9 @@ type Repository interface {
 	CreateLocalUser(ctx context.Context, email, displayName, passwordHash string) (model.User, error)
 	FindLocalUserByEmail(ctx context.Context, email string) (model.User, bool, error)
 	HasPassword(ctx context.Context, userID uuid.UUID) (bool, error)
+	GetPasswordHash(ctx context.Context, userID uuid.UUID) (string, bool, error)
 	CreatePasswordIfMissing(ctx context.Context, userID uuid.UUID, passwordHash string) (bool, error)
+	UpdatePasswordIfCurrent(ctx context.Context, userID uuid.UUID, currentHash, newHash string) (bool, error)
 	CreateSession(ctx context.Context, session model.Session) error
 	RotateRefreshSession(ctx context.Context, command model.RefreshSessionCommand, replacementHash func(model.Session) (string, error)) (model.Session, error)
 	RevokeSession(ctx context.Context, userID, sessionID uuid.UUID, now time.Time, reason string) error

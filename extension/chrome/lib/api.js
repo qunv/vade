@@ -12,6 +12,10 @@ const API_ERROR_KEYS = Object.freeze({
   AUTH_PASSWORD_ALREADY_SET: "errors.authPasswordAlreadySet",
   AUTH_PASSWORD_SETUP_FAILED: "errors.authPasswordSetupFailed",
   AUTH_PASSWORD_STATUS_FAILED: "errors.authPasswordStatusFailed",
+  AUTH_INVALID_PASSWORD_CHANGE: "errors.authInvalidPasswordChange",
+  AUTH_CURRENT_PASSWORD_INVALID: "errors.authCurrentPasswordInvalid",
+  AUTH_PASSWORD_NOT_SET: "errors.authPasswordNotSet",
+  AUTH_PASSWORD_CHANGE_FAILED: "errors.authPasswordChangeFailed",
   AUTH_INVALID_REFRESH: "errors.authUnauthorized",
   AUTH_UNAUTHORIZED: "errors.authUnauthorized",
   RATE_LIMIT_EXCEEDED: "errors.rateLimited",
@@ -167,6 +171,17 @@ export async function createPassword(password) {
   const result = await apiFetch("/v1/auth/password", {
     method: "POST",
     body: JSON.stringify({ password: String(password || "") })
+  });
+  return { hasPassword: result?.has_password === true };
+}
+
+export async function changePassword(currentPassword, newPassword) {
+  const result = await apiFetch("/v1/auth/password", {
+    method: "PATCH",
+    body: JSON.stringify({
+      current_password: String(currentPassword || ""),
+      new_password: String(newPassword || "")
+    })
   });
   return { hasPassword: result?.has_password === true };
 }

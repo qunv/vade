@@ -16,15 +16,17 @@ import (
 )
 
 var (
-	ErrDuplicateEmail      = errors.New("email already exists")
-	ErrInvalidCredentials  = errors.New("invalid email or password")
-	ErrInvalidRefreshToken = errors.New("invalid refresh token")
-	ErrInvalidAccessToken  = errors.New("invalid access token")
-	ErrInvalidSSOAttempt   = errors.New("invalid sso attempt")
-	ErrVerifiedEmailNeeded = errors.New("verified provider email is required")
-	ErrSSOLinkConflict     = errors.New("provider identity is linked elsewhere")
-	ErrInvalidPassword     = errors.New("invalid password")
-	ErrPasswordAlreadySet  = errors.New("password already set")
+	ErrDuplicateEmail         = errors.New("email already exists")
+	ErrInvalidCredentials     = errors.New("invalid email or password")
+	ErrInvalidRefreshToken    = errors.New("invalid refresh token")
+	ErrInvalidAccessToken     = errors.New("invalid access token")
+	ErrInvalidSSOAttempt      = errors.New("invalid sso attempt")
+	ErrVerifiedEmailNeeded    = errors.New("verified provider email is required")
+	ErrSSOLinkConflict        = errors.New("provider identity is linked elsewhere")
+	ErrInvalidPassword        = errors.New("invalid password")
+	ErrPasswordAlreadySet     = errors.New("password already set")
+	ErrPasswordNotSet         = errors.New("password not set")
+	ErrInvalidCurrentPassword = errors.New("invalid current password")
 )
 
 type Config struct {
@@ -76,7 +78,7 @@ func (s *Service) CreatePassword(ctx context.Context, userID uuid.UUID, password
 	if userID == uuid.Nil {
 		return ErrInvalidAccessToken
 	}
-	if len([]byte(password)) < 6 || len([]byte(password)) > 72 {
+	if !validPasswordLength(password) {
 		return ErrInvalidPassword
 	}
 	hasPassword, err := s.repository.HasPassword(ctx, userID)
@@ -98,6 +100,42 @@ func (s *Service) CreatePassword(ctx context.Context, userID uuid.UUID, password
 		return ErrPasswordAlreadySet
 	}
 	return nil
+}
+
+func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, currentPassword, newPassword string) error {
+	if userID == uuid.Nil {
+		return ErrInvalidAccessToken
+	}
+	if !validPasswordLength(currentPassword) || !validPasswordLength(newPassword) {
+		return ErrInvalidPassword
+	}
+	currentHash, found, err := s.repository.GetPasswordHash(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrPasswordNotSet
+	}
+	if !s.passwords.Verify(currentHash, currentPassword) {
+		return ErrInvalidCurrentPassword
+	}
+	newHash, err := s.passwords.Hash(newPassword)
+	if err != nil {
+		return err
+	}
+	updated, err := s.repository.UpdatePasswordIfCurrent(ctx, userID, currentHash, newHash)
+	if err != nil {
+		return err
+	}
+	if !updated {
+		return ErrInvalidCurrentPassword
+	}
+	return nil
+}
+
+func validPasswordLength(password string) bool {
+	length := len([]byte(password))
+	return length >= 6 && length <= 72
 }
 
 func (s *Service) CreateSession(ctx context.Context, user model.User, clientKeyValue, clientTypeValue, userAgentValue string) (model.SessionResult, error) {

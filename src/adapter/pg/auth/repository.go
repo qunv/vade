@@ -57,13 +57,19 @@ func (r *Repository) FindLocalUserByEmail(ctx context.Context, email string) (mo
 }
 
 func (r *Repository) HasPassword(ctx context.Context, userID uuid.UUID) (bool, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Raw(`
-		SELECT count(*)
+	_, found, err := r.GetPasswordHash(ctx, userID)
+	return found, err
+}
+
+func (r *Repository) GetPasswordHash(ctx context.Context, userID uuid.UUID) (string, bool, error) {
+	var record struct{ PasswordHash string }
+	result := r.db.WithContext(ctx).Raw(`
+		SELECT p.bcrypt_hash AS password_hash
 		FROM auth.password p
 		JOIN auth.users u ON u.id=p.user_id
-		WHERE p.user_id=? AND p.active=true AND u.active=true`, userID).Scan(&count).Error
-	return count > 0, err
+		WHERE p.user_id=? AND p.active=true AND u.active=true
+		LIMIT 1`, userID).Scan(&record)
+	return record.PasswordHash, result.RowsAffected > 0, result.Error
 }
 
 func (r *Repository) CreatePasswordIfMissing(ctx context.Context, userID uuid.UUID, passwordHash string) (bool, error) {
@@ -98,6 +104,28 @@ func (r *Repository) CreatePasswordIfMissing(ctx context.Context, userID uuid.UU
 		return nil
 	})
 	return created, err
+}
+
+func (r *Repository) UpdatePasswordIfCurrent(ctx context.Context, userID uuid.UUID, currentHash, newHash string) (bool, error) {
+	updated := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Exec(`
+			UPDATE auth.password
+			SET bcrypt_hash=?
+			WHERE user_id=? AND active=true AND bcrypt_hash=?`, newHash, userID, currentHash)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return nil
+		}
+		if err := tx.Exec(`UPDATE auth.users SET password_hash=?,updated_at=? WHERE id=? AND active=true`, newHash, time.Now().UTC(), userID).Error; err != nil {
+			return err
+		}
+		updated = true
+		return nil
+	})
+	return updated, err
 }
 
 func (r *Repository) CreateSession(ctx context.Context, session model.Session) error {

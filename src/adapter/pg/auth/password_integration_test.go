@@ -50,4 +50,20 @@ func TestCreatePasswordIfMissingEnablesLocalSigninCredentialOnce(t *testing.T) {
 	if err := db.Raw(`SELECT password_hash FROM auth.users WHERE id=?`, userID).Scan(&legacyHash).Error; err != nil || legacyHash != "hash-one" {
 		t.Fatalf("legacy hash=%q err=%v", legacyHash, err)
 	}
+
+	updated, err := repository.UpdatePasswordIfCurrent(t.Context(), userID, "wrong-hash", "hash-two")
+	if err != nil || updated {
+		t.Fatalf("wrong current hash updated=%v err=%v", updated, err)
+	}
+	updated, err = repository.UpdatePasswordIfCurrent(t.Context(), userID, "hash-one", "hash-two")
+	if err != nil || !updated {
+		t.Fatalf("valid current hash updated=%v err=%v", updated, err)
+	}
+	user, found, err = repository.FindLocalUserByEmail(t.Context(), email)
+	if err != nil || !found || user.PasswordHash != "hash-two" {
+		t.Fatalf("changed user=%+v found=%v err=%v", user, found, err)
+	}
+	if err := db.Raw(`SELECT password_hash FROM auth.users WHERE id=?`, userID).Scan(&legacyHash).Error; err != nil || legacyHash != "hash-two" {
+		t.Fatalf("changed legacy hash=%q err=%v", legacyHash, err)
+	}
 }

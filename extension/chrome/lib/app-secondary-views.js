@@ -16,44 +16,7 @@ export async function renderSettingsView({ view, send, showToast }) {
     send("auth.password.status").catch(() => ({ hasPassword: null }))
   ]);
   view.innerHTML = settingsViewHTML(learning, reminder, local, account);
-  const passwordForm = document.getElementById("password-setup-form");
-  if (passwordForm) {
-    passwordForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const data = new FormData(passwordForm);
-      const password = String(data.get("new_password") || "");
-      const confirmation = String(data.get("confirm_password") || "");
-      const state = document.getElementById("password-setup-state");
-      const submit = passwordForm.querySelector('button[type="submit"]');
-      if (password !== confirmation) {
-        state.textContent = t("settings.passwordMismatch");
-        state.className = "password-setup-state error";
-        passwordForm.elements.confirm_password.focus();
-        return;
-      }
-      submit.disabled = true;
-      submit.textContent = t("settings.creatingPassword");
-      state.textContent = t("settings.creatingPassword");
-      state.className = "password-setup-state saving";
-      try {
-        await send("auth.password.create", { password });
-        const badge = document.getElementById("password-signin-status");
-        if (badge) {
-          badge.textContent = t("settings.passwordEnabled");
-          badge.className = "account-security-status enabled";
-        }
-        const copy = document.getElementById("account-security-copy");
-        if (copy) copy.textContent = t("settings.passwordSecurityCopy");
-        passwordForm.replaceWith(passwordEnabledHTML());
-        showToast(t("settings.passwordCreated"), "success");
-      } catch (error) {
-        state.textContent = error.message || String(error);
-        state.className = "password-setup-state error";
-        submit.disabled = false;
-        submit.textContent = t("settings.createPassword");
-      }
-    });
-  }
+  bindPasswordSecurity({ send, showToast });
   const form = document.getElementById("full-settings");
   const saveButton = form.querySelector('button[type="submit"]');
   const saveState = document.getElementById("settings-save-state");
@@ -182,13 +145,100 @@ function accountSecurityHTML(account = {}) {
   const body = hasPassword
     ? passwordEnabledHTML()
     : canSetPassword
-      ? `<form id="password-setup-form" class="password-setup-form"><div class="settings-fields password-fields"><label>${t("settings.newPassword")}<input name="new_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label><label>${t("settings.confirmPassword")}<input name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label></div><p class="muted password-help">${t("settings.passwordRequirement")}</p><div class="password-setup-actions"><span id="password-setup-state" class="password-setup-state" role="status" aria-live="polite"></span><button class="primary" type="submit">${t("settings.createPassword")}</button></div></form>`
+      ? passwordSetupHTML()
       : `<div class="account-security-note"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#info"></use></svg><span>${t("settings.passwordStatusUnavailableCopy")}</span></div>`;
-  return `<section class="card section-card account-security-section"><div class="account-security-head"><div><span class="eyebrow">${t("settings.account")}</span><h2>${t("settings.signInSecurity")}</h2><p id="account-security-copy" class="muted">${canSetPassword ? t("settings.ssoPasswordCopy") : t("settings.passwordSecurityCopy")}</p></div><span id="password-signin-status" class="account-security-status ${statusClass}">${statusText}</span></div>${body}</section>`;
+  return `<section class="card section-card account-security-section"><div class="account-security-head"><div><span class="eyebrow">${t("settings.account")}</span><h2>${t("settings.signInSecurity")}</h2><p id="account-security-copy" class="muted">${canSetPassword ? t("settings.ssoPasswordCopy") : t("settings.passwordSecurityCopy")}</p></div><span id="password-signin-status" class="account-security-status ${statusClass}">${statusText}</span></div><div id="account-security-body">${body}</div></section>`;
+}
+
+function passwordSetupHTML() {
+  return `<form id="password-setup-form" class="password-setup-form"><div class="settings-fields password-fields"><label>${t("settings.newPassword")}<input name="new_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label><label>${t("settings.confirmPassword")}<input name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label></div><p class="muted password-help">${t("settings.passwordRequirement")}</p><div class="password-setup-actions"><span id="password-setup-state" class="password-setup-state" role="status" aria-live="polite"></span><button class="primary" type="submit">${t("settings.createPassword")}</button></div></form>`;
 }
 
 function passwordEnabledHTML() {
-  return `<div class="account-security-note success"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#check"></use></svg><span>${t("settings.passwordEnabledCopy")}</span></div>`;
+  return `<div class="account-security-note success"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#check"></use></svg><span>${t("settings.passwordEnabledCopy")}</span></div>${passwordChangeHTML()}`;
+}
+
+function passwordChangeHTML() {
+  return `<form id="password-change-form" class="password-setup-form"><div class="settings-fields password-fields"><label>${t("settings.currentPassword")}<input name="current_password" type="password" minlength="6" maxlength="72" autocomplete="current-password" required></label><label>${t("settings.newPassword")}<input name="new_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label><label>${t("settings.confirmPassword")}<input name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label></div><p class="muted password-help">${t("settings.passwordChangeCopy")}</p><div class="password-setup-actions"><span id="password-change-state" class="password-setup-state" role="status" aria-live="polite"></span><button class="secondary" type="submit">${t("settings.changePassword")}</button></div></form>`;
+}
+
+function bindPasswordSecurity({ send, showToast }) {
+  const setupForm = document.getElementById("password-setup-form");
+  if (setupForm) {
+    setupForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = new FormData(setupForm);
+      const password = String(data.get("new_password") || "");
+      const confirmation = String(data.get("confirm_password") || "");
+      const state = document.getElementById("password-setup-state");
+      const submit = setupForm.querySelector('button[type="submit"]');
+      if (password !== confirmation) {
+        state.textContent = t("settings.passwordMismatch");
+        state.className = "password-setup-state error";
+        setupForm.elements.confirm_password.focus();
+        return;
+      }
+      submit.disabled = true;
+      submit.textContent = t("settings.creatingPassword");
+      state.textContent = t("settings.creatingPassword");
+      state.className = "password-setup-state saving";
+      try {
+        await send("auth.password.create", { password });
+        const badge = document.getElementById("password-signin-status");
+        if (badge) {
+          badge.textContent = t("settings.passwordEnabled");
+          badge.className = "account-security-status enabled";
+        }
+        const copy = document.getElementById("account-security-copy");
+        if (copy) copy.textContent = t("settings.passwordSecurityCopy");
+        const body = document.getElementById("account-security-body");
+        if (body) body.innerHTML = passwordEnabledHTML();
+        bindPasswordSecurity({ send, showToast });
+        showToast(t("settings.passwordCreated"), "success");
+      } catch (error) {
+        state.textContent = error.message || String(error);
+        state.className = "password-setup-state error";
+        submit.disabled = false;
+        submit.textContent = t("settings.createPassword");
+      }
+    });
+  }
+
+  const changeForm = document.getElementById("password-change-form");
+  if (changeForm) {
+    changeForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = new FormData(changeForm);
+      const currentPassword = String(data.get("current_password") || "");
+      const newPassword = String(data.get("new_password") || "");
+      const confirmation = String(data.get("confirm_password") || "");
+      const state = document.getElementById("password-change-state");
+      const submit = changeForm.querySelector('button[type="submit"]');
+      if (newPassword !== confirmation) {
+        state.textContent = t("settings.passwordMismatch");
+        state.className = "password-setup-state error";
+        changeForm.elements.confirm_password.focus();
+        return;
+      }
+      submit.disabled = true;
+      submit.textContent = t("settings.changingPassword");
+      state.textContent = t("settings.changingPassword");
+      state.className = "password-setup-state saving";
+      try {
+        await send("auth.password.change", { currentPassword, newPassword });
+        changeForm.reset();
+        state.textContent = t("settings.passwordChanged");
+        state.className = "password-setup-state saved";
+        showToast(t("settings.passwordChanged"), "success");
+      } catch (error) {
+        state.textContent = error.message || String(error);
+        state.className = "password-setup-state error";
+      } finally {
+        submit.disabled = false;
+        submit.textContent = t("settings.changePassword");
+      }
+    });
+  }
 }
 
 async function ensureSmartCapturePermission(enabled) {

@@ -59,6 +59,10 @@ test("settings shows password creation only for passwordless accounts", () => {
   const configured = settingsViewHTML({}, {}, {}, { hasPassword: true });
   assert.match(configured, /Password enabled/);
   assert.doesNotMatch(configured, /id="password-setup-form"/);
+  assert.match(configured, /id="password-change-form"/);
+  assert.match(configured, /name="current_password"[^>]*autocomplete="current-password"/);
+  assert.match(configured, /name="new_password"[^>]*autocomplete="new-password"/);
+  assert.match(configured, />Change password</);
 });
 
 test("settings view preserves safe privacy defaults and adaptive opt-out state", () => {

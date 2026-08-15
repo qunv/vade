@@ -33,6 +33,11 @@ type createPasswordRequest struct {
 	Password string `json:"password" binding:"required,min=6,max=72"`
 }
 
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required,min=6,max=72"`
+	NewPassword     string `json:"new_password" binding:"required,min=6,max=72"`
+}
+
 type authAPI struct {
 	service   *authapp.Service
 	cfg       appconfig.Config
@@ -139,6 +144,28 @@ func (a *authAPI) createPassword(c *gin.Context) {
 		return
 	}
 	writeOK(c, gin.H{"has_password": true, "message": "Password created"})
+}
+
+func (a *authAPI) changePassword(c *gin.Context) {
+	var req changePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		writeError(c, http.StatusBadRequest, "Invalid password change request")
+		return
+	}
+	if err := a.service.ChangePassword(c, currentUser(c), req.CurrentPassword, req.NewPassword); err != nil {
+		switch {
+		case errors.Is(err, authapp.ErrInvalidPassword):
+			writeError(c, http.StatusBadRequest, "Invalid password change request")
+		case errors.Is(err, authapp.ErrInvalidCurrentPassword):
+			writeError(c, http.StatusForbidden, "Current password is incorrect")
+		case errors.Is(err, authapp.ErrPasswordNotSet):
+			writeError(c, http.StatusConflict, "Password is not set")
+		default:
+			writeError(c, http.StatusInternalServerError, "Could not change password")
+		}
+		return
+	}
+	writeOK(c, gin.H{"has_password": true, "message": "Password changed"})
 }
 
 func (a *authAPI) sessions(c *gin.Context) {

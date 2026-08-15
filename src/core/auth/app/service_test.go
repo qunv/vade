@@ -11,13 +11,18 @@ import (
 
 type passwordSetupRepo struct {
 	authrepo.Repository
-	hasPassword bool
-	allowCreate bool
-	createdHash string
+	hasPassword  bool
+	allowCreate  bool
+	createdHash  string
+	passwordHash string
 }
 
 func (r *passwordSetupRepo) HasPassword(context.Context, uuid.UUID) (bool, error) {
 	return r.hasPassword, nil
+}
+
+func (r *passwordSetupRepo) GetPasswordHash(context.Context, uuid.UUID) (string, bool, error) {
+	return r.passwordHash, r.hasPassword, nil
 }
 
 func (r *passwordSetupRepo) CreatePasswordIfMissing(_ context.Context, _ uuid.UUID, hash string) (bool, error) {
@@ -26,6 +31,15 @@ func (r *passwordSetupRepo) CreatePasswordIfMissing(_ context.Context, _ uuid.UU
 		return false, nil
 	}
 	r.hasPassword = true
+	r.passwordHash = hash
+	return true, nil
+}
+
+func (r *passwordSetupRepo) UpdatePasswordIfCurrent(_ context.Context, _ uuid.UUID, currentHash, newHash string) (bool, error) {
+	if !r.hasPassword || r.passwordHash != currentHash {
+		return false, nil
+	}
+	r.passwordHash = newHash
 	return true, nil
 }
 
@@ -35,7 +49,7 @@ func (h *passwordSetupHasher) Hash(password string) (string, error) {
 	h.calls++
 	return "hashed:" + password, nil
 }
-func (*passwordSetupHasher) Verify(string, string) bool { return false }
+func (*passwordSetupHasher) Verify(hash, password string) bool { return hash == "hashed:"+password }
 
 func TestRefreshTokenHashAndLegacySessionIDAreStable(t *testing.T) {
 	raw := "refresh-token-secret"
@@ -87,6 +101,31 @@ func TestCreatePasswordRejectsBcryptOversizePassword(t *testing.T) {
 	}
 	if hasher.calls != 0 {
 		t.Fatalf("invalid password was hashed %d times", hasher.calls)
+	}
+}
+
+func TestChangePasswordVerifiesCurrentPasswordBeforeReplacingHash(t *testing.T) {
+	repo := &passwordSetupRepo{hasPassword: true, passwordHash: "hashed:old-password"}
+	hasher := &passwordSetupHasher{}
+	service := NewService(repo, hasher, nil, Config{})
+	userID := uuid.New()
+	if err := service.ChangePassword(context.Background(), userID, "old-password", "new-password"); err != nil {
+		t.Fatal(err)
+	}
+	if repo.passwordHash != "hashed:new-password" || hasher.calls != 1 {
+		t.Fatalf("hash=%q hasher.calls=%d", repo.passwordHash, hasher.calls)
+	}
+}
+
+func TestChangePasswordRejectsIncorrectCurrentPassword(t *testing.T) {
+	repo := &passwordSetupRepo{hasPassword: true, passwordHash: "hashed:old-password"}
+	hasher := &passwordSetupHasher{}
+	service := NewService(repo, hasher, nil, Config{})
+	if err := service.ChangePassword(context.Background(), uuid.New(), "wrong-password", "new-password"); !errors.Is(err, ErrInvalidCurrentPassword) {
+		t.Fatalf("err=%v", err)
+	}
+	if repo.passwordHash != "hashed:old-password" || hasher.calls != 0 {
+		t.Fatalf("existing password unexpectedly changed: hash=%q calls=%d", repo.passwordHash, hasher.calls)
 	}
 }
 
