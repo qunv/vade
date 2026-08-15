@@ -28,23 +28,19 @@ func (r *Repository) syncSenseLearningCardsTx(ctx context.Context, tx *gorm.DB, 
 	}
 	primaryMeaningID := selected[0].MeaningID
 
-	var unbound []struct {
-		ID       uuid.UUID
-		CardType string
-	}
-	if err := tx.Raw(`SELECT id,card_type FROM vocab.study_cards WHERE user_id=? AND user_vocabulary_id=? AND vocabulary_meaning_id IS NULL ORDER BY created_at,id`, userID, userVocabularyID).Scan(&unbound).Error; err != nil {
+	if err := tx.Exec(`
+		UPDATE vocab.study_cards AS sc
+		SET vocabulary_meaning_id=?,enabled=true,updated_at=now()
+		WHERE sc.user_id=? AND sc.user_vocabulary_id=? AND sc.vocabulary_meaning_id IS NULL
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM vocab.study_cards existing
+			WHERE existing.user_id=sc.user_id
+			  AND existing.user_vocabulary_id=sc.user_vocabulary_id
+			  AND existing.vocabulary_meaning_id=?
+			  AND existing.card_type=sc.card_type
+		  )`, primaryMeaningID, userID, userVocabularyID, primaryMeaningID).Error; err != nil {
 		return err
-	}
-	for _, card := range unbound {
-		var existing int64
-		if err := tx.Raw(`SELECT count(*) FROM vocab.study_cards WHERE user_id=? AND user_vocabulary_id=? AND vocabulary_meaning_id=? AND card_type=?`, userID, userVocabularyID, primaryMeaningID, card.CardType).Scan(&existing).Error; err != nil {
-			return err
-		}
-		if existing == 0 {
-			if err := tx.Exec(`UPDATE vocab.study_cards SET vocabulary_meaning_id=?,enabled=true,updated_at=now() WHERE id=? AND user_id=?`, primaryMeaningID, card.ID, userID).Error; err != nil {
-				return err
-			}
-		}
 	}
 
 	if err := tx.Exec(`

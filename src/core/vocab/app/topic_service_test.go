@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,11 +27,43 @@ func (r *topicRepoFake) SavedTopicTerms(_ context.Context, _ uuid.UUID, _, _ mod
 }
 
 type topicCaptureFake struct {
+	mu       sync.Mutex
 	captures []model.Capture
 }
 
 func (c *topicCaptureFake) Capture(_ context.Context, _ uuid.UUID, capture model.Capture) (model.CaptureResult, error) {
+	c.mu.Lock()
 	c.captures = append(c.captures, capture)
+	c.mu.Unlock()
+	return model.CaptureResult{UserVocabularyID: uuid.New()}, nil
+}
+
+type blockingTopicCaptureFake struct {
+	active      atomic.Int64
+	maxActive   atomic.Int64
+	reached     chan struct{}
+	release     chan struct{}
+	reachedOnce sync.Once
+}
+
+func (c *blockingTopicCaptureFake) Capture(ctx context.Context, _ uuid.UUID, _ model.Capture) (model.CaptureResult, error) {
+	active := c.active.Add(1)
+	for {
+		previous := c.maxActive.Load()
+		if active <= previous || c.maxActive.CompareAndSwap(previous, active) {
+			break
+		}
+	}
+	if active >= TopicSaveConcurrency {
+		c.reachedOnce.Do(func() { close(c.reached) })
+	}
+	select {
+	case <-c.release:
+	case <-ctx.Done():
+		c.active.Add(-1)
+		return model.CaptureResult{}, ctx.Err()
+	}
+	c.active.Add(-1)
 	return model.CaptureResult{UserVocabularyID: uuid.New()}, nil
 }
 
@@ -102,6 +136,55 @@ func TestTopicSaveSkipsExistingAndUsesNormalCapturePipeline(t *testing.T) {
 	}
 	if metadata["frequency_zipf"] == nil || metadata["frequency_band"] == nil {
 		t.Fatalf("frequency provenance missing: %v", metadata)
+	}
+}
+
+func TestTopicSaveUsesBoundedParallelCapture(t *testing.T) {
+	definition, ok, err := topicDefinitionBySlug("work", "en", "vi")
+	if err != nil || !ok || len(definition.Entries) < TopicSaveConcurrency+1 {
+		t.Fatalf("work topic unavailable: ok=%v err=%v entries=%d", ok, err, len(definition.Entries))
+	}
+	entryIDs := make([]string, 0, TopicSaveConcurrency+1)
+	for _, entry := range definition.Entries[:TopicSaveConcurrency+1] {
+		entryIDs = append(entryIDs, entry.ID)
+	}
+	capture := &blockingTopicCaptureFake{reached: make(chan struct{}), release: make(chan struct{})}
+	service := NewTopicService(&topicRepoFake{saved: map[string]uuid.UUID{}}, capture)
+	done := make(chan struct {
+		result model.TopicSaveResult
+		err    error
+	}, 1)
+	go func() {
+		result, saveErr := service.Save(context.Background(), uuid.New(), "work", entryIDs, "en", "vi", time.Now())
+		done <- struct {
+			result model.TopicSaveResult
+			err    error
+		}{result: result, err: saveErr}
+	}()
+	select {
+	case <-capture.reached:
+	case <-time.After(time.Second):
+		close(capture.release)
+		t.Fatal("topic save did not reach configured parallelism")
+	}
+	if capture.maxActive.Load() != TopicSaveConcurrency {
+		close(capture.release)
+		t.Fatalf("max active captures=%d, want %d", capture.maxActive.Load(), TopicSaveConcurrency)
+	}
+	close(capture.release)
+	select {
+	case outcome := <-done:
+		if outcome.err != nil {
+			t.Fatal(outcome.err)
+		}
+		if len(outcome.result.AddedIDs) != len(entryIDs) {
+			t.Fatalf("added ids=%v", outcome.result.AddedIDs)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("topic save did not finish")
+	}
+	if capture.maxActive.Load() > TopicSaveConcurrency {
+		t.Fatalf("max active captures=%d exceeded limit", capture.maxActive.Load())
 	}
 }
 

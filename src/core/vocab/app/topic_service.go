@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 	"vade.dev/core/vocab/model"
 	"vade.dev/core/vocab/repo"
 )
@@ -19,8 +20,9 @@ var (
 )
 
 const (
-	MaxTopicSaveEntries = 50
-	TopicBatchSize      = 10
+	MaxTopicSaveEntries  = 50
+	TopicBatchSize       = 10
+	TopicSaveConcurrency = 4
 )
 
 type topicCapturer interface {
@@ -172,7 +174,16 @@ func (s *TopicService) Save(ctx context.Context, userID uuid.UUID, slug string, 
 	} else {
 		now = now.UTC()
 	}
+	meta, _, err := topicCatalogMeta(sourceLanguage, translationLanguage)
+	if err != nil {
+		return model.TopicSaveResult{}, err
+	}
 	result := model.TopicSaveResult{UserVocabulary: map[string]uuid.UUID{}}
+	type pendingCapture struct {
+		entry   model.TopicEntry
+		capture model.Capture
+	}
+	pending := make([]pendingCapture, 0, len(selected))
 	for _, entry := range selected {
 		normalized := NormalizeText(entry.Text)
 		if userVocabularyID, ok := saved[normalized]; ok {
@@ -180,26 +191,38 @@ func (s *TopicService) Save(ctx context.Context, userID uuid.UUID, slug string, 
 			result.UserVocabulary[entry.ID] = userVocabularyID
 			continue
 		}
-		meta, _, err := topicCatalogMeta(sourceLanguage, translationLanguage)
-		if err != nil {
-			return model.TopicSaveResult{}, err
-		}
 		metadata, _ := json.Marshal(map[string]any{
 			"origin": "CURATED_TOPIC", "topic_slug": definition.Slug, "topic_entry_id": entry.ID,
 			"topic_catalog_version": meta.CatalogVersion,
 			"frequency_source":      meta.FrequencySource.ID, "frequency_source_version": meta.FrequencySource.Version,
 			"frequency_zipf": entry.FrequencyZipf, "frequency_band": entry.FrequencyBand,
 		})
-		capture, err := s.capturer.Capture(ctx, userID, model.Capture{
+		pending = append(pending, pendingCapture{entry: entry, capture: model.Capture{
 			ClientCaptureID: uuid.New(), SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage,
 			ItemType: entry.ItemType, DisplayText: entry.Text, SourceType: model.SourceTypeManual,
 			Metadata: metadata, AnchorData: []byte("{}"), CapturedAt: now,
+		}})
+	}
+	captureResults := make([]model.CaptureResult, len(pending))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(TopicSaveConcurrency)
+	for index := range pending {
+		index := index
+		group.Go(func() error {
+			capture, captureErr := s.capturer.Capture(groupCtx, userID, pending[index].capture)
+			if captureErr != nil {
+				return captureErr
+			}
+			captureResults[index] = capture
+			return nil
 		})
-		if err != nil {
-			return model.TopicSaveResult{}, err
-		}
-		result.AddedIDs = append(result.AddedIDs, entry.ID)
-		result.UserVocabulary[entry.ID] = capture.UserVocabularyID
+	}
+	if err := group.Wait(); err != nil {
+		return model.TopicSaveResult{}, err
+	}
+	for index, item := range pending {
+		result.AddedIDs = append(result.AddedIDs, item.entry.ID)
+		result.UserVocabulary[item.entry.ID] = captureResults[index].UserVocabularyID
 	}
 	return result, nil
 }

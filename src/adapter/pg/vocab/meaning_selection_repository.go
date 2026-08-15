@@ -26,20 +26,28 @@ func (r *Repository) SetMeaningSelection(ctx context.Context, userID, userVocabu
 		if q.RowsAffected == 0 || owned.VocabularyItemID == uuid.Nil {
 			return vocabrepo.ErrVocabularyNotFound
 		}
+		meaningIDs := make([]uuid.UUID, 0, len(selections))
+		for _, selection := range selections {
+			meaningIDs = append(meaningIDs, selection.MeaningID)
+		}
+		var validMeanings []struct{ ID uuid.UUID }
+		if err := tx.Raw(`SELECT id FROM vocab.vocabulary_meanings WHERE id IN ? AND vocabulary_item_id=? AND meaning_language_code=?`, meaningIDs, owned.VocabularyItemID, owned.TranslationLanguage).Scan(&validMeanings).Error; err != nil {
+			return err
+		}
+		if len(validMeanings) != len(selections) {
+			return vocabrepo.ErrInvalidReference
+		}
 		if err := tx.Exec(`DELETE FROM vocab.user_vocabulary_meanings WHERE user_vocabulary_id=?`, userVocabularyID).Error; err != nil {
 			return err
 		}
-		for _, s := range selections {
-			var count int64
-			if err := tx.Raw(`SELECT count(*) FROM vocab.vocabulary_meanings WHERE id=? AND vocabulary_item_id=? AND meaning_language_code=?`, s.MeaningID, owned.VocabularyItemID, owned.TranslationLanguage).Scan(&count).Error; err != nil {
-				return err
-			}
-			if count != 1 {
-				return vocabrepo.ErrInvalidReference
-			}
-			if err := tx.Exec(`INSERT INTO vocab.user_vocabulary_meanings (user_vocabulary_id,vocabulary_meaning_id,selected,is_primary,selection_source,context_score,context_ranked_at) VALUES (?,?,?,?,'USER',NULL,NULL)`, userVocabularyID, s.MeaningID, s.Selected, s.IsPrimary).Error; err != nil {
-				return err
-			}
+		values := make([]string, 0, len(selections))
+		args := make([]any, 0, len(selections)*4)
+		for _, selection := range selections {
+			values = append(values, "(?,?,?,?,'USER',NULL,NULL)")
+			args = append(args, userVocabularyID, selection.MeaningID, selection.Selected, selection.IsPrimary)
+		}
+		if err := tx.Exec(`INSERT INTO vocab.user_vocabulary_meanings (user_vocabulary_id,vocabulary_meaning_id,selected,is_primary,selection_source,context_score,context_ranked_at) VALUES `+strings.Join(values, ","), args...).Error; err != nil {
+			return err
 		}
 		return r.syncSenseLearningCardsTx(ctx, tx, userID, userVocabularyID, time.Now().UTC())
 	})
@@ -59,10 +67,13 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 	if len(meanings) == 0 {
 		return nil
 	}
-	for _, meaning := range meanings {
-		if err := tx.Exec(`INSERT INTO vocab.user_vocabulary_meanings (user_vocabulary_id,vocabulary_meaning_id,selected,is_primary,selection_source) VALUES (?,?,false,false,'AUTO_DEFAULT') ON CONFLICT (user_vocabulary_id,vocabulary_meaning_id) DO NOTHING`, userVocabularyID, meaning.ID).Error; err != nil {
-			return err
-		}
+	if err := tx.Exec(`
+		INSERT INTO vocab.user_vocabulary_meanings (user_vocabulary_id,vocabulary_meaning_id,selected,is_primary,selection_source)
+		SELECT ?,vm.id,false,false,'AUTO_DEFAULT'
+		FROM vocab.vocabulary_meanings vm
+		WHERE vm.vocabulary_item_id=? AND vm.meaning_language_code=?
+		ON CONFLICT (user_vocabulary_id,vocabulary_meaning_id) DO NOTHING`, userVocabularyID, vocabularyItemID, translationLanguage).Error; err != nil {
+		return err
 	}
 
 	var latestSource struct{ Metadata []byte }
@@ -114,10 +125,19 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 	if err := tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=false,is_primary=false,selection_source=?,context_score=NULL,context_ranked_at=now(),updated_at=now() WHERE user_vocabulary_id=? AND selection_source<>'USER'`, selectionSource, userVocabularyID).Error; err != nil {
 		return err
 	}
+	scoreValues := make([]string, 0, len(scores))
+	scoreArgs := make([]any, 0, len(scores)*2+1)
 	for _, score := range scores {
-		if err := tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET context_score=?,context_ranked_at=now(),updated_at=now() WHERE user_vocabulary_id=? AND vocabulary_meaning_id=? AND selection_source<>'USER'`, score.Value, userVocabularyID, score.MeaningID).Error; err != nil {
-			return err
-		}
+		scoreValues = append(scoreValues, "(CAST(? AS uuid),CAST(? AS double precision))")
+		scoreArgs = append(scoreArgs, score.MeaningID, score.Value)
+	}
+	scoreArgs = append(scoreArgs, userVocabularyID)
+	if err := tx.Exec(`
+		UPDATE vocab.user_vocabulary_meanings AS uvm
+		SET context_score=s.score,context_ranked_at=now(),updated_at=now()
+		FROM (VALUES `+strings.Join(scoreValues, ",")+`) AS s(meaning_id,score)
+		WHERE uvm.user_vocabulary_id=? AND uvm.vocabulary_meaning_id=s.meaning_id AND uvm.selection_source<>'USER'`, scoreArgs...).Error; err != nil {
+		return err
 	}
 	return tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=true,is_primary=true,selection_source=?,updated_at=now() WHERE user_vocabulary_id=? AND vocabulary_meaning_id=? AND selection_source<>'USER'`, selectionSource, userVocabularyID, scores[0].MeaningID).Error
 }

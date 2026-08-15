@@ -3,6 +3,7 @@ package vocab
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,6 +32,7 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		EnrichmentVersion                           sql.NullInt64
 		Provider, LastErrorCode                     *string
 		LastAttemptAt, CompletedAt                  *time.Time
+		TagList                                     *string
 	}
 	var base baseRow
 	q := r.db.WithContext(ctx).Raw(`
@@ -41,7 +43,8 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		       uv.first_saved_at, uv.last_saved_at, sc.id AS card_id, rs.due_at,
 		       rs.version AS schedule_version, rs.state AS learning_state, rs.introduced_at,
 		       ve.status AS enrichment_status,
-		       ve.enrichment_version, ve.provider, ve.last_error_code, ve.last_attempt_at, ve.completed_at
+		       ve.enrichment_version, ve.provider, ve.last_error_code, ve.last_attempt_at, ve.completed_at,
+		       tags.tag_list
 		FROM vocab.user_vocabularies uv
 		JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
 		LEFT JOIN LATERAL (
@@ -58,6 +61,12 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		) sc ON true
 		LEFT JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=uv.user_id
 		LEFT JOIN vocab.vocabulary_enrichments ve ON ve.vocabulary_item_id=vi.id AND ve.translation_language_code=uv.translation_language_code
+		LEFT JOIN LATERAL (
+			SELECT string_agg(t.name,E'\x1f' ORDER BY t.normalized_name,t.id) AS tag_list
+			FROM vocab.user_vocabulary_tags uvt
+			JOIN vocab.tags t ON t.id=uvt.tag_id
+			WHERE uvt.user_vocabulary_id=uv.id AND t.user_id=uv.user_id
+		) tags ON true
 		WHERE uv.id=? AND uv.user_id=? LIMIT 1`, model.CardTypeRecallMeaning, userVocabularyID, userID).Scan(&base)
 	if q.Error != nil {
 		return model.VocabularyDetail{}, q.Error
@@ -81,6 +90,9 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 	}
 	if base.EnrichmentVersion.Valid {
 		detail.Enrichment.EnrichmentVersion = int(base.EnrichmentVersion.Int64)
+	}
+	if base.TagList != nil && *base.TagList != "" {
+		detail.Tags = strings.Split(*base.TagList, "\x1f")
 	}
 
 	type pronunciationRow struct {
@@ -107,44 +119,32 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		Selected, IsPrimary                                                                            sql.NullBool
 		SelectionSource                                                                                sql.NullString
 		ContextScore                                                                                   *float64
+		SynonymList                                                                                    *string
 	}
 	var meanings []meaningRow
 	if err := r.db.WithContext(ctx).Raw(`
 		SELECT vm.id, vm.meaning_language_code AS meaning_language, vm.part_of_speech, vm.meaning_text,
 		       vm.definition_text, vm.example_sentence, vm.example_translation, vm.source_name,
 		       vm.source_reference, vm.position, vm.is_verified, vm.metadata, uvm.selected, uvm.is_primary,
-		       uvm.selection_source, uvm.context_score
+		       uvm.selection_source, uvm.context_score, synonyms.synonym_list
 		FROM vocab.vocabulary_meanings vm
 		LEFT JOIN vocab.user_vocabulary_meanings uvm ON uvm.vocabulary_meaning_id=vm.id AND uvm.user_vocabulary_id=?
+		LEFT JOIN LATERAL (
+			SELECT string_agg(rel.target_text,E'\x1f' ORDER BY rel.position,rel.id) AS synonym_list
+			FROM vocab.vocabulary_lexical_relations rel
+			WHERE rel.source_meaning_id=vm.id AND rel.relation_type='SYNONYM'
+		) synonyms ON true
 		WHERE vm.vocabulary_item_id=? AND vm.meaning_language_code=?
 		ORDER BY COALESCE(uvm.is_primary,false) DESC, uvm.context_score DESC NULLS LAST, vm.position, vm.id`, userVocabularyID, base.VocabularyItemID, base.TranslationLanguage).Scan(&meanings).Error; err != nil {
 		return model.VocabularyDetail{}, err
 	}
 	for _, row := range meanings {
 		source := model.MeaningSelectionSource(row.SelectionSource.String)
-		detail.Meanings = append(detail.Meanings, model.VocabularyMeaning{ID: row.ID, MeaningLanguage: model.LanguageCode(row.MeaningLanguage), PartOfSpeech: row.PartOfSpeech, MeaningText: row.MeaningText, DefinitionText: row.DefinitionText, ExampleSentence: row.ExampleSentence, ExampleTranslation: row.ExampleTranslation, SourceName: row.SourceName, SourceReference: row.SourceReference, Position: row.Position, IsVerified: row.IsVerified, Metadata: row.Metadata, Selected: row.Selected.Valid && row.Selected.Bool, IsPrimary: row.IsPrimary.Valid && row.IsPrimary.Bool, SelectionSource: source, ContextScore: row.ContextScore, ContextRecommended: source == model.MeaningSelectionContext && row.IsPrimary.Valid && row.IsPrimary.Bool, Synonyms: []string{}})
-	}
-	type synonymRow struct {
-		MeaningID uuid.UUID
-		Target    string
-	}
-	var synonyms []synonymRow
-	if err := r.db.WithContext(ctx).Raw(`
-		SELECT rel.source_meaning_id AS meaning_id,rel.target_text AS target
-		FROM vocab.vocabulary_lexical_relations rel
-		JOIN vocab.vocabulary_meanings vm ON vm.id=rel.source_meaning_id
-		WHERE vm.vocabulary_item_id=? AND vm.meaning_language_code=? AND rel.relation_type='SYNONYM'
-		ORDER BY rel.source_meaning_id,rel.position,rel.id`, base.VocabularyItemID, base.TranslationLanguage).Scan(&synonyms).Error; err != nil {
-		return model.VocabularyDetail{}, err
-	}
-	meaningIndex := make(map[uuid.UUID]int, len(detail.Meanings))
-	for i := range detail.Meanings {
-		meaningIndex[detail.Meanings[i].ID] = i
-	}
-	for _, synonym := range synonyms {
-		if index, ok := meaningIndex[synonym.MeaningID]; ok {
-			detail.Meanings[index].Synonyms = append(detail.Meanings[index].Synonyms, synonym.Target)
+		synonyms := []string{}
+		if row.SynonymList != nil && *row.SynonymList != "" {
+			synonyms = strings.Split(*row.SynonymList, "\x1f")
 		}
+		detail.Meanings = append(detail.Meanings, model.VocabularyMeaning{ID: row.ID, MeaningLanguage: model.LanguageCode(row.MeaningLanguage), PartOfSpeech: row.PartOfSpeech, MeaningText: row.MeaningText, DefinitionText: row.DefinitionText, ExampleSentence: row.ExampleSentence, ExampleTranslation: row.ExampleTranslation, SourceName: row.SourceName, SourceReference: row.SourceReference, Position: row.Position, IsVerified: row.IsVerified, Metadata: row.Metadata, Selected: row.Selected.Valid && row.Selected.Bool, IsPrimary: row.IsPrimary.Valid && row.IsPrimary.Bool, SelectionSource: source, ContextScore: row.ContextScore, ContextRecommended: source == model.MeaningSelectionContext && row.IsPrimary.Valid && row.IsPrimary.Bool, Synonyms: synonyms})
 	}
 
 	type contextRow struct {
@@ -243,18 +243,5 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		})
 	}
 
-	type tagRow struct{ Name string }
-	var tags []tagRow
-	if err := r.db.WithContext(ctx).Raw(`
-		SELECT t.name
-		FROM vocab.user_vocabulary_tags uvt
-		JOIN vocab.tags t ON t.id=uvt.tag_id
-		WHERE uvt.user_vocabulary_id=? AND t.user_id=?
-		ORDER BY t.normalized_name, t.id`, userVocabularyID, userID).Scan(&tags).Error; err != nil {
-		return model.VocabularyDetail{}, err
-	}
-	for _, row := range tags {
-		detail.Tags = append(detail.Tags, row.Name)
-	}
 	return detail, nil
 }
