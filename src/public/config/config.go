@@ -25,11 +25,13 @@ type Config struct {
 			OpsToken string `yaml:"opsToken"`
 		} `yaml:"observability"`
 		Enrichment struct {
-			DictionaryBaseURL    string `yaml:"dictionaryBaseUrl"`
-			TranslationBaseURL   string `yaml:"translationBaseUrl"`
-			TimeoutMS            int    `yaml:"timeoutMs"`
-			CacheTTLMinutes      int    `yaml:"cacheTtlMinutes"`
-			MaxRequestsPerMinute int    `yaml:"maxRequestsPerMinute"`
+			DictionaryBaseURL     string `yaml:"dictionaryBaseUrl"`
+			TranslationBaseURL    string `yaml:"translationBaseUrl"`
+			TimeoutMS             int    `yaml:"timeoutMs"`
+			CacheTTLMinutes       int    `yaml:"cacheTtlMinutes"`
+			MaxRequestsPerMinute  int    `yaml:"maxRequestsPerMinute"`
+			MaxConcurrentRequests int    `yaml:"maxConcurrentRequests"`
+			Workers               int    `yaml:"workers"`
 		} `yaml:"enrichment"`
 		Reading struct {
 			Enabled         bool   `yaml:"enabled"`
@@ -149,6 +151,12 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if cfg.App.Enrichment.MaxRequestsPerMinute == 0 {
 		cfg.App.Enrichment.MaxRequestsPerMinute = 120
+	}
+	if cfg.App.Enrichment.MaxConcurrentRequests == 0 {
+		cfg.App.Enrichment.MaxConcurrentRequests = 8
+	}
+	if cfg.App.Enrichment.Workers == 0 {
+		cfg.App.Enrichment.Workers = 2
 	}
 	if strings.TrimSpace(cfg.App.Reading.CNBCFeedURL) == "" {
 		cfg.App.Reading.CNBCFeedURL = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
@@ -325,6 +333,12 @@ func applyEnv(cfg *Config) error {
 	if err := applyPositiveIntEnv("VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", &cfg.App.Enrichment.MaxRequestsPerMinute); err != nil {
 		return err
 	}
+	if err := applyPositiveIntEnv("VADE_ENRICH_MAX_CONCURRENT_REQUESTS", &cfg.App.Enrichment.MaxConcurrentRequests); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_ENRICH_WORKERS", &cfg.App.Enrichment.Workers); err != nil {
+		return err
+	}
 	if v := strings.TrimSpace(os.Getenv("VADE_READING_ENABLED")); v != "" {
 		enabled, err := strconv.ParseBool(v)
 		if err != nil {
@@ -433,7 +447,7 @@ func validateConfig(cfg Config) error {
 	if err := validateSSOConfig(cfg); err != nil {
 		return err
 	}
-	if cfg.App.Enrichment.TimeoutMS < 100 || cfg.App.Enrichment.TimeoutMS > 30000 || cfg.App.Enrichment.CacheTTLMinutes < 1 || cfg.App.Enrichment.CacheTTLMinutes > 10080 || cfg.App.Enrichment.MaxRequestsPerMinute < 1 || cfg.App.Enrichment.MaxRequestsPerMinute > 10000 {
+	if cfg.App.Enrichment.TimeoutMS < 100 || cfg.App.Enrichment.TimeoutMS > 30000 || cfg.App.Enrichment.CacheTTLMinutes < 1 || cfg.App.Enrichment.CacheTTLMinutes > 10080 || cfg.App.Enrichment.MaxRequestsPerMinute < 1 || cfg.App.Enrichment.MaxRequestsPerMinute > 10000 || cfg.App.Enrichment.MaxConcurrentRequests < 1 || cfg.App.Enrichment.MaxConcurrentRequests > 128 || cfg.App.Enrichment.Workers < 1 || cfg.App.Enrichment.Workers > 32 {
 		return fmt.Errorf("invalid enrichment configuration")
 	}
 	if cfg.App.Reading.Enabled {

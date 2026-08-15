@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 	"vade.dev/core/vocab/enrich"
 	lexicalrank "vade.dev/core/vocab/lexical"
 	"vade.dev/core/vocab/model"
@@ -20,8 +21,9 @@ var ErrInvalidLexicalRequest = errors.New("invalid lexical request")
 const maxEnrichmentAttempts = 5
 
 type LexicalService struct {
-	repository repo.LexicalRepository
-	provider   enrich.Provider
+	repository     repo.LexicalRepository
+	provider       enrich.Provider
+	previewFlights singleflight.Group
 }
 
 func NewLexicalService(repository repo.LexicalRepository, provider enrich.Provider) *LexicalService {
@@ -85,21 +87,32 @@ func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, 
 	if s.provider == nil {
 		return model.EnrichmentResult{}, 0, ErrInvalidLexicalRequest
 	}
-	result, err := s.provider.Enrich(ctx, enrich.Request{
-		DisplayText: displayText, NormalizedText: normalizedText,
-		SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage,
-		ItemType: itemType, ContextSentence: contextSentence,
+	flightKey := strings.Join([]string{string(sourceLanguage), string(translationLanguage), string(itemType), normalizedText}, "\x1f")
+	value, err, _ := s.previewFlights.Do(flightKey, func() (any, error) {
+		result, providerErr := s.provider.Enrich(ctx, enrich.Request{
+			DisplayText: displayText, NormalizedText: normalizedText,
+			SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage,
+			ItemType: itemType, ContextSentence: contextSentence,
+		})
+		if providerErr != nil {
+			return nil, providerErr
+		}
+		if err := validateEnrichmentResult(result); err != nil {
+			return nil, fmt.Errorf("%w: invalid provider preview", ErrInvalidLexicalRequest)
+		}
+		if s.repository != nil {
+			if err := s.repository.CacheEnrichment(ctx, displayText, normalizedText, sourceLanguage, translationLanguage, itemType, result, time.Now().UTC()); err != nil {
+				return nil, err
+			}
+		}
+		return result, nil
 	})
 	if err != nil {
 		return model.EnrichmentResult{}, 0, err
 	}
-	if err := validateEnrichmentResult(result); err != nil {
-		return model.EnrichmentResult{}, 0, fmt.Errorf("%w: invalid provider preview", ErrInvalidLexicalRequest)
-	}
-	if s.repository != nil {
-		if err := s.repository.CacheEnrichment(ctx, displayText, normalizedText, sourceLanguage, translationLanguage, itemType, result, time.Now().UTC()); err != nil {
-			return model.EnrichmentResult{}, 0, err
-		}
+	result, ok := value.(model.EnrichmentResult)
+	if !ok {
+		return model.EnrichmentResult{}, 0, fmt.Errorf("%w: invalid preview result", ErrInvalidLexicalRequest)
 	}
 	return result, recommendPreviewMeaning(result, contextSentence), nil
 }

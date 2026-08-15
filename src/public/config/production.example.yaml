@@ -15,6 +15,8 @@ app:
     timeoutMs: 8000
     cacheTtlMinutes: 360
     maxRequestsPerMinute: 120
+    maxConcurrentRequests: 8
+    workers: 2
   datasource:
     host: "REPLACE_WITH_POSTGRES_HOST"
     port: 5432
@@ -22,6 +24,10 @@ app:
     username: vade
     password: ""
     sslmode: verify-full
+    maxOpenConns: 20
+    maxIdleConns: 10
+    connMaxLifetimeMinutes: 30
+    connMaxIdleTimeMinutes: 5
   auth:
     jwtSecret: ""
     accessTokenTtlMinutes: 60

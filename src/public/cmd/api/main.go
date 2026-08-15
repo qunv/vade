@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -78,9 +79,10 @@ func main() {
 	repository := pgvocab.NewRepository(db)
 	enrichmentProvider := freeenrich.NewProviderWithConfig(freeenrich.Config{
 		DictionaryBaseURL: cfg.App.Enrichment.DictionaryBaseURL, TranslationBaseURL: cfg.App.Enrichment.TranslationBaseURL,
-		Timeout:              time.Duration(cfg.App.Enrichment.TimeoutMS) * time.Millisecond,
-		CacheTTL:             time.Duration(cfg.App.Enrichment.CacheTTLMinutes) * time.Minute,
-		MaxRequestsPerMinute: cfg.App.Enrichment.MaxRequestsPerMinute,
+		Timeout:               time.Duration(cfg.App.Enrichment.TimeoutMS) * time.Millisecond,
+		CacheTTL:              time.Duration(cfg.App.Enrichment.CacheTTLMinutes) * time.Minute,
+		MaxRequestsPerMinute:  cfg.App.Enrichment.MaxRequestsPerMinute,
+		MaxConcurrentRequests: cfg.App.Enrichment.MaxConcurrentRequests,
 	})
 	vocabulary := vocabapp.NewVocabularyService(repository)
 	lexical := vocabapp.NewLexicalService(repository, enrichmentProvider)
@@ -104,7 +106,7 @@ func main() {
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
-		runEnrichmentWorker(ctx, lexical)
+		runEnrichmentWorkers(ctx, lexical, cfg.App.Enrichment.Workers)
 	}()
 
 	router, err := httpapi.NewRouter(httpapi.Dependencies{
@@ -162,6 +164,21 @@ func main() {
 func fatal(message string, err error) {
 	slog.Error(message, "error", err)
 	os.Exit(1)
+}
+
+func runEnrichmentWorkers(ctx context.Context, service *vocabapp.LexicalService, workers int) {
+	if workers < 1 {
+		workers = 1
+	}
+	var group sync.WaitGroup
+	group.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer group.Done()
+			runEnrichmentWorker(ctx, service)
+		}()
+	}
+	group.Wait()
 }
 
 func runEnrichmentWorker(ctx context.Context, service *vocabapp.LexicalService) {

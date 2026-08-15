@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -81,6 +83,22 @@ type fakeEnricher struct {
 	calls  *int
 }
 
+type blockingEnricher struct {
+	calls   atomic.Int64
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+	result  model.EnrichmentResult
+}
+
+func (b *blockingEnricher) Name() string { return "blocking" }
+func (b *blockingEnricher) Enrich(context.Context, enrich.Request) (model.EnrichmentResult, error) {
+	b.calls.Add(1)
+	b.once.Do(func() { close(b.started) })
+	<-b.release
+	return b.result, nil
+}
+
 func (f fakeEnricher) Name() string { return "fake" }
 func (f fakeEnricher) Enrich(context.Context, enrich.Request) (model.EnrichmentResult, error) {
 	if f.calls != nil {
@@ -117,6 +135,43 @@ func TestLexicalPreviewRanksContextAndCachesProviderResult(t *testing.T) {
 	}
 	if calls != 1 || repo.cacheWrites != 1 || second.Provider != "fake" || secondRecommended != 2 {
 		t.Fatalf("second preview did not reuse cache: provider_calls=%d cache_writes=%d result=%+v recommended=%d", calls, repo.cacheWrites, second, secondRecommended)
+	}
+}
+
+func TestLexicalPreviewCoalescesConcurrentCacheMisses(t *testing.T) {
+	provider := &blockingEnricher{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+		result:  model.EnrichmentResult{Provider: "blocking", Meanings: []model.EnrichedMeaning{{MeaningText: "thử nghiệm", Position: 1}}},
+	}
+	service := NewLexicalService(nil, provider)
+	const callers = 8
+	start := make(chan struct{})
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		go func() {
+			<-start
+			_, _, err := service.PreviewSenses(context.Background(), "test", "en", "vi", model.ItemTypeWord, nil)
+			errs <- err
+		}()
+	}
+	close(start)
+	select {
+	case <-provider.started:
+	case <-time.After(time.Second):
+		t.Fatal("provider did not start")
+	}
+	// Keep the first call in flight long enough for the other callers to join
+	// the lexical singleflight group instead of starting their own provider work.
+	time.Sleep(30 * time.Millisecond)
+	close(provider.release)
+	for i := 0; i < callers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if provider.calls.Load() != 1 {
+		t.Fatalf("provider calls=%d, want one shared cache-miss lookup", provider.calls.Load())
 	}
 }
 

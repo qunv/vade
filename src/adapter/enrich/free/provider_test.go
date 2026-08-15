@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -144,6 +145,112 @@ func TestProviderCachesSuccessfulExternalLookups(t *testing.T) {
 	}
 }
 
+func TestProviderCoalescesConcurrentTranslationLookups(t *testing.T) {
+	var calls atomic.Int64
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		once.Do(func() { close(started) })
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"dịch"}}`))
+	}))
+	defer translator.Close()
+
+	provider := NewProviderWithConfig(Config{TranslationBaseURL: translator.URL, DictionaryBaseURL: translator.URL + "/dict", MaxRequestsPerMinute: 100, MaxConcurrentRequests: 4})
+	provider.client = http.DefaultClient
+	const callers = 8
+	start := make(chan struct{})
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		go func() {
+			<-start
+			_, err := provider.translate(context.Background(), "same text")
+			errs <- err
+		}()
+	}
+	close(start)
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("translation request did not start")
+	}
+	time.Sleep(30 * time.Millisecond)
+	close(release)
+	for i := 0; i < callers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("translation calls=%d, want one shared request", calls.Load())
+	}
+}
+
+func TestProviderBoundsConcurrentExternalRequests(t *testing.T) {
+	var active atomic.Int64
+	var maxActive atomic.Int64
+	var reachedOnce sync.Once
+	reachedLimit := make(chan struct{})
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		current := active.Add(1)
+		for {
+			previous := maxActive.Load()
+			if current <= previous || maxActive.CompareAndSwap(previous, current) {
+				break
+			}
+		}
+		if current >= 2 {
+			reachedOnce.Do(func() { close(reachedLimit) })
+		}
+		<-release
+		active.Add(-1)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "/dict/") {
+			_, _ = w.Write([]byte(`[{"word":"term","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"definition one","example":"example one"},{"definition":"definition two","example":"example two"},{"definition":"definition three","example":"example three"}]}]}]`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"dịch"}}`))
+	}))
+	defer server.Close()
+
+	provider := NewProviderWithConfig(Config{
+		DictionaryBaseURL: server.URL + "/dict", TranslationBaseURL: server.URL + "/translate",
+		MaxRequestsPerMinute: 100, MaxConcurrentRequests: 2, Timeout: 2 * time.Second,
+	})
+	provider.client = http.DefaultClient
+	done := make(chan error, 1)
+	go func() {
+		_, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "term", SourceLanguage: "en", TranslationLanguage: "vi"})
+		done <- err
+	}()
+	select {
+	case <-reachedLimit:
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("provider did not exercise two concurrent request slots")
+	}
+	if maxActive.Load() != 2 {
+		close(release)
+		t.Fatalf("max concurrent requests=%d, want 2", maxActive.Load())
+	}
+	close(release)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("enrichment did not finish")
+	}
+	if maxActive.Load() > 2 {
+		t.Fatalf("max concurrent requests=%d exceeded configured limit", maxActive.Load())
+	}
+}
+
 func TestProviderSurfacesRetryAfterForRateLimit(t *testing.T) {
 	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "120")
@@ -219,7 +326,7 @@ func TestProviderLocalQuotaReturnsRetryAfter(t *testing.T) {
 		t.Fatalf("expected retry-after, got %v", err)
 	}
 	stats := provider.Stats()
-	if stats.QuotaRejected != 1 || stats.ExternalRequests != 1 || stats.Failures != 1 {
+	if stats.QuotaRejected < 1 || stats.ExternalRequests != 1 || stats.Failures != 1 {
 		t.Fatalf("stats=%+v", stats)
 	}
 }

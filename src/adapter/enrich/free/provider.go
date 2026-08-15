@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	"vade.dev/core/vocab/enrich"
 	"vade.dev/core/vocab/model"
 )
@@ -31,11 +32,12 @@ const (
 )
 
 type Config struct {
-	DictionaryBaseURL    string
-	TranslationBaseURL   string
-	Timeout              time.Duration
-	CacheTTL             time.Duration
-	MaxRequestsPerMinute int
+	DictionaryBaseURL     string
+	TranslationBaseURL    string
+	Timeout               time.Duration
+	CacheTTL              time.Duration
+	MaxRequestsPerMinute  int
+	MaxConcurrentRequests int
 }
 
 type Provider struct {
@@ -49,6 +51,9 @@ type Provider struct {
 	mu                sync.Mutex
 	translations      map[string]cachedTranslation
 	dictionaries      map[string]cachedDictionary
+	translationFlight singleflight.Group
+	dictionaryFlight  singleflight.Group
+	requestSlots      chan struct{}
 	quotaWindowStart  time.Time
 	quotaCount        int
 	enrichRequests    atomic.Uint64
@@ -103,6 +108,9 @@ func newProvider(client *http.Client, config Config) *Provider {
 	if config.MaxRequestsPerMinute == 0 {
 		config.MaxRequestsPerMinute = 120
 	}
+	if config.MaxConcurrentRequests <= 0 {
+		config.MaxConcurrentRequests = 8
+	}
 	return &Provider{
 		client:            client,
 		dictionaryBase:    strings.TrimRight(config.DictionaryBaseURL, "/") + "/",
@@ -113,6 +121,7 @@ func newProvider(client *http.Client, config Config) *Provider {
 		now:               time.Now,
 		translations:      make(map[string]cachedTranslation),
 		dictionaries:      make(map[string]cachedDictionary),
+		requestSlots:      make(chan struct{}, config.MaxConcurrentRequests),
 	}
 }
 
@@ -167,11 +176,36 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		defer cancel()
 	}
 
-	gloss, err := p.translate(ctx, term)
-	if err != nil {
-		return model.EnrichmentResult{}, err
+	type translationOutcome struct {
+		value string
+		err   error
 	}
-	entry, dictionaryErr := p.dictionary(ctx, term)
+	type dictionaryOutcome struct {
+		value dictionaryEntry
+		err   error
+	}
+	glossCh := make(chan translationOutcome, 1)
+	dictionaryCh := make(chan dictionaryOutcome, 1)
+	initialCtx, cancelInitial := context.WithCancel(ctx)
+	go func() {
+		value, translateErr := p.translate(initialCtx, term)
+		glossCh <- translationOutcome{value: value, err: translateErr}
+	}()
+	go func() {
+		value, dictionaryErr := p.dictionary(initialCtx, term)
+		dictionaryCh <- dictionaryOutcome{value: value, err: dictionaryErr}
+	}()
+
+	glossResult := <-glossCh
+	if glossResult.err != nil {
+		cancelInitial()
+		<-dictionaryCh
+		return model.EnrichmentResult{}, glossResult.err
+	}
+	dictionaryResult := <-dictionaryCh
+	cancelInitial()
+	gloss := glossResult.value
+	entry, dictionaryErr := dictionaryResult.value, dictionaryResult.err
 	result = model.EnrichmentResult{Provider: p.Name(), Partial: dictionaryErr != nil}
 	lemma := strings.ToLower(strings.TrimSpace(entry.Word))
 	if lemma == "" {
@@ -191,22 +225,49 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		return result, nil
 	}
 
-	for index, sense := range entry.Senses {
-		meaningText := gloss
-		var definitionTranslation *string
-		if sense.Definition != "" {
-			if translated, translateErr := p.translate(ctx, sense.Definition); translateErr == nil {
-				definitionTranslation = stringPtr(translated)
-				if index > 0 {
-					meaningText = translated
+	type senseTranslation struct {
+		definition *string
+		example    *string
+		partial    bool
+	}
+	translations := make([]senseTranslation, len(entry.Senses))
+	var translationGroup sync.WaitGroup
+	translationGroup.Add(len(entry.Senses))
+	for index := range entry.Senses {
+		index := index
+		sense := entry.Senses[index]
+		go func() {
+			defer translationGroup.Done()
+			if sense.Definition != "" {
+				if translated, translateErr := p.translate(ctx, sense.Definition); translateErr == nil {
+					translations[index].definition = stringPtr(translated)
+				} else {
+					translations[index].partial = true
 				}
-			} else {
-				result.Partial = true
 			}
+			if sense.Example != "" {
+				if translated, translateErr := p.translate(ctx, sense.Example); translateErr == nil {
+					translations[index].example = stringPtr(translated)
+				} else {
+					translations[index].partial = true
+				}
+			}
+		}()
+	}
+	translationGroup.Wait()
+
+	for index, sense := range entry.Senses {
+		translated := translations[index]
+		if translated.partial {
+			result.Partial = true
+		}
+		meaningText := gloss
+		if index > 0 && translated.definition != nil {
+			meaningText = *translated.definition
 		}
 		metadata, _ := json.Marshal(map[string]string{"definition_en": sense.Definition, "example_en": sense.Example})
 		meaning := model.EnrichedMeaning{
-			MeaningText: meaningText, DefinitionText: definitionTranslation, Position: index + 1,
+			MeaningText: meaningText, DefinitionText: translated.definition, Position: index + 1,
 			IsVerified: false, SourceName: stringPtr(p.Name()), Metadata: metadata, Synonyms: append([]string(nil), sense.Synonyms...),
 		}
 		if sense.PartOfSpeech != "" {
@@ -214,11 +275,7 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		}
 		if sense.Example != "" {
 			meaning.ExampleSentence = stringPtr(sense.Example)
-			if translated, translateErr := p.translate(ctx, sense.Example); translateErr == nil {
-				meaning.ExampleTranslation = stringPtr(translated)
-			} else {
-				result.Partial = true
-			}
+			meaning.ExampleTranslation = translated.example
 		}
 		result.Meanings = append(result.Meanings, meaning)
 	}
@@ -244,68 +301,86 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 		p.cacheHits.Add(1)
 		return cached, nil
 	}
-	if err := p.reserveExternalRequest(); err != nil {
-		return dictionaryEntry{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.dictionaryBase+url.PathEscape(term), nil)
-	if err != nil {
-		return dictionaryEntry{}, err
-	}
-	p.externalRequests.Add(1)
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return dictionaryEntry{}, fmt.Errorf("%w: dictionary request", enrich.ErrUnavailable)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return dictionaryEntry{}, p.providerStatusError("dictionary", resp.StatusCode, resp.Header.Get("Retry-After"))
-	}
-	var payload []struct {
-		Word      string `json:"word"`
-		Phonetic  string `json:"phonetic"`
-		Phonetics []struct {
-			Text string `json:"text"`
-		} `json:"phonetics"`
-		Meanings []struct {
-			PartOfSpeech string   `json:"partOfSpeech"`
-			Synonyms     []string `json:"synonyms"`
-			Definitions  []struct {
-				Definition string   `json:"definition"`
-				Example    string   `json:"example"`
-				Synonyms   []string `json:"synonyms"`
-			} `json:"definitions"`
-		} `json:"meanings"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil || len(payload) == 0 {
-		return dictionaryEntry{}, fmt.Errorf("%w: invalid dictionary response", enrich.ErrUnavailable)
-	}
-	entry := dictionaryEntry{Word: strings.TrimSpace(payload[0].Word), Phonetic: payload[0].Phonetic}
-	if entry.Phonetic == "" {
-		for _, candidate := range payload[0].Phonetics {
-			if candidate.Text != "" {
-				entry.Phonetic = candidate.Text
-				break
+	value, err, _ := p.dictionaryFlight.Do(cacheKey, func() (any, error) {
+		if cached, ok := p.getDictionary(cacheKey); ok {
+			p.cacheHits.Add(1)
+			return cached, nil
+		}
+		if err := p.acquireRequestSlot(ctx); err != nil {
+			return nil, err
+		}
+		defer p.releaseRequestSlot()
+		if err := p.reserveExternalRequest(); err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.dictionaryBase+url.PathEscape(term), nil)
+		if err != nil {
+			return nil, err
+		}
+		p.externalRequests.Add(1)
+		resp, err := p.client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("%w: dictionary request", enrich.ErrUnavailable)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, p.providerStatusError("dictionary", resp.StatusCode, resp.Header.Get("Retry-After"))
+		}
+		var payload []struct {
+			Word      string `json:"word"`
+			Phonetic  string `json:"phonetic"`
+			Phonetics []struct {
+				Text string `json:"text"`
+			} `json:"phonetics"`
+			Meanings []struct {
+				PartOfSpeech string   `json:"partOfSpeech"`
+				Synonyms     []string `json:"synonyms"`
+				Definitions  []struct {
+					Definition string   `json:"definition"`
+					Example    string   `json:"example"`
+					Synonyms   []string `json:"synonyms"`
+				} `json:"definitions"`
+			} `json:"meanings"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil || len(payload) == 0 {
+			return nil, fmt.Errorf("%w: invalid dictionary response", enrich.ErrUnavailable)
+		}
+		entry := dictionaryEntry{Word: strings.TrimSpace(payload[0].Word), Phonetic: payload[0].Phonetic}
+		if entry.Phonetic == "" {
+			for _, candidate := range payload[0].Phonetics {
+				if candidate.Text != "" {
+					entry.Phonetic = candidate.Text
+					break
+				}
 			}
 		}
-	}
-	for _, meaning := range payload[0].Meanings {
-		for _, definition := range meaning.Definitions {
-			if strings.TrimSpace(definition.Definition) == "" {
-				continue
+		for _, meaning := range payload[0].Meanings {
+			for _, definition := range meaning.Definitions {
+				if strings.TrimSpace(definition.Definition) == "" {
+					continue
+				}
+				entry.Senses = append(entry.Senses, dictionarySense{
+					PartOfSpeech: meaning.PartOfSpeech, Definition: definition.Definition, Example: definition.Example,
+					Synonyms: normalizedSynonyms(meaning.Synonyms, definition.Synonyms),
+				})
+				if len(entry.Senses) >= maxDictionarySenses {
+					break
+				}
 			}
-			entry.Senses = append(entry.Senses, dictionarySense{
-				PartOfSpeech: meaning.PartOfSpeech, Definition: definition.Definition, Example: definition.Example,
-				Synonyms: normalizedSynonyms(meaning.Synonyms, definition.Synonyms),
-			})
 			if len(entry.Senses) >= maxDictionarySenses {
 				break
 			}
 		}
-		if len(entry.Senses) >= maxDictionarySenses {
-			break
-		}
+		p.putDictionary(cacheKey, entry)
+		return entry, nil
+	})
+	if err != nil {
+		return dictionaryEntry{}, err
 	}
-	p.putDictionary(cacheKey, entry)
+	entry, ok := value.(dictionaryEntry)
+	if !ok {
+		return dictionaryEntry{}, fmt.Errorf("%w: invalid dictionary result", enrich.ErrUnavailable)
+	}
 	return entry, nil
 }
 
@@ -357,44 +432,80 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 		p.cacheHits.Add(1)
 		return cached, nil
 	}
-	if err := p.reserveExternalRequest(); err != nil {
-		return "", err
-	}
-	u, err := url.Parse(p.translateBase)
+	value, err, _ := p.translationFlight.Do(cacheKey, func() (any, error) {
+		if cached, ok := p.getTranslation(cacheKey); ok {
+			p.cacheHits.Add(1)
+			return cached, nil
+		}
+		if err := p.acquireRequestSlot(ctx); err != nil {
+			return nil, err
+		}
+		defer p.releaseRequestSlot()
+		if err := p.reserveExternalRequest(); err != nil {
+			return nil, err
+		}
+		u, err := url.Parse(p.translateBase)
+		if err != nil {
+			return nil, err
+		}
+		q := u.Query()
+		q.Set("q", text)
+		q.Set("langpair", "en|vi")
+		u.RawQuery = q.Encode()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		if err != nil {
+			return nil, err
+		}
+		p.externalRequests.Add(1)
+		resp, err := p.client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("%w: translation request", enrich.ErrUnavailable)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, p.providerStatusError("translation", resp.StatusCode, resp.Header.Get("Retry-After"))
+		}
+		var payload struct {
+			ResponseData struct {
+				TranslatedText string `json:"translatedText"`
+			} `json:"responseData"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil {
+			return nil, fmt.Errorf("%w: invalid translation response", enrich.ErrUnavailable)
+		}
+		translated := normalizeTranslationText(payload.ResponseData.TranslatedText)
+		if translated == "" {
+			return nil, fmt.Errorf("%w: empty translation", enrich.ErrUnavailable)
+		}
+		p.putTranslation(cacheKey, translated)
+		return translated, nil
+	})
 	if err != nil {
 		return "", err
 	}
-	q := u.Query()
-	q.Set("q", text)
-	q.Set("langpair", "en|vi")
-	u.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return "", err
+	translated, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("%w: invalid translation result", enrich.ErrUnavailable)
 	}
-	p.externalRequests.Add(1)
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("%w: translation request", enrich.ErrUnavailable)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", p.providerStatusError("translation", resp.StatusCode, resp.Header.Get("Retry-After"))
-	}
-	var payload struct {
-		ResponseData struct {
-			TranslatedText string `json:"translatedText"`
-		} `json:"responseData"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil {
-		return "", fmt.Errorf("%w: invalid translation response", enrich.ErrUnavailable)
-	}
-	translated := normalizeTranslationText(payload.ResponseData.TranslatedText)
-	if translated == "" {
-		return "", fmt.Errorf("%w: empty translation", enrich.ErrUnavailable)
-	}
-	p.putTranslation(cacheKey, translated)
 	return translated, nil
+}
+
+func (p *Provider) acquireRequestSlot(ctx context.Context) error {
+	if p.requestSlots == nil {
+		return nil
+	}
+	select {
+	case p.requestSlots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (p *Provider) releaseRequestSlot() {
+	if p.requestSlots != nil {
+		<-p.requestSlots
+	}
 }
 
 func (p *Provider) reserveExternalRequest() error {

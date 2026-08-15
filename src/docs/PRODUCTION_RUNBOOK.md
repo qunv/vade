@@ -64,6 +64,10 @@ Then start the API with production environment/secrets. `make test-container` va
 | `VADE_DB_USER` | application/migration DB user |
 | `VADE_DB_PASSWORD` | required; local default `12345678` is rejected |
 | `VADE_DB_SSLMODE` | `disable` is rejected in production |
+| `VADE_DB_MAX_OPEN_CONNS` | process-wide PostgreSQL connection budget; default 20 |
+| `VADE_DB_MAX_IDLE_CONNS` | retained idle PostgreSQL connections; default 10 and must not exceed max-open |
+| `VADE_DB_CONN_MAX_LIFETIME_MINUTES` | recycle DB connections; default 30 minutes |
+| `VADE_DB_CONN_MAX_IDLE_TIME_MINUTES` | close unused DB connections; default 5 minutes |
 | `VADE_JWT_SECRET` | at least 32 characters; local/change-me values are rejected |
 | `VADE_OPS_TOKEN` | at least 24 characters; protects `/actuator/metrics` |
 | `VADE_CORS_ORIGINS` | comma-separated exact origins; wildcard is rejected |
@@ -74,6 +78,8 @@ Then start the API with production environment/secrets. `make test-container` va
 | `VADE_ENRICH_TIMEOUT_MS` | overall enrichment timeout; default 8000 |
 | `VADE_ENRICH_CACHE_TTL_MINUTES` | in-process successful lookup cache TTL; default 360 |
 | `VADE_ENRICH_MAX_REQUESTS_PER_MINUTE` | per-process outbound provider quota; default 120 |
+| `VADE_ENRICH_MAX_CONCURRENT_REQUESTS` | global per-process cap for simultaneous provider HTTP requests; default 8 |
+| `VADE_ENRICH_WORKERS` | persisted enrichment-job workers per API process; default 2 |
 | `VADE_READING_ENABLED` | enable Today’s Reading; default `true` in `config/default.yaml` |
 | `VADE_READING_CNBC_FEED_URL` | CNBC RSS endpoint; HTTPS required in production |
 | `VADE_READING_TIMEOUT_MS` | Today’s Reading feed timeout; default 6000 |
