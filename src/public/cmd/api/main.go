@@ -76,9 +76,11 @@ func main() {
 		CacheTTL:             time.Duration(cfg.App.Enrichment.CacheTTLMinutes) * time.Minute,
 		MaxRequestsPerMinute: cfg.App.Enrichment.MaxRequestsPerMinute,
 	})
+	vocabulary := vocabapp.NewVocabularyService(repository)
 	lexical := vocabapp.NewLexicalService(repository, enrichmentProvider)
 	study := vocabapp.NewStudyService(repository, repository, repository)
 	library := vocabapp.NewLibraryService(repository)
+	topics := vocabapp.NewTopicService(repository, vocabulary)
 	progress := vocabapp.NewProgressService(repository, repository)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -92,9 +94,10 @@ func main() {
 		Auth:            authService,
 		SSOProviders:    ssoProviders,
 		SQLDB:           sqlDB,
-		Vocabulary:      vocabapp.NewVocabularyService(repository),
+		Vocabulary:      vocabulary,
 		Lexical:         lexical,
 		Library:         library,
+		Topics:          topics,
 		Clients:         vocabapp.NewClientService(repository),
 		Reviews:         vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
 		Study:           study,

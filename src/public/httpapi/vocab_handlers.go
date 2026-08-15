@@ -28,6 +28,8 @@ const (
 	errInvalidLibrary       = "VOCAB_INVALID_LIBRARY_REQUEST"
 	errLibraryConflict      = "VOCAB_LIBRARY_CONFLICT"
 	errInvalidProgress      = "VOCAB_INVALID_PROGRESS_REQUEST"
+	errInvalidTopic         = "VOCAB_INVALID_TOPIC_REQUEST"
+	errTopicNotFound        = "VOCAB_TOPIC_NOT_FOUND"
 )
 
 type captureRequest struct {
@@ -320,6 +322,10 @@ func writeDomainError(c *gin.Context, err error) bool {
 		status, code = 400, errInvalidProgress
 	case errors.Is(err, vocabapp.ErrInvalidLibraryRequest):
 		status, code = 400, errInvalidLibrary
+	case errors.Is(err, vocabapp.ErrInvalidTopicRequest):
+		status, code = 400, errInvalidTopic
+	case errors.Is(err, vocabapp.ErrTopicNotFound):
+		status, code = 404, errTopicNotFound
 	case errors.Is(err, vocabrepo.ErrLibraryConflict):
 		status, code = 409, errLibraryConflict
 	case errors.Is(err, vocabapp.ErrInvalidLearningPreferences):

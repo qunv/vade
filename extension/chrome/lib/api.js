@@ -33,6 +33,8 @@ const API_ERROR_KEYS = Object.freeze({
   VOCAB_SCHEDULE_CONFLICT: "errors.vocabScheduleConflict",
   VOCAB_INVALID_LIBRARY_REQUEST: "errors.vocabInvalidLibrary",
   VOCAB_LIBRARY_CONFLICT: "errors.vocabLibraryConflict",
+  VOCAB_INVALID_TOPIC_REQUEST: "errors.vocabInvalidTopic",
+  VOCAB_TOPIC_NOT_FOUND: "errors.vocabTopicNotFound",
   VOCAB_INVALID_LEARNING_PREFERENCES: "errors.vocabInvalidLearning",
   VOCAB_INVALID_REMINDER_PREFERENCES: "errors.vocabInvalidReminder",
   VOCAB_INVALID_LEXICAL_REQUEST: "errors.vocabInvalidLexical",
@@ -246,6 +248,37 @@ export async function getVocabulary(limit = 100) {
     items: Array.isArray(result?.items) ? result.items : [],
     nextCursor: result?.next_cursor || ""
   };
+}
+
+export async function getVocabularyTopics() {
+  const settings = await loadSettings();
+  const params = new URLSearchParams({
+    source_language: settings.sourceLanguage || "en",
+    translation_language: settings.translationLanguage || "vi"
+  });
+  const result = await apiFetch(`/v1/vocabulary/topics?${params.toString()}`);
+  return { items: Array.isArray(result?.items) ? result.items : [] };
+}
+
+export async function getVocabularyTopic(slug) {
+  const settings = await loadSettings();
+  const params = new URLSearchParams({
+    source_language: settings.sourceLanguage || "en",
+    translation_language: settings.translationLanguage || "vi"
+  });
+  return apiFetch(`/v1/vocabulary/topics/${encodeURIComponent(slug)}?${params.toString()}`);
+}
+
+export async function saveVocabularyTopicEntries(slug, entryIds = []) {
+  const settings = await loadSettings();
+  return apiFetch(`/v1/vocabulary/topics/${encodeURIComponent(slug)}/save`, {
+    method: "POST",
+    body: JSON.stringify({
+      source_language: settings.sourceLanguage || "en",
+      translation_language: settings.translationLanguage || "vi",
+      entry_ids: Array.isArray(entryIds) ? entryIds : []
+    })
+  });
 }
 
 export async function searchLibrary({ query = "", status = "ACTIVE", learningState = "", favorite = false, tag = "", sort = "recent", limit = 50, offset = 0, cursor = "" } = {}) {

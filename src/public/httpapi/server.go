@@ -22,6 +22,7 @@ type apiServer struct {
 	vocab           *vocabapp.VocabularyService
 	lexical         *vocabapp.LexicalService
 	library         *vocabapp.LibraryService
+	topics          *vocabapp.TopicService
 	clients         *vocabapp.ClientService
 	reviews         *vocabapp.ReviewService
 	study           *vocabapp.StudyService
@@ -40,6 +41,7 @@ type Dependencies struct {
 	Vocabulary      *vocabapp.VocabularyService
 	Lexical         *vocabapp.LexicalService
 	Library         *vocabapp.LibraryService
+	Topics          *vocabapp.TopicService
 	Clients         *vocabapp.ClientService
 	Reviews         *vocabapp.ReviewService
 	Study           *vocabapp.StudyService
@@ -56,6 +58,7 @@ func NewRouter(deps Dependencies, cfg appconfig.Config) (*gin.Engine, error) {
 		vocab:           deps.Vocabulary,
 		lexical:         deps.Lexical,
 		library:         deps.Library,
+		topics:          deps.Topics,
 		clients:         deps.Clients,
 		reviews:         deps.Reviews,
 		study:           deps.Study,
@@ -113,6 +116,9 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	protected.POST("/vocabulary/senses/preview", limitBody(), server.previewVocabularySenses)
 	protected.GET("/vocabulary", server.listVocabulary)
 	protected.GET("/library", server.searchLibrary)
+	protected.GET("/vocabulary/topics", server.listVocabularyTopics)
+	protected.GET("/vocabulary/topics/:slug", server.getVocabularyTopic)
+	protected.POST("/vocabulary/topics/:slug/save", limitBody(), server.saveVocabularyTopic)
 	protected.GET("/vocabulary/:id", server.getVocabularyDetail)
 	protected.PATCH("/vocabulary/:id", limitBody(), server.updateLibraryItem)
 	protected.POST("/vocabulary/:id/enrich", limitBody(), server.retryVocabularyEnrichment)

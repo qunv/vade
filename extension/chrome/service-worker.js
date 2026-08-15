@@ -16,9 +16,12 @@ import {
   getStudyQueue,
   getVocabulary,
   getVocabularyDetail,
+  getVocabularyTopic,
+  getVocabularyTopics,
   previewVocabularySenses,
   registerClient,
   retryVocabularyEnrichment,
+  saveVocabularyTopicEntries,
   searchLibrary,
   selectVocabularyMeanings,
   sendCapture,
@@ -157,6 +160,12 @@ async function handleMessage(message) {
       return getVocabulary(message.limit || 100);
     case "library.search":
       return searchLibrary(message.query || {});
+    case "topics.list":
+      return getVocabularyTopics();
+    case "topics.detail":
+      return getVocabularyTopic(message.slug);
+    case "topics.save":
+      return saveVocabularyTopicEntries(message.slug, message.entryIds || []);
     case "vocabulary.detail":
       return getVocabularyDetail(message.id);
     case "vocabulary.update":

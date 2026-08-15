@@ -398,6 +398,29 @@ vocab.user_vocabulary_tags
 
 Do not force folders. Tags support `work`, `IELTS`, `news`, `programming`, etc. A word may belong to multiple tags.
 
+### 7.5.1 Curated topic discovery
+
+Topics are a **Discover** surface, not another user-organization primitive.
+
+Product contract:
+
+- Topics are first-party curated vocabulary packs for intentional discovery; Tags remain user-owned organization.
+- Topic discovery lives under Library (`Library -> Explore topics`) instead of adding another primary-navigation destination.
+- A topic may overlap another topic; topic membership must never imply a folder hierarchy or exclusive ownership.
+- Topic detail shows a compact target-language gloss so the learner can decide whether a word is useful before saving it.
+- The default interaction is selective: choose useful words, not `import everything` as the primary action.
+- **Add to Library is Save, not Learn.** Added topic words enter the existing New/Inbox lifecycle and must not generate due-review pressure until a learning session introduces them.
+- Adding from a topic uses the normal capture/enrichment pipeline so duplicate identity, lexical enrichment, offline-safe domain rules, and later FSRS behavior stay consistent with captured vocabulary.
+- Topic origin can be retained as capture metadata, but adding a topic word must not silently create a personal Tag.
+- Saved state is derived from the learner's active Library, so already-saved words are visibly non-actionable instead of being saved again.
+- Every topic contract is language-pair aware. The first curated catalog is English -> Vietnamese; unsupported pairs show an honest empty state rather than falling back to mismatched vocabulary.
+
+This fills the front of the product loop without changing its learning semantics:
+
+```text
+Explore topic -> choose words -> Save/New -> Enrich -> Learn -> Review -> Progress
+```
+
 ## 7.6 Personal state
 
 Extend `user_vocabularies` with product state as needed:
@@ -1368,6 +1391,16 @@ Highest product value without changing scheduling behavior too much.
 - `adaptive_cards_enabled` provides learner opt-out;
 - Review UI renders card-specific prompt directions and prevents audio/IPA/context hints from leaking a hidden English answer;
 - Word Detail shows Meaning recall / Productive recall / Context cloze as New, learning, or Locked states.
+
+### Phase R — Curated topic discovery — COMPLETE
+
+- nested `Library -> Explore topics` discovery flow without adding primary navigation;
+- first-party EN -> VI catalog across everyday English, work, travel, technology, news, feelings, academic English, and wellbeing;
+- per-topic Library progress and per-word Saved state;
+- selective multi-add rather than forced whole-pack import;
+- topic additions reuse the ordinary capture/enrichment pipeline and remain New/unintroduced;
+- topic origin is retained as capture metadata and is intentionally separate from personal Tags;
+- topic API and client requests stay language-pair aware.
 
 ---
 

@@ -1,4 +1,4 @@
-import { detailRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
+import { detailRoute, parseRoute, safeReturnRoute, topicRoute } from "./lib/router.js";
 import { initializeTheme } from "./lib/theme.js";
 import { getI18n, initializeI18n } from "./lib/i18n.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
@@ -31,10 +31,13 @@ async function render() {
     return;
   }
   const route = parseRoute(location.hash);
-  setActiveNav(route.name === "detail" ? "library" : route.name);
+  const navName = ["detail", "topics", "topic-detail"].includes(route.name) ? "library" : route.name;
+  setActiveNav(navName);
   if (route.name !== "review") renderRouteLoading(route.name);
   try {
     if (route.name === "library") return await renderLibrary();
+    if (route.name === "topics") return await renderTopics();
+    if (route.name === "topic-detail") return await renderTopicDetail(route.slug);
     if (route.name === "detail") return await renderDetail(route.id, route.tab);
     if (route.name === "review") {
       location.href = chrome.runtime.getURL("review.html");
@@ -52,6 +55,8 @@ function renderRouteLoading(routeName) {
   const labels = {
     home: [t("nav.today"), t("route.home.loading")],
     library: [t("nav.library"), t("route.library.loading")],
+    topics: [t("topics.eyebrow"), t("topics.loading")],
+    "topic-detail": [t("topics.eyebrow"), t("topics.loadingTopic")],
     detail: [t("route.detail.eyebrow"), t("route.detail.loading")],
     progress: [t("nav.progress"), t("route.progress.loading")],
     settings: [t("nav.settings"), t("route.settings.loading")]
@@ -134,10 +139,106 @@ async function renderHome() {
   else target.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>${t("home.emptyTitle")}</strong><span class="muted">${t("home.emptyCopy")}</span></section>`;
 }
 
+async function renderTopics() {
+  const catalog = await send("topics.list");
+  const topics = Array.isArray(catalog?.items) ? catalog.items : [];
+  view.innerHTML = `
+    <div class="detail-backline"><a class="detail-back-button" href="#/library">${iconMarkup("arrow-left", "sm")}<span>${t("topics.backLibrary")}</span></a></div>
+    <header class="page-head topics-head"><div><span class="eyebrow">${t("topics.eyebrow")}</span><h1>${t("topics.title")}</h1><p class="muted">${t("topics.description")}</p></div></header>
+    <section class="topic-principle" aria-label="${escapeText(t("topics.saveNotLearnTitle"))}">${iconMarkup("info", "sm")}<div><strong>${t("topics.saveNotLearnTitle")}</strong><span>${t("topics.saveNotLearnCopy")}</span></div></section>
+    <section class="topic-catalog" aria-label="${escapeText(t("topics.catalogA11y"))}">
+      ${topics.length ? topics.map(topicCardHTML).join("") : `<div class="card empty topics-empty"><div class="empty-icon">Aa</div><strong>${t("topics.emptyTitle")}</strong><span class="muted">${t("topics.emptyCopy")}</span></div>`}
+    </section>`;
+  for (const card of document.querySelectorAll("[data-topic-slug]")) {
+    card.addEventListener("click", () => { location.hash = topicRoute(card.dataset.topicSlug || ""); });
+  }
+}
+
+async function renderTopicDetail(slug) {
+  const topic = await send("topics.detail", { slug });
+  const entries = Array.isArray(topic?.entries) ? topic.entries : [];
+  const selected = new Set();
+  const unsaved = entries.filter((entry) => !entry.saved);
+  view.innerHTML = `
+    <div class="detail-backline"><a class="detail-back-button" href="${topicRoute()}">${iconMarkup("arrow-left", "sm")}<span>${t("topics.backTopics")}</span></a></div>
+    <header class="page-head topic-detail-head"><div><span class="eyebrow">${t("topics.eyebrow")}</span><h1>${escapeText(topicTitle(slug))}</h1><p class="muted">${escapeText(topicDescription(slug))}</p></div><span class="topic-progress">${escapeText(t("topics.progress", { saved: Number(topic?.saved_count || 0), total: Number(topic?.word_count || entries.length) }))}</span></header>
+    <section class="topic-detail-toolbar">
+      <div><strong>${t("topics.chooseWords")}</strong><span>${t("topics.chooseWordsCopy")}</span></div>
+      <button id="topic-select-all" class="ghost" type="button" ${unsaved.length ? "" : "disabled"}>${t("topics.selectAll")}</button>
+    </section>
+    <section class="card topic-word-list" aria-label="${escapeText(t("topics.wordsA11y", { topic: topicTitle(slug) }))}">
+      ${entries.map(topicEntryHTML).join("")}
+    </section>
+    <div class="topic-save-bar">
+      <span id="topic-selection-state" class="topic-selection-state" role="status" aria-live="polite">${unsaved.length ? t("topics.noneSelected") : t("topics.allSaved")}</span>
+      <a class="secondary" href="#/library">${t("topics.openLibrary")}</a>
+      <button id="topic-save-selected" class="primary" type="button" disabled>${t("topics.addSelected")}</button>
+    </div>`;
+
+  const checkboxes = [...document.querySelectorAll("[data-topic-entry]")];
+  const saveButton = document.getElementById("topic-save-selected");
+  const selectAllButton = document.getElementById("topic-select-all");
+  const selectionState = document.getElementById("topic-selection-state");
+  const syncSelectionUI = () => {
+    const count = selected.size;
+    saveButton.disabled = count === 0;
+    saveButton.textContent = count ? t("topics.addSelectedCount", { count }) : t("topics.addSelected");
+    selectionState.textContent = count ? t("topics.selectedCount", { count }) : (unsaved.length ? t("topics.noneSelected") : t("topics.allSaved"));
+    const allSelected = unsaved.length > 0 && count === unsaved.length;
+    selectAllButton.textContent = allSelected ? t("topics.clearSelection") : t("topics.selectAll");
+  };
+  for (const checkbox of checkboxes) {
+    checkbox.addEventListener("change", () => {
+      const id = checkbox.dataset.topicEntry || "";
+      if (checkbox.checked) selected.add(id); else selected.delete(id);
+      checkbox.closest(".topic-word-row")?.classList.toggle("selected", checkbox.checked);
+      syncSelectionUI();
+    });
+  }
+  selectAllButton?.addEventListener("click", () => {
+    const shouldSelect = selected.size !== unsaved.length;
+    selected.clear();
+    for (const checkbox of checkboxes) {
+      checkbox.checked = shouldSelect;
+      checkbox.closest(".topic-word-row")?.classList.toggle("selected", shouldSelect);
+      if (shouldSelect) selected.add(checkbox.dataset.topicEntry || "");
+    }
+    syncSelectionUI();
+  });
+  saveButton?.addEventListener("click", () => void withBusyButton(saveButton, t("topics.adding"), async () => {
+    const result = await send("topics.save", { slug, entryIds: [...selected] });
+    const count = Number(result?.added_count || 0);
+    showToast(t("topics.addedToast", { count }), "success");
+    await renderTopicDetail(slug);
+  }));
+}
+
+function topicCardHTML(topic) {
+  const slug = String(topic?.slug || "");
+  return `<button type="button" class="card topic-card" data-topic-slug="${escapeText(slug)}"><span class="topic-card-mark" aria-hidden="true">${topicMonogram(slug)}</span><span class="topic-card-copy"><strong>${escapeText(topicTitle(slug))}</strong><span>${escapeText(topicDescription(slug))}</span><small>${escapeText(t("topics.progress", { saved: Number(topic?.saved_count || 0), total: Number(topic?.word_count || 0) }))}</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></button>`;
+}
+
+function topicEntryHTML(entry) {
+  const saved = entry?.saved === true;
+  return `<label class="topic-word-row${saved ? " saved" : ""}">${saved ? `<span class="topic-saved-check" aria-hidden="true">${iconMarkup("check", "sm")}</span>` : `<input type="checkbox" data-topic-entry="${escapeText(entry?.id || "")}" aria-label="${escapeText(t("topics.selectWord", { word: entry?.text || "" }))}">`}<span class="topic-word-copy"><span class="topic-word-title"><strong>${escapeText(entry?.text || "")}</strong><small>${escapeText(entry?.part_of_speech || "")}</small></span><span>${escapeText(entry?.meaning || "")}</span></span><span class="topic-word-status">${saved ? t("common.saved") : t("topics.newToLibrary")}</span></label>`;
+}
+
+function topicTitle(slug) { return t(`topics.${slug}.title`); }
+function topicDescription(slug) { return t(`topics.${slug}.description`); }
+function topicMonogram(slug) {
+  const marks = { everyday: "Aa", work: "W", travel: "✈", technology: "T", news: "N", feelings: "♡", academic: "A+", wellbeing: "+" };
+  return marks[slug] || "Aa";
+}
+
 async function renderLibrary() {
   const moreFilterActive = ["learning", "difficult", "mature", "archived"].includes(libraryState.filter);
   view.innerHTML = `
     <header class="page-head library-head"><div><span class="eyebrow">${t("library.title")}</span><h1>${t("library.headerTitle")}</h1><p class="muted">${t("library.headerCopy")}</p></div></header>
+    <section class="library-topic-callout card" aria-labelledby="library-topic-title">
+      <div class="library-topic-icon" aria-hidden="true">${iconMarkup("library")}</div>
+      <div class="library-topic-copy"><span class="eyebrow">${t("topics.eyebrow")}</span><h2 id="library-topic-title">${t("topics.libraryTitle")}</h2><p>${t("topics.libraryCopy")}</p><div class="topic-teasers" aria-hidden="true"><span>${t("topics.work.title")}</span><span>${t("topics.travel.title")}</span><span>${t("topics.technology.title")}</span></div></div>
+      <a class="secondary library-topic-action" href="${topicRoute()}">${t("topics.explore")}</a>
+    </section>
     <section class="library-controls" aria-label="${escapeText(t("library.controlsA11y"))}">
       <div class="library-search-row">
         <label class="library-search-field"><span class="sr-only">${t("library.searchA11y")}</span>${iconMarkup("search", "sm")}<input id="library-search" class="search" type="search" placeholder="${escapeText(t("library.searchPlaceholder"))}" value="${escapeText(libraryState.query)}" autocomplete="off"></label>
