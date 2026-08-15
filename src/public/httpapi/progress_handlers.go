@@ -23,6 +23,7 @@ func (s *apiServer) progressOverview(c *gin.Context) {
 		"due_now": overview.DueNow, "reviews_today": overview.ReviewsToday, "reviews_7d": overview.Reviews7Days,
 		"new_today": overview.NewToday, "new_7d": overview.New7Days, "active_words": overview.ActiveWords,
 		"mature_words": overview.MatureWords, "difficult_words": overview.DifficultWords,
+		"remembered_reviews_30d": overview.RememberedReviews30, "total_reviews_30d": overview.TotalReviews30,
 		"remembered_rate_30d":    math.Round(overview.RememberedRate30*1000) / 1000,
 		"average_duration_ms_7d": overview.AverageDurationMS7, "streak_days": overview.StreakDays,
 		"timezone": overview.Timezone, "workload": workload, "generated_at": overview.GeneratedAt.UTC().Format(time.RFC3339Nano),

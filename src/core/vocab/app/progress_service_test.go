@@ -51,7 +51,7 @@ func TestProgressOverviewCalculatesRateStreakAndSevenDayWorkload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if overview.RememberedRate30 != 0.8 || overview.StreakDays != 3 || len(overview.Workload) != 7 {
+	if overview.RememberedRate30 != 0.8 || overview.RememberedReviews30 != 8 || overview.TotalReviews30 != 10 || overview.StreakDays != 3 || len(overview.Workload) != 7 {
 		t.Fatalf("overview=%+v", overview)
 	}
 	if overview.Workload[1].Date != "2026-08-10" || overview.Workload[1].Count != 3 {

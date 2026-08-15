@@ -22,18 +22,20 @@ type ProgressWorkloadDay struct {
 }
 
 type ProgressOverview struct {
-	DueNow             int
-	ReviewsToday       int
-	Reviews7Days       int
-	NewToday           int
-	New7Days           int
-	ActiveWords        int
-	MatureWords        int
-	DifficultWords     int
-	RememberedRate30   float64
-	AverageDurationMS7 int
-	StreakDays         int
-	Timezone           string
-	Workload           []ProgressWorkloadDay
-	GeneratedAt        time.Time
+	DueNow              int
+	ReviewsToday        int
+	Reviews7Days        int
+	NewToday            int
+	New7Days            int
+	ActiveWords         int
+	MatureWords         int
+	DifficultWords      int
+	RememberedReviews30 int
+	TotalReviews30      int
+	RememberedRate30    float64
+	AverageDurationMS7  int
+	StreakDays          int
+	Timezone            string
+	Workload            []ProgressWorkloadDay
+	GeneratedAt         time.Time
 }

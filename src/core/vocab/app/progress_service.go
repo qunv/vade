@@ -65,6 +65,7 @@ func (s *ProgressService) Overview(ctx context.Context, userID uuid.UUID, now ti
 		DueNow: metrics.DueNow, ReviewsToday: metrics.ReviewsToday, Reviews7Days: metrics.Reviews7Days,
 		NewToday: metrics.NewToday, New7Days: metrics.New7Days, ActiveWords: metrics.ActiveWords,
 		MatureWords: metrics.MatureWords, DifficultWords: metrics.DifficultWords,
+		RememberedReviews30: metrics.RememberedReviews30, TotalReviews30: metrics.TotalReviews30,
 		RememberedRate30: rate, AverageDurationMS7: metrics.AverageDurationMS7,
 		StreakDays: consecutiveStreak(activity, localNow.Format("2006-01-02")), Timezone: timezone,
 		Workload: fillWorkload(workload, todayStartLocal), GeneratedAt: now,
