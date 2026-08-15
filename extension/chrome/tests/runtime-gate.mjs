@@ -706,6 +706,16 @@ try {
     await new Promise((resolve) => smartServer.close(resolve));
   }
 
+  await appPage.evaluate(() => { location.hash = "#/library/topics/technology"; });
+  await appPage.waitForFunction(() => document.querySelectorAll(".topic-word-row").length === 10 && document.querySelector(".topic-progress")?.textContent?.includes("20 available"), { timeout: 15000 });
+  const firstTopicBatch = await appPage.$$eval(".topic-word-row .topic-word-title strong", (nodes) => nodes.map((node) => node.textContent));
+  assert(firstTopicBatch.length === 10, `topic discovery did not render a ten-word batch: ${JSON.stringify(firstTopicBatch)}`);
+  await appPage.click("#topic-select-all");
+  await appPage.waitForFunction(() => !document.querySelector("#topic-save-selected")?.disabled && document.querySelector("#topic-save-selected")?.textContent?.includes("10"));
+  await appPage.click("#topic-save-selected");
+  await appPage.waitForFunction(() => document.querySelectorAll(".topic-word-row").length === 10 && document.querySelector(".topic-progress")?.textContent?.includes("10 saved") && document.querySelector(".topic-progress")?.textContent?.includes("10 available"), { timeout: 30000 });
+  const secondTopicBatch = await appPage.$$eval(".topic-word-row .topic-word-title strong", (nodes) => nodes.map((node) => node.textContent));
+  assert(secondTopicBatch.length === 10 && secondTopicBatch.every((word) => !firstTopicBatch.includes(word)), `topic discovery did not refill with a fresh unsaved batch: first=${JSON.stringify(firstTopicBatch)} second=${JSON.stringify(secondTopicBatch)}`);
   console.log(`CHROME_RUNTIME_GATE=PASS extension_id=${extensionId} word=${word}`);
 } finally {
   await browser.close();

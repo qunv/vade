@@ -44,7 +44,7 @@ func TestTopicListAndDetailReflectSavedLibraryState(t *testing.T) {
 	if len(catalog.Items) != 8 {
 		t.Fatalf("topics=%d", len(catalog.Items))
 	}
-	if catalog.CatalogVersion != "2026-08-15.2" || catalog.FrequencySource.ID != "wordfreq" || catalog.FrequencySource.Version != "3.1.1" || catalog.CEFRSource != nil {
+	if catalog.CatalogVersion != "2026-08-15.3" || catalog.FrequencySource.ID != "wordfreq" || catalog.FrequencySource.Version != "3.1.1" || catalog.CEFRSource != nil {
 		t.Fatalf("catalog provenance=%+v", catalog.TopicCatalogMeta)
 	}
 	var work model.TopicSummary
@@ -53,7 +53,7 @@ func TestTopicListAndDetailReflectSavedLibraryState(t *testing.T) {
 			work = topic
 		}
 	}
-	if work.WordCount != 10 || work.SavedCount != 1 {
+	if work.WordCount != 20 || work.SavedCount != 1 {
 		t.Fatalf("work=%+v", work)
 	}
 	detail, err := service.Detail(context.Background(), userID, "work", "en", "vi")
@@ -63,12 +63,12 @@ func TestTopicListAndDetailReflectSavedLibraryState(t *testing.T) {
 	if detail.FrequencySource.ID != "wordfreq" || detail.CatalogVersion != catalog.CatalogVersion {
 		t.Fatalf("detail provenance=%+v", detail.TopicCatalogMeta)
 	}
-	if len(detail.Entries) != 10 || detail.Entries[0].FrequencyZipf < detail.Entries[len(detail.Entries)-1].FrequencyZipf {
-		t.Fatalf("entries are not ordered by frequency: %+v", detail.Entries)
+	if len(detail.Entries) != TopicBatchSize || detail.RemainingCount != 19 || !detail.HasMore || detail.BatchSize != TopicBatchSize || detail.Entries[0].FrequencyZipf < detail.Entries[len(detail.Entries)-1].FrequencyZipf {
+		t.Fatalf("unexpected topic batch: %+v", detail)
 	}
 	for _, entry := range detail.Entries {
-		if entry.ID == "deadline" && !entry.Saved {
-			t.Fatal("deadline was not marked saved")
+		if entry.ID == "deadline" || entry.Saved {
+			t.Fatalf("saved entry leaked into unsaved batch: %+v", entry)
 		}
 		if entry.FrequencyZipf <= 0 || entry.FrequencyBand != frequencyBandForZipf(entry.FrequencyZipf) {
 			t.Fatalf("entry frequency evidence=%+v", entry)
@@ -97,11 +97,41 @@ func TestTopicSaveSkipsExistingAndUsesNormalCapturePipeline(t *testing.T) {
 	if err := json.Unmarshal(got.Metadata, &metadata); err != nil {
 		t.Fatal(err)
 	}
-	if metadata["origin"] != "CURATED_TOPIC" || metadata["topic_slug"] != "work" || metadata["topic_entry_id"] != "feedback" || metadata["topic_catalog_version"] != "2026-08-15.2" || metadata["frequency_source"] != "wordfreq" || metadata["frequency_source_version"] != "3.1.1" {
+	if metadata["origin"] != "CURATED_TOPIC" || metadata["topic_slug"] != "work" || metadata["topic_entry_id"] != "feedback" || metadata["topic_catalog_version"] != "2026-08-15.3" || metadata["frequency_source"] != "wordfreq" || metadata["frequency_source_version"] != "3.1.1" {
 		t.Fatalf("metadata=%v", metadata)
 	}
 	if metadata["frequency_zipf"] == nil || metadata["frequency_band"] == nil {
 		t.Fatalf("frequency provenance missing: %v", metadata)
+	}
+}
+
+func TestTopicDetailRefillsNextTenAfterCurrentBatchIsSaved(t *testing.T) {
+	repo := &topicRepoFake{saved: map[string]uuid.UUID{}}
+	service := NewTopicService(repo, &topicCaptureFake{})
+	userID := uuid.New()
+	first, err := service.Detail(context.Background(), userID, "technology", "en", "vi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Entries) != TopicBatchSize || first.RemainingCount != 20 || !first.HasMore {
+		t.Fatalf("first=%+v", first)
+	}
+	firstIDs := map[string]struct{}{}
+	for _, entry := range first.Entries {
+		firstIDs[entry.ID] = struct{}{}
+		repo.saved[NormalizeText(entry.Text)] = uuid.New()
+	}
+	second, err := service.Detail(context.Background(), userID, "technology", "en", "vi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.SavedCount != 10 || second.RemainingCount != 10 || second.HasMore || len(second.Entries) != TopicBatchSize {
+		t.Fatalf("second=%+v", second)
+	}
+	for _, entry := range second.Entries {
+		if _, duplicate := firstIDs[entry.ID]; duplicate {
+			t.Fatalf("saved first-batch entry reappeared: %s", entry.ID)
+		}
 	}
 }
 

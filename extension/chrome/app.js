@@ -160,15 +160,19 @@ async function renderTopicDetail(slug) {
   const entries = Array.isArray(topic?.entries) ? topic.entries : [];
   const selected = new Set();
   const unsaved = entries.filter((entry) => !entry.saved);
+  const savedCount = Math.max(0, Number(topic?.saved_count || 0));
+  const wordCount = Math.max(savedCount, Number(topic?.word_count || entries.length));
+  const remainingCount = Math.max(0, Number(topic?.remaining_count ?? (wordCount - savedCount)));
+  const hasMore = topic?.has_more === true;
   view.innerHTML = `
     <div class="detail-backline"><a class="detail-back-button" href="${topicRoute()}">${iconMarkup("arrow-left", "sm")}<span>${t("topics.backTopics")}</span></a></div>
-    <header class="page-head topic-detail-head"><div><span class="eyebrow">${t("topics.eyebrow")}</span><h1>${escapeText(topicTitle(slug))}</h1><p class="muted">${escapeText(topicDescription(slug))}</p></div><span class="topic-progress">${escapeText(t("topics.progress", { saved: Number(topic?.saved_count || 0), total: Number(topic?.word_count || entries.length) }))}</span></header>
+    <header class="page-head topic-detail-head"><div><span class="eyebrow">${t("topics.eyebrow")}</span><h1>${escapeText(topicTitle(slug))}</h1><p class="muted">${escapeText(topicDescription(slug))}</p></div><span class="topic-progress">${escapeText(t("topics.poolProgress", { saved: savedCount, remaining: remainingCount }))}</span></header>
     <section class="topic-detail-toolbar">
-      <div><strong>${t("topics.chooseWords")}</strong><span>${t("topics.chooseWordsCopy")}</span></div>
+      <div><strong>${t("topics.chooseWords")}</strong><span>${escapeText(t("topics.batchProgress", { shown: entries.length, remaining: remainingCount }))}</span><small class="topic-batch-note">${remainingCount ? (hasMore ? t("topics.batchMore") : t("topics.batchLast")) : t("topics.allSaved")}</small></div>
       <button id="topic-select-all" class="ghost" type="button" ${unsaved.length ? "" : "disabled"}>${t("topics.selectAll")}</button>
     </section>
-    <section class="card topic-word-list" aria-label="${escapeText(t("topics.wordsA11y", { topic: topicTitle(slug) }))}">
-      ${entries.map(topicEntryHTML).join("")}
+    <section class="card topic-word-list${entries.length ? "" : " is-empty"}" aria-label="${escapeText(t("topics.wordsA11y", { topic: topicTitle(slug) }))}">
+      ${entries.length ? entries.map(topicEntryHTML).join("") : `<div class="topic-pool-complete">${iconMarkup("check", "sm")}<div><strong>${t("topics.allSaved")}</strong><span>${t("topics.allSavedCopy")}</span></div></div>`}
     </section>
     ${topicEvidenceHTML(topic)}
     <div class="topic-save-bar">

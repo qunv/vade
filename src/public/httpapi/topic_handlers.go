@@ -58,6 +58,9 @@ func (s *apiServer) getVocabularyTopic(c *gin.Context) {
 	out := topicSummaryResponse(topic.TopicSummary)
 	addTopicCatalogMeta(out, topic.TopicCatalogMeta)
 	out["entries"] = entries
+	out["remaining_count"] = topic.RemainingCount
+	out["batch_size"] = topic.BatchSize
+	out["has_more"] = topic.HasMore
 	writeOK(c, out)
 }
 

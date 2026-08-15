@@ -6,13 +6,16 @@ This document defines the provenance rules for Vade's curated vocabulary discove
 
 The shipped English -> Vietnamese topic catalog is `src/core/vocab/app/data/topics.en-vi.v2.json`.
 
-- Catalog version: `2026-08-15.2`.
+- Catalog version: `2026-08-15.3`.
+- Current seed size: 8 topics × 20 entries = 160 curated entries. The product contract treats each topic as an expandable pool; later catalog versions may grow these pools without changing the API or saved vocabulary.
 - Topic taxonomy: Vade editorial curation.
 - Vietnamese text in the topic browser: a short Vade editorial discovery gloss. It is not persisted as `custom_meaning` and is not treated as canonical dictionary data.
 - General-English frequency evidence: `wordfreq` 3.1.1, using its `zipf_frequency` metric.
 - CEFR: intentionally unset until Vade adopts a source whose license is compatible with the intended product distribution.
 
 Each topic entry carries the derived fields `frequency_zipf` and `frequency_band`. The API also returns catalog/source version and attribution metadata so the client can explain where the evidence came from.
+
+The topic-detail API does not dump the whole pool into the UI. It removes terms already present in the learner's active Library, orders the remaining pool by corpus-frequency usefulness, and returns up to 10 unsaved entries at a time. After any entries are saved, requesting the detail again refills the visible batch from the next unsaved entries. This is a discovery-window rule only; saving still follows the normal capture/enrichment pipeline and does not introduce FSRS cards.
 
 ## Frequency bands
 

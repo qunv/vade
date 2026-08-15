@@ -18,7 +18,10 @@ var (
 	ErrTopicNotFound       = errors.New("vocabulary topic not found")
 )
 
-const MaxTopicSaveEntries = 50
+const (
+	MaxTopicSaveEntries = 50
+	TopicBatchSize      = 10
+)
 
 type topicCapturer interface {
 	Capture(ctx context.Context, userID uuid.UUID, capture model.Capture) (model.CaptureResult, error)
@@ -96,18 +99,34 @@ func (s *TopicService) Detail(ctx context.Context, userID uuid.UUID, slug string
 	if err != nil {
 		return model.TopicDetail{}, err
 	}
-	entries := make([]model.TopicEntry, 0, len(definition.Entries))
+	ordered := append([]model.TopicEntry(nil), definition.Entries...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].FrequencyZipf > ordered[j].FrequencyZipf })
+	unsaved := make([]model.TopicEntry, 0, len(ordered))
 	savedCount := 0
-	for _, source := range definition.Entries {
-		entry := source
-		_, entry.Saved = saved[NormalizeText(entry.Text)]
-		if entry.Saved {
+	for _, entry := range ordered {
+		if _, ok := saved[NormalizeText(entry.Text)]; ok {
 			savedCount++
+			continue
 		}
-		entries = append(entries, entry)
+		entry.Saved = false
+		unsaved = append(unsaved, entry)
 	}
-	sort.SliceStable(entries, func(i, j int) bool { return entries[i].FrequencyZipf > entries[j].FrequencyZipf })
-	return model.TopicDetail{TopicSummary: model.TopicSummary{Slug: definition.Slug, SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage, WordCount: len(entries), SavedCount: savedCount}, TopicCatalogMeta: meta, Entries: entries}, nil
+	batchSize := TopicBatchSize
+	if len(unsaved) < batchSize {
+		batchSize = len(unsaved)
+	}
+	entries := append([]model.TopicEntry(nil), unsaved[:batchSize]...)
+	return model.TopicDetail{
+		TopicSummary: model.TopicSummary{
+			Slug: definition.Slug, SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage,
+			WordCount: len(ordered), SavedCount: savedCount,
+		},
+		TopicCatalogMeta: meta,
+		Entries:          entries,
+		RemainingCount:   len(unsaved),
+		BatchSize:        TopicBatchSize,
+		HasMore:          len(unsaved) > len(entries),
+	}, nil
 }
 
 func (s *TopicService) Save(ctx context.Context, userID uuid.UUID, slug string, entryIDs []string, sourceLanguage, translationLanguage model.LanguageCode, now time.Time) (model.TopicSaveResult, error) {

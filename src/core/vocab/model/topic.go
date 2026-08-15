@@ -51,7 +51,10 @@ type TopicEntry struct {
 type TopicDetail struct {
 	TopicSummary
 	TopicCatalogMeta
-	Entries []TopicEntry
+	Entries        []TopicEntry
+	RemainingCount int
+	BatchSize      int
+	HasMore        bool
 }
 
 type TopicSaveResult struct {

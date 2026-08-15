@@ -145,8 +145,13 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:36px; letter-spac
 .topic-detail-toolbar > div { display:grid; gap:2px; }
 .topic-detail-toolbar strong { font-size:12px; }
 .topic-detail-toolbar span { color:var(--muted); font-size:10.5px; }
+.topic-batch-note { max-width:620px; color:var(--subtle); font-size:10px; line-height:1.45; }
 .topic-detail-toolbar .ghost:disabled { opacity:.45; cursor:default; }
 .topic-word-list { display:block; overflow:hidden; box-shadow:none; }
+.topic-word-list.is-empty { min-height:112px; display:grid; place-items:center; }
+.topic-pool-complete { display:flex; align-items:flex-start; gap:10px; padding:20px; color:var(--success); }
+.topic-pool-complete > div { display:grid; gap:4px; }
+.topic-pool-complete span { max-width:560px; color:var(--muted); font-size:11px; line-height:1.5; }
 .topic-word-row { min-height:74px; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:13px; padding:13px 16px; border-top:1px solid var(--border); cursor:pointer; transition:background-color var(--motion-fast) ease; }
 .topic-word-row:first-child { border-top:0; }
 .topic-word-row:hover,.topic-word-row.selected { background:var(--surface-2); }

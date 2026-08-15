@@ -43,7 +43,7 @@ Deliberate V1 choices:
 - the vanilla ES-module client remains in place because the current component/router split does not justify a framework migration;
 - Smart Capture is opt-in, dynamically registered, and does not send highlighted text to the API merely to display the bubble;
 - adaptive scored cards are policy-driven in core: `RECALL_TERM` unlocks after at least 3 recognition repetitions with a 7-day scheduled interval; `CLOZE` additionally requires saved context and at least 5 repetitions with a 21-day interval. Unlocked cards remain pressure-free New cards until explicit study, and the learner can disable adaptive unlocks;
-- curated Topics are a Library-nested Discover surface, not folders or automatic Tags. Topic additions reuse the ordinary capture/enrichment path and remain New/unintroduced until explicit study. The topic catalog is versioned data with explicit corpus-frequency provenance; frequency bands are not mislabeled as CEFR, and source/licensing policy is documented in `VOCABULARY_DATA_SOURCES.md`.
+- curated Topics are a Library-nested Discover surface, not folders or automatic Tags. Each topic is an expandable vocabulary pool whose detail view returns the next 10 unsaved entries by usefulness; saving refills the window automatically and never resurfaces active Library terms. Topic additions reuse the ordinary capture/enrichment path and remain New/unintroduced until explicit study. The topic catalog is versioned data with explicit corpus-frequency provenance; frequency bands are not mislabeled as CEFR, and source/licensing policy is documented in `VOCABULARY_DATA_SOURCES.md`.
 
 ## Remaining external / product-policy steps
 
