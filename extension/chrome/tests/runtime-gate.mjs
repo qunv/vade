@@ -247,6 +247,7 @@ try {
   console.log(`study_queue_delivery=PASS ${JSON.stringify(reviewState)}`);
 
   const reviewPage = await browser.newPage();
+  await reviewPage.setViewport({ width: 375, height: 812, deviceScaleFactor: 1 });
   await reviewPage.goto(`chrome-extension://${extensionId}/review.html`);
   await reviewPage.waitForFunction(() => document.documentElement.dataset.themePreference === "dark" && document.documentElement.dataset.theme === "dark");
   await reviewPage.waitForSelector("#prompt");
@@ -255,12 +256,31 @@ try {
   await reviewPage.waitForFunction(() => document.querySelector('[data-preview="3"]')?.textContent !== "—");
   const previewCopy = await reviewPage.$eval('[data-preview="3"]', (el) => el.textContent || "");
   assert(previewCopy.length > 0 && previewCopy !== "—", `server interval preview missing: ${previewCopy}`);
+  const reviewUi = await reviewPage.evaluate(() => ({
+    pronunciationHeight: Math.round(document.querySelector("#speak")?.getBoundingClientRect().height || 0),
+    cardKindVisible: !document.querySelector("#card-kind")?.hidden,
+    promptSize: Number.parseFloat(getComputedStyle(document.querySelector("#prompt")).fontSize || "0"),
+    horizontalOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+  }));
+  assert(reviewUi.pronunciationHeight >= 44, `pronunciation target below 44px: ${JSON.stringify(reviewUi)}`);
+  assert(reviewUi.cardKindVisible && reviewUi.promptSize >= 38 && reviewUi.horizontalOverflow <= 1, `review hierarchy/responsiveness regressed: ${JSON.stringify(reviewUi)}`);
   await reviewPage.click("#reveal");
+  assert(await reviewPage.$eval("#card-kind", (el) => el.hidden), "redundant review badge remained after first exposure");
   await reviewPage.click("#reveal");
+  const revealedUi = await reviewPage.evaluate(() => {
+    const answer = document.querySelector("#answer-area")?.getBoundingClientRect();
+    const ratings = document.querySelector("#ratings")?.getBoundingClientRect();
+    return {
+      ratingHeights: [...document.querySelectorAll("[data-rating]")].map((el) => Math.round(el.getBoundingClientRect().height)),
+      answerToRatingsGap: answer && ratings ? Math.round(ratings.top - answer.bottom) : -1
+    };
+  });
+  assert(revealedUi.ratingHeights.every((height) => height >= 44) && revealedUi.answerToRatingsGap >= 0 && revealedUi.answerToRatingsGap <= 24, `revealed review actions regressed: ${JSON.stringify(revealedUi)}`);
   await reviewPage.click('[data-rating="3"]');
-  await waitForOneOfMessages(reviewPage, ["Next review", "Answer saved offline"]);
-  const reviewMessage = await reviewPage.$eval("#message", (el) => el.textContent || "");
-  assert(reviewMessage.startsWith("Good · Next review "), `authoritative next-review feedback missing: ${reviewMessage}`);
+  await reviewPage.waitForFunction(() => !document.querySelector("#rating-feedback")?.hidden && (document.querySelector("#rating-feedback-copy")?.textContent || "").includes("Next review"));
+  const reviewMessage = await reviewPage.$eval("#rating-feedback-copy", (el) => el.textContent || "");
+  const selectedRating = await reviewPage.$eval('[data-rating="3"]', (el) => el.classList.contains("is-selected"));
+  assert(reviewMessage.startsWith("Good · Next review ") && selectedRating, `inline authoritative next-review feedback missing: ${reviewMessage}`);
   await reviewPage.waitForFunction(() => !document.querySelector("#summary")?.hidden);
   const summaryCopy = await reviewPage.$eval("#summary-copy", (el) => el.textContent || "");
   assert(summaryCopy.includes("1 card completed"), `session summary missing: ${summaryCopy}`);
@@ -324,9 +344,9 @@ try {
   await appPage.evaluate(() => { location.hash = "#/progress"; });
   await new Promise((resolve) => setTimeout(resolve, 600));
   const progressDiagnostic = await appPage.evaluate(() => ({ hash: location.hash, text: document.querySelector("#view")?.textContent?.slice(0, 1200) || "", toast: document.querySelector("#toast")?.textContent || "" }));
-  await appPage.waitForFunction(() => document.querySelector(".progress-stats") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Reviews today"), { timeout: 10000 });
+  await appPage.waitForFunction(() => document.querySelector(".progress-stats") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Scored attempts"), { timeout: 10000 });
   const progressUi = await appPage.evaluate(() => ({
-    reviewsToday: [...document.querySelectorAll(".progress-stat")].find((el) => el.querySelector("span")?.textContent === "Reviews today")?.querySelector("strong")?.textContent || "",
+    reviewsToday: [...document.querySelectorAll(".progress-stat")].find((el) => el.querySelector("span")?.textContent === "Scored attempts")?.querySelector("strong")?.textContent || "",
     focusVisible: Boolean(document.querySelector(".progress-focus")),
     focusAction: document.querySelector(".progress-focus-action")?.textContent || "",
     healthVisible: Boolean(document.querySelector(".health-stats")),
@@ -345,7 +365,7 @@ try {
       chrome.runtime.sendMessage({ type: "settings.save", settings: { ...current, uiLocale: "vi" } });
     }, 0);
   });
-  await appPage.waitForFunction(() => document.documentElement.lang === "vi" && [...document.querySelectorAll(".nav a span")].some((el) => el.textContent === "Hôm nay") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Lượt ôn hôm nay"), { timeout: 15000 });
+  await appPage.waitForFunction(() => document.documentElement.lang === "vi" && [...document.querySelectorAll(".nav a span")].some((el) => el.textContent === "Hôm nay") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Lượt chấm điểm"), { timeout: 15000 });
   await popup.waitForFunction(() => document.documentElement.lang === "vi" && [...document.querySelectorAll(".shortcut-button strong")].map((el) => el.textContent).join("|") === "Học|Thư viện", { timeout: 15000 });
   const viRuntime = await appPage.evaluate(async () => {
     const settings = (await chrome.storage.local.get("settings")).settings || {};
@@ -360,7 +380,7 @@ try {
       chrome.runtime.sendMessage({ type: "settings.save", settings: { ...current, uiLocale: "en" } });
     }, 0);
   });
-  await appPage.waitForFunction(() => document.documentElement.lang === "en" && [...document.querySelectorAll(".nav a span")].some((el) => el.textContent === "Today") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Reviews today"), { timeout: 15000 });
+  await appPage.waitForFunction(() => document.documentElement.lang === "en" && [...document.querySelectorAll(".nav a span")].some((el) => el.textContent === "Today") && [...document.querySelectorAll(".progress-stat span")].some((el) => el.textContent === "Scored attempts"), { timeout: 15000 });
   await popup.waitForFunction(() => document.documentElement.lang === "en" && [...document.querySelectorAll(".shortcut-button strong")].map((el) => el.textContent).join("|") === "Study|Library", { timeout: 15000 });
 
   const responsiveStates = [];

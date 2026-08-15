@@ -306,8 +306,14 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:36px; letter-spac
 .workload-day { min-width:0; display:grid; grid-template-rows:124px auto 14px auto 17px; justify-items:center; gap:4px; }
 .workload-bar-wrap { width:100%; height:124px; display:flex; align-items:flex-end; justify-content:center; border-bottom:1px solid var(--border); }
 .workload-day.is-today .workload-bar-wrap { border-bottom-color:color-mix(in srgb,var(--primary) 55%,var(--border)); }
-.workload-bar { width:min(58%,52px); border-radius:8px 8px 3px 3px; background:var(--primary); transition:height var(--motion-fast) ease; }
+.workload-bar { position:relative; width:min(58%,52px); overflow:hidden; border-radius:8px 8px 3px 3px; background:var(--primary); transition:height var(--motion-fast) ease; }
+.workload-bar-completed { position:absolute; inset:auto 0 0; background:var(--primary); transition:height var(--motion-fast) ease; }
 .workload-bar.is-empty { opacity:0; }
+.workload-day.is-today.has-progress:not(.is-complete) .workload-bar { background:color-mix(in srgb,var(--primary) 30%,var(--surface-2)); }
+.workload-day.is-today.has-progress:not(.is-complete) strong { color:var(--text); }
+.workload-day.is-complete .workload-bar-wrap { border-bottom-color:color-mix(in srgb,var(--success) 65%,var(--border)); }
+.workload-day.is-complete .workload-bar,.workload-day.is-complete .workload-bar-completed { background:var(--success); }
+.workload-day.is-complete strong,.workload-day.is-complete .workload-day-mix,.workload-day.is-complete .workload-today { color:var(--success); }
 .workload-day strong { font-size:12px; font-variant-numeric:tabular-nums; }
 .workload-day-mix { color:var(--subtle); font-size:9px; line-height:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .workload-day small { color:var(--muted); font-size:10.5px; }

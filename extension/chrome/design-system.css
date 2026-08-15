@@ -13,6 +13,7 @@
   --color-border-strong: #cdd3de;
   --color-primary: #4f46e5;
   --color-primary-hover: #4338ca;
+  --color-on-primary: #ffffff;
   --color-primary-soft: #eef2ff;
   --color-primary-border: #c7d2fe;
   --color-success: #15803d;
@@ -80,6 +81,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   --color-border-strong: #3a414e;
   --color-primary: #9c98ff;
   --color-primary-hover: #b2afff;
+  --color-on-primary: #151622;
   --color-primary-soft: #282642;
   --color-primary-border: #46416d;
   --color-success: #8ad9ad;

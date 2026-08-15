@@ -19,6 +19,16 @@ func (s *apiServer) progressOverview(c *gin.Context) {
 	for _, day := range overview.Workload {
 		workload = append(workload, gin.H{"date": day.Date, "count": day.Count, "planned_new": day.PlannedNew})
 	}
+	todayPlan := gin.H{
+		"completed_cards":   overview.TodayPlan.CompletedCards,
+		"remaining_cards":   overview.TodayPlan.RemainingCards,
+		"completed_reviews": overview.TodayPlan.CompletedReviews,
+		"introduced_new":    overview.TodayPlan.IntroducedNew,
+		"remaining_reviews": overview.TodayPlan.RemainingReviews,
+		"planned_new":       overview.TodayPlan.PlannedNew,
+		"completed":         overview.TodayPlan.Completed,
+		"total":             overview.TodayPlan.Total,
+	}
 	writeOK(c, gin.H{
 		"due_now": overview.DueNow, "reviews_today": overview.ReviewsToday, "reviews_7d": overview.Reviews7Days,
 		"new_today": overview.NewToday, "new_7d": overview.New7Days,
@@ -28,6 +38,6 @@ func (s *apiServer) progressOverview(c *gin.Context) {
 		"remembered_reviews_30d": overview.RememberedReviews30, "total_reviews_30d": overview.TotalReviews30,
 		"remembered_rate_30d":    math.Round(overview.RememberedRate30*1000) / 1000,
 		"average_duration_ms_7d": overview.AverageDurationMS7, "streak_days": overview.StreakDays,
-		"timezone": overview.Timezone, "workload": workload, "generated_at": overview.GeneratedAt.UTC().Format(time.RFC3339Nano),
+		"timezone": overview.Timezone, "today_plan": todayPlan, "workload": workload, "generated_at": overview.GeneratedAt.UTC().Format(time.RFC3339Nano),
 	})
 }

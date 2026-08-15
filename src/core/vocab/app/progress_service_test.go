@@ -10,13 +10,17 @@ import (
 )
 
 type fakeProgressRepo struct {
-	metrics  model.ProgressMetrics
-	activity []string
-	workload []model.ProgressWorkloadDay
+	metrics    model.ProgressMetrics
+	todayState model.ProgressTodayState
+	activity   []string
+	workload   []model.ProgressWorkloadDay
 }
 
 func (f *fakeProgressRepo) GetProgressMetrics(context.Context, uuid.UUID, time.Time, time.Time, time.Time, time.Time) (model.ProgressMetrics, error) {
 	return f.metrics, nil
+}
+func (f *fakeProgressRepo) GetTodayProgressState(context.Context, uuid.UUID, time.Time, time.Time) (model.ProgressTodayState, error) {
+	return f.todayState, nil
 }
 func (f *fakeProgressRepo) GetReviewActivityDates(context.Context, uuid.UUID, time.Time, string) ([]string, error) {
 	return f.activity, nil
@@ -49,7 +53,7 @@ func (f *progressStudyRepo) GetNewCards(context.Context, uuid.UUID, int) ([]mode
 }
 
 func TestProgressOverviewCalculatesRateStreakAndSevenDayWorkload(t *testing.T) {
-	repo := &fakeProgressRepo{metrics: model.ProgressMetrics{DueNow: 2, ReviewsToday: 4, RememberedReviews30: 8, TotalReviews30: 10}, activity: []string{"2026-08-09", "2026-08-08", "2026-08-07"}, workload: []model.ProgressWorkloadDay{{Date: "2026-08-10", Count: 3}}}
+	repo := &fakeProgressRepo{metrics: model.ProgressMetrics{DueNow: 2, ReviewsToday: 11, NewToday: 7, RememberedReviews30: 8, TotalReviews30: 10}, todayState: model.ProgressTodayState{CompletedCards: 7}, activity: []string{"2026-08-09", "2026-08-08", "2026-08-07"}, workload: []model.ProgressWorkloadDay{{Date: "2026-08-10", Count: 3}}}
 	svc := NewProgressService(repo, &progressStudyRepo{timezone: "Asia/Bangkok", found: true, prefs: DefaultLearningPreferences(), counts: model.StudyCounts{NewCount: 12, IntroducedToday: 7}})
 	now := time.Date(2026, 8, 9, 14, 0, 0, 0, time.UTC)
 	overview, err := svc.Overview(context.Background(), uuid.New(), now)
@@ -61,6 +65,20 @@ func TestProgressOverviewCalculatesRateStreakAndSevenDayWorkload(t *testing.T) {
 	}
 	if overview.Workload[0].PlannedNew != 3 || overview.Workload[1].Date != "2026-08-10" || overview.Workload[1].Count != 3 || overview.Workload[1].PlannedNew != 9 {
 		t.Fatalf("workload=%+v", overview.Workload)
+	}
+	if overview.TodayPlan.CompletedCards != 7 || overview.TodayPlan.RemainingCards != 0 || overview.TodayPlan.IntroducedNew != 7 || overview.TodayPlan.PlannedNew != 3 || overview.TodayPlan.Completed != 7 || overview.TodayPlan.Total != 10 {
+		t.Fatalf("today_plan=%+v", overview.TodayPlan)
+	}
+}
+
+func TestBuildTodayPlanTracksUniqueCardsInsteadOfReviewAttempts(t *testing.T) {
+	partial := buildTodayPlan(model.ProgressTodayState{CompletedCards: 9, RemainingCards: 1}, 10, []model.ProgressWorkloadDay{{Count: 1, PlannedNew: 0}})
+	if partial.CompletedCards != 9 || partial.RemainingCards != 1 || partial.Completed != 9 || partial.Total != 10 {
+		t.Fatalf("partial=%+v", partial)
+	}
+	complete := buildTodayPlan(model.ProgressTodayState{CompletedCards: 10}, 10, []model.ProgressWorkloadDay{{Count: 0, PlannedNew: 0}})
+	if complete.Completed != 10 || complete.Total != 10 || complete.RemainingCards != 0 || complete.PlannedNew != 0 {
+		t.Fatalf("complete=%+v", complete)
 	}
 }
 

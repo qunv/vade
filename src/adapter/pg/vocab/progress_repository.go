@@ -46,6 +46,39 @@ func (r *Repository) GetProgressMetrics(ctx context.Context, userID uuid.UUID, n
 	return model.ProgressMetrics{DueNow: found.DueNow, ReviewsToday: found.ReviewsToday, Reviews7Days: found.Reviews7Days, NewToday: found.NewToday, New7Days: found.New7Days, ActiveWords: found.ActiveWords, MatureWords: found.MatureWords, DifficultWords: found.DifficultWords, RememberedReviews30: found.RememberedReviews30, TotalReviews30: found.TotalReviews30, AverageDurationMS7: found.AverageDurationMS7}, nil
 }
 
+func (r *Repository) GetTodayProgressState(ctx context.Context, userID uuid.UUID, todayStart, todayEnd time.Time) (model.ProgressTodayState, error) {
+	type row struct {
+		CompletedCards int
+		RemainingCards int
+	}
+	var found row
+	if err := r.db.WithContext(ctx).Raw(`
+		WITH active_cards AS (
+		  SELECT sc.id AS card_id
+		  FROM vocab.study_cards sc
+		  JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
+		  WHERE sc.user_id=? AND sc.enabled=true AND uv.status='ACTIVE'
+		), reviewed_today AS (
+		  SELECT DISTINCT re.card_id
+		  FROM vocab.review_events re
+		  JOIN active_cards ac ON ac.card_id=re.card_id
+		  WHERE re.user_id=? AND re.reviewed_at>=? AND re.reviewed_at<?
+		), remaining_today AS (
+		  SELECT rs.card_id
+		  FROM vocab.review_schedules rs
+		  JOIN active_cards ac ON ac.card_id=rs.card_id
+		  WHERE rs.user_id=? AND rs.introduced_at IS NOT NULL AND rs.due_at<?
+		    AND rs.state NOT IN ('SUSPENDED','BURIED')
+		)
+		SELECT
+		  (SELECT count(*) FROM reviewed_today rt WHERE NOT EXISTS (SELECT 1 FROM remaining_today rem WHERE rem.card_id=rt.card_id)) AS completed_cards,
+		  (SELECT count(*) FROM remaining_today) AS remaining_cards`,
+		userID, userID, todayStart.UTC(), todayEnd.UTC(), userID, todayEnd.UTC()).Scan(&found).Error; err != nil {
+		return model.ProgressTodayState{}, err
+	}
+	return model.ProgressTodayState{CompletedCards: found.CompletedCards, RemainingCards: found.RemainingCards}, nil
+}
+
 func (r *Repository) GetReviewActivityDates(ctx context.Context, userID uuid.UUID, since time.Time, timezone string) ([]string, error) {
 	type row struct{ Day string }
 	var rows []row

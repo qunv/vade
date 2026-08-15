@@ -39,24 +39,32 @@
 
     <section id="review-card" class="review-card" hidden>
       <div class="review-card-head">
-        <div>
+        <div class="review-meta">
           <span id="review-mode" class="eyebrow" data-i18n="review.modeMeaning">Recall the meaning</span>
-          <p id="language-pair" class="language-pair"></p>
+          <span class="meta-divider" aria-hidden="true">·</span>
+          <span id="language-pair" class="language-pair"></span>
         </div>
-        <span id="card-kind" class="focus-badge" data-i18n="review.kindReview">Review</span>
+        <span id="card-kind" class="focus-badge" data-i18n="review.kindReview" hidden>Review</span>
       </div>
 
       <div class="prompt-zone">
         <h1 id="prompt"></h1>
-        <div class="pronunciation-row"><span id="phonetic"></span><button id="speak" type="button" class="speak-button" aria-label="Play pronunciation" data-i18n-aria-label="review.pronounceA11y"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#volume"></use></svg></button></div>
+        <button id="speak" type="button" class="pronunciation-control" aria-label="Play pronunciation" data-i18n-aria-label="review.pronounceA11y">
+          <span id="phonetic"></span>
+          <svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#volume"></use></svg>
+        </button>
         <p id="hint-copy" class="context hint-copy" hidden></p>
       </div>
 
       <div id="answer-area" class="answer" hidden>
-        <span id="answer-label" class="eyebrow" data-i18n="review.answerMeaning">Meaning</span>
-        <p id="meaning"></p>
-        <p id="example" class="answer-example" hidden></p>
-        <p id="example-translation" class="answer-example translation" hidden></p>
+        <div class="answer-main">
+          <span id="answer-label" class="eyebrow" data-i18n="review.answerMeaning">Meaning</span>
+          <p id="meaning"></p>
+        </div>
+        <div id="answer-context" class="answer-context" hidden>
+          <p id="example" class="answer-example" hidden></p>
+          <p id="example-translation" class="answer-example translation" hidden></p>
+        </div>
       </div>
 
       <div id="recall-actions" class="recall-actions">
@@ -65,12 +73,19 @@
       </div>
 
       <div id="ratings" class="ratings" hidden>
-        <p class="rating-prompt" data-i18n="review.ratingPrompt">How well did you remember?</p>
-        <div class="rating-grid">
+        <div class="rating-head">
+          <p class="rating-prompt" data-i18n="review.ratingPrompt">How well did you remember?</p>
+          <span class="rating-keys" aria-hidden="true">1–4</span>
+        </div>
+        <div id="rating-grid" class="rating-grid">
           <button type="button" class="rating again" data-rating="1"><span class="rating-copy"><strong data-i18n="rating.again">Again</strong><small data-preview="1">—</small></span><kbd>1</kbd></button>
           <button type="button" class="rating hard" data-rating="2"><span class="rating-copy"><strong data-i18n="rating.hard">Hard</strong><small data-preview="2">—</small></span><kbd>2</kbd></button>
           <button type="button" class="rating good" data-rating="3"><span class="rating-copy"><strong data-i18n="rating.good">Good</strong><small data-preview="3">—</small></span><kbd>3</kbd></button>
           <button type="button" class="rating easy" data-rating="4"><span class="rating-copy"><strong data-i18n="rating.easy">Easy</strong><small data-preview="4">—</small></span><kbd>4</kbd></button>
+        </div>
+        <div id="rating-feedback" class="rating-feedback" role="status" aria-live="polite" hidden>
+          <svg class="ui-icon sm" aria-hidden="true"><use id="rating-feedback-icon" href="icons.svg#check"></use></svg>
+          <span id="rating-feedback-copy"></span>
         </div>
       </div>
     </section>

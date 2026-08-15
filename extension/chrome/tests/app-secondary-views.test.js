@@ -13,21 +13,24 @@ test("progress view renders an actionable clear state, retention context, and ac
     due_now: 0,
     new_waiting: 5,
     new_daily_limit: 3,
+    today_plan: { completed_reviews: 4, introduced_new: 0, remaining_reviews: 2, planned_new: 3, completed: 4, total: 9 },
     workload: [{ date: "2026-08-10", count: 2, planned_new: 3 }, { date: "2026-08-11", count: 4, planned_new: 2 }]
   });
   assert.match(html, /75%/);
   assert.match(html, /3 of 4 scored reviews were Good or Easy/);
   assert.match(html, /3 new words planned today/);
   assert.match(html, /See today’s plan/);
-  assert.match(html, /Reviews today/);
+  assert.match(html, /Scored attempts/);
   assert.match(html, /Vocabulary health/);
   assert.match(html, /6 reviews scheduled · 5 new words planned/);
   assert.doesNotMatch(html, /New waiting/);
   assert.match(html, /Next: 2 reviews \+ 3 new · Today/);
-  assert.match(html, /Today: 2 reviews and 3 new words planned/);
+  assert.match(html, /Today: 4 of 9 study items completed; 2 reviews and 3 new words remain/);
+  assert.match(html, />4\/9</);
+  assert.match(html, /workload-bar-completed" style="height:44%"/);
   assert.match(html, /Tue: 4 reviews/);
   assert.doesNotMatch(html, /<img src=x/);
-  assert.equal((html.match(/class="workload-day(?: is-today)?"/g) || []).length, 2);
+  assert.equal((html.match(/class="workload-day(?: |")/g) || []).length, 2);
 });
 
 test("progress view puts New words into the seven-day plan without inventing review dates", () => {
@@ -45,6 +48,32 @@ test("progress view puts New words into the seven-day plan without inventing rev
   assert.match(html, /3 new words planned today/);
   assert.doesNotMatch(html, /New waiting/);
   assert.doesNotMatch(html, /beyond this 7-day plan/);
+});
+
+test("progress view does not inflate Today progress from repeated review attempts", () => {
+  const html = progressViewHTML({
+    reviews_today: 31,
+    new_today: 10,
+    today_plan: { completed_cards: 9, remaining_cards: 1, completed_reviews: 9, introduced_new: 10, remaining_reviews: 1, planned_new: 0, completed: 9, total: 10 },
+    workload: [{ date: "2026-08-15", count: 1, planned_new: 0 }]
+  });
+  assert.match(html, />9\/10</);
+  assert.match(html, /workload-bar-completed" style="height:90%"/);
+  assert.doesNotMatch(html, />31\/32</);
+});
+
+test("progress view marks Today complete while keeping the completed workload visible", () => {
+  const html = progressViewHTML({
+    reviews_today: 10,
+    new_today: 3,
+    today_plan: { completed_reviews: 7, introduced_new: 3, remaining_reviews: 0, planned_new: 0, completed: 10, total: 10 },
+    workload: [{ date: "2026-08-10", count: 0, planned_new: 0 }]
+  });
+  assert.match(html, /class="workload-day is-today has-progress is-complete"/);
+  assert.match(html, />Done</);
+  assert.match(html, /Done today/);
+  assert.match(html, /workload-bar-completed" style="height:100%"/);
+  assert.doesNotMatch(html, /workload-bar is-empty/);
 });
 
 test("progress view only calls out New backlog that exceeds seven-day capacity", () => {

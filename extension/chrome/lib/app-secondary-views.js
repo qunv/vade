@@ -87,10 +87,13 @@ export function progressViewHTML(progress = {}) {
   const dueNow = Number(progress.due_now || 0);
   const newWaiting = Math.max(0, Number(progress.new_waiting || 0));
   const newDailyLimit = Math.max(0, Number(progress.new_daily_limit || 0));
+  const todayPlan = progressTodayPlan(progress, workload);
   const scheduledReviews7d = workload.reduce((sum, day) => sum + Math.max(0, Number(day.count || 0)), 0);
   const plannedNew7d = workload.reduce((sum, day) => sum + Math.max(0, Number(day.planned_new || 0)), 0);
   const beyondPlan = Math.max(0, newWaiting - plannedNew7d);
-  const max = Math.max(1, ...workload.map((day) => Math.max(0, Number(day.count || 0)) + Math.max(0, Number(day.planned_new || 0))));
+  const max = Math.max(1, ...workload.map((day, index) => index === 0 && todayPlan.total > 0
+    ? todayPlan.total
+    : Math.max(0, Number(day.count || 0)) + Math.max(0, Number(day.planned_new || 0))));
   const plannedNewToday = Math.max(0, Number(workload[0]?.planned_new || 0));
   const nextScheduledIndex = workload.findIndex((day) => Math.max(0, Number(day.count || 0)) + Math.max(0, Number(day.planned_new || 0)) > 0);
   const nextScheduled = nextScheduledIndex >= 0 ? workload[nextScheduledIndex] : null;
@@ -138,7 +141,7 @@ export function progressViewHTML(progress = {}) {
     <div class="progress-stats" role="list" aria-label="${escapeText(t("progress.summaryA11y"))}">
       ${progressStat(retentionValue, t("progress.remembered"), retentionCopy)}${progressStat(progress.streak_days, t("progress.dayStreak"), t("progress.dayStreakCopy"))}${progressStat(progress.reviews_today, t("progress.reviewsToday"), t("progress.reviewsTodayCopy"))}
     </div>
-    <section class="card section-card progress-section progress-workload-section"><div class="section-title-row"><div><span class="eyebrow">${t("progress.upcoming.eyebrow")}</span><h2>${t("progress.upcoming.title")}</h2><p class="muted section-copy">${escapeText(workloadSectionCopy)}</p></div><span class="workload-summary">${escapeText(nextWorkCopy)}</span></div>${workload.length ? `<div class="workload-chart" role="list" aria-label="${escapeText(workloadLabel)}">${workload.map((day, index) => workloadDayHTML(day, index, max)).join("")}</div>` : `<div class="progress-empty"><strong>${t("progress.upcoming.emptyTitle")}</strong><span>${t("progress.upcoming.emptyCopy")}</span></div>`}${beyondPlanCopy ? `<div class="workload-new-note"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#info"></use></svg><span>${escapeText(beyondPlanCopy)}</span></div>` : ""}</section>
+    <section class="card section-card progress-section progress-workload-section"><div class="section-title-row"><div><span class="eyebrow">${t("progress.upcoming.eyebrow")}</span><h2>${t("progress.upcoming.title")}</h2><p class="muted section-copy">${escapeText(workloadSectionCopy)}</p></div><span class="workload-summary">${escapeText(nextWorkCopy)}</span></div>${workload.length ? `<div class="workload-chart" role="list" aria-label="${escapeText(workloadLabel)}">${workload.map((day, index) => workloadDayHTML(day, index, max, todayPlan)).join("")}</div>` : `<div class="progress-empty"><strong>${t("progress.upcoming.emptyTitle")}</strong><span>${t("progress.upcoming.emptyCopy")}</span></div>`}${beyondPlanCopy ? `<div class="workload-new-note"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#info"></use></svg><span>${escapeText(beyondPlanCopy)}</span></div>` : ""}</section>
     <section class="card section-card progress-section progress-health-section"><div class="section-title-row"><div><span class="eyebrow">${t("progress.healthEyebrow")}</span><h2>${t("progress.healthTitle")}</h2><p class="muted section-copy">${t("progress.healthCopy")}</p></div></div><div class="health-stats" role="list">${healthStat(progress.active_words, t("progress.active"), t("progress.activeCopy"))}${healthStat(progress.mature_words, t("progress.mature"), t("progress.matureCopy"))}${healthStat(progress.difficult_words, t("progress.difficult"), t("progress.difficultCopy"))}${healthStat(progress.new_7d, t("progress.new7d"), t("progress.new7dCopy"))}</div></section>
     <details class="card section-card progress-section progress-explainer"><summary><span>${t("progress.explainerTitle")}</span><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div class="progress-explainer-body"><p class="muted">${t("progress.explainerCopy")}</p><p class="muted progress-timezone">${t("progress.timezoneDetail", { timezone: escapeText(progress.timezone || "UTC") })}</p></div></details>`;
 }
@@ -273,15 +276,39 @@ function progressStat(value, label, copy = "") {
   return `<section class="progress-stat" role="listitem"><strong>${escapeText(value)}</strong><span>${escapeText(label)}</span>${copy ? `<small>${escapeText(copy)}</small>` : ""}</section>`;
 }
 
-function workloadDayHTML(day, index, max) {
+function progressTodayPlan(progress, workload) {
+  const current = progress?.today_plan && typeof progress.today_plan === "object" ? progress.today_plan : null;
+  const introducedNew = Math.max(0, Number(current?.introduced_new ?? progress?.new_today ?? 0));
+  const completedReviews = Math.max(0, Number(current?.completed_cards ?? current?.completed_reviews ?? (Number(progress?.reviews_today || 0) - introducedNew)));
+  const remainingReviews = Math.max(0, Number(current?.remaining_cards ?? current?.remaining_reviews ?? workload?.[0]?.count ?? 0));
+  const plannedNew = Math.max(0, Number(current?.planned_new ?? workload?.[0]?.planned_new ?? 0));
+  const completed = Math.max(0, Number(current?.completed ?? completedReviews));
+  const total = Math.max(completed, Number(current?.total ?? (completed + remainingReviews + plannedNew)));
+  return { completedReviews, introducedNew, remainingReviews, plannedNew, completed, total };
+}
+
+function workloadDayHTML(day, index, max, todayPlan = {}) {
   const reviews = Math.max(0, Number(day?.count || 0));
   const plannedNew = Math.max(0, Number(day?.planned_new || 0));
-  const total = reviews + plannedNew;
-  const barHeight = total > 0 ? Math.max(10, Math.round((total / max) * 100)) : 0;
+  const remaining = reviews + plannedNew;
+  const isToday = index === 0;
+  const todayTotal = isToday ? Math.max(0, Number(todayPlan.total || 0)) : 0;
+  const todayCompleted = isToday ? Math.min(todayTotal, Math.max(0, Number(todayPlan.completed || 0))) : 0;
+  const displayTotal = isToday && todayTotal > 0 ? todayTotal : remaining;
+  const barHeight = displayTotal > 0 ? Math.max(10, Math.round((displayTotal / max) * 100)) : 0;
+  const progressPercent = todayTotal > 0 ? Math.round((todayCompleted / todayTotal) * 100) : 0;
+  const isComplete = isToday && todayTotal > 0 && todayCompleted >= todayTotal;
+  const hasProgress = isToday && todayTotal > 0;
   const weekday = shortDay(day?.date);
-  const spokenDay = index === 0 ? t("progress.upcoming.today") : weekday;
-  const ariaLabel = t("progress.upcoming.dayA11y", { day: spokenDay, reviews, new: plannedNew });
-  return `<div class="workload-day${index === 0 ? " is-today" : ""}" role="listitem" aria-label="${escapeText(ariaLabel)}"><div class="workload-bar-wrap" aria-hidden="true"><span class="workload-bar${total === 0 ? " is-empty" : ""}" style="height:${barHeight}%"></span></div><strong>${total}</strong><span class="workload-day-mix">${reviews} ${t("progress.upcoming.reviewShort")} · ${plannedNew} ${t("progress.upcoming.newShort")}</span><small>${escapeText(weekday)}</small><span class="workload-today">${index === 0 ? t("progress.upcoming.today") : ""}</span></div>`;
+  const spokenDay = isToday ? t("progress.upcoming.today") : weekday;
+  const ariaLabel = hasProgress
+    ? t("progress.upcoming.todayProgressA11y", { day: spokenDay, completed: todayCompleted, total: todayTotal, reviews, new: plannedNew })
+    : t("progress.upcoming.dayA11y", { day: spokenDay, reviews, new: plannedNew });
+  const classes = `workload-day${isToday ? " is-today" : ""}${hasProgress ? " has-progress" : ""}${isComplete ? " is-complete" : ""}`;
+  const primaryValue = isComplete ? t("progress.upcoming.done") : hasProgress ? `${todayCompleted}/${todayTotal}` : remaining;
+  const mix = isComplete ? t("progress.upcoming.doneToday") : `${reviews} ${t("progress.upcoming.reviewShort")} · ${plannedNew} ${t("progress.upcoming.newShort")}`;
+  const progressFill = hasProgress ? `<span class="workload-bar-completed" style="height:${progressPercent}%"></span>` : "";
+  return `<div class="${classes}" role="listitem" aria-label="${escapeText(ariaLabel)}"><div class="workload-bar-wrap" aria-hidden="true"><span class="workload-bar${displayTotal === 0 ? " is-empty" : ""}" style="height:${barHeight}%">${progressFill}</span></div><strong>${escapeText(primaryValue)}</strong><span class="workload-day-mix">${escapeText(mix)}</span><small>${escapeText(weekday)}</small><span class="workload-today">${isToday ? t("progress.upcoming.today") : ""}</span></div>`;
 }
 
 function healthStat(value, label, copy) {

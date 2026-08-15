@@ -70,12 +70,24 @@ func (s *ProgressService) Overview(ctx context.Context, userID uuid.UUID, now ti
 	if err != nil {
 		return model.ProgressOverview{}, err
 	}
+	todayEnd := todayStartLocal.AddDate(0, 0, 1).UTC()
+	todayState, err := s.progress.GetTodayProgressState(ctx, userID, todayStart, todayEnd)
+	if err != nil {
+		return model.ProgressOverview{}, err
+	}
 	workloadEnd := todayStartLocal.AddDate(0, 0, 7).UTC()
 	workload, err := s.progress.GetProgressWorkload(ctx, userID, todayStart, workloadEnd, timezone)
 	if err != nil {
 		return model.ProgressOverview{}, err
 	}
-	workload = planNewWorkload(fillWorkload(workload, todayStartLocal), studyCounts.NewCount, prefs.NewCardsPerDay, studyCounts.IntroducedToday)
+	workload = fillWorkload(workload, todayStartLocal)
+	if len(workload) > 0 {
+		// Today is an execution bucket: carry overdue active cards forward instead of
+		// hiding them because their original due date fell before the local day start.
+		workload[0].Count = todayState.RemainingCards
+	}
+	workload = planNewWorkload(workload, studyCounts.NewCount, prefs.NewCardsPerDay, studyCounts.IntroducedToday)
+	todayPlan := buildTodayPlan(todayState, studyCounts.IntroducedToday, workload)
 	rate := 0.0
 	if metrics.TotalReviews30 > 0 {
 		rate = float64(metrics.RememberedReviews30) / float64(metrics.TotalReviews30)
@@ -88,8 +100,39 @@ func (s *ProgressService) Overview(ctx context.Context, userID uuid.UUID, now ti
 		RememberedReviews30: metrics.RememberedReviews30, TotalReviews30: metrics.TotalReviews30,
 		RememberedRate30: rate, AverageDurationMS7: metrics.AverageDurationMS7,
 		StreakDays: consecutiveStreak(activity, localNow.Format("2006-01-02")), Timezone: timezone,
-		Workload: workload, GeneratedAt: now,
+		TodayPlan: todayPlan, Workload: workload, GeneratedAt: now,
 	}, nil
+}
+
+func buildTodayPlan(state model.ProgressTodayState, introducedToday int, workload []model.ProgressWorkloadDay) model.ProgressTodayPlan {
+	completedCards := state.CompletedCards
+	if completedCards < 0 {
+		completedCards = 0
+	}
+	remainingCards := state.RemainingCards
+	if remainingCards < 0 {
+		remainingCards = 0
+	}
+	if introducedToday < 0 {
+		introducedToday = 0
+	}
+	plannedNew := 0
+	if len(workload) > 0 {
+		plannedNew = workload[0].PlannedNew
+	}
+	if plannedNew < 0 {
+		plannedNew = 0
+	}
+	return model.ProgressTodayPlan{
+		CompletedCards:   completedCards,
+		RemainingCards:   remainingCards,
+		CompletedReviews: completedCards,
+		IntroducedNew:    introducedToday,
+		RemainingReviews: remainingCards,
+		PlannedNew:       plannedNew,
+		Completed:        completedCards,
+		Total:            completedCards + remainingCards + plannedNew,
+	}
 }
 
 func consecutiveStreak(activity []string, today string) int {

@@ -92,9 +92,9 @@ func (r *Repository) GetStudyTimezone(ctx context.Context, userID uuid.UUID) (st
 	var found row
 	if err := r.db.WithContext(ctx).Raw(`
 		SELECT timezone FROM (
-		  SELECT timezone, 0 AS priority, updated_at AS ts FROM vocab.reminder_preferences WHERE user_id=?
+		  SELECT timezone, 0 AS priority, COALESCE(last_seen_at,updated_at) AS ts FROM vocab.client_installations WHERE user_id=?
 		  UNION ALL
-		  SELECT timezone, 1 AS priority, COALESCE(last_seen_at,updated_at) AS ts FROM vocab.client_installations WHERE user_id=?
+		  SELECT timezone, 1 AS priority, updated_at AS ts FROM vocab.reminder_preferences WHERE user_id=?
 		) x
 		WHERE timezone IS NOT NULL AND length(trim(timezone))>0
 		ORDER BY priority, ts DESC LIMIT 1`, userID, userID).Scan(&found).Error; err != nil {

@@ -22,6 +22,22 @@ type ProgressWorkloadDay struct {
 	PlannedNew int
 }
 
+type ProgressTodayState struct {
+	CompletedCards int
+	RemainingCards int
+}
+
+type ProgressTodayPlan struct {
+	CompletedCards   int
+	RemainingCards   int
+	CompletedReviews int
+	IntroducedNew    int
+	RemainingReviews int
+	PlannedNew       int
+	Completed        int
+	Total            int
+}
+
 type ProgressOverview struct {
 	DueNow              int
 	ReviewsToday        int
@@ -40,6 +56,7 @@ type ProgressOverview struct {
 	AverageDurationMS7  int
 	StreakDays          int
 	Timezone            string
+	TodayPlan           ProgressTodayPlan
 	Workload            []ProgressWorkloadDay
 	GeneratedAt         time.Time
 }

@@ -15,6 +15,7 @@ let firstExposure = false;
 let hintUsed = false;
 let learningPreferences = null;
 let currentPresentation = null;
+let busyState = false;
 
 $("back-home").addEventListener("click", goHome);
 $("empty-home").addEventListener("click", goHome);
@@ -60,24 +61,34 @@ for (const button of document.querySelectorAll("[data-rating]")) {
   button.addEventListener("click", async () => {
     const rating = Number(button.dataset.rating);
     const durationMs = Math.round(performance.now() - reviewStartedAt);
-    setBusy(true); showMessage("");
+    selectRating(rating);
+    showMessage("");
+    showRatingFeedback(t("review.savingRating"), "pending", rating);
+    setBusy(true);
     try {
       const result = await send("review.answer", {
         rating, durationMs,
         responseData: { hint_used: hintUsed, first_exposure: Boolean(currentCard?.is_new) }
       });
-      if (result.failed) {
-        showMessage(t("review.answerFailed"), "error");
-      } else if (result.conflict) {
-        showMessage(t("review.reconciled"), "success");
-      } else if (result.queued) {
-        showMessage(t("review.savedOffline"), "success");
+      const feedback = result.failed
+        ? t("review.answerFailed")
+        : result.conflict
+          ? t("review.reconciled")
+          : result.queued
+            ? t("review.savedOffline")
+            : formatNextReviewFeedback(result.review, rating);
+      showRatingFeedback(feedback, result.failed ? "error" : "success", rating);
+      await holdActionReceipt();
+      if (result.sessionCompleted) {
+        await showSummary();
+        $("summary-home")?.focus({ preventScroll: true });
       } else {
-        showMessage(formatNextReviewFeedback(result.review, rating), "success");
+        await loadCard();
+        $("reveal")?.focus({ preventScroll: true });
       }
-      if (result.sessionCompleted) await showSummary();
-      else await loadCard();
     } catch (error) {
+      clearRatingSelection();
+      showRatingFeedback(error.message || String(error), "error", rating);
       showMessage(error.message || String(error), "error");
     } finally { setBusy(false); }
   });
@@ -103,17 +114,20 @@ async function loadCard() {
   hintUsed = false;
   firstExposure = Boolean(currentCard.is_new);
   currentPresentation = buildReviewPresentation(currentCard);
+  resetRatingState();
+  showMessage("");
   $("review-card").hidden = false;
   $("answer-area").hidden = !firstExposure;
   $("ratings").hidden = true;
   $("recall-actions").hidden = false;
   $("reveal").hidden = false;
   $("hint-copy").hidden = true;
-  $("hint").disabled = false;
+  setHintLocked(false);
   const localizedMode = reviewModeLabel(currentPresentation.type);
   const localizedKind = cardTypeLabel(currentPresentation.type);
   $("review-mode").textContent = firstExposure ? t("review.learnPrefix", { mode: localizedMode }) : localizedMode;
-  $("card-kind").textContent = firstExposure ? t("review.newKind", { kind: localizedKind }) : localizedKind;
+  $("card-kind").textContent = t("review.newKind", { kind: localizedKind });
+  $("card-kind").hidden = !firstExposure;
   $("reveal-label").textContent = firstExposure ? t("review.tryRecall") : t("review.revealAnswer");
   $("prompt").textContent = currentPresentation.prompt;
   $("phonetic").textContent = currentCard.phonetic || "";
@@ -127,6 +141,7 @@ async function loadCard() {
   $("example").hidden = !currentCard.example_sentence;
   $("example-translation").textContent = currentCard.example_translation || "";
   $("example-translation").hidden = !currentCard.example_translation;
+  $("answer-context").hidden = !currentCard.example_sentence && !currentCard.example_translation;
   $("status").textContent = firstExposure ? t("review.newWord") : t("review.kindReview");
   if (firstExposure) revealHint(true);
   if (learningPreferences?.auto_play_pronunciation && canSpeakNow) speakCurrentWord();
@@ -139,8 +154,9 @@ function revealOrStartRecall() {
     hintUsed = false;
     $("answer-area").hidden = true;
     $("hint-copy").hidden = true;
-    $("hint").disabled = false;
+    setHintLocked(false);
     $("review-mode").textContent = reviewModeLabel(currentPresentation.type);
+    $("card-kind").hidden = true;
     $("reveal-label").textContent = t("review.revealAnswer");
     $("speak").hidden = !currentPresentation.canPronounceBeforeReveal;
     $("phonetic").hidden = !currentPresentation.canPronounceBeforeReveal || !currentCard.phonetic;
@@ -158,7 +174,7 @@ function revealHint(firstExposureOnly = false) {
   if (!currentCard) return;
   $("hint-copy").textContent = reviewHint(currentCard, currentPresentation);
   $("hint-copy").hidden = false;
-  $("hint").disabled = true;
+  setHintLocked(true);
   if (!firstExposureOnly) hintUsed = true;
 }
 
@@ -270,5 +286,36 @@ function formatDuration(seconds) {
   return t("time.durationMinutesSeconds", { minutes: getI18n().formatNumber(Math.floor(seconds / 60)), seconds: getI18n().formatNumber(seconds % 60) });
 }
 function send(type, payload = {}) { return new Promise((resolve,reject) => chrome.runtime.sendMessage({type,...payload}, (response) => { if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message)); if (!response?.ok) return reject(new Error(response?.error || "Extension request failed")); resolve(response.data); })); }
-function setBusy(busy) { for (const button of document.querySelectorAll("button")) button.disabled = busy; }
+function setBusy(busy) {
+  busyState = Boolean(busy);
+  for (const button of document.querySelectorAll("button")) button.disabled = busyState || button.dataset.locked === "true";
+}
+function setHintLocked(locked) {
+  $("hint").dataset.locked = locked ? "true" : "false";
+  $("hint").disabled = busyState || locked;
+}
 function showMessage(message, kind = "") { $("message").textContent = message; $("message").className = `toast${kind ? ` ${kind}` : ""}`; }
+function selectRating(rating) {
+  $("rating-grid").classList.add("has-selection");
+  for (const button of document.querySelectorAll("[data-rating]")) button.classList.toggle("is-selected", Number(button.dataset.rating) === rating);
+}
+function clearRatingSelection() {
+  $("rating-grid").classList.remove("has-selection");
+  for (const button of document.querySelectorAll("[data-rating]")) button.classList.remove("is-selected");
+}
+function showRatingFeedback(message, kind = "success", rating = 0) {
+  const feedback = $("rating-feedback");
+  $("rating-feedback-copy").textContent = message || "";
+  feedback.className = `rating-feedback${kind ? ` ${kind}` : ""}${rating ? ` rating-${rating}` : ""}`;
+  feedback.hidden = !message;
+  const icon = kind === "error" ? "info" : kind === "pending" ? "review" : "check";
+  $("rating-feedback-icon").setAttribute("href", `icons.svg#${icon}`);
+}
+function resetRatingState() {
+  clearRatingSelection();
+  showRatingFeedback("");
+}
+function holdActionReceipt() {
+  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  return reduced ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, 220));
+}
