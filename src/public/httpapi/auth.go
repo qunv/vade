@@ -29,6 +29,10 @@ type signinRequest struct {
 	ClientType string `json:"client_type" binding:"omitempty,max=40"`
 }
 
+type createPasswordRequest struct {
+	Password string `json:"password" binding:"required,min=6,max=72"`
+}
+
 type authAPI struct {
 	service   *authapp.Service
 	cfg       appconfig.Config
@@ -106,6 +110,35 @@ func (a *authAPI) logoutAll(c *gin.Context) {
 		return
 	}
 	writeOK(c, gin.H{"message": "All sessions revoked"})
+}
+
+func (a *authAPI) passwordStatus(c *gin.Context) {
+	hasPassword, err := a.service.HasPassword(c, currentUser(c))
+	if err != nil {
+		writeError(c, http.StatusInternalServerError, "Could not load password status")
+		return
+	}
+	writeOK(c, gin.H{"has_password": hasPassword})
+}
+
+func (a *authAPI) createPassword(c *gin.Context) {
+	var req createPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		writeError(c, http.StatusBadRequest, "Invalid password setup request")
+		return
+	}
+	if err := a.service.CreatePassword(c, currentUser(c), req.Password); err != nil {
+		switch {
+		case errors.Is(err, authapp.ErrInvalidPassword):
+			writeError(c, http.StatusBadRequest, "Invalid password setup request")
+		case errors.Is(err, authapp.ErrPasswordAlreadySet):
+			writeError(c, http.StatusConflict, "Password is already set")
+		default:
+			writeError(c, http.StatusInternalServerError, "Could not create password")
+		}
+		return
+	}
+	writeOK(c, gin.H{"has_password": true, "message": "Password created"})
 }
 
 func (a *authAPI) sessions(c *gin.Context) {

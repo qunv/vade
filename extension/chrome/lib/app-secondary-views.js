@@ -9,12 +9,51 @@ export async function renderProgressView({ view, send }) {
 }
 
 export async function renderSettingsView({ view, send, showToast }) {
-  const [learning, reminder, local] = await Promise.all([
+  const [learning, reminder, local, account] = await Promise.all([
     send("learning.preferences.get"),
     send("reminder.preferences.get"),
-    send("settings.get")
+    send("settings.get"),
+    send("auth.password.status").catch(() => ({ hasPassword: null }))
   ]);
-  view.innerHTML = settingsViewHTML(learning, reminder, local);
+  view.innerHTML = settingsViewHTML(learning, reminder, local, account);
+  const passwordForm = document.getElementById("password-setup-form");
+  if (passwordForm) {
+    passwordForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = new FormData(passwordForm);
+      const password = String(data.get("new_password") || "");
+      const confirmation = String(data.get("confirm_password") || "");
+      const state = document.getElementById("password-setup-state");
+      const submit = passwordForm.querySelector('button[type="submit"]');
+      if (password !== confirmation) {
+        state.textContent = t("settings.passwordMismatch");
+        state.className = "password-setup-state error";
+        passwordForm.elements.confirm_password.focus();
+        return;
+      }
+      submit.disabled = true;
+      submit.textContent = t("settings.creatingPassword");
+      state.textContent = t("settings.creatingPassword");
+      state.className = "password-setup-state saving";
+      try {
+        await send("auth.password.create", { password });
+        const badge = document.getElementById("password-signin-status");
+        if (badge) {
+          badge.textContent = t("settings.passwordEnabled");
+          badge.className = "account-security-status enabled";
+        }
+        const copy = document.getElementById("account-security-copy");
+        if (copy) copy.textContent = t("settings.passwordSecurityCopy");
+        passwordForm.replaceWith(passwordEnabledHTML());
+        showToast(t("settings.passwordCreated"), "success");
+      } catch (error) {
+        state.textContent = error.message || String(error);
+        state.className = "password-setup-state error";
+        submit.disabled = false;
+        submit.textContent = t("settings.createPassword");
+      }
+    });
+  }
   const form = document.getElementById("full-settings");
   const saveButton = form.querySelector('button[type="submit"]');
   const saveState = document.getElementById("settings-save-state");
@@ -119,10 +158,11 @@ export function progressViewHTML(progress = {}) {
     <details class="card section-card progress-section progress-explainer"><summary><span>${t("progress.explainerTitle")}</span><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div class="progress-explainer-body"><p class="muted">${t("progress.explainerCopy")}</p><p class="muted progress-timezone">${t("progress.timezoneDetail", { timezone: escapeText(progress.timezone || "UTC") })}</p></div></details>`;
 }
 
-export function settingsViewHTML(learning = {}, reminder = {}, local = {}) {
+export function settingsViewHTML(learning = {}, reminder = {}, local = {}, account = {}) {
   const retention = Number(learning.desired_retention || 0.9).toFixed(2);
   return `
     <header class="page-head"><div><span class="eyebrow">${t("settings.eyebrow")}</span><h1>${t("settings.title")}</h1><p class="muted">${t("settings.description")}</p></div></header>
+    ${accountSecurityHTML(account)}
     <form id="full-settings" class="settings-grid">
       <section class="card section-card settings-section appearance-section"><span class="eyebrow">${t("settings.appearance")}</span><h2>${t("settings.themeLanguage")}</h2><p class="muted">${t("settings.themeCopy")}</p><fieldset class="theme-choice-group"><legend class="sr-only">${t("settings.chooseTheme")}</legend>${themeChoice("system",t("settings.themeSystem"),t("settings.themeSystemCopy"),local.themeMode)}${themeChoice("light",t("settings.themeLight"),t("settings.themeLightCopy"),local.themeMode)}${themeChoice("dark",t("settings.themeDark"),t("settings.themeDarkCopy"),local.themeMode)}</fieldset><div class="settings-fields"><label>${t("settings.appLanguage")}<select name="ui_locale" class="select-control"><option value="system" ${String(local.uiLocale || "system") === "system" ? "selected" : ""}>${t("settings.languageSystem")}</option><option value="en" ${local.uiLocale === "en" ? "selected" : ""}>${t("settings.languageEnglish")}</option><option value="vi" ${local.uiLocale === "vi" ? "selected" : ""}>${t("settings.languageVietnamese")}</option></select><small>${t("settings.appLanguageCopy")}</small></label></div></section>
       <section class="card section-card settings-section"><span class="eyebrow">${t("settings.study")}</span><h2>${t("settings.dailyStudy")}</h2><p class="muted">${t("settings.dailyStudyCopy")}</p><div class="settings-fields"><label>${t("settings.newWordsPerDay")}<input name="new_cards_per_day" type="number" min="0" max="100" value="${Number(learning.new_cards_per_day || 0)}"></label><label>${t("settings.reviewGoal")}<input name="review_goal_per_day" type="number" min="1" max="500" value="${Number(learning.review_goal_per_day || 30)}"></label><label>${t("settings.learningLanguage")}<select name="preferred_source_language" class="select-control"><option value="en">English</option></select></label><label>${t("settings.meaningLanguage")}<select name="preferred_target_language" class="select-control"><option value="vi">Vietnamese</option></select></label><label>${t("settings.pronunciation")}<select name="preferred_pronunciation_locale" class="select-control"><option value="en-US">English · US</option><option value="en-GB">English · UK</option></select></label></div><label class="toggle-row"><input name="auto_play_pronunciation" type="checkbox" ${learning.auto_play_pronunciation ? "checked" : ""}><span><strong>${t("settings.autoPronunciation")}</strong><small>${t("settings.autoPronunciationCopy")}</small></span></label></section>
@@ -132,6 +172,23 @@ export function settingsViewHTML(learning = {}, reminder = {}, local = {}) {
       <details class="card section-card settings-section settings-disclosure"><summary><span><span class="eyebrow">${t("settings.advanced")}</span><strong>${t("settings.fsrs")}</strong></span><span class="muted">${t("settings.desiredRetention", { value: retention })}</span></summary><div class="advanced-settings-body"><label>${t("settings.desiredRetentionLabel")}<input name="desired_retention" type="number" min="0.60" max="0.99" step="0.01" value="${retention}"><small>${t("settings.desiredRetentionCopy")}</small></label></div></details>
       <div class="settings-save"><span id="settings-save-state" class="settings-save-state saved" role="status" aria-live="polite">${t("settings.allSaved")}</span><button class="primary" type="submit" disabled>${t("settings.saveChanges")}</button></div>
     </form>`;
+}
+
+function accountSecurityHTML(account = {}) {
+  const hasPassword = account.hasPassword === true;
+  const canSetPassword = account.hasPassword === false;
+  const statusClass = hasPassword ? "enabled" : canSetPassword ? "sso-only" : "unavailable";
+  const statusText = hasPassword ? t("settings.passwordEnabled") : canSetPassword ? t("settings.ssoOnly") : t("settings.passwordStatusUnavailable");
+  const body = hasPassword
+    ? passwordEnabledHTML()
+    : canSetPassword
+      ? `<form id="password-setup-form" class="password-setup-form"><div class="settings-fields password-fields"><label>${t("settings.newPassword")}<input name="new_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label><label>${t("settings.confirmPassword")}<input name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label></div><p class="muted password-help">${t("settings.passwordRequirement")}</p><div class="password-setup-actions"><span id="password-setup-state" class="password-setup-state" role="status" aria-live="polite"></span><button class="primary" type="submit">${t("settings.createPassword")}</button></div></form>`
+      : `<div class="account-security-note"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#info"></use></svg><span>${t("settings.passwordStatusUnavailableCopy")}</span></div>`;
+  return `<section class="card section-card account-security-section"><div class="account-security-head"><div><span class="eyebrow">${t("settings.account")}</span><h2>${t("settings.signInSecurity")}</h2><p id="account-security-copy" class="muted">${canSetPassword ? t("settings.ssoPasswordCopy") : t("settings.passwordSecurityCopy")}</p></div><span id="password-signin-status" class="account-security-status ${statusClass}">${statusText}</span></div>${body}</section>`;
+}
+
+function passwordEnabledHTML() {
+  return `<div class="account-security-note success"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#check"></use></svg><span>${t("settings.passwordEnabledCopy")}</span></div>`;
 }
 
 async function ensureSmartCapturePermission(enabled) {

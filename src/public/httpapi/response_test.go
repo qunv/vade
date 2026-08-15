@@ -17,6 +17,8 @@ func TestWriteErrorAddsStableCodeWithoutChangingMessage(t *testing.T) {
 		code    string
 	}{
 		{http.StatusUnauthorized, "Invalid email or password", "AUTH_INVALID_CREDENTIALS"},
+		{http.StatusBadRequest, "Invalid password setup request", "AUTH_INVALID_PASSWORD_SETUP"},
+		{http.StatusConflict, "Password is already set", "AUTH_PASSWORD_ALREADY_SET"},
 		{http.StatusConflict, errLibraryConflict, errLibraryConflict},
 		{http.StatusInternalServerError, "Internal error", "INTERNAL_ERROR"},
 		{http.StatusTeapot, "unmapped transport detail", "HTTP_418"},

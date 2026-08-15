@@ -169,6 +169,12 @@ try {
 
   await appPage.evaluate(() => { location.hash = "#/settings"; });
   await appPage.waitForSelector("#full-settings");
+  const passwordSecurity = await appPage.evaluate(() => ({
+    status: document.querySelector("#password-signin-status")?.textContent || "",
+    setupVisible: Boolean(document.querySelector("#password-setup-form")),
+    sectionVisible: Boolean(document.querySelector(".account-security-section"))
+  }));
+  assert(passwordSecurity.sectionVisible && passwordSecurity.status === "Password enabled" && !passwordSecurity.setupVisible, `password account security state is wrong: ${JSON.stringify(passwordSecurity)}`);
   await appPage.$eval('[name="typing_practice_enabled"]', (el) => { el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); });
   await appPage.$eval('[name="new_cards_per_day"]', (el) => { el.value = "11"; el.dispatchEvent(new Event("input", { bubbles: true })); });
   await appPage.$eval('[name="save_context"]', (el) => { el.checked = false; el.dispatchEvent(new Event("change", { bubbles: true })); });

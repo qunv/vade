@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -20,6 +21,48 @@ import (
 type legacyTokenClaims struct {
 	Type string `json:"typ"`
 	jwt.RegisteredClaims
+}
+
+func TestPasswordlessSSOAccountCanCreatePasswordAndThenSignInLocally(t *testing.T) {
+	dsn := os.Getenv("VADE_AUTH_TEST_DSN")
+	if dsn == "" {
+		t.Skip("VADE_AUTH_TEST_DSN is not set")
+	}
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	userID := uuid.New()
+	email := fmt.Sprintf("sso-password-%s@example.com", userID.String())
+	if err := db.Exec(`INSERT INTO auth.users(id,email,display_name,password_hash,active) VALUES (?,?,?,NULL,true)`, userID, email, "SSO Password Test").Error; err != nil {
+		t.Fatal(err)
+	}
+	var emailRecord struct{ ID uuid.UUID }
+	if err := db.Raw(`INSERT INTO auth.email(user_id,address,"primary",status,verified_at) VALUES (?,?,true,'VERIFIED',now()) RETURNING id`, userID, email).Scan(&emailRecord).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO auth.google_connect(email_id,google_user_id) VALUES (?,?)`, emailRecord.ID, "google-"+userID.String()).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Exec(`DELETE FROM auth.users WHERE id=?`, userID).Error }()
+
+	auth := newAuthAPIForTest(db, validConfigForTest())
+	before := performPasswordStatusRequest(t, auth, userID)
+	if before.Code != http.StatusOK || !bytes.Contains(before.Body.Bytes(), []byte(`"has_password":false`)) {
+		t.Fatalf("before status=%d body=%s", before.Code, before.Body.String())
+	}
+	created := performPasswordSetupRequest(t, auth, userID, "sso-local-pass")
+	if created.Code != http.StatusOK {
+		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
+	}
+	second := performPasswordSetupRequest(t, auth, userID, "replacement-pass")
+	if second.Code != http.StatusConflict {
+		t.Fatalf("second setup status=%d body=%s", second.Code, second.Body.String())
+	}
+	if _, err := auth.service.SignIn(t.Context(), email, "sso-local-pass", "test-client", "CHROME_EXTENSION", "integration-test"); err != nil {
+		t.Fatalf("local sign-in after password setup: %v", err)
+	}
 }
 
 func TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession(t *testing.T) {
@@ -94,6 +137,31 @@ func TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession(t *testing.T) {
 	if refreshAfterLogout.Code != http.StatusUnauthorized {
 		t.Fatalf("logged out legacy token upgraded code=%d body=%s", refreshAfterLogout.Code, refreshAfterLogout.Body.String())
 	}
+}
+
+func performPasswordStatusRequest(t *testing.T, auth *authAPI, userID uuid.UUID) *httptest.ResponseRecorder {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/v1/auth/password", nil)
+	ctx.Set("user_id", userID)
+	auth.passwordStatus(ctx)
+	return recorder
+}
+
+func performPasswordSetupRequest(t *testing.T, auth *authAPI, userID uuid.UUID, password string) *httptest.ResponseRecorder {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	body, err := json.Marshal(gin.H{"password": password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/auth/password", bytes.NewReader(body))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	ctx.Set("user_id", userID)
+	auth.createPassword(ctx)
+	return recorder
 }
 
 func performRefreshRequest(t *testing.T, auth *authAPI, token string) *httptest.ResponseRecorder {

@@ -56,6 +56,50 @@ func (r *Repository) FindLocalUserByEmail(ctx context.Context, email string) (mo
 	return user, result.RowsAffected > 0, result.Error
 }
 
+func (r *Repository) HasPassword(ctx context.Context, userID uuid.UUID) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT count(*)
+		FROM auth.password p
+		JOIN auth.users u ON u.id=p.user_id
+		WHERE p.user_id=? AND p.active=true AND u.active=true`, userID).Scan(&count).Error
+	return count > 0, err
+}
+
+func (r *Repository) CreatePasswordIfMissing(ctx context.Context, userID uuid.UUID, passwordHash string) (bool, error) {
+	created := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var user struct {
+			ID     uuid.UUID
+			Active bool
+		}
+		result := tx.Raw(`SELECT id,active FROM auth.users WHERE id=? FOR UPDATE`, userID).Scan(&user)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 || !user.Active {
+			return nil
+		}
+		var existing struct{ ID uuid.UUID }
+		result = tx.Raw(`SELECT id FROM auth.password WHERE user_id=? AND active=true LIMIT 1`, userID).Scan(&existing)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected > 0 {
+			return nil
+		}
+		if err := tx.Exec(`INSERT INTO auth.password(user_id,active,bcrypt_hash) VALUES (?,true,?)`, userID, passwordHash).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(`UPDATE auth.users SET password_hash=?,updated_at=? WHERE id=?`, passwordHash, time.Now().UTC(), userID).Error; err != nil {
+			return err
+		}
+		created = true
+		return nil
+	})
+	return created, err
+}
+
 func (r *Repository) CreateSession(ctx context.Context, session model.Session) error {
 	return r.db.WithContext(ctx).Exec(`
 		INSERT INTO auth.sessions

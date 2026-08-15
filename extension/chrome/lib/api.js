@@ -8,6 +8,10 @@ const API_ERROR_KEYS = Object.freeze({
   AUTH_EMAIL_EXISTS: "errors.authEmailExists",
   AUTH_INVALID_SIGNIN: "errors.authInvalidSignin",
   AUTH_INVALID_CREDENTIALS: "errors.authInvalidCredentials",
+  AUTH_INVALID_PASSWORD_SETUP: "errors.authInvalidPasswordSetup",
+  AUTH_PASSWORD_ALREADY_SET: "errors.authPasswordAlreadySet",
+  AUTH_PASSWORD_SETUP_FAILED: "errors.authPasswordSetupFailed",
+  AUTH_PASSWORD_STATUS_FAILED: "errors.authPasswordStatusFailed",
   AUTH_INVALID_REFRESH: "errors.authUnauthorized",
   AUTH_UNAUTHORIZED: "errors.authUnauthorized",
   RATE_LIMIT_EXCEEDED: "errors.rateLimited",
@@ -152,6 +156,19 @@ export async function signOut({ fetchImpl = fetch } = {}) {
 export async function authStatus() {
   const state = await chrome.storage.session.get([STORAGE.AUTH_ACCESS, STORAGE.USER]);
   return { authenticated: Boolean(state[STORAGE.AUTH_ACCESS]), user: state[STORAGE.USER] || null };
+}
+
+export async function getPasswordStatus() {
+  const result = await apiFetch("/v1/auth/password");
+  return { hasPassword: result?.has_password === true };
+}
+
+export async function createPassword(password) {
+  const result = await apiFetch("/v1/auth/password", {
+    method: "POST",
+    body: JSON.stringify({ password: String(password || "") })
+  });
+  return { hasPassword: result?.has_password === true };
 }
 
 export async function apiFetch(path, options = {}, { fetchImpl = fetch, retryAuth = true } = {}) {

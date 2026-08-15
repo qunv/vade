@@ -18,6 +18,9 @@ test("API error_code maps to localized copy while preserving server detail separ
   assert.equal(unknown.message, "Đã xảy ra lỗi. Hãy thử lại.");
   assert.equal(unknown.serverMessage, "upstream diagnostic text");
   assert.doesNotMatch(unknown.message, /upstream diagnostic/i);
+
+  const passwordConflict = localizeAPIError({ error_code: "AUTH_PASSWORD_ALREADY_SET", message: "Password is already set" }, 409);
+  assert.equal(passwordConflict.message, "Tài khoản này đã có mật khẩu đăng nhập.");
   await initializeI18n({ preference: "en", browserLocales: [], root: null });
 });
 

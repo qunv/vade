@@ -48,6 +48,19 @@ test("Vietnamese locale renders Progress and Settings without changing learning-
   await initializeI18n({ preference: "en", browserLocales: [], root: null });
 });
 
+test("settings shows password creation only for passwordless accounts", () => {
+  const passwordless = settingsViewHTML({}, {}, {}, { hasPassword: false });
+  assert.match(passwordless, /Sign-in & security/);
+  assert.match(passwordless, /id="password-setup-form"/);
+  assert.match(passwordless, /name="new_password"[^>]*autocomplete="new-password"/);
+  assert.match(passwordless, /name="confirm_password"[^>]*autocomplete="new-password"/);
+  assert.match(passwordless, /SSO only/);
+
+  const configured = settingsViewHTML({}, {}, {}, { hasPassword: true });
+  assert.match(configured, /Password enabled/);
+  assert.doesNotMatch(configured, /id="password-setup-form"/);
+});
+
 test("settings view preserves safe privacy defaults and adaptive opt-out state", () => {
   const html = settingsViewHTML(
     { new_cards_per_day: 8, review_goal_per_day: 25, adaptive_cards_enabled: false },

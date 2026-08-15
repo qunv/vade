@@ -23,6 +23,8 @@ var (
 	ErrInvalidSSOAttempt   = errors.New("invalid sso attempt")
 	ErrVerifiedEmailNeeded = errors.New("verified provider email is required")
 	ErrSSOLinkConflict     = errors.New("provider identity is linked elsewhere")
+	ErrInvalidPassword     = errors.New("invalid password")
+	ErrPasswordAlreadySet  = errors.New("password already set")
 )
 
 type Config struct {
@@ -61,6 +63,41 @@ func (s *Service) SignIn(ctx context.Context, email, password, clientKey, client
 		return model.SessionResult{}, ErrInvalidCredentials
 	}
 	return s.CreateSession(ctx, user, clientKey, clientType, userAgent)
+}
+
+func (s *Service) HasPassword(ctx context.Context, userID uuid.UUID) (bool, error) {
+	if userID == uuid.Nil {
+		return false, ErrInvalidAccessToken
+	}
+	return s.repository.HasPassword(ctx, userID)
+}
+
+func (s *Service) CreatePassword(ctx context.Context, userID uuid.UUID, password string) error {
+	if userID == uuid.Nil {
+		return ErrInvalidAccessToken
+	}
+	if len([]byte(password)) < 6 || len([]byte(password)) > 72 {
+		return ErrInvalidPassword
+	}
+	hasPassword, err := s.repository.HasPassword(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if hasPassword {
+		return ErrPasswordAlreadySet
+	}
+	hash, err := s.passwords.Hash(password)
+	if err != nil {
+		return err
+	}
+	created, err := s.repository.CreatePasswordIfMissing(ctx, userID, hash)
+	if err != nil {
+		return err
+	}
+	if !created {
+		return ErrPasswordAlreadySet
+	}
+	return nil
 }
 
 func (s *Service) CreateSession(ctx context.Context, user model.User, clientKeyValue, clientTypeValue, userAgentValue string) (model.SessionResult, error) {

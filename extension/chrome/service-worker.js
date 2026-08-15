@@ -2,11 +2,13 @@ import { MENU_CAPTURE_SELECTION, STORAGE } from "./lib/constants.js";
 import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizeSelectedText } from "./lib/capture.js";
 import {
   authStatus,
+  createPassword,
   getDueReviews,
   getHome,
   getLearningPreferences,
   getNextDue,
   getProgressOverview,
+  getPasswordStatus,
   getReminderPreferences,
   getReviewPreviews,
   getSSOProviders,
@@ -121,6 +123,10 @@ async function handleMessage(message) {
       return {};
     case "auth.status":
       return authStatus();
+    case "auth.password.status":
+      return getPasswordStatus();
+    case "auth.password.create":
+      return createPassword(message.password);
     case "settings.get":
       return loadSettings();
     case "settings.save": {

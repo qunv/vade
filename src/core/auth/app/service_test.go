@@ -1,6 +1,41 @@
 package app
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+	authrepo "vade.dev/core/auth/repo"
+)
+
+type passwordSetupRepo struct {
+	authrepo.Repository
+	hasPassword bool
+	allowCreate bool
+	createdHash string
+}
+
+func (r *passwordSetupRepo) HasPassword(context.Context, uuid.UUID) (bool, error) {
+	return r.hasPassword, nil
+}
+
+func (r *passwordSetupRepo) CreatePasswordIfMissing(_ context.Context, _ uuid.UUID, hash string) (bool, error) {
+	r.createdHash = hash
+	if !r.allowCreate || r.hasPassword {
+		return false, nil
+	}
+	r.hasPassword = true
+	return true, nil
+}
+
+type passwordSetupHasher struct{ calls int }
+
+func (h *passwordSetupHasher) Hash(password string) (string, error) {
+	h.calls++
+	return "hashed:" + password, nil
+}
+func (*passwordSetupHasher) Verify(string, string) bool { return false }
 
 func TestRefreshTokenHashAndLegacySessionIDAreStable(t *testing.T) {
 	raw := "refresh-token-secret"
@@ -12,6 +47,46 @@ func TestRefreshTokenHashAndLegacySessionIDAreStable(t *testing.T) {
 	id := legacyRefreshSessionID(raw)
 	if id != legacyRefreshSessionID(raw) || id == legacyRefreshSessionID(raw+"-other") {
 		t.Fatalf("legacy session id is not deterministic: %s", id)
+	}
+}
+
+func TestCreatePasswordForPasswordlessAuthenticatedAccount(t *testing.T) {
+	repo := &passwordSetupRepo{allowCreate: true}
+	hasher := &passwordSetupHasher{}
+	service := NewService(repo, hasher, nil, Config{})
+	userID := uuid.New()
+	if err := service.CreatePassword(context.Background(), userID, "secure-pass"); err != nil {
+		t.Fatal(err)
+	}
+	if !repo.hasPassword || repo.createdHash != "hashed:secure-pass" || hasher.calls != 1 {
+		t.Fatalf("repo=%+v hasher.calls=%d", repo, hasher.calls)
+	}
+	if has, err := service.HasPassword(context.Background(), userID); err != nil || !has {
+		t.Fatalf("has=%v err=%v", has, err)
+	}
+}
+
+func TestCreatePasswordDoesNotOverwriteExistingPassword(t *testing.T) {
+	repo := &passwordSetupRepo{hasPassword: true, allowCreate: true}
+	hasher := &passwordSetupHasher{}
+	service := NewService(repo, hasher, nil, Config{})
+	if err := service.CreatePassword(context.Background(), uuid.New(), "secure-pass"); !errors.Is(err, ErrPasswordAlreadySet) {
+		t.Fatalf("err=%v", err)
+	}
+	if hasher.calls != 0 || repo.createdHash != "" {
+		t.Fatalf("existing password unexpectedly touched: calls=%d hash=%q", hasher.calls, repo.createdHash)
+	}
+}
+
+func TestCreatePasswordRejectsBcryptOversizePassword(t *testing.T) {
+	repo := &passwordSetupRepo{allowCreate: true}
+	hasher := &passwordSetupHasher{}
+	service := NewService(repo, hasher, nil, Config{})
+	if err := service.CreatePassword(context.Background(), uuid.New(), string(make([]byte, 73))); !errors.Is(err, ErrInvalidPassword) {
+		t.Fatalf("err=%v", err)
+	}
+	if hasher.calls != 0 {
+		t.Fatalf("invalid password was hashed %d times", hasher.calls)
 	}
 }
 
