@@ -141,7 +141,12 @@ test("settings view preserves safe privacy defaults and adaptive opt-out state",
   assert.match(html, /name="theme_mode"[^>]*value="dark"[^>]*checked/);
   assert.match(html, /name="ui_locale"[\s\S]*value="vi" selected/);
   assert.match(html, /Appearance/);
+  assert.match(html, /settings-layout/);
+  assert.match(html, /settings-preference-grid/);
+  assert.match(html, /Notifications & capture/);
   assert.match(html, /settings-disclosure/);
   assert.match(html, /Capture privacy/);
+  assert.match(html, /id="settings-save-bar" class="settings-save" hidden/);
+  assert.match(html, /id="settings-discard" class="secondary" type="button">Discard/);
   assert.match(html, /type="submit" disabled>Save changes/);
 });

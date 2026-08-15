@@ -169,18 +169,44 @@ try {
 
   await appPage.evaluate(() => { location.hash = "#/settings"; });
   await appPage.waitForSelector("#full-settings");
+  await appPage.setViewport({ width: 1024, height: 768 });
+  const settingsDesktop = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    subnavVisible: getComputedStyle(document.querySelector(".settings-subnav")).display !== "none",
+    saveHidden: document.querySelector("#settings-save-bar")?.hidden === true,
+    majorSections: document.querySelectorAll(".settings-major-section").length,
+    themeTargets: [...document.querySelectorAll(".theme-choice")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    helperSizes: [...document.querySelectorAll(".settings-content .toggle-row small, .settings-content .settings-preference-group > p")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize))
+  }));
+  assert(!settingsDesktop.overflow && settingsDesktop.subnavVisible && settingsDesktop.saveHidden && settingsDesktop.majorSections === 4 && settingsDesktop.themeTargets.every((height) => height >= 44) && settingsDesktop.helperSizes.every((size) => size >= 12), `settings desktop hierarchy failed: ${JSON.stringify(settingsDesktop)}`);
+  await appPage.setViewport({ width: 375, height: 812 });
+  const settingsMobile = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    subnavHidden: getComputedStyle(document.querySelector(".settings-subnav")).display === "none",
+    saveHidden: document.querySelector("#settings-save-bar")?.hidden === true,
+    controlHeights: [...document.querySelectorAll('#full-settings input:not([type="checkbox"]):not([type="hidden"]):not([type="radio"]), #full-settings select, #settings-account button, .theme-choice')].filter((el) => el.getClientRects().length > 0).map((el) => Math.round(el.getBoundingClientRect().height))
+  }));
+  assert(!settingsMobile.overflow && settingsMobile.subnavHidden && settingsMobile.saveHidden && settingsMobile.controlHeights.every((height) => height >= 44), `settings mobile accessibility failed: ${JSON.stringify(settingsMobile)}`);
+  await appPage.setViewport({ width: 800, height: 600 });
   const passwordSecurity = await appPage.evaluate(() => ({
     status: document.querySelector("#password-signin-status")?.textContent || "",
     setupVisible: Boolean(document.querySelector("#password-setup-form")),
-    sectionVisible: Boolean(document.querySelector(".account-security-section"))
+    sectionVisible: Boolean(document.querySelector(".account-security-section")),
+    redundantSuccessBanner: Boolean(document.querySelector(".account-security-note.success"))
   }));
-  assert(passwordSecurity.sectionVisible && passwordSecurity.status === "Password enabled" && !passwordSecurity.setupVisible, `password account security state is wrong: ${JSON.stringify(passwordSecurity)}`);
+  assert(passwordSecurity.sectionVisible && passwordSecurity.status === "Password enabled" && !passwordSecurity.setupVisible && !passwordSecurity.redundantSuccessBanner, `password account security state is wrong: ${JSON.stringify(passwordSecurity)}`);
+  await appPage.$eval('[name="new_cards_per_day"]', (el) => { el.value = "11"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  let settingsDirty = await appPage.evaluate(() => ({ disabled: document.querySelector('#full-settings button[type="submit"]')?.disabled, state: document.querySelector('#settings-save-state')?.textContent || "", visible: document.querySelector("#settings-save-bar")?.hidden === false }));
+  assert(settingsDirty.disabled === false && settingsDirty.visible && settingsDirty.state === "Unsaved changes", `settings dirty state missing: ${JSON.stringify(settingsDirty)}`);
+  await appPage.click("#settings-discard");
+  const settingsDiscarded = await appPage.evaluate(() => ({ value: document.querySelector('[name="new_cards_per_day"]')?.value || "", hidden: document.querySelector("#settings-save-bar")?.hidden === true }));
+  assert(settingsDiscarded.value !== "11" && settingsDiscarded.hidden, `settings discard did not restore baseline: ${JSON.stringify(settingsDiscarded)}`);
   await appPage.$eval('[name="typing_practice_enabled"]', (el) => { el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); });
   await appPage.$eval('[name="new_cards_per_day"]', (el) => { el.value = "11"; el.dispatchEvent(new Event("input", { bubbles: true })); });
   await appPage.$eval('[name="save_context"]', (el) => { el.checked = false; el.dispatchEvent(new Event("change", { bubbles: true })); });
   await appPage.click('[name="theme_mode"][value="dark"]');
-  const settingsDirty = await appPage.evaluate(() => ({ disabled: document.querySelector('#full-settings button[type="submit"]')?.disabled, state: document.querySelector('#settings-save-state')?.textContent || "" }));
-  assert(settingsDirty.disabled === false && settingsDirty.state === "Unsaved changes", `settings dirty state missing: ${JSON.stringify(settingsDirty)}`);
+  settingsDirty = await appPage.evaluate(() => ({ disabled: document.querySelector('#full-settings button[type="submit"]')?.disabled, state: document.querySelector('#settings-save-state')?.textContent || "", visible: document.querySelector("#settings-save-bar")?.hidden === false }));
+  assert(settingsDirty.disabled === false && settingsDirty.visible && settingsDirty.state === "Unsaved changes", `settings dirty state missing before save: ${JSON.stringify(settingsDirty)}`);
   await appPage.click('#full-settings button[type="submit"]');
   await appPage.waitForFunction(() => (document.querySelector("#toast")?.textContent || "").includes("Settings saved"));
   await appPage.waitForFunction(() => document.documentElement.dataset.themePreference === "dark" && document.documentElement.dataset.theme === "dark");

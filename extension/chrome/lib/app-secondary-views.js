@@ -17,20 +17,35 @@ export async function renderSettingsView({ view, send, showToast }) {
   ]);
   view.innerHTML = settingsViewHTML(learning, reminder, local, account);
   bindPasswordSecurity({ send, showToast });
+  bindSettingsNavigation();
+
   const form = document.getElementById("full-settings");
+  if (!form) return;
   const saveButton = form.querySelector('button[type="submit"]');
+  const saveBar = document.getElementById("settings-save-bar");
   const saveState = document.getElementById("settings-save-state");
+  const discardButton = document.getElementById("settings-discard");
   form.elements.preferred_pronunciation_locale.value = learning.preferred_pronunciation_locale || "en-US";
-  const markDirty = () => {
-    saveButton.disabled = false;
-    saveState.textContent = t("settings.unsaved");
-    saveState.className = "settings-save-state dirty";
+  let baseline = settingsFormSignature(form);
+
+  const syncDirtyState = () => {
+    const dirty = settingsFormSignature(form) !== baseline;
+    saveButton.disabled = !dirty;
+    saveBar.hidden = !dirty;
+    saveState.textContent = dirty ? t("settings.unsaved") : t("settings.allSaved");
+    saveState.className = `settings-save-state ${dirty ? "dirty" : "saved"}`;
   };
-  form.addEventListener("input", markDirty);
-  form.addEventListener("change", markDirty);
+
+  form.addEventListener("input", syncDirtyState);
+  form.addEventListener("change", syncDirtyState);
+  discardButton?.addEventListener("click", () => {
+    form.reset();
+    syncDirtyState();
+  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
+    saveBar.hidden = false;
     saveButton.disabled = true;
     saveButton.textContent = t("common.saving");
     saveState.textContent = t("settings.savingChanges");
@@ -60,12 +75,15 @@ export async function renderSettingsView({ view, send, showToast }) {
         }})
       ]);
       saved = true;
+      baseline = settingsFormSignature(form);
       saveState.textContent = t("settings.allSaved");
       saveState.className = "settings-save-state saved";
+      saveBar.hidden = true;
       showToast(t("settings.saved"), "success");
     } catch (error) {
       saveState.textContent = t("settings.couldNotSave");
       saveState.className = "settings-save-state error";
+      saveBar.hidden = false;
       showToast(error.message || String(error), "error");
     } finally {
       saveButton.textContent = t("settings.saveChanges");
@@ -148,18 +166,51 @@ export function progressViewHTML(progress = {}) {
 
 export function settingsViewHTML(learning = {}, reminder = {}, local = {}, account = {}) {
   const retention = Number(learning.desired_retention || 0.9).toFixed(2);
+  const pronunciation = learning.preferred_pronunciation_locale || "en-US";
+  const timezone = reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   return `
-    <header class="page-head"><div><span class="eyebrow">${t("settings.eyebrow")}</span><h1>${t("settings.title")}</h1><p class="muted">${t("settings.description")}</p></div></header>
-    ${accountSecurityHTML(account)}
-    <form id="full-settings" class="settings-grid">
-      <section class="card section-card settings-section appearance-section"><span class="eyebrow">${t("settings.appearance")}</span><h2>${t("settings.themeLanguage")}</h2><p class="muted">${t("settings.themeCopy")}</p><fieldset class="theme-choice-group"><legend class="sr-only">${t("settings.chooseTheme")}</legend>${themeChoice("system",t("settings.themeSystem"),t("settings.themeSystemCopy"),local.themeMode)}${themeChoice("light",t("settings.themeLight"),t("settings.themeLightCopy"),local.themeMode)}${themeChoice("dark",t("settings.themeDark"),t("settings.themeDarkCopy"),local.themeMode)}</fieldset><div class="settings-fields"><label>${t("settings.appLanguage")}<select name="ui_locale" class="select-control"><option value="system" ${String(local.uiLocale || "system") === "system" ? "selected" : ""}>${t("settings.languageSystem")}</option><option value="en" ${local.uiLocale === "en" ? "selected" : ""}>${t("settings.languageEnglish")}</option><option value="vi" ${local.uiLocale === "vi" ? "selected" : ""}>${t("settings.languageVietnamese")}</option></select><small>${t("settings.appLanguageCopy")}</small></label></div></section>
-      <section class="card section-card settings-section"><span class="eyebrow">${t("settings.study")}</span><h2>${t("settings.dailyStudy")}</h2><p class="muted">${t("settings.dailyStudyCopy")}</p><div class="settings-fields"><label>${t("settings.newWordsPerDay")}<input name="new_cards_per_day" type="number" min="0" max="100" value="${Number(learning.new_cards_per_day || 0)}"></label><label>${t("settings.reviewGoal")}<input name="review_goal_per_day" type="number" min="1" max="500" value="${Number(learning.review_goal_per_day || 30)}"></label><label>${t("settings.learningLanguage")}<select name="preferred_source_language" class="select-control"><option value="en">English</option></select></label><label>${t("settings.meaningLanguage")}<select name="preferred_target_language" class="select-control"><option value="vi">Vietnamese</option></select></label><label>${t("settings.pronunciation")}<select name="preferred_pronunciation_locale" class="select-control"><option value="en-US">English · US</option><option value="en-GB">English · UK</option></select></label></div><label class="toggle-row"><input name="auto_play_pronunciation" type="checkbox" ${learning.auto_play_pronunciation ? "checked" : ""}><span><strong>${t("settings.autoPronunciation")}</strong><small>${t("settings.autoPronunciationCopy")}</small></span></label></section>
-      <details class="card section-card settings-section settings-disclosure"><summary><span><span class="eyebrow">${t("settings.optionalLearning")}</span><strong>${t("settings.practiceAdaptive")}</strong></span><span class="muted">${t("settings.chooseExercises")}</span></summary><div class="advanced-settings-body"><p class="muted">${t("settings.practiceAdaptiveCopy")}</p>${practiceToggle("adaptive_cards_enabled",t("settings.unlockHarder"),t("settings.unlockHarderCopy"),learning.adaptive_cards_enabled !== false)}<div class="settings-subsection"><strong>${t("settings.unscoredPractice")}</strong>${practiceToggle("productive_recall_enabled",t("settings.productiveRecall"),t("settings.productiveRecallCopy"),learning.productive_recall_enabled)}${practiceToggle("cloze_practice_enabled",t("settings.clozeContext"),t("settings.clozeContextCopy"),learning.cloze_practice_enabled)}${practiceToggle("listening_practice_enabled",t("settings.listening"),t("settings.listeningCopy"),learning.listening_practice_enabled)}${practiceToggle("typing_practice_enabled",t("settings.typing"),t("settings.typingCopy"),learning.typing_practice_enabled)}</div></div></details>
-      <section class="card section-card settings-section"><span class="eyebrow">${t("settings.reminders")}</span><h2>${t("settings.reviewNotifications")}</h2>${practiceToggle("reminder_enabled",t("settings.dueNotifications"),t("settings.dueNotificationsCopy"),reminder.enabled)}<details class="settings-details" ${reminder.enabled ? "open" : ""}><summary>${t("settings.notificationTiming")}</summary><div class="settings-fields"><label>${t("settings.timezone")}<input name="timezone" type="text" value="${escapeText(reminder.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}"></label><label>${t("settings.quietStart")}<input name="quiet_hours_start" type="time" value="${escapeText(reminder.quiet_hours_start || "")}"></label><label>${t("settings.quietEnd")}<input name="quiet_hours_end" type="time" value="${escapeText(reminder.quiet_hours_end || "")}"></label><label>${t("settings.maxNotifications")}<input name="max_notifications_per_day" type="number" min="1" max="100" value="${Number(reminder.max_notifications_per_day || 12)}"></label><label>${t("settings.minInterval")}<input name="min_interval_minutes" type="number" min="1" max="1440" value="${Number(reminder.min_interval_minutes || 30)}"></label></div></details></section>
-      <section class="card section-card settings-section"><span class="eyebrow">${t("settings.capture")}</span><h2>${t("settings.captureFromWeb")}</h2><p class="muted">${t("settings.captureFromWebCopy")}</p>${practiceToggle("smart_capture_enabled",t("settings.selectionBubble"),t("settings.selectionBubbleFullCopy"),local.smartCaptureEnabled === true)}<details class="settings-details"><summary>${t("settings.capturePrivacy")}</summary>${practiceToggle("save_page_url",t("settings.savePageUrl"),t("settings.savePageUrlFullCopy"),local.savePageUrl !== false)}${practiceToggle("save_page_title",t("settings.savePageTitle"),t("settings.savePageTitleFullCopy"),local.savePageTitle !== false)}${practiceToggle("save_context",t("settings.saveContext"),t("settings.saveContextFullCopy"),local.saveContext !== false)}</details></section>
-      <details class="card section-card settings-section settings-disclosure"><summary><span><span class="eyebrow">${t("settings.advanced")}</span><strong>${t("settings.fsrs")}</strong></span><span class="muted">${t("settings.desiredRetention", { value: retention })}</span></summary><div class="advanced-settings-body"><label>${t("settings.desiredRetentionLabel")}<input name="desired_retention" type="number" min="0.60" max="0.99" step="0.01" value="${retention}"><small>${t("settings.desiredRetentionCopy")}</small></label></div></details>
-      <div class="settings-save"><span id="settings-save-state" class="settings-save-state saved" role="status" aria-live="polite">${t("settings.allSaved")}</span><button class="primary" type="submit" disabled>${t("settings.saveChanges")}</button></div>
-    </form>`;
+    <header class="page-head settings-page-head"><div><span class="eyebrow">${t("settings.eyebrow")}</span><h1>${t("settings.title")}</h1><p class="muted">${t("settings.description")}</p></div></header>
+    <div class="settings-layout">
+      <nav class="settings-subnav" aria-label="${escapeText(t("settings.onThisPage"))}">
+        <span class="settings-subnav-title">${t("settings.onThisPage")}</span>
+        <button type="button" class="settings-nav-link" data-settings-target="settings-account">${t("settings.account")}</button>
+        <button type="button" class="settings-nav-link" data-settings-target="settings-appearance">${t("settings.appearance")}</button>
+        <button type="button" class="settings-nav-link" data-settings-target="settings-learning">${t("settings.study")}</button>
+        <button type="button" class="settings-nav-link" data-settings-target="settings-notifications">${t("settings.notificationsCapture")}</button>
+        <button type="button" class="settings-nav-link" data-settings-target="settings-advanced">${t("settings.advanced")}</button>
+      </nav>
+      <div class="settings-content">
+        ${accountSecurityHTML(account)}
+        <form id="full-settings" class="settings-form">
+          <section id="settings-appearance" class="card section-card settings-section settings-major-section" tabindex="-1">
+            <div class="settings-section-head"><div><span class="eyebrow">${t("settings.appearance")}</span><h2>${t("settings.themeLanguage")}</h2><p class="muted">${t("settings.themeCopy")}</p></div></div>
+            <div class="settings-block"><h3>${t("settings.chooseTheme")}</h3><fieldset class="theme-choice-group"><legend class="sr-only">${t("settings.chooseTheme")}</legend>${themeChoice("system",t("settings.themeSystem"),t("settings.themeSystemCopy"),local.themeMode)}${themeChoice("light",t("settings.themeLight"),t("settings.themeLightCopy"),local.themeMode)}${themeChoice("dark",t("settings.themeDark"),t("settings.themeDarkCopy"),local.themeMode)}</fieldset></div>
+            <div class="settings-row settings-row-language"><div><h3>${t("settings.appLanguage")}</h3><p>${t("settings.appLanguageCopy")}</p></div><label class="settings-control-label"><span class="sr-only">${t("settings.appLanguage")}</span><select name="ui_locale" class="select-control"><option value="system" ${String(local.uiLocale || "system") === "system" ? "selected" : ""}>${t("settings.languageSystem")}</option><option value="en" ${local.uiLocale === "en" ? "selected" : ""}>${t("settings.languageEnglish")}</option><option value="vi" ${local.uiLocale === "vi" ? "selected" : ""}>${t("settings.languageVietnamese")}</option></select></label></div>
+          </section>
+
+          <section id="settings-learning" class="card section-card settings-section settings-major-section" tabindex="-1">
+            <div class="settings-section-head"><div><span class="eyebrow">${t("settings.study")}</span><h2>${t("settings.dailyStudy")}</h2><p class="muted">${t("settings.dailyStudyCopy")}</p></div></div>
+            <div class="settings-preference-grid">
+              <section class="settings-preference-group"><h3>${t("settings.studyLoad")}</h3><p>${t("settings.studyLoadCopy")}</p><div class="settings-fields"><label>${t("settings.newWordsPerDay")}<input name="new_cards_per_day" type="number" min="0" max="100" value="${Number(learning.new_cards_per_day || 0)}"></label><label>${t("settings.reviewGoal")}<input name="review_goal_per_day" type="number" min="1" max="500" value="${Number(learning.review_goal_per_day || 30)}"></label></div></section>
+              <section class="settings-preference-group"><h3>${t("settings.languagePair")}</h3><p>${t("settings.languagePairCopy")}</p><div class="settings-language-pair" aria-label="${escapeText(t("settings.languagePairValue"))}"><strong>English</strong><span aria-hidden="true">→</span><strong>Vietnamese</strong></div><input name="preferred_source_language" type="hidden" value="${escapeText(learning.preferred_source_language || "en")}"><input name="preferred_target_language" type="hidden" value="${escapeText(learning.preferred_target_language || "vi")}"></section>
+              <section class="settings-preference-group"><h3>${t("settings.pronunciation")}</h3><p>${t("settings.pronunciationCopy")}</p><label class="settings-control-label">${t("settings.voiceVariant")}<select name="preferred_pronunciation_locale" class="select-control"><option value="en-US" ${pronunciation === "en-US" ? "selected" : ""}>English · US</option><option value="en-GB" ${pronunciation === "en-GB" ? "selected" : ""}>English · UK</option></select></label><label class="toggle-row"><input name="auto_play_pronunciation" type="checkbox" ${learning.auto_play_pronunciation ? "checked" : ""}><span><strong>${t("settings.autoPronunciation")}</strong><small>${t("settings.autoPronunciationCopy")}</small></span></label></section>
+            </div>
+            <details class="settings-inline-disclosure"><summary><span><strong>${t("settings.practiceAdaptive")}</strong><small>${t("settings.chooseExercises")}</small></span><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div class="settings-inline-disclosure-body"><p class="muted">${t("settings.practiceAdaptiveCopy")}</p>${practiceToggle("adaptive_cards_enabled",t("settings.unlockHarder"),t("settings.unlockHarderCopy"),learning.adaptive_cards_enabled !== false)}<div class="settings-subsection"><strong>${t("settings.unscoredPractice")}</strong>${practiceToggle("productive_recall_enabled",t("settings.productiveRecall"),t("settings.productiveRecallCopy"),learning.productive_recall_enabled)}${practiceToggle("cloze_practice_enabled",t("settings.clozeContext"),t("settings.clozeContextCopy"),learning.cloze_practice_enabled)}${practiceToggle("listening_practice_enabled",t("settings.listening"),t("settings.listeningCopy"),learning.listening_practice_enabled)}${practiceToggle("typing_practice_enabled",t("settings.typing"),t("settings.typingCopy"),learning.typing_practice_enabled)}</div></div></details>
+          </section>
+
+          <section id="settings-notifications" class="card section-card settings-section settings-major-section" tabindex="-1">
+            <div class="settings-section-head"><div><span class="eyebrow">${t("settings.notificationsCapture")}</span><h2>${t("settings.notificationsBrowser")}</h2><p class="muted">${t("settings.notificationsBrowserCopy")}</p></div></div>
+            <div class="settings-dual-grid">
+              <section class="settings-pane"><span class="settings-pane-kicker">${t("settings.reminders")}</span><h3>${t("settings.reviewNotifications")}</h3>${practiceToggle("reminder_enabled",t("settings.dueNotifications"),t("settings.dueNotificationsCopy"),reminder.enabled)}<div class="settings-quiet-hours"><span>${t("settings.quietHours")}</span><div class="settings-fields"><label>${t("settings.quietStart")}<input name="quiet_hours_start" type="time" value="${escapeText(reminder.quiet_hours_start || "")}"></label><label>${t("settings.quietEnd")}<input name="quiet_hours_end" type="time" value="${escapeText(reminder.quiet_hours_end || "")}"></label></div></div><details class="settings-details"><summary><span>${t("settings.moreNotificationSettings")}</span><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div class="settings-fields settings-details-fields"><label>${t("settings.timezone")}<input name="timezone" type="text" value="${escapeText(timezone)}"></label><label>${t("settings.maxNotifications")}<input name="max_notifications_per_day" type="number" min="1" max="100" value="${Number(reminder.max_notifications_per_day || 12)}"></label><label>${t("settings.minInterval")}<input name="min_interval_minutes" type="number" min="1" max="1440" value="${Number(reminder.min_interval_minutes || 30)}"></label></div></details></section>
+              <section class="settings-pane settings-pane-capture"><span class="settings-pane-kicker">${t("settings.capture")}</span><h3>${t("settings.captureFromWeb")}</h3><p class="settings-pane-copy">${t("settings.captureFromWebCopy")}</p>${practiceToggle("smart_capture_enabled",t("settings.selectionBubble"),t("settings.selectionBubbleFullCopy"),local.smartCaptureEnabled === true)}<details class="settings-details"><summary><span>${t("settings.capturePrivacy")}</span><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div class="settings-privacy-list">${practiceToggle("save_page_url",t("settings.savePageUrl"),t("settings.savePageUrlFullCopy"),local.savePageUrl !== false)}${practiceToggle("save_page_title",t("settings.savePageTitle"),t("settings.savePageTitleFullCopy"),local.savePageTitle !== false)}${practiceToggle("save_context",t("settings.saveContext"),t("settings.saveContextFullCopy"),local.saveContext !== false)}</div></details></section>
+            </div>
+          </section>
+
+          <details id="settings-advanced" class="card section-card settings-section settings-disclosure" tabindex="-1"><summary><span><span class="eyebrow">${t("settings.advanced")}</span><strong>${t("settings.fsrs")}</strong></span><span class="settings-disclosure-meta">${t("settings.desiredRetention", { value: retention })}</span><svg class="ui-icon settings-disclosure-chevron" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div class="advanced-settings-body"><label>${t("settings.desiredRetentionLabel")}<input name="desired_retention" type="number" min="0.60" max="0.99" step="0.01" value="${retention}"><small>${t("settings.desiredRetentionCopy")}</small></label></div></details>
+          <div id="settings-save-bar" class="settings-save" hidden><span id="settings-save-state" class="settings-save-state saved" role="status" aria-live="polite">${t("settings.allSaved")}</span><button id="settings-discard" class="secondary" type="button">${t("settings.cancelChanges")}</button><button class="primary" type="submit" disabled>${t("settings.saveChanges")}</button></div>
+        </form>
+      </div>
+    </div>`;
 }
 
 function accountSecurityHTML(account = {}) {
@@ -172,7 +223,7 @@ function accountSecurityHTML(account = {}) {
     : canSetPassword
       ? passwordSetupHTML()
       : `<div class="account-security-note"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#info"></use></svg><span>${t("settings.passwordStatusUnavailableCopy")}</span></div>`;
-  return `<section class="card section-card account-security-section"><div class="account-security-head"><div><span class="eyebrow">${t("settings.account")}</span><h2>${t("settings.signInSecurity")}</h2><p id="account-security-copy" class="muted">${canSetPassword ? t("settings.ssoPasswordCopy") : t("settings.passwordSecurityCopy")}</p></div><span id="password-signin-status" class="account-security-status ${statusClass}">${statusText}</span></div><div id="account-security-body">${body}</div></section>`;
+  return `<section id="settings-account" class="card section-card account-security-section settings-major-section" tabindex="-1"><div class="account-security-head"><div><span class="eyebrow">${t("settings.account")}</span><h2>${t("settings.signInSecurity")}</h2><p id="account-security-copy" class="muted">${canSetPassword ? t("settings.ssoPasswordCopy") : t("settings.passwordSecurityCopy")}</p></div><span id="password-signin-status" class="account-security-status ${statusClass}">${statusText}</span></div><div id="account-security-body">${body}</div></section>`;
 }
 
 function passwordSetupHTML() {
@@ -180,11 +231,11 @@ function passwordSetupHTML() {
 }
 
 function passwordEnabledHTML() {
-  return `<div class="account-security-note success"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#check"></use></svg><span>${t("settings.passwordEnabledCopy")}</span></div>${passwordChangeHTML()}`;
+  return passwordChangeHTML();
 }
 
 function passwordChangeHTML() {
-  return `<form id="password-change-form" class="password-setup-form"><div class="settings-fields password-fields"><label>${t("settings.currentPassword")}<input name="current_password" type="password" minlength="6" maxlength="72" autocomplete="current-password" required></label><label>${t("settings.newPassword")}<input name="new_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label><label>${t("settings.confirmPassword")}<input name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label></div><p class="muted password-help">${t("settings.passwordChangeCopy")}</p><div class="password-setup-actions"><span id="password-change-state" class="password-setup-state" role="status" aria-live="polite"></span><button class="secondary" type="submit">${t("settings.changePassword")}</button></div></form>`;
+  return `<form id="password-change-form" class="password-setup-form"><p class="account-security-inline-copy"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#check"></use></svg><span>${t("settings.passwordEnabledCopy")}</span></p><div class="settings-fields password-fields"><label>${t("settings.currentPassword")}<input name="current_password" type="password" minlength="6" maxlength="72" autocomplete="current-password" required></label><label>${t("settings.newPassword")}<input name="new_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label><label>${t("settings.confirmPassword")}<input name="confirm_password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label></div><p class="muted password-help">${t("settings.passwordChangeCopy")}</p><div class="password-setup-actions"><span id="password-change-state" class="password-setup-state" role="status" aria-live="polite"></span><button class="secondary" type="submit">${t("settings.changePassword")}</button></div></form>`;
 }
 
 function bindPasswordSecurity({ send, showToast }) {
@@ -264,6 +315,21 @@ function bindPasswordSecurity({ send, showToast }) {
       }
     });
   }
+}
+
+function bindSettingsNavigation() {
+  document.querySelectorAll("[data-settings-target]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const target = document.getElementById(button.dataset.settingsTarget || "");
+      if (!target) return;
+      const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    });
+  });
+}
+
+function settingsFormSignature(form) {
+  return JSON.stringify([...new FormData(form).entries()]);
 }
 
 async function ensureSmartCapturePermission(enabled) {
