@@ -413,7 +413,7 @@ try {
   for (const viewport of [{ width: 375, height: 812 }, { width: 768, height: 900 }, { width: 812, height: 375 }, { width: 1024, height: 900 }, { width: 1440, height: 900 }]) {
     await appPage.setViewport(viewport);
     await appPage.evaluate(() => { location.hash = "#/home"; });
-    await appPage.waitForFunction(() => document.querySelector(".today-focus") && document.querySelectorAll(".nav a").length === 3);
+    await appPage.waitForFunction(() => document.querySelector(".today-focus") && document.querySelectorAll(".nav a").length === 4);
     responsiveStates.push(await appPage.evaluate(({ viewportWidth, viewportHeight }) => ({
       width: viewportWidth,
       height: viewportHeight,
@@ -423,7 +423,7 @@ try {
       settingsTarget: Math.round(document.querySelector(".utility-link")?.getBoundingClientRect().height || 0)
     }), { viewportWidth: viewport.width, viewportHeight: viewport.height }));
   }
-  assert(responsiveStates.every((state) => state.navCount === 3 && !state.overflow && state.primaryTargets.every((height) => height >= 44) && state.settingsTarget >= 44), `responsive IA failed: ${JSON.stringify(responsiveStates)}`);
+  assert(responsiveStates.every((state) => state.navCount === 4 && !state.overflow && state.primaryTargets.every((height) => height >= 44) && state.settingsTarget >= 44), `responsive IA failed: ${JSON.stringify(responsiveStates)}`);
   await appPage.setViewport({ width: 800, height: 600 });
   await appPage.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   const reducedMotion = await appPage.evaluate(() => {

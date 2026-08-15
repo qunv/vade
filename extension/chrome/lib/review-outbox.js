@@ -43,8 +43,7 @@ export async function flushReviewOutbox(send, storage = chrome.storage.local) {
       }
     }
   }
-  await trimFailed(storage);
-  return { sent, conflicts, ...(await getReviewOutboxStatus(storage)), results };
+  return { sent, conflicts, ...(await finalizeReviewOutboxStatus(storage)), results };
 }
 
 export async function getReviewOutboxStatus(storage = chrome.storage.local) {
@@ -56,10 +55,12 @@ function entries(state, prefix) {
   return Object.entries(state || {}).filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value }));
 }
 
-async function trimFailed(storage) {
+async function finalizeReviewOutboxStatus(storage) {
   const state = await storage.get(null);
+  const pending = entries(state, OUTBOX_PREFIX).length;
   const failed = entries(state, FAILED_PREFIX).sort((a, b) => a.value.createdAt - b.value.createdAt);
   if (failed.length > MAX_ITEMS) await storage.remove(failed.slice(0, failed.length - MAX_ITEMS).map((x) => x.key));
+  return { pending, failed: Math.min(failed.length, MAX_ITEMS) };
 }
 
 function safeMessage(error) {

@@ -17,16 +17,19 @@
   let generation = 0;
   let pendingOutsideDismissalKey = "";
   const themeMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
-  const hostGuard = new MutationObserver(() => {
+  const hostGuard = new MutationObserver((records) => {
     if (!ownsInstance()) {
       hostGuard.disconnect();
       return;
     }
-    for (const candidate of document.querySelectorAll(`#${HOST_ID}`)) {
-      if (candidate !== host) candidate.remove();
+    // The Vade host itself is attached directly to <html>. Watching every
+    // mutation in the page subtree is unnecessarily expensive on live/news
+    // pages, so only inspect newly added top-level subtrees for duplicate hosts.
+    for (const record of records) {
+      for (const added of record.addedNodes) removeDuplicateHosts(added);
     }
   });
-  hostGuard.observe(document.documentElement, { childList: true, subtree: true });
+  hostGuard.observe(document.documentElement, { childList: true });
   globalThis.__vadeSmartCaptureHostGuard = hostGuard;
 
   themeMedia?.addEventListener?.("change", () => {
@@ -148,13 +151,44 @@
     let node = range.commonAncestorContainer;
     if (node?.nodeType === Node.TEXT_NODE) node = node.parentElement;
     const container = node?.closest?.("p,li,blockquote,article,section,main,div") || node;
-    const sentence = normalize(container?.innerText || "").slice(0, 8192);
+    const sentence = boundedText(container, 8192);
     return {
       contextSentence: sentence || null,
       contextBefore: null,
       contextAfter: null,
       anchorData: { start_offset: range.startOffset, end_offset: range.endOffset }
     };
+  }
+
+  function boundedText(container, maxLength) {
+    if (!container || maxLength <= 0) return "";
+    if (container.nodeType === Node.TEXT_NODE) return normalize(container.nodeValue || "").slice(0, maxLength);
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const chunks = [];
+    let length = 0;
+    for (let textNode = walker.nextNode(); textNode && length < maxLength; textNode = walker.nextNode()) {
+      const parent = textNode.parentElement;
+      if (parent?.closest?.("script,style,noscript,template")) continue;
+      const chunk = normalize(textNode.nodeValue || "");
+      if (!chunk) continue;
+      const remaining = maxLength - length;
+      const value = chunk.slice(0, remaining);
+      chunks.push(value);
+      length += value.length + 1;
+    }
+    return normalize(chunks.join(" ")).slice(0, maxLength);
+  }
+
+  function removeDuplicateHosts(added) {
+    if (!added || added === host) return;
+    if (added.nodeType !== Node.ELEMENT_NODE) return;
+    if (added.id === HOST_ID) {
+      added.remove();
+      return;
+    }
+    for (const candidate of added.querySelectorAll?.(`#${HOST_ID}`) || []) {
+      if (candidate !== host) candidate.remove();
+    }
   }
 
   function renderBubble(snapshot, state = {}) {
@@ -389,7 +423,11 @@
   }
 
   function isBubbleEvent(event) {
-    return Boolean(host && (event.target === host || host.contains(event.target)));
+    if (!host || !shadow) return false;
+    const shell = shadow.querySelector(".shell");
+    if (!shell) return false;
+    const path = typeof event?.composedPath === "function" ? event.composedPath() : [];
+    return path.includes(shell);
   }
 
   function isEditable(node) {

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { enqueueCapture, flushCaptureOutbox, getOutboxStatus } from "../lib/outbox.js";
 
 class FakeStorage {
-  constructor() { this.state = {}; }
+  constructor() { this.state = {}; this.getCalls = 0; }
   async get(keys) {
+    this.getCalls += 1;
     if (keys == null) return structuredClone(this.state);
     const list = Array.isArray(keys) ? keys : [keys];
     return Object.fromEntries(list.filter((key) => key in this.state).map((key) => [key, structuredClone(this.state[key])]));
@@ -36,6 +37,15 @@ test("flush removes successful captures and keeps retriable failures", async () 
     }
   }, storage);
   assert.deepEqual(result, { sent: 1, pending: 1, failed: 0 });
+});
+
+test("flush uses one initial and one final storage snapshot", async () => {
+  const storage = new FakeStorage();
+  await enqueueCapture(payload("a"), storage, 1);
+  await enqueueCapture(payload("b"), storage, 2);
+  storage.getCalls = 0;
+  await flushCaptureOutbox(async () => {}, storage);
+  assert.equal(storage.getCalls, 2);
 });
 
 test("permanent failures leave the retry queue", async () => {

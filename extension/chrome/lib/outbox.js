@@ -35,8 +35,7 @@ export async function flushCaptureOutbox(send, storage = chrome.storage.local) {
     }
   }
 
-  await trimFailed(storage);
-  const status = await getOutboxStatus(storage);
+  const status = await finalizeOutboxStatus(storage);
   return { sent, ...status };
 }
 
@@ -54,11 +53,13 @@ function entriesWithPrefix(state, prefix) {
     .map(([key, value]) => ({ key, value }));
 }
 
-async function trimFailed(storage) {
+async function finalizeOutboxStatus(storage) {
   const state = await storage.get(null);
+  const pending = entriesWithPrefix(state, OUTBOX_PREFIX).length;
   const failed = entriesWithPrefix(state, FAILED_PREFIX).sort((a, b) => a.value.createdAt - b.value.createdAt);
   const excess = failed.length - MAX_OUTBOX_ITEMS;
   if (excess > 0) await storage.remove(failed.slice(0, excess).map((entry) => entry.key));
+  return { pending, failed: Math.min(failed.length, MAX_OUTBOX_ITEMS) };
 }
 
 function outboxKey(id) { return `${OUTBOX_PREFIX}${id}`; }
