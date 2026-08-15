@@ -1,4 +1,4 @@
-const ROOTS = new Set(["home", "library", "review", "progress", "settings"]);
+const ROOTS = new Set(["home", "reading", "library", "review", "progress", "settings"]);
 const DETAIL_TABS = new Set(["word", "learning", "practice"]);
 
 export function parseRoute(hash = "") {
@@ -29,6 +29,6 @@ export function topicRoute(slug = "") {
 
 export function safeReturnRoute(value, fallback = "#/library") {
   const route = String(value || "");
-  if (!/^#\/(home|library|review|progress|settings)$/.test(route)) return fallback;
+  if (!/^#\/(home|reading|library|review|progress|settings)$/.test(route)) return fallback;
   return route;
 }

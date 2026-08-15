@@ -74,6 +74,11 @@ Then start the API with production environment/secrets. `make test-container` va
 | `VADE_ENRICH_TIMEOUT_MS` | overall enrichment timeout; default 8000 |
 | `VADE_ENRICH_CACHE_TTL_MINUTES` | in-process successful lookup cache TTL; default 360 |
 | `VADE_ENRICH_MAX_REQUESTS_PER_MINUTE` | per-process outbound provider quota; default 120 |
+| `VADE_READING_ENABLED` | enable Today’s Reading; default `true` in `config/default.yaml` |
+| `VADE_READING_CNBC_FEED_URL` | CNBC RSS endpoint; HTTPS required in production |
+| `VADE_READING_TIMEOUT_MS` | Today’s Reading feed timeout; default 6000 |
+| `VADE_READING_CACHE_TTL_MINUTES` | in-process RSS cache TTL; default 15 |
+| `VADE_READING_MAX_ARTICLES` | maximum stories returned per local day; default 24, max 60 |
 | `VADE_PORT` | API port, default 18081 |
 
 For a published Chrome extension, include its exact origin in CORS:

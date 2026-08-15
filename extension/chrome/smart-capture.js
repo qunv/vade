@@ -34,13 +34,19 @@
     if (host && themeMode(current?.config?.themeMode) === "system") applyBubbleTheme("system");
   }, { signal: instanceController.signal });
 
-  document.addEventListener("pointerdown", (event) => {
-    if (!host || host.hidden || isBubbleEvent(event)) return;
+  const dismissOnOutsidePointer = (event) => {
+    if (!ownsInstance() || !host || host.hidden || isBubbleEvent(event)) return;
     const snapshot = current || selectionSnapshot();
     pendingOutsideDismissalKey = snapshot ? selectionKey(snapshot) : "";
     hideBubble();
-  }, { capture: true, signal: instanceController.signal });
-  document.addEventListener("mouseup", (event) => {
+  };
+  // Listen at window capture so host pages cannot swallow the outside gesture
+  // with a document-level capture listener before Vade sees it (CNBC does this
+  // for parts of its article interaction layer).
+  window.addEventListener("pointerdown", dismissOnOutsidePointer, { capture: true, signal: instanceController.signal });
+  window.addEventListener("mousedown", dismissOnOutsidePointer, { capture: true, signal: instanceController.signal });
+  window.addEventListener("click", dismissOnOutsidePointer, { capture: true, signal: instanceController.signal });
+  window.addEventListener("mouseup", (event) => {
     if (!ownsInstance()) return;
     if (isBubbleEvent(event)) return;
     if (pendingOutsideDismissalKey) {
@@ -305,20 +311,35 @@
     host = document.createElement("div");
     host.id = HOST_ID;
     host.hidden = true;
-    host.style.cssText = "position:fixed;z-index:2147483647;left:0;top:0;width:360px;max-width:calc(100vw - 16px);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;";
+    host.style.cssText = "position:fixed;z-index:2147483647;inset:0;width:auto;height:auto;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;";
     shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = `
-      :host{all:initial}.shell{box-sizing:border-box;display:grid;gap:10px;width:100%;max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(132,140,160,.24);border-radius:16px;background:rgba(255,255,255,.98);color:#172033;box-shadow:0 16px 44px rgba(25,32,50,.2);backdrop-filter:blur(18px)}
+      :host{all:initial}:host([hidden]){display:none!important}.backdrop{position:fixed;inset:0;pointer-events:auto;background:transparent}.shell{position:fixed;box-sizing:border-box;display:grid;gap:10px;width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(132,140,160,.24);border-radius:16px;background:rgba(255,255,255,.98);color:#172033;box-shadow:0 16px 44px rgba(25,32,50,.2);backdrop-filter:blur(18px);pointer-events:auto}
       .header{display:flex;align-items:flex-start;gap:8px}.copy{min-width:0;flex:1;display:grid;gap:4px;padding-top:2px}.header-actions{display:flex;gap:2px;flex:0 0 auto}.term{overflow-wrap:anywhere;font-size:17px;line-height:1.2;letter-spacing:-.02em}.meta{color:#697487;font-size:11px;line-height:1.35}.meaning{display:grid;gap:4px;color:#4f5b6f;font-size:12px;line-height:1.45}.saved-meaning{color:#273248;font-size:16px;line-height:1.35;font-weight:760}.saved-note{color:#788398;font-size:11px;line-height:1.3}.lookup-title{color:#273248;font-size:12px}.lookup-row{display:flex;align-items:center;gap:7px}.lookup-copy{color:#697487}.spinner{width:12px;height:12px;box-sizing:border-box;border:2px solid rgba(79,70,229,.18);border-top-color:#4f46e5;border-radius:50%;animation:vade-spin .8s linear infinite}.sense-list{display:grid;gap:6px}.sense-choice{box-sizing:border-box;display:grid;grid-template-columns:18px minmax(0,1fr);gap:9px;align-items:start;min-height:44px;padding:9px 10px;border:1px solid #e2e6ee;border-radius:11px;background:#fff;cursor:pointer;transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease}.sense-choice:hover{border-color:#c7c9ff;background:#f8f8ff}.sense-choice:has(input:checked){border-color:#8b86ff;background:#f3f2ff;box-shadow:0 0 0 2px rgba(79,70,229,.08)}.sense-choice input{width:16px;height:16px;margin:2px 0 0;accent-color:#4f46e5}.sense-copy{min-width:0;display:grid;gap:2px}.sense-top{display:flex;align-items:baseline;gap:7px;min-width:0}.sense-meaning{color:#273248;font-size:12px;font-weight:750;line-height:1.3}.sense-pos{color:#788398;font-size:10px}.recommended{margin-left:auto;color:#4f46e5;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}.sense-definition{display:-webkit-box;overflow:hidden;color:#697487;font-size:10px;line-height:1.35;-webkit-box-orient:vertical;-webkit-line-clamp:2}.actions{display:flex;justify-content:flex-end;gap:7px;padding-top:2px}.existing-actions{align-items:center;justify-content:space-between;border-top:1px solid #edf0f5;padding-top:8px}.saved-status{color:#21865f;font-size:11px;font-weight:750}.text-action{min-height:44px!important;padding:4px 6px!important;border-color:transparent!important;background:transparent!important;color:#4f46e5!important}.text-action:hover{background:#f5f4ff!important;color:#4338ca!important}button{min-height:44px;border-radius:10px;padding:8px 13px;border:1px solid #e2e6ee;background:#fff;color:#273248;font-family:inherit;font-size:12px;font-weight:750;line-height:1.2;cursor:pointer}button.primary{border-color:#4f46e5;background:#4f46e5;color:#fff}button.primary:hover:not(:disabled){background:#4338ca}button.saved{border-color:#ccebdc;background:#eaf9f2;color:#16855b}button.icon{display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;height:44px;padding:0;border-color:transparent;background:transparent;color:#697487}button.icon:hover{background:#f3f4f7;color:#273248}button.icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}button:disabled{cursor:default;opacity:.78}button:focus-visible,.sense-choice:focus-within{outline:3px solid rgba(99,91,255,.22);outline-offset:1px}@keyframes vade-spin{to{transform:rotate(360deg)}}
       :host([data-theme="dark"]){color-scheme:dark}:host([data-theme="light"]){color-scheme:light}:host([data-theme="dark"]) .shell{border-color:#343b49;background:rgba(23,26,34,.98);color:#f1f3f8;box-shadow:0 18px 50px rgba(0,0,0,.38)}:host([data-theme="dark"]) .meta,:host([data-theme="dark"]) .meaning,:host([data-theme="dark"]) .lookup-copy,:host([data-theme="dark"]) .sense-definition,:host([data-theme="dark"]) .sense-pos{color:#a8b0c0}:host([data-theme="dark"]) .lookup-title,:host([data-theme="dark"]) .sense-meaning,:host([data-theme="dark"]) .saved-meaning{color:#eef1f7}:host([data-theme="dark"]) .saved-note{color:#a8b0c0}:host([data-theme="dark"]) .existing-actions{border-top-color:#323844}:host([data-theme="dark"]) .saved-status{color:#8dddbb}:host([data-theme="dark"]) .text-action{color:#a9a5ff!important}:host([data-theme="dark"]) .text-action:hover{background:#282642!important;color:#c5c2ff!important}:host([data-theme="dark"]) .spinner{border-color:rgba(117,110,255,.2);border-top-color:#a9a5ff}:host([data-theme="dark"]) .sense-choice{border-color:#363d4a;background:#1c2029}:host([data-theme="dark"]) .sense-choice:hover{border-color:#514b83;background:#232536}:host([data-theme="dark"]) .sense-choice:has(input:checked){border-color:#756eff;background:#282642;box-shadow:0 0 0 2px rgba(117,110,255,.12)}:host([data-theme="dark"]) .recommended{color:#a9a5ff}:host([data-theme="dark"]) button{border-color:#363d4a;background:#1c2029;color:#eef1f7}:host([data-theme="dark"]) button.primary{border-color:#756eff;background:#635bff}:host([data-theme="dark"]) button.primary:hover:not(:disabled){background:#756eff}:host([data-theme="dark"]) button.icon{border-color:transparent;background:transparent;color:#a8b0c0}:host([data-theme="dark"]) button.icon:hover{background:#252a34;color:#eef1f7}:host([data-theme="dark"]) .saved{background:#152820!important;color:#8dddbb!important;border-color:#235f49!important}
       @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     `;
+    const backdrop = document.createElement("div");
+    backdrop.className = "backdrop";
+    backdrop.setAttribute("aria-hidden", "true");
+    backdrop.addEventListener("pointerdown", (event) => {
+      // Prevent the page from consuming the same gesture, but remember the
+      // active selection before hiding. Because preventDefault() can preserve
+      // the browser selection (notably on CNBC), the following mouseup would
+      // otherwise treat that same selection as new and immediately reopen the
+      // bubble.
+      const snapshot = current || selectionSnapshot();
+      pendingOutsideDismissalKey = snapshot ? selectionKey(snapshot) : "";
+      event.preventDefault();
+      event.stopPropagation();
+      hideBubble();
+    });
     const shell = document.createElement("div");
     shell.className = "shell";
     shell.setAttribute("role", "dialog");
     shell.setAttribute("aria-label", "Vade");
-    shadow.append(style, shell);
+    shadow.append(style, backdrop, shell);
     document.documentElement.append(host);
   }
 
@@ -340,8 +361,10 @@
     const height = Math.min(Math.max(80, measuredHeight), Math.max(80, innerHeight - margin * 2));
     const left = Math.min(Math.max(margin, rect.left + rect.width / 2 - width / 2), Math.max(margin, innerWidth - width - margin));
     const top = rect.top > height + margin ? rect.top - height - margin : Math.min(innerHeight - height - margin, rect.bottom + margin);
-    host.style.left = `${Math.round(left)}px`;
-    host.style.top = `${Math.max(margin, Math.round(top))}px`;
+    const shell = shadow?.querySelector(".shell");
+    if (!shell) return;
+    shell.style.left = `${Math.round(left)}px`;
+    shell.style.top = `${Math.max(margin, Math.round(top))}px`;
   }
 
   function hideBubble() {

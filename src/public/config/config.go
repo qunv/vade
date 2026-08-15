@@ -31,6 +31,13 @@ type Config struct {
 			CacheTTLMinutes      int    `yaml:"cacheTtlMinutes"`
 			MaxRequestsPerMinute int    `yaml:"maxRequestsPerMinute"`
 		} `yaml:"enrichment"`
+		Reading struct {
+			Enabled         bool   `yaml:"enabled"`
+			CNBCFeedURL     string `yaml:"cnbcFeedUrl"`
+			TimeoutMS       int    `yaml:"timeoutMs"`
+			CacheTTLMinutes int    `yaml:"cacheTtlMinutes"`
+			MaxArticles     int    `yaml:"maxArticles"`
+		} `yaml:"reading"`
 		Datasource struct {
 			Host     string `yaml:"host"`
 			Port     int    `yaml:"port"`
@@ -126,6 +133,18 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if cfg.App.Enrichment.MaxRequestsPerMinute == 0 {
 		cfg.App.Enrichment.MaxRequestsPerMinute = 120
+	}
+	if strings.TrimSpace(cfg.App.Reading.CNBCFeedURL) == "" {
+		cfg.App.Reading.CNBCFeedURL = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+	}
+	if cfg.App.Reading.TimeoutMS == 0 {
+		cfg.App.Reading.TimeoutMS = 6000
+	}
+	if cfg.App.Reading.CacheTTLMinutes == 0 {
+		cfg.App.Reading.CacheTTLMinutes = 15
+	}
+	if cfg.App.Reading.MaxArticles == 0 {
+		cfg.App.Reading.MaxArticles = 24
 	}
 	if cfg.App.Auth.SSO.AttemptTTLMinutes == 0 {
 		cfg.App.Auth.SSO.AttemptTTLMinutes = 10
@@ -278,6 +297,25 @@ func applyEnv(cfg *Config) error {
 	if err := applyPositiveIntEnv("VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", &cfg.App.Enrichment.MaxRequestsPerMinute); err != nil {
 		return err
 	}
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_ENABLED")); v != "" {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid VADE_READING_ENABLED: %w", err)
+		}
+		cfg.App.Reading.Enabled = enabled
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_CNBC_FEED_URL")); v != "" {
+		cfg.App.Reading.CNBCFeedURL = v
+	}
+	if err := applyPositiveIntEnv("VADE_READING_TIMEOUT_MS", &cfg.App.Reading.TimeoutMS); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_READING_CACHE_TTL_MINUTES", &cfg.App.Reading.CacheTTLMinutes); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_READING_MAX_ARTICLES", &cfg.App.Reading.MaxArticles); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -363,6 +401,18 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.App.Enrichment.TimeoutMS < 100 || cfg.App.Enrichment.TimeoutMS > 30000 || cfg.App.Enrichment.CacheTTLMinutes < 1 || cfg.App.Enrichment.CacheTTLMinutes > 10080 || cfg.App.Enrichment.MaxRequestsPerMinute < 1 || cfg.App.Enrichment.MaxRequestsPerMinute > 10000 {
 		return fmt.Errorf("invalid enrichment configuration")
+	}
+	if cfg.App.Reading.Enabled {
+		if cfg.App.Reading.TimeoutMS < 100 || cfg.App.Reading.TimeoutMS > 30000 || cfg.App.Reading.CacheTTLMinutes < 1 || cfg.App.Reading.CacheTTLMinutes > 1440 || cfg.App.Reading.MaxArticles < 1 || cfg.App.Reading.MaxArticles > 60 {
+			return fmt.Errorf("invalid reading configuration")
+		}
+		readingURL, err := url.Parse(cfg.App.Reading.CNBCFeedURL)
+		if err != nil || readingURL.Host == "" || (readingURL.Scheme != "http" && readingURL.Scheme != "https") {
+			return fmt.Errorf("invalid reading endpoint %q", cfg.App.Reading.CNBCFeedURL)
+		}
+		if cfg.App.Environment == "production" && readingURL.Scheme != "https" {
+			return fmt.Errorf("production reading endpoint must use HTTPS: %q", cfg.App.Reading.CNBCFeedURL)
+		}
 	}
 	for _, endpoint := range []string{cfg.App.Enrichment.DictionaryBaseURL, cfg.App.Enrichment.TranslationBaseURL} {
 		u, err := url.Parse(endpoint)

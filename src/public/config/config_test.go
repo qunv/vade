@@ -22,6 +22,11 @@ func validConfigForTest() Config {
 	cfg.App.Enrichment.TimeoutMS = 8000
 	cfg.App.Enrichment.CacheTTLMinutes = 360
 	cfg.App.Enrichment.MaxRequestsPerMinute = 120
+	cfg.App.Reading.Enabled = true
+	cfg.App.Reading.CNBCFeedURL = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+	cfg.App.Reading.TimeoutMS = 6000
+	cfg.App.Reading.CacheTTLMinutes = 15
+	cfg.App.Reading.MaxArticles = 24
 	cfg.App.Datasource.Host = "127.0.0.1"
 	cfg.App.Datasource.Port = 5432
 	cfg.App.Datasource.Database = "vade"

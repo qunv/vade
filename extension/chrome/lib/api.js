@@ -38,7 +38,9 @@ const API_ERROR_KEYS = Object.freeze({
   VOCAB_INVALID_LEARNING_PREFERENCES: "errors.vocabInvalidLearning",
   VOCAB_INVALID_REMINDER_PREFERENCES: "errors.vocabInvalidReminder",
   VOCAB_INVALID_LEXICAL_REQUEST: "errors.vocabInvalidLexical",
-  VOCAB_SENSE_PREVIEW_UNAVAILABLE: "errors.vocabSensePreviewUnavailable"
+  VOCAB_SENSE_PREVIEW_UNAVAILABLE: "errors.vocabSensePreviewUnavailable",
+  READING_INVALID_REQUEST: "errors.readingInvalidRequest",
+  READING_UNAVAILABLE: "errors.readingUnavailable"
 });
 
 let refreshPromise = null;
@@ -324,6 +326,16 @@ export async function selectVocabularyMeanings(id, meanings) {
 
 export async function getProgressOverview() {
   return apiFetch("/v1/progress/overview");
+}
+
+export async function getTodaysReading() {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const params = new URLSearchParams({ timezone });
+  const result = await apiFetch(`/v1/reading/today?${params.toString()}`);
+  return {
+    ...(result || {}),
+    articles: Array.isArray(result?.articles) ? result.articles : []
+  };
 }
 
 export async function getReminderPreferences() {

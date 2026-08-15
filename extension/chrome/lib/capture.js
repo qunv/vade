@@ -36,6 +36,7 @@ export function buildCapturePayload({
   anchorData = {},
   metadata = {},
   preferredSense = null,
+  itemType = null,
   installationId = null,
   clientCaptureId = crypto.randomUUID(),
   capturedAt = new Date().toISOString()
@@ -52,7 +53,7 @@ export function buildCapturePayload({
     installation_id: installationId || undefined,
     source_language: String(sourceLanguage || "").trim().toLowerCase(),
     translation_language: String(translationLanguage || "").trim().toLowerCase(),
-    item_type: inferItemType(displayText),
+    item_type: normalizeItemType(itemType, displayText),
     text: displayText,
     custom_meaning: emptyToNull(customMeaning),
     personal_note: emptyToNull(personalNote),
@@ -66,6 +67,11 @@ export function buildCapturePayload({
     metadata: captureMetadata,
     captured_at: capturedAt
   };
+}
+
+export function normalizeItemType(value, text = "") {
+  const normalized = String(value || "").trim().toUpperCase();
+  return ["WORD", "PHRASE", "IDIOM", "COLLOCATION"].includes(normalized) ? normalized : inferItemType(text);
 }
 
 export function normalizePreferredSense(value) {

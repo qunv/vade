@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	authapp "vade.dev/core/auth/app"
 	authprovider "vade.dev/core/auth/provider"
+	readingapp "vade.dev/core/reading/app"
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/enrich"
 	appconfig "vade.dev/public/config"
@@ -28,6 +29,7 @@ type apiServer struct {
 	study           *vocabapp.StudyService
 	progress        *vocabapp.ProgressService
 	reminders       *vocabapp.ReminderService
+	reading         *readingapp.Service
 	metrics         *httpMetrics
 	enrichmentStats func() enrich.ProviderStats
 }
@@ -47,6 +49,7 @@ type Dependencies struct {
 	Study           *vocabapp.StudyService
 	Progress        *vocabapp.ProgressService
 	Reminders       *vocabapp.ReminderService
+	Reading         *readingapp.Service
 	EnrichmentStats func() enrich.ProviderStats
 }
 
@@ -64,6 +67,7 @@ func NewRouter(deps Dependencies, cfg appconfig.Config) (*gin.Engine, error) {
 		study:           deps.Study,
 		progress:        deps.Progress,
 		reminders:       deps.Reminders,
+		reading:         deps.Reading,
 		enrichmentStats: deps.EnrichmentStats,
 	}
 	return newRouter(server, cfg)
@@ -129,6 +133,7 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	protected.GET("/reviews/next-due", server.nextDue)
 	protected.GET("/home", server.home)
 	protected.GET("/progress/overview", server.progressOverview)
+	protected.GET("/reading/today", server.todaysReading)
 	protected.GET("/study/queue", server.studyQueue)
 	protected.GET("/learning-preferences", server.getLearningPreferences)
 	protected.PATCH("/learning-preferences", limitBody(), server.updateLearningPreferences)

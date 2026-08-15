@@ -528,7 +528,7 @@ try {
   const smartWord = `SmartCapture${Date.now()}`;
   const smartServer = http.createServer((_request, response) => {
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    response.end('<!doctype html><html><body><main><p id="smart-source">Smart capture fixture</p></main></body></html>');
+    response.end('<!doctype html><html><body><main><p id="smart-source">Smart capture fixture</p></main><script>document.addEventListener("pointerdown",event=>event.stopImmediatePropagation(),true);</script></body></html>');
   });
   await new Promise((resolve, reject) => {
     smartServer.once("error", reject);
@@ -626,8 +626,13 @@ try {
 
     await smartPage.evaluate(() => document.querySelector("#vade-smart-capture-host")?.shadowRoot?.querySelector(".header-actions button:last-child")?.click());
     await new Promise((resolve) => setTimeout(resolve, 100));
-    const closeDismissed = await smartPage.$eval("#vade-smart-capture-host", (host) => host.hidden);
-    assert(closeDismissed === true, "smart capture close button did not dismiss the bubble");
+    const closeDismissed = await smartPage.$eval("#vade-smart-capture-host", (host) => ({
+      hidden: host.hidden,
+      display: getComputedStyle(host).display,
+      width: host.getBoundingClientRect().width,
+      height: host.getBoundingClientRect().height
+    }));
+    assert(closeDismissed.hidden === true && closeDismissed.display === "none" && closeDismissed.width === 0 && closeDismissed.height === 0, `smart capture close button did not visually dismiss the bubble: ${JSON.stringify(closeDismissed)}`);
     console.log("smart_capture_close_button=PASS");
 
     await smartPage.evaluate((selected) => {
@@ -647,13 +652,15 @@ try {
       return host && !host.hidden;
     });
 
-    await smartPage.evaluate(() => {
-      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
-      document.body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
-    });
+    await smartPage.mouse.click(1, 1);
     await new Promise((resolve) => setTimeout(resolve, 100));
-    const dismissed = await smartPage.$eval("#vade-smart-capture-host", (host) => host.hidden);
-    assert(dismissed === true, "smart capture reopened after an outside click on the same selection");
+    const dismissed = await smartPage.$eval("#vade-smart-capture-host", (host) => ({
+      hidden: host.hidden,
+      display: getComputedStyle(host).display,
+      width: host.getBoundingClientRect().width,
+      height: host.getBoundingClientRect().height
+    }));
+    assert(dismissed.hidden === true && dismissed.display === "none" && dismissed.width === 0 && dismissed.height === 0, `smart capture did not visually dismiss after outside click: ${JSON.stringify(dismissed)}`);
     console.log("smart_capture_outside_dismiss=PASS");
 
     await smartPage.evaluate((selected) => {

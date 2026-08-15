@@ -19,9 +19,11 @@ import (
 	freeenrich "vade.dev/adapter/enrich/free"
 	pgauth "vade.dev/adapter/pg/auth"
 	pgvocab "vade.dev/adapter/pg/vocab"
+	readingcnbc "vade.dev/adapter/reading/cnbc"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	authapp "vade.dev/core/auth/app"
 	authprovider "vade.dev/core/auth/provider"
+	readingapp "vade.dev/core/reading/app"
 	vocabapp "vade.dev/core/vocab/app"
 	appconfig "vade.dev/public/config"
 	"vade.dev/public/httpapi"
@@ -82,6 +84,17 @@ func main() {
 	library := vocabapp.NewLibraryService(repository)
 	topics := vocabapp.NewTopicService(repository, vocabulary)
 	progress := vocabapp.NewProgressService(repository, repository)
+	var reading *readingapp.Service
+	if cfg.App.Reading.Enabled {
+		readingProvider := readingcnbc.NewProvider(readingcnbc.Config{
+			FeedURL: cfg.App.Reading.CNBCFeedURL,
+			Timeout: time.Duration(cfg.App.Reading.TimeoutMS) * time.Millisecond,
+		})
+		reading = readingapp.NewService(readingProvider, readingapp.Config{
+			CacheTTL:    time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute,
+			MaxArticles: cfg.App.Reading.MaxArticles,
+		})
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	workerDone := make(chan struct{})
@@ -103,6 +116,7 @@ func main() {
 		Study:           study,
 		Progress:        progress,
 		Reminders:       vocabapp.NewReminderService(repository),
+		Reading:         reading,
 		EnrichmentStats: enrichmentProvider.Stats,
 	}, cfg)
 	if err != nil {

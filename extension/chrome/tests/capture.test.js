@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizePreferredSense, normalizeSelectedText } from "../lib/capture.js";
+import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizeItemType, normalizePreferredSense, normalizeSelectedText } from "../lib/capture.js";
 import { normalizeApiBaseUrl, permissionPatternForBaseUrl, saveSettings } from "../lib/settings.js";
 import { unwrapResponse } from "../lib/api.js";
 
@@ -8,6 +8,7 @@ test("capture normalization and type inference", () => {
   assert.equal(normalizeSelectedText("  Hello\n  world  "), "Hello world");
   assert.equal(inferItemType("resilient"), "WORD");
   assert.equal(inferItemType("look up"), "PHRASE");
+  assert.equal(normalizeItemType("collocation", "under pressure"), "COLLOCATION");
   const payload = buildCapturePayload({
     text: "  Resilient ", sourceLanguage: " EN ", translationLanguage: " VI ",
     clientCaptureId: "11111111-1111-4111-8111-111111111111", capturedAt: "2026-08-08T14:00:00.000Z"

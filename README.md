@@ -22,7 +22,7 @@ Defaults:
 - PostgreSQL: `localhost:55432`
 - database/user/password: `vade` / `vade` / `12345678`
 
-Load `extension/chrome` as an unpacked extension in `chrome://extensions`. Its default API URL is `http://localhost:18081`. The popup is optimized for capture and quick actions; **Open learning app** launches the full Home / Library / Review / Progress / Settings experience.
+Load `extension/chrome` as an unpacked extension in `chrome://extensions`. Its default API URL is `http://localhost:18081`. The popup is optimized for capture and quick actions; **Open learning app** launches the full Today / Today’s Reading / Library / Review / Progress / Settings experience.
 
 Create an account:
 
@@ -51,6 +51,7 @@ Important behavior:
 - Adaptive scored cards are optional: after `RECALL_MEANING` becomes stable, Vade can unlock `RECALL_TERM` and then `CLOZE`. Each unlocked card starts as New with its own FSRS schedule/version, consumes the daily new-card quota, and cannot create a reminder before explicit study.
 - Productive recall, cloze, listening and optional typing also remain available as separate **unscored practice** modes; those practice actions never silently mutate FSRS state.
 - Capture and review writes keep their offline outboxes, idempotency keys and multi-device optimistic conflict handling.
+- **Today’s Reading** uses CNBC's public RSS feed as the first reading source. It filters stories by the learner's local calendar day, groups them by topic, adds deterministic learning-oriented English/news scores and vocabulary suggestions, and saves chosen words/collocations through the same capture outbox. These reading estimates use RSS headlines/summaries; Vade does not copy or store full article bodies.
 
 ## Architecture
 

@@ -14,6 +14,7 @@ import {
   getReviewPreviews,
   getSSOProviders,
   getStudyQueue,
+  getTodaysReading,
   getVocabulary,
   getVocabularyDetail,
   getVocabularyTopic,
@@ -178,6 +179,10 @@ async function handleMessage(message) {
       return getHome();
     case "progress.overview":
       return getProgressOverview();
+    case "reading.today":
+      return getTodaysReading();
+    case "reading.capture":
+      return queueReadingCaptures(message.article || {}, message.expressions || []);
     case "reminder.preferences.get":
       return getReminderPreferences();
     case "reminder.preferences.save":
@@ -239,6 +244,59 @@ async function previewManualCaptureSenses(input) {
     item_type: inferItemType(text),
     context_sentence: input.contextSentence || null
   });
+}
+
+async function queueReadingCaptures(article, expressions) {
+  const [status, settings, installation] = await Promise.all([
+    authStatus(),
+    loadSettings(),
+    chrome.storage.local.get(STORAGE.INSTALLATION_ID)
+  ]);
+  if (!status.authenticated) throw new Error(runtimeI18n(settings).t("smart.signInRequired"));
+  const selected = Array.isArray(expressions) ? expressions.slice(0, 10) : [];
+  if (!selected.length) return { requested: 0, sent: 0, pending: 0, failed: 0 };
+  const retained = applyCapturePrivacy({
+    pageUrl: article.url ?? null,
+    pageTitle: article.title ?? null,
+    contextSentence: article.summary ?? null,
+    contextBefore: null,
+    contextAfter: null,
+    anchorData: {}
+  }, settings);
+  let requested = 0;
+  for (const expression of selected) {
+    const text = normalizeSelectedText(expression?.text);
+    if (!text) continue;
+    const payload = buildCapturePayload({
+      text,
+      sourceLanguage: settings.sourceLanguage,
+      translationLanguage: settings.translationLanguage,
+      sourceType: "WEB",
+      itemType: expression?.kind === "COLLOCATION" ? "COLLOCATION" : expression?.kind,
+      installationId: installation[STORAGE.INSTALLATION_ID] || null,
+      pageUrl: retained.pageUrl,
+      pageTitle: retained.pageTitle,
+      contextSentence: retained.contextSentence,
+      contextBefore: retained.contextBefore,
+      contextAfter: retained.contextAfter,
+      anchorData: retained.anchorData,
+      metadata: {
+        extension_version: chrome.runtime.getManifest().version,
+        capture_surface: "todays_reading",
+        origin: "TODAYS_READING",
+        reading_article_id: String(article.id || ""),
+        reading_publisher: String(article.publisher || "CNBC"),
+        reading_topic: String(article.topic || ""),
+        reading_english_score: Number(article.english_score || 0),
+        reading_news_score: Number(article.news_score || 0)
+      }
+    });
+    await enqueueCapture(payload);
+    requested++;
+  }
+  await updateOutboxBadge();
+  const result = await flushAllOutboxes();
+  return { requested, ...result.capture };
 }
 
 async function queueManualCapture(input) {

@@ -15,6 +15,12 @@ app:
     timeoutMs: 8000
     cacheTtlMinutes: 360
     maxRequestsPerMinute: 120
+  reading:
+    enabled: true
+    cnbcFeedUrl: "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+    timeoutMs: 6000
+    cacheTtlMinutes: 15
+    maxArticles: 24
   datasource:
     host: 127.0.0.1
     port: 55432
