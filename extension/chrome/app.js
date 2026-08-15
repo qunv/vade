@@ -138,15 +138,21 @@ async function renderLibrary() {
   const moreFilterActive = ["learning", "difficult", "mature", "archived"].includes(libraryState.filter);
   view.innerHTML = `
     <header class="page-head library-head"><div><span class="eyebrow">${t("library.title")}</span><h1>${t("library.headerTitle")}</h1><p class="muted">${t("library.headerCopy")}</p></div></header>
-    <div class="library-toolbar card">
-      <div class="search-row"><input id="library-search" class="search" type="search" placeholder="${escapeText(t("library.searchPlaceholder"))}" aria-label="${escapeText(t("library.searchA11y"))}" value="${escapeText(libraryState.query)}"><select id="library-sort" class="select-control" aria-label="${escapeText(t("library.sortA11y"))}"><option value="recent">${t("library.sortRecent")}</option><option value="alpha">${t("library.sortAlpha")}</option><option value="due">${t("library.sortDue")}</option></select></div>
+    <section class="library-controls" aria-label="${escapeText(t("library.controlsA11y"))}">
+      <div class="library-search-row">
+        <label class="library-search-field"><span class="sr-only">${t("library.searchA11y")}</span>${iconMarkup("search", "sm")}<input id="library-search" class="search" type="search" placeholder="${escapeText(t("library.searchPlaceholder"))}" value="${escapeText(libraryState.query)}" autocomplete="off"></label>
+        <label class="library-sort-field"><span>${t("library.sortLabel")}</span><select id="library-sort" class="select-control" aria-label="${escapeText(t("library.sortA11y"))}"><option value="recent">${t("library.sortRecent")}</option><option value="alpha">${t("library.sortAlpha")}</option><option value="due">${t("library.sortDue")}</option></select></label>
+      </div>
       <div class="library-filter-group"><span class="filter-label">${t("library.quickFilters")}</span><div class="filter-chips library-filters" role="group" aria-label="${escapeText(t("library.quickFiltersA11y"))}">
-        ${["all","due","new","favorites"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}">${statusLabel(name)}</button>`).join("")}
+        ${["all","due","new","favorites"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}" aria-pressed="${libraryState.filter === name}">${statusLabel(name)}</button>`).join("")}
       </div></div>
-      <details class="library-more-filters"${moreFilterActive ? " open" : ""}><summary>${t("library.moreFilters")}</summary><div class="filter-chips library-filters" role="group" aria-label="${escapeText(t("library.moreFiltersA11y"))}">${["learning","difficult","mature","archived"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}">${statusLabel(name)}</button>`).join("")}</div></details>
-      <div class="library-result-meta"><span id="library-total" aria-live="polite">${t("common.loading")}</span><button id="library-more" class="secondary" type="button" hidden>${t("library.loadMore")}</button></div>
-    </div>
-    <div id="library-list" class="word-list"></div>`;
+      <details class="library-more-filters"${moreFilterActive ? " open" : ""}><summary><span>${t("library.moreFilters")}</span>${iconMarkup("chevron-down", "sm")}</summary><div class="filter-chips library-filters" role="group" aria-label="${escapeText(t("library.moreFiltersA11y"))}">${["learning","difficult","mature","archived"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}" aria-pressed="${libraryState.filter === name}">${statusLabel(name)}</button>`).join("")}</div></details>
+    </section>
+    <section class="library-results" aria-labelledby="library-results-title">
+      <div class="library-results-head"><div><span class="eyebrow">${t("library.savedWords")}</span><h2 id="library-results-title">${t("library.resultsTitle")}</h2></div><span id="library-total" class="library-result-meta" aria-live="polite">${t("common.loading")}</span></div>
+      <div id="library-list" class="word-list library-word-list card">${librarySkeletonHTML()}</div>
+      <div class="library-pagination"><button id="library-more" class="secondary" type="button" hidden>${t("library.loadMore")}</button></div>
+    </section>`;
   const input = document.getElementById("library-search");
   const sort = document.getElementById("library-sort");
   sort.value = libraryState.sort;
@@ -162,7 +168,11 @@ async function renderLibrary() {
     chip.addEventListener("click", () => {
       libraryState.filter = chip.dataset.libraryFilter || "all";
       libraryState.scrollY = 0;
-      for (const candidate of document.querySelectorAll("[data-library-filter]")) candidate.classList.toggle("active", candidate === chip);
+      for (const candidate of document.querySelectorAll("[data-library-filter]")) {
+        const active = candidate === chip;
+        candidate.classList.toggle("active", active);
+        candidate.setAttribute("aria-pressed", String(active));
+      }
       void refreshLibraryRows();
     });
   }
@@ -190,6 +200,10 @@ async function refreshLibraryRows({ append = false } = {}) {
     renderRows(libraryState.items);
   } catch (error) {
     if (total) total.textContent = libraryState.items.length ? t("library.updateFailed", { count: libraryState.total }) : t("library.couldNotLoad");
+    if (!libraryState.items.length && list) {
+      list.innerHTML = `<section class="empty library-empty"><div class="empty-icon">Aa</div><strong>${t("library.couldNotLoad")}</strong><span class="muted">${t("library.updateError")}</span><button id="library-retry" class="secondary" type="button">${t("common.tryAgain")}</button></section>`;
+      document.getElementById("library-retry")?.addEventListener("click", () => void refreshLibraryRows());
+    }
     showToast(t("library.updateError"), "error");
   } finally {
     if (more) more.disabled = false;
@@ -216,7 +230,7 @@ function renderRows(items) {
   if (!list) return;
   if (!items.length) {
     const empty = libraryEmptyCopy();
-    list.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>${escapeText(empty.title)}</strong><span class="muted">${escapeText(empty.copy)}</span>${empty.reset ? `<button id="library-clear-filters" class="secondary" type="button">${t("library.showAll")}</button>` : ""}</section>`;
+    list.innerHTML = `<section class="empty library-empty"><div class="empty-icon">Aa</div><strong>${escapeText(empty.title)}</strong><span class="muted">${escapeText(empty.copy)}</span>${empty.reset ? `<button id="library-clear-filters" class="secondary" type="button">${t("library.showAll")}</button>` : ""}</section>`;
     document.getElementById("library-clear-filters")?.addEventListener("click", () => {
       libraryState.query = "";
       libraryState.filter = "all";
@@ -226,6 +240,10 @@ function renderRows(items) {
     return;
   }
   list.replaceChildren(...items.map(buildWordRow));
+}
+
+function librarySkeletonHTML() {
+  return `<div class="library-skeleton" aria-hidden="true">${Array.from({ length: 6 }, () => `<span class="library-skeleton-row"><i></i><i></i><i></i></span>`).join("")}</div>`;
 }
 
 function libraryEmptyCopy() {
@@ -243,7 +261,7 @@ function buildWordRow(item) {
   const learning = String(item.learning_state || "NEW").toLowerCase();
   const tags = Array.isArray(item.tags) ? item.tags : [];
   const enrichmentNote = enrichment === "ready" || enrichment === "partial" ? "" : `<span class="enrichment-inline${enrichment.includes("failed") ? " failed" : ""}">${escapeText(enrichment.includes("failed") ? t("library.wordDataAttention") : t("library.findingWordData"))}</span>`;
-  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span>${item.favorite ? `<span class="favorite-mark" aria-label="${escapeText(t("library.favoriteA11y"))}">${iconMarkup("star", "sm")}</span>` : ""}</span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span>${tags.slice(0, 3).map((tag) => `<span class="tag-chip">${escapeText(tag)}</span>`).join("")}${enrichmentNote}</span></span><span class="badge learning-state state-${escapeText(learning)}">${escapeText(statusLabel(learning))}</span>`;
+  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span>${item.favorite ? `<span class="favorite-mark" aria-label="${escapeText(t("library.favoriteA11y"))}">${iconMarkup("star", "sm")}</span>` : ""}</span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span>${tags.slice(0, 3).map((tag) => `<span class="tag-chip">${escapeText(tag)}</span>`).join("")}${enrichmentNote}</span></span><span class="word-row-state"><span class="learning-state state-${escapeText(learning)}"><span class="state-dot" aria-hidden="true"></span>${escapeText(statusLabel(learning))}</span></span>`;
   button.querySelector(".word-title").textContent = item.display_text || t("word.vocabularyFallback");
   button.querySelector(".phonetic").textContent = item.phonetic || "";
   button.querySelector(".word-meaning").textContent = meaning;
