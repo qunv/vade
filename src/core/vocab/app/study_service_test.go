@@ -59,12 +59,16 @@ func (f *fakeStudyReviewRepo) CommitReview(context.Context, uuid.UUID, model.Rev
 	panic("unused")
 }
 
-type fakeStudyVocabRepo struct{ page model.VocabularyPage }
+type fakeStudyVocabRepo struct {
+	page      model.VocabularyPage
+	listCalls int
+}
 
 func (f *fakeStudyVocabRepo) SaveCapture(context.Context, uuid.UUID, model.Capture) (model.CaptureResult, error) {
 	panic("unused")
 }
 func (f *fakeStudyVocabRepo) ListUserVocabulary(context.Context, uuid.UUID, int, *model.VocabularyCursor) (model.VocabularyPage, error) {
+	f.listCalls++
 	return f.page, nil
 }
 
@@ -88,12 +92,16 @@ func TestStudyHomeRespectsDailyNewAllowanceAndTimezone(t *testing.T) {
 func TestStudyQueueOrdersDueBeforeNew(t *testing.T) {
 	study := &fakeStudyRepo{found: true, prefs: DefaultLearningPreferences(), counts: model.StudyCounts{DueCount: 1, NewCount: 2}, newCards: []model.DueCard{{DisplayText: "new-a", IsNew: true}, {DisplayText: "new-b", IsNew: true}}}
 	reviews := &fakeStudyReviewRepo{due: []model.DueCard{{DisplayText: "due-a"}}}
-	svc := NewStudyService(study, reviews, &fakeStudyVocabRepo{})
+	vocab := &fakeStudyVocabRepo{}
+	svc := NewStudyService(study, reviews, vocab)
 	queue, err := svc.Queue(context.Background(), uuid.New(), time.Now(), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(queue.Items) != 3 || queue.Items[0].DisplayText != "due-a" || !queue.Items[1].IsNew {
 		t.Fatalf("queue=%+v", queue.Items)
+	}
+	if vocab.listCalls != 0 {
+		t.Fatalf("study queue loaded recent vocabulary %d times", vocab.listCalls)
 	}
 }

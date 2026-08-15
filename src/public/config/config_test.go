@@ -32,6 +32,10 @@ func validConfigForTest() Config {
 	cfg.App.Datasource.Database = "vade"
 	cfg.App.Datasource.Username = "vade"
 	cfg.App.Datasource.SSLMode = "disable"
+	cfg.App.Datasource.MaxOpenConns = 20
+	cfg.App.Datasource.MaxIdleConns = 10
+	cfg.App.Datasource.ConnMaxLifetimeMinutes = 30
+	cfg.App.Datasource.ConnMaxIdleTimeMinutes = 5
 	cfg.App.Auth.JWTSecret = "local-test-secret"
 	cfg.App.Auth.AccessTokenTTLMinutes = 60
 	cfg.App.Auth.RefreshTokenTTLMinutes = 7200
@@ -171,6 +175,28 @@ func TestApplyEnvReadsSSOProviderConfiguration(t *testing.T) {
 	}
 }
 
+func TestApplyEnvReadsDatabasePoolControls(t *testing.T) {
+	cfg := validConfigForTest()
+	t.Setenv("VADE_DB_MAX_OPEN_CONNS", "40")
+	t.Setenv("VADE_DB_MAX_IDLE_CONNS", "15")
+	t.Setenv("VADE_DB_CONN_MAX_LIFETIME_MINUTES", "45")
+	t.Setenv("VADE_DB_CONN_MAX_IDLE_TIME_MINUTES", "7")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.Datasource.MaxOpenConns != 40 || cfg.App.Datasource.MaxIdleConns != 15 || cfg.App.Datasource.ConnMaxLifetimeMinutes != 45 || cfg.App.Datasource.ConnMaxIdleTimeMinutes != 7 {
+		t.Fatalf("datasource pool=%+v", cfg.App.Datasource)
+	}
+}
+
+func TestValidateConfigRejectsInvalidDatabasePool(t *testing.T) {
+	cfg := validConfigForTest()
+	cfg.App.Datasource.MaxIdleConns = cfg.App.Datasource.MaxOpenConns + 1
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "database pool") {
+		t.Fatalf("expected database pool rejection, got %v", err)
+	}
+}
+
 func TestApplyEnvReadsDatabaseURLAndLetsSpecificDBEnvWin(t *testing.T) {
 	cfg := validConfigForTest()
 	t.Setenv("DATABASE_URL", "postgresql://dbuser:dbpass@db.example.com:6432/my%20vocabs?sslmode=require")
@@ -208,7 +234,7 @@ func TestApplyEnvReadsEnrichmentControls(t *testing.T) {
 }
 
 func TestApplyEnvRejectsMalformedNumericConfiguration(t *testing.T) {
-	for _, key := range []string{"DATABASE_URL", "VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE", "VADE_ENRICH_TIMEOUT_MS", "VADE_ENRICH_CACHE_TTL_MINUTES", "VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "VADE_ENRICH_DICTIONARY_BASE_URL", "VADE_ENRICH_TRANSLATION_BASE_URL", "VADE_SSO_ATTEMPT_TTL_MINUTES", "VADE_SSO_EXCHANGE_TTL_MINUTES", "VADE_SSO_EXTENSION_IDS", "VADE_GOOGLE_CLIENT_ID", "VADE_GOOGLE_CLIENT_SECRET", "VADE_GOOGLE_CALLBACK_URL", "VADE_GOOGLE_AUTHORIZATION_URL", "VADE_GOOGLE_TOKEN_URL", "VADE_GOOGLE_JWKS_URL", "VADE_APPLE_CLIENT_ID", "VADE_APPLE_TEAM_ID", "VADE_APPLE_KEY_ID", "VADE_APPLE_PRIVATE_KEY", "VADE_APPLE_CALLBACK_URL", "VADE_APPLE_AUTHORIZATION_URL", "VADE_APPLE_TOKEN_URL", "VADE_APPLE_JWKS_URL"} {
+	for _, key := range []string{"DATABASE_URL", "VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_DB_MAX_OPEN_CONNS", "VADE_DB_MAX_IDLE_CONNS", "VADE_DB_CONN_MAX_LIFETIME_MINUTES", "VADE_DB_CONN_MAX_IDLE_TIME_MINUTES", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE", "VADE_ENRICH_TIMEOUT_MS", "VADE_ENRICH_CACHE_TTL_MINUTES", "VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "VADE_ENRICH_DICTIONARY_BASE_URL", "VADE_ENRICH_TRANSLATION_BASE_URL", "VADE_SSO_ATTEMPT_TTL_MINUTES", "VADE_SSO_EXCHANGE_TTL_MINUTES", "VADE_SSO_EXTENSION_IDS", "VADE_GOOGLE_CLIENT_ID", "VADE_GOOGLE_CLIENT_SECRET", "VADE_GOOGLE_CALLBACK_URL", "VADE_GOOGLE_AUTHORIZATION_URL", "VADE_GOOGLE_TOKEN_URL", "VADE_GOOGLE_JWKS_URL", "VADE_APPLE_CLIENT_ID", "VADE_APPLE_TEAM_ID", "VADE_APPLE_KEY_ID", "VADE_APPLE_PRIVATE_KEY", "VADE_APPLE_CALLBACK_URL", "VADE_APPLE_AUTHORIZATION_URL", "VADE_APPLE_TOKEN_URL", "VADE_APPLE_JWKS_URL"} {
 		t.Setenv(key, "")
 	}
 	cfg := validConfigForTest()

@@ -43,6 +43,10 @@ func main() {
 	if err != nil {
 		fatal("database handle", err)
 	}
+	sqlDB.SetMaxOpenConns(cfg.App.Datasource.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.App.Datasource.MaxIdleConns)
+	sqlDB.SetConnMaxLifetime(time.Duration(cfg.App.Datasource.ConnMaxLifetimeMinutes) * time.Minute)
+	sqlDB.SetConnMaxIdleTime(time.Duration(cfg.App.Datasource.ConnMaxIdleTimeMinutes) * time.Minute)
 	if err := sqlDB.Ping(); err != nil {
 		fatal("database ping", err)
 	}

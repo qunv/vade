@@ -94,39 +94,19 @@ func (s *StudyService) UpdatePreferences(ctx context.Context, userID uuid.UUID, 
 }
 
 func (s *StudyService) Home(ctx context.Context, userID uuid.UUID, now time.Time) (model.HomeSnapshot, error) {
-	if userID == uuid.Nil {
-		return model.HomeSnapshot{}, ErrInvalidLearningPreferences
-	}
-	if now.IsZero() {
-		now = time.Now().UTC()
-	} else {
-		now = now.UTC()
-	}
-	prefs, err := s.Preferences(ctx, userID)
+	availability, err := s.loadAvailability(ctx, userID, now)
 	if err != nil {
 		return model.HomeSnapshot{}, err
-	}
-	timezone, err := s.study.GetStudyTimezone(ctx, userID)
-	if err != nil {
-		return model.HomeSnapshot{}, err
-	}
-	dayStart := startOfLocalDay(now, timezone)
-	counts, err := s.study.GetStudyCounts(ctx, userID, now, dayStart)
-	if err != nil {
-		return model.HomeSnapshot{}, err
-	}
-	remaining := prefs.NewCardsPerDay - counts.IntroducedToday
-	if remaining < 0 {
-		remaining = 0
-	}
-	if remaining > counts.NewCount {
-		remaining = counts.NewCount
 	}
 	recent, err := s.vocab.ListUserVocabulary(ctx, userID, 5, nil)
 	if err != nil {
 		return model.HomeSnapshot{}, err
 	}
-	return model.HomeSnapshot{DueCount: counts.DueCount, NewCount: counts.NewCount, NewAvailable: remaining, IntroducedToday: counts.IntroducedToday, Preferences: prefs, Recent: recent.Items, Timezone: timezone}, nil
+	return model.HomeSnapshot{
+		DueCount: availability.counts.DueCount, NewCount: availability.counts.NewCount,
+		NewAvailable: availability.newAvailable, IntroducedToday: availability.counts.IntroducedToday,
+		Preferences: availability.preferences, Recent: recent.Items, Timezone: availability.timezone,
+	}, nil
 }
 
 func (s *StudyService) Queue(ctx context.Context, userID uuid.UUID, now time.Time, limit int) (model.StudyQueue, error) {
@@ -144,7 +124,7 @@ func (s *StudyService) Queue(ctx context.Context, userID uuid.UUID, now time.Tim
 	} else {
 		now = now.UTC()
 	}
-	home, err := s.Home(ctx, userID, now)
+	availability, err := s.loadAvailability(ctx, userID, now)
 	if err != nil {
 		return model.StudyQueue{}, err
 	}
@@ -154,7 +134,7 @@ func (s *StudyService) Queue(ctx context.Context, userID uuid.UUID, now time.Tim
 		return model.StudyQueue{}, err
 	}
 	remainingSlots := limit - len(due)
-	newLimit := home.NewAvailable
+	newLimit := availability.newAvailable
 	if newLimit > remainingSlots {
 		newLimit = remainingSlots
 	}
@@ -166,7 +146,45 @@ func (s *StudyService) Queue(ctx context.Context, userID uuid.UUID, now time.Tim
 		}
 	}
 	items := append(due, newCards...)
-	return model.StudyQueue{Items: items, DueCount: home.DueCount, NewAvailable: home.NewAvailable, GeneratedAt: now}, nil
+	return model.StudyQueue{Items: items, DueCount: availability.counts.DueCount, NewAvailable: availability.newAvailable, GeneratedAt: now}, nil
+}
+
+type studyAvailability struct {
+	preferences  model.LearningPreferences
+	counts       model.StudyCounts
+	newAvailable int
+	timezone     string
+}
+
+func (s *StudyService) loadAvailability(ctx context.Context, userID uuid.UUID, now time.Time) (studyAvailability, error) {
+	if userID == uuid.Nil {
+		return studyAvailability{}, ErrInvalidLearningPreferences
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
+	prefs, err := s.Preferences(ctx, userID)
+	if err != nil {
+		return studyAvailability{}, err
+	}
+	timezone, err := s.study.GetStudyTimezone(ctx, userID)
+	if err != nil {
+		return studyAvailability{}, err
+	}
+	counts, err := s.study.GetStudyCounts(ctx, userID, now, startOfLocalDay(now, timezone))
+	if err != nil {
+		return studyAvailability{}, err
+	}
+	remaining := prefs.NewCardsPerDay - counts.IntroducedToday
+	if remaining < 0 {
+		remaining = 0
+	}
+	if remaining > counts.NewCount {
+		remaining = counts.NewCount
+	}
+	return studyAvailability{preferences: prefs, counts: counts, newAvailable: remaining, timezone: timezone}, nil
 }
 
 func validateLearningPreferences(p model.LearningPreferences) error {

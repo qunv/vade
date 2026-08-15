@@ -39,12 +39,16 @@ type Config struct {
 			MaxArticles     int    `yaml:"maxArticles"`
 		} `yaml:"reading"`
 		Datasource struct {
-			Host     string `yaml:"host"`
-			Port     int    `yaml:"port"`
-			Database string `yaml:"database"`
-			Username string `yaml:"username"`
-			Password string `yaml:"password"`
-			SSLMode  string `yaml:"sslmode"`
+			Host                   string `yaml:"host"`
+			Port                   int    `yaml:"port"`
+			Database               string `yaml:"database"`
+			Username               string `yaml:"username"`
+			Password               string `yaml:"password"`
+			SSLMode                string `yaml:"sslmode"`
+			MaxOpenConns           int    `yaml:"maxOpenConns"`
+			MaxIdleConns           int    `yaml:"maxIdleConns"`
+			ConnMaxLifetimeMinutes int    `yaml:"connMaxLifetimeMinutes"`
+			ConnMaxIdleTimeMinutes int    `yaml:"connMaxIdleTimeMinutes"`
 		} `yaml:"datasource"`
 		Auth struct {
 			JWTSecret              string `yaml:"jwtSecret"`
@@ -118,6 +122,18 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if strings.TrimSpace(cfg.App.Datasource.SSLMode) == "" {
 		cfg.App.Datasource.SSLMode = "disable"
+	}
+	if cfg.App.Datasource.MaxOpenConns == 0 {
+		cfg.App.Datasource.MaxOpenConns = 20
+	}
+	if cfg.App.Datasource.MaxIdleConns == 0 {
+		cfg.App.Datasource.MaxIdleConns = 10
+	}
+	if cfg.App.Datasource.ConnMaxLifetimeMinutes == 0 {
+		cfg.App.Datasource.ConnMaxLifetimeMinutes = 30
+	}
+	if cfg.App.Datasource.ConnMaxIdleTimeMinutes == 0 {
+		cfg.App.Datasource.ConnMaxIdleTimeMinutes = 5
 	}
 	if strings.TrimSpace(cfg.App.Enrichment.DictionaryBaseURL) == "" {
 		cfg.App.Enrichment.DictionaryBaseURL = "https://api.dictionaryapi.dev/api/v2/entries/en/"
@@ -211,6 +227,18 @@ func applyEnv(cfg *Config) error {
 	}
 	if v := strings.TrimSpace(os.Getenv("VADE_DB_SSLMODE")); v != "" {
 		cfg.App.Datasource.SSLMode = strings.ToLower(v)
+	}
+	if err := applyPositiveIntEnv("VADE_DB_MAX_OPEN_CONNS", &cfg.App.Datasource.MaxOpenConns); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_DB_MAX_IDLE_CONNS", &cfg.App.Datasource.MaxIdleConns); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_DB_CONN_MAX_LIFETIME_MINUTES", &cfg.App.Datasource.ConnMaxLifetimeMinutes); err != nil {
+		return err
+	}
+	if err := applyPositiveIntEnv("VADE_DB_CONN_MAX_IDLE_TIME_MINUTES", &cfg.App.Datasource.ConnMaxIdleTimeMinutes); err != nil {
+		return err
 	}
 	if v := os.Getenv("VADE_JWT_SECRET"); v != "" {
 		cfg.App.Auth.JWTSecret = v
@@ -392,6 +420,12 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.App.Auth.AccessTokenTTLMinutes <= 0 || cfg.App.Auth.RefreshTokenTTLMinutes <= 0 || cfg.App.HTTP.AuthRateLimitPerMinute <= 0 {
 		return fmt.Errorf("invalid vade TTL/rate-limit configuration")
+	}
+	if cfg.App.Datasource.MaxOpenConns < 1 || cfg.App.Datasource.MaxOpenConns > 1000 ||
+		cfg.App.Datasource.MaxIdleConns < 1 || cfg.App.Datasource.MaxIdleConns > cfg.App.Datasource.MaxOpenConns ||
+		cfg.App.Datasource.ConnMaxLifetimeMinutes < 1 || cfg.App.Datasource.ConnMaxLifetimeMinutes > 1440 ||
+		cfg.App.Datasource.ConnMaxIdleTimeMinutes < 1 || cfg.App.Datasource.ConnMaxIdleTimeMinutes > 1440 {
+		return fmt.Errorf("invalid database pool configuration")
 	}
 	if cfg.App.Auth.SSO.AttemptTTLMinutes < 1 || cfg.App.Auth.SSO.AttemptTTLMinutes > 60 || cfg.App.Auth.SSO.ExchangeTTLMinutes < 1 || cfg.App.Auth.SSO.ExchangeTTLMinutes > 10 {
 		return fmt.Errorf("invalid SSO TTL configuration")

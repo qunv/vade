@@ -25,21 +25,36 @@ func (r *Repository) GetProgressMetrics(ctx context.Context, userID uuid.UUID, n
 	}
 	var found row
 	err := r.db.WithContext(ctx).Raw(`
-		SELECT
-		 (SELECT count(*) FROM vocab.review_schedules rs JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id WHERE rs.user_id=? AND uv.status='ACTIVE' AND sc.enabled=true AND rs.introduced_at IS NOT NULL AND rs.due_at<=? AND rs.state NOT IN ('SUSPENDED','BURIED')) AS due_now,
-		 (SELECT count(*) FROM vocab.review_events re WHERE re.user_id=? AND re.reviewed_at>=?) AS reviews_today,
-		 (SELECT count(*) FROM vocab.review_events re WHERE re.user_id=? AND re.reviewed_at>=?) AS reviews7_days,
-		 (SELECT count(*) FROM vocab.review_schedules rs JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id WHERE rs.user_id=? AND uv.status='ACTIVE' AND rs.introduced_at>=?) AS new_today,
-		 (SELECT count(*) FROM vocab.review_schedules rs JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id WHERE rs.user_id=? AND uv.status='ACTIVE' AND rs.introduced_at>=?) AS new7_days,
-		 (SELECT count(*) FROM vocab.user_vocabularies uv WHERE uv.user_id=? AND uv.status='ACTIVE') AS active_words,
-		 (SELECT count(*) FROM vocab.review_schedules rs JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id WHERE rs.user_id=? AND uv.status='ACTIVE' AND rs.introduced_at IS NOT NULL AND COALESCE(rs.scheduled_days,0)>=21 AND COALESCE(rs.lapses,0)<3) AS mature_words,
-		 (SELECT count(*) FROM vocab.review_schedules rs JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id WHERE rs.user_id=? AND uv.status='ACTIVE' AND rs.introduced_at IS NOT NULL AND COALESCE(rs.lapses,0)>=3) AS difficult_words,
-		 (SELECT count(*) FROM vocab.review_events re WHERE re.user_id=? AND re.reviewed_at>=? AND re.rating>=3) AS remembered_reviews30,
-		 (SELECT count(*) FROM vocab.review_events re WHERE re.user_id=? AND re.reviewed_at>=?) AS total_reviews30,
-		 COALESCE((SELECT round(avg(re.duration_ms))::int FROM vocab.review_events re WHERE re.user_id=? AND re.reviewed_at>=? AND re.duration_ms IS NOT NULL),0) AS average_duration_ms7`,
-		userID, now.UTC(), userID, todayStart.UTC(), userID, sevenDayStart.UTC(),
-		userID, todayStart.UTC(), userID, sevenDayStart.UTC(), userID,
-		userID, userID, userID, thirtyDayStart.UTC(), userID, thirtyDayStart.UTC(), userID, sevenDayStart.UTC()).Scan(&found).Error
+		WITH schedule_metrics AS (
+			SELECT
+				count(*) FILTER (WHERE sc.enabled=true AND rs.introduced_at IS NOT NULL AND rs.due_at<=? AND rs.state NOT IN ('SUSPENDED','BURIED')) AS due_now,
+				count(*) FILTER (WHERE rs.introduced_at>=?) AS new_today,
+				count(*) FILTER (WHERE rs.introduced_at>=?) AS new7_days,
+				count(*) FILTER (WHERE rs.introduced_at IS NOT NULL AND COALESCE(rs.scheduled_days,0)>=21 AND COALESCE(rs.lapses,0)<3) AS mature_words,
+				count(*) FILTER (WHERE rs.introduced_at IS NOT NULL AND COALESCE(rs.lapses,0)>=3) AS difficult_words
+			FROM vocab.review_schedules rs
+			JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id
+			JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
+			WHERE rs.user_id=? AND uv.status='ACTIVE'
+		), review_metrics AS (
+			SELECT
+				count(*) FILTER (WHERE reviewed_at>=?) AS reviews_today,
+				count(*) FILTER (WHERE reviewed_at>=?) AS reviews7_days,
+				count(*) FILTER (WHERE reviewed_at>=? AND rating>=3) AS remembered_reviews30,
+				count(*) FILTER (WHERE reviewed_at>=?) AS total_reviews30,
+				COALESCE(round(avg(duration_ms) FILTER (WHERE reviewed_at>=? AND duration_ms IS NOT NULL))::int,0) AS average_duration_ms7
+			FROM vocab.review_events
+			WHERE user_id=? AND reviewed_at>=?
+		), word_metrics AS (
+			SELECT count(*) AS active_words
+			FROM vocab.user_vocabularies
+			WHERE user_id=? AND status='ACTIVE'
+		)
+		SELECT sm.due_now,rm.reviews_today,rm.reviews7_days,sm.new_today,sm.new7_days,wm.active_words,
+		       sm.mature_words,sm.difficult_words,rm.remembered_reviews30,rm.total_reviews30,rm.average_duration_ms7
+		FROM schedule_metrics sm CROSS JOIN review_metrics rm CROSS JOIN word_metrics wm`,
+		now.UTC(), todayStart.UTC(), sevenDayStart.UTC(), userID,
+		todayStart.UTC(), sevenDayStart.UTC(), thirtyDayStart.UTC(), thirtyDayStart.UTC(), sevenDayStart.UTC(), userID, thirtyDayStart.UTC(), userID).Scan(&found).Error
 	if err != nil {
 		return model.ProgressMetrics{}, err
 	}
