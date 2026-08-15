@@ -13,6 +13,81 @@ import (
 
 const enrichmentClaimLease = 2 * time.Minute
 
+func (r *Repository) CacheEnrichment(ctx context.Context, displayText, normalizedText string, sourceLanguage, translationLanguage model.LanguageCode, itemType model.VocabularyItemType, result model.EnrichmentResult, completedAt time.Time) error {
+	if err := r.ensureLanguages(ctx, sourceLanguage, translationLanguage); err != nil {
+		return err
+	}
+	if completedAt.IsZero() {
+		completedAt = time.Now().UTC()
+	} else {
+		completedAt = completedAt.UTC()
+	}
+
+	var job model.EnrichmentJob
+	alreadyCached := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var item struct{ ID uuid.UUID }
+		if err := tx.Raw(`
+			INSERT INTO vocab.vocabulary_items (language_code,item_type,display_text,normalized_text)
+			VALUES (?,?,?,?)
+			ON CONFLICT (language_code,item_type,normalized_text)
+			DO UPDATE SET updated_at=now()
+			RETURNING id`, sourceLanguage, itemType, displayText, normalizedText).Scan(&item).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Exec(`
+			INSERT INTO vocab.vocabulary_enrichments (vocabulary_item_id,translation_language_code,status,enrichment_version)
+			VALUES (?,?,'PENDING',1)
+			ON CONFLICT (vocabulary_item_id,translation_language_code) DO NOTHING`, item.ID, translationLanguage).Error; err != nil {
+			return err
+		}
+
+		var lifecycle struct {
+			Status            string
+			EnrichmentVersion int
+		}
+		if err := tx.Raw(`
+			SELECT status,enrichment_version
+			FROM vocab.vocabulary_enrichments
+			WHERE vocabulary_item_id=? AND translation_language_code=?
+			FOR UPDATE`, item.ID, translationLanguage).Scan(&lifecycle).Error; err != nil {
+			return err
+		}
+		if lifecycle.Status == string(model.EnrichmentReady) || lifecycle.Status == string(model.EnrichmentPartial) {
+			alreadyCached = true
+			return nil
+		}
+
+		var queued struct{ ID uuid.UUID }
+		if err := tx.Raw(`
+			INSERT INTO vocab.enrichment_jobs
+			  (vocabulary_item_id,translation_language_code,job_type,enrichment_version,status,attempts,next_attempt_at,claimed_at)
+			VALUES (?,?,'LEXICAL',?,'RUNNING',1,?,?)
+			ON CONFLICT (vocabulary_item_id,translation_language_code,job_type,enrichment_version)
+			DO UPDATE SET status='RUNNING',attempts=vocab.enrichment_jobs.attempts+1,claimed_at=EXCLUDED.claimed_at,last_error_code=NULL,updated_at=now()
+			RETURNING id`, item.ID, translationLanguage, lifecycle.EnrichmentVersion, completedAt, completedAt).Scan(&queued).Error; err != nil {
+			return err
+		}
+		job = model.EnrichmentJob{
+			ID:                  queued.ID,
+			VocabularyItemID:    item.ID,
+			TranslationLanguage: translationLanguage,
+			DisplayText:         displayText,
+			NormalizedText:      normalizedText,
+			SourceLanguage:      sourceLanguage,
+			ItemType:            itemType,
+			EnrichmentVersion:   lifecycle.EnrichmentVersion,
+			Attempts:            1,
+		}
+		return nil
+	})
+	if err != nil || alreadyCached {
+		return err
+	}
+	return r.CompleteEnrichment(ctx, job, result, completedAt)
+}
+
 func (r *Repository) ClaimEnrichmentJob(ctx context.Context, now time.Time) (model.EnrichmentJob, bool, error) {
 	var job model.EnrichmentJob
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

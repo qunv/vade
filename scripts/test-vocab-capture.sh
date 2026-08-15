@@ -28,5 +28,5 @@ createdb -h "$SOCKET_DIR" -p "$PORT" "$DB_NAME"
 export VOCAB_TEST_DSN="host=$SOCKET_DIR port=$PORT dbname=$DB_NAME sslmode=disable"
 (
   cd "$ROOT_DIR/src"
-  go test ./adapter/pg/vocab -run 'TestRepositoryCaptureIntegration|TestContextualSenseRankingAndManualLock|TestSenseScopedLearningCardsIntegration|TestSenseSynonymsPersistAndReplaceIntegration' -count=1 -v
+  go test ./adapter/pg/vocab -run 'TestRepositoryCaptureIntegration|TestContextualSenseRankingAndManualLock|TestPreviewCachePersistsBeforeUserSaveIntegration|TestSenseScopedLearningCardsIntegration|TestSenseSynonymsPersistAndReplaceIntegration' -count=1 -v
 )

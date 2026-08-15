@@ -110,6 +110,76 @@ func TestContextualSenseRankingAndManualLock(t *testing.T) {
 	}
 }
 
+func TestPreviewCachePersistsBeforeUserSaveIntegration(t *testing.T) {
+	dsn := os.Getenv("VOCAB_TEST_DSN")
+	if dsn == "" {
+		t.Skip("VOCAB_TEST_DSN is not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := NewRepository(db)
+	ctx := context.Background()
+	userID := uuid.New()
+	ensureIntegrationAuthUsers(t, db, userID)
+	word := "preview-cache-" + uuid.NewString()
+	source := "preview-provider"
+	phonetic := "/preview/"
+	now := time.Now().UTC()
+	enriched := model.EnrichmentResult{Provider: source, PrimaryPhonetic: &phonetic, Meanings: []model.EnrichedMeaning{
+		{MeaningText: "nghĩa đã cache", Position: 1, SourceName: &source, Synonyms: []string{"cached"}},
+	}}
+	if err := repository.CacheEnrichment(ctx, word, word, "en", "vi", model.ItemTypeWord, enriched, now); err != nil {
+		t.Fatal(err)
+	}
+
+	var item struct{ ID uuid.UUID }
+	if err := db.Raw(`SELECT id FROM vocab.vocabulary_items WHERE language_code='en' AND item_type='WORD' AND normalized_text=?`, word).Scan(&item).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = db.Exec(`DELETE FROM vocab.user_vocabularies WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id=?`, userID).Error
+		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, item.ID).Error
+	}()
+
+	cached, status, found, err := repository.FindCachedEnrichment(ctx, word, "en", "vi", model.ItemTypeWord)
+	if err != nil || !found || status != model.EnrichmentReady || cached.Provider != source || len(cached.Meanings) != 1 {
+		t.Fatalf("preview cache was not persisted status=%s found=%v cached=%+v err=%v", status, found, cached, err)
+	}
+	var ownersBefore int64
+	if err := db.Raw(`SELECT count(*) FROM vocab.user_vocabularies WHERE vocabulary_item_id=?`, item.ID).Scan(&ownersBefore).Error; err != nil {
+		t.Fatal(err)
+	}
+	if ownersBefore != 0 {
+		t.Fatalf("preview cache unexpectedly saved the word to a user library owners=%d", ownersBefore)
+	}
+
+	capture := model.Capture{
+		ClientCaptureID: uuid.New(), SourceLanguage: "en", TranslationLanguage: "vi", ItemType: model.ItemTypeWord,
+		DisplayText: word, NormalizedText: word, SourceType: model.SourceTypeWeb,
+		AnchorData: []byte(`{}`), Metadata: []byte(`{}`), CapturedAt: now.Add(time.Second),
+	}
+	saved, err := repository.SaveCapture(ctx, userID, capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.VocabularyItemID != item.ID {
+		t.Fatalf("save did not reuse preview-cached vocabulary item cached=%s saved=%s", item.ID, saved.VocabularyItemID)
+	}
+	var totalJobs, actionableJobs int64
+	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL'`, item.ID).Scan(&totalJobs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL' AND status IN ('PENDING','FAILED','RUNNING')`, item.ID).Scan(&actionableJobs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if totalJobs != 1 || actionableJobs != 0 {
+		t.Fatalf("saving preview-cached word scheduled another provider call total_jobs=%d actionable_jobs=%d", totalJobs, actionableJobs)
+	}
+}
+
 func TestSenseSynonymsPersistAndReplaceIntegration(t *testing.T) {
 	dsn := os.Getenv("VOCAB_TEST_DSN")
 	if dsn == "" {

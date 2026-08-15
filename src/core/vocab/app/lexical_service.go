@@ -96,6 +96,11 @@ func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, 
 	if err := validateEnrichmentResult(result); err != nil {
 		return model.EnrichmentResult{}, 0, fmt.Errorf("%w: invalid provider preview", ErrInvalidLexicalRequest)
 	}
+	if s.repository != nil {
+		if err := s.repository.CacheEnrichment(ctx, displayText, normalizedText, sourceLanguage, translationLanguage, itemType, result, time.Now().UTC()); err != nil {
+			return model.EnrichmentResult{}, 0, err
+		}
+	}
 	return result, recommendPreviewMeaning(result, contextSentence), nil
 }
 

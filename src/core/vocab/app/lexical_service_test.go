@@ -12,18 +12,23 @@ import (
 )
 
 type fakeLexicalRepo struct {
-	job         model.EnrichmentJob
-	found       bool
-	cached      model.EnrichmentResult
-	cacheFound  bool
-	cacheStatus model.EnrichmentStatus
-	cacheErr    error
-	completed   model.EnrichmentResult
-	failed      string
-	retryable   bool
-	next        time.Time
-	requeued    uuid.UUID
-	selected    []model.MeaningSelection
+	job           model.EnrichmentJob
+	found         bool
+	cached        model.EnrichmentResult
+	cacheFound    bool
+	cacheStatus   model.EnrichmentStatus
+	cacheErr      error
+	cacheWrites   int
+	cacheWrite    model.EnrichmentResult
+	cacheText     string
+	cacheNorm     string
+	cacheWriteErr error
+	completed     model.EnrichmentResult
+	failed        string
+	retryable     bool
+	next          time.Time
+	requeued      uuid.UUID
+	selected      []model.MeaningSelection
 }
 
 func (f *fakeLexicalRepo) GetVocabularyDetail(context.Context, uuid.UUID, uuid.UUID) (model.VocabularyDetail, error) {
@@ -31,6 +36,22 @@ func (f *fakeLexicalRepo) GetVocabularyDetail(context.Context, uuid.UUID, uuid.U
 }
 func (f *fakeLexicalRepo) FindCachedEnrichment(context.Context, string, model.LanguageCode, model.LanguageCode, model.VocabularyItemType) (model.EnrichmentResult, model.EnrichmentStatus, bool, error) {
 	return f.cached, f.cacheStatus, f.cacheFound, f.cacheErr
+}
+func (f *fakeLexicalRepo) CacheEnrichment(_ context.Context, displayText, normalizedText string, _ model.LanguageCode, _ model.LanguageCode, _ model.VocabularyItemType, result model.EnrichmentResult, _ time.Time) error {
+	f.cacheWrites++
+	f.cacheWrite = result
+	f.cacheText = displayText
+	f.cacheNorm = normalizedText
+	if f.cacheWriteErr != nil {
+		return f.cacheWriteErr
+	}
+	f.cached = result
+	f.cacheFound = true
+	f.cacheStatus = model.EnrichmentReady
+	if result.Partial {
+		f.cacheStatus = model.EnrichmentPartial
+	}
+	return nil
 }
 func (f *fakeLexicalRepo) ClaimEnrichmentJob(context.Context, time.Time) (model.EnrichmentJob, bool, error) {
 	return f.job, f.found, nil
@@ -68,14 +89,15 @@ func (f fakeEnricher) Enrich(context.Context, enrich.Request) (model.EnrichmentR
 	return f.result, f.err
 }
 
-func TestLexicalPreviewRanksContextWithoutPersisting(t *testing.T) {
+func TestLexicalPreviewRanksContextAndCachesProviderResult(t *testing.T) {
 	contextSentence := "The army began its attack at dawn."
 	calls := 0
 	provider := fakeEnricher{calls: &calls, result: model.EnrichmentResult{Provider: "fake", Meanings: []model.EnrichedMeaning{
 		{MeaningText: "cơn đau", Position: 1, Metadata: []byte(`{"definition_en":"a sudden episode of illness or pain","example_en":"He suffered a heart attack."}`)},
 		{MeaningText: "cuộc tấn công", Position: 2, Metadata: []byte(`{"definition_en":"an aggressive military assault against an enemy","example_en":"The army began its attack at dawn."}`)},
 	}}}
-	service := NewLexicalService(&fakeLexicalRepo{}, provider)
+	repo := &fakeLexicalRepo{}
+	service := NewLexicalService(repo, provider)
 	result, recommended, err := service.PreviewSenses(context.Background(), "attack", "en", "vi", model.ItemTypeWord, &contextSentence)
 	if err != nil {
 		t.Fatal(err)
@@ -85,6 +107,16 @@ func TestLexicalPreviewRanksContextWithoutPersisting(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("provider calls=%d, want 1 on cache miss", calls)
+	}
+	if repo.cacheWrites != 1 || repo.cacheText != "attack" || repo.cacheNorm != "attack" || repo.cacheWrite.Provider != "fake" {
+		t.Fatalf("provider result was not cached: writes=%d text=%q normalized=%q result=%+v", repo.cacheWrites, repo.cacheText, repo.cacheNorm, repo.cacheWrite)
+	}
+	second, secondRecommended, err := service.PreviewSenses(context.Background(), "attack", "en", "vi", model.ItemTypeWord, &contextSentence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || repo.cacheWrites != 1 || second.Provider != "fake" || secondRecommended != 2 {
+		t.Fatalf("second preview did not reuse cache: provider_calls=%d cache_writes=%d result=%+v recommended=%d", calls, repo.cacheWrites, second, secondRecommended)
 	}
 }
 
