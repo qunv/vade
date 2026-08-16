@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"crypto/subtle"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -31,15 +32,28 @@ type httpMetrics struct {
 }
 
 type httpMetricsSnapshot struct {
-	StartedAt         string                `json:"started_at"`
-	UptimeSeconds     int64                 `json:"uptime_seconds"`
-	RequestsTotal     uint64                `json:"requests_total"`
-	Responses2xx      uint64                `json:"responses_2xx"`
-	Responses4xx      uint64                `json:"responses_4xx"`
-	Responses5xx      uint64                `json:"responses_5xx"`
-	InFlight          int64                 `json:"in_flight"`
-	AverageDurationMS float64               `json:"average_duration_ms"`
-	Enrichment        *enrich.ProviderStats `json:"enrichment,omitempty"`
+	StartedAt         string                   `json:"started_at"`
+	UptimeSeconds     int64                    `json:"uptime_seconds"`
+	RequestsTotal     uint64                   `json:"requests_total"`
+	Responses2xx      uint64                   `json:"responses_2xx"`
+	Responses4xx      uint64                   `json:"responses_4xx"`
+	Responses5xx      uint64                   `json:"responses_5xx"`
+	InFlight          int64                    `json:"in_flight"`
+	AverageDurationMS float64                  `json:"average_duration_ms"`
+	Enrichment        *enrich.ProviderStats    `json:"enrichment,omitempty"`
+	Database          *databaseMetricsSnapshot `json:"database,omitempty"`
+}
+
+type databaseMetricsSnapshot struct {
+	MaxOpenConnections int     `json:"max_open_connections"`
+	OpenConnections    int     `json:"open_connections"`
+	InUse              int     `json:"in_use"`
+	Idle               int     `json:"idle"`
+	WaitCount          int64   `json:"wait_count"`
+	WaitDurationMS     float64 `json:"wait_duration_ms"`
+	MaxIdleClosed      int64   `json:"max_idle_closed"`
+	MaxIdleTimeClosed  int64   `json:"max_idle_time_closed"`
+	MaxLifetimeClosed  int64   `json:"max_lifetime_closed"`
 }
 
 func newHTTPMetrics() *httpMetrics {
@@ -74,6 +88,20 @@ func (m *httpMetrics) snapshot(now time.Time) httpMetricsSnapshot {
 		Responses5xx:      m.status5xx.Load(),
 		InFlight:          m.inFlight.Load(),
 		AverageDurationMS: average,
+	}
+}
+
+func databaseMetricsFromStats(stats sql.DBStats) databaseMetricsSnapshot {
+	return databaseMetricsSnapshot{
+		MaxOpenConnections: stats.MaxOpenConnections,
+		OpenConnections:    stats.OpenConnections,
+		InUse:              stats.InUse,
+		Idle:               stats.Idle,
+		WaitCount:          stats.WaitCount,
+		WaitDurationMS:     float64(stats.WaitDuration.Microseconds()) / 1000,
+		MaxIdleClosed:      stats.MaxIdleClosed,
+		MaxIdleTimeClosed:  stats.MaxIdleTimeClosed,
+		MaxLifetimeClosed:  stats.MaxLifetimeClosed,
 	}
 }
 

@@ -68,6 +68,8 @@ Then start the API with production environment/secrets. `make test-container` va
 | `VADE_DB_MAX_IDLE_CONNS` | retained idle PostgreSQL connections; default 10 and must not exceed max-open |
 | `VADE_DB_CONN_MAX_LIFETIME_MINUTES` | recycle DB connections; default 30 minutes |
 | `VADE_DB_CONN_MAX_IDLE_TIME_MINUTES` | close unused DB connections; default 5 minutes |
+
+Size `VADE_DB_MAX_OPEN_CONNS` as a per-process budget, not a universal throughput knob. Across all API replicas, leave PostgreSQL connection headroom for migrations, operations, and other clients. Raise the pool incrementally only when `wait_count` / `wait_duration_ms` grow under representative load while PostgreSQL CPU/I/O still has headroom; if cheap queries get slower as the pool grows, database contention has become the limiting factor and the pool should not be increased further.
 | `VADE_JWT_SECRET` | at least 32 characters; local/change-me values are rejected |
 | `VADE_OPS_TOKEN` | at least 24 characters; protects `/actuator/metrics` |
 | `VADE_CORS_ORIGINS` | comma-separated exact origins; wildcard is rejected |
@@ -139,11 +141,11 @@ The API handles SIGTERM gracefully: it stops HTTP intake, cancels the enrichment
 - `GET /actuator/live` — process liveness only.
 - `GET /actuator/ready` — datasource plus required migration versions.
 - `GET /actuator/health` — readiness-compatible alias.
-- `GET /actuator/metrics` — in-process HTTP counters/latency plus enrichment requests/success/partial/failure, external calls, cache hits, upstream 429s, local quota rejects, and permanent provider rejects; use `X-Vade-Ops-Token` when configured.
+- `GET /actuator/metrics` — in-process HTTP counters/latency, PostgreSQL connection-pool saturation (`max_open_connections`, open/in-use/idle connections, cumulative wait count/duration and connection-closure counters), plus enrichment requests/success/partial/failure, external calls, cache hits, upstream 429s, local quota rejects, and permanent provider rejects; use `X-Vade-Ops-Token` when configured.
 
 Use `/actuator/live` for liveness probes and `/actuator/ready` for traffic admission. A transient DB outage should make readiness fail without causing a liveness restart loop.
 
-Request logs are structured JSON with request ID, method, route, status, and duration. Request bodies, authorization tokens, user IDs, and client IPs are deliberately excluded. Propagate `X-Request-ID` through ingress when possible; malformed incoming IDs are replaced.
+Request logs are structured JSON with request ID, method, route, status, and duration. Request bodies, authorization tokens, user IDs, and client IPs are deliberately excluded. Propagate `X-Request-ID` through ingress when possible; malformed incoming IDs are replaced. For performance incidents, correlate HTTP latency/in-flight requests with datasource `in_use/max_open_connections` and the rate of change of `wait_count` / `wait_duration_ms`; rising waits while the pool is saturated indicate connection admission pressure rather than a single slow handler alone.
 
 ## Backup and restore
 

@@ -169,6 +169,10 @@ func (s *apiServer) readiness(c *gin.Context) {
 
 func (s *apiServer) httpMetrics(c *gin.Context) {
 	snapshot := s.metrics.snapshot(time.Now().UTC())
+	if s.db != nil {
+		database := databaseMetricsFromStats(s.db.Stats())
+		snapshot.Database = &database
+	}
 	if s.enrichmentStats != nil {
 		stats := s.enrichmentStats()
 		snapshot.Enrichment = &stats

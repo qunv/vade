@@ -44,7 +44,7 @@ The 1M-review profile is intentionally opt-in because seed time and local resour
 make perf-large
 ```
 
-`perf-large` sets the explicit confirmation flag required by `scripts/run-performance.sh`. Calling the script directly requires `VADE_PERF_CONFIRM_LARGE=1`.
+`perf-large` sets the explicit confirmation flag required by `scripts/run-performance.sh`. Calling the script directly requires `VADE_PERF_CONFIRM_LARGE=1`. Database-pool experiments can use the normal runtime overrides without changing source, for example `VADE_DB_MAX_OPEN_CONNS=40 VADE_DB_MAX_IDLE_CONNS=20 make perf-large`; compare both endpoint tail latency and the resulting `metrics.json` pool waits before choosing a deployment value.
 
 ## Overrides
 
@@ -69,7 +69,7 @@ The load driver requires at least as many requests as the highest concurrency va
 
 ## Reading the results
 
-`report.txt` is optimized for humans and `report.json` is intended for comparisons/automation. `metadata.json` records profile sizes, request matrix, seed duration, git commit, whether the Git tree was clean or dirty, Go version and PostgreSQL version. A dirty-tree result must not be attributed to the recorded commit alone. `api.log` is retained so latency spikes can be correlated with server request logs.
+`report.txt` is optimized for humans and `report.json` is intended for comparisons/automation. `metadata.json` records profile sizes, request matrix, seed duration, git commit, whether the Git tree was clean or dirty, Go version and PostgreSQL version. `metrics.json` captures the API metrics snapshot after the load matrix, including PostgreSQL pool open/in-use/idle connections and cumulative wait count/duration, so high-concurrency latency can be distinguished from connection-pool admission pressure. A dirty-tree result must not be attributed to the recorded commit alone. `api.log` is retained so latency spikes can be correlated with server request logs.
 
 Do not compare results from materially different machines as if they were a regression test. For a useful before/after comparison, keep the machine, profile, database version and request matrix constant, run each revision more than once, and focus on p95/p99 plus error rate rather than a single p50 sample.
 

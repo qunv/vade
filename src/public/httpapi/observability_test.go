@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -25,6 +27,20 @@ func TestRequestIDAndMetricsMiddleware(t *testing.T) {
 	snapshot := metrics.snapshot(metrics.startedAt.Add(2 * 1e9))
 	if snapshot.RequestsTotal != 1 || snapshot.Responses2xx != 1 || snapshot.InFlight != 0 {
 		t.Fatalf("metrics=%+v", snapshot)
+	}
+}
+
+func TestDatabaseMetricsFromStats(t *testing.T) {
+	got := databaseMetricsFromStats(sql.DBStats{
+		MaxOpenConnections: 24, OpenConnections: 18, InUse: 12, Idle: 6,
+		WaitCount: 42, WaitDuration: 1250 * time.Millisecond,
+		MaxIdleClosed: 3, MaxIdleTimeClosed: 4, MaxLifetimeClosed: 5,
+	})
+	if got.MaxOpenConnections != 24 || got.OpenConnections != 18 || got.InUse != 12 || got.Idle != 6 || got.WaitCount != 42 || got.WaitDurationMS != 1250 {
+		t.Fatalf("database metrics=%+v", got)
+	}
+	if got.MaxIdleClosed != 3 || got.MaxIdleTimeClosed != 4 || got.MaxLifetimeClosed != 5 {
+		t.Fatalf("database closure metrics=%+v", got)
 	}
 }
 

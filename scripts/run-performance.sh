@@ -186,6 +186,15 @@ VADE_PERF_ACCESS_TOKEN="$ACCESS_TOKEN" "$RUNTIME_DIR/bin/vade-perfload" \
   -warmup "${VADE_PERF_WARMUP:-5}" \
   -json "$RESULT_DIR/report.json" | tee "$RESULT_DIR/report.txt"
 
+curl -fsS "$BASE_URL/actuator/metrics" >"$RESULT_DIR/metrics.json"
+printf 'db_pool max_open=%s open=%s in_use=%s idle=%s wait_count=%s wait_ms=%s\n' \
+  "$(jq -r '.data.database.max_open_connections' "$RESULT_DIR/metrics.json")" \
+  "$(jq -r '.data.database.open_connections' "$RESULT_DIR/metrics.json")" \
+  "$(jq -r '.data.database.in_use' "$RESULT_DIR/metrics.json")" \
+  "$(jq -r '.data.database.idle' "$RESULT_DIR/metrics.json")" \
+  "$(jq -r '.data.database.wait_count' "$RESULT_DIR/metrics.json")" \
+  "$(jq -r '.data.database.wait_duration_ms' "$RESULT_DIR/metrics.json")"
+
 echo "[7/7] write reproducibility metadata"
 if [[ -n "$(git -C "$ROOT_DIR" status --porcelain)" ]]; then
   GIT_TREE_STATE="dirty"
