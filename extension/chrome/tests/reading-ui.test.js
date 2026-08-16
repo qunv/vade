@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { articleExpressionSelection, groupedReadingArticles, readingTopicSummaries, readingTopPicks, readingTopics } from "../lib/reading-ui.js";
+import { articleExpressionSelection, groupedReadingArticles, readingTopicSummaries, readingTopPicks, readingTopics, readingSavedExpressionIDs } from "../lib/reading-ui.js";
 
 test("Today’s Reading builds live topic summaries without a fixed taxonomy", () => {
   const articles = [
@@ -59,4 +59,14 @@ test("Today’s Reading falls back to article categories when server topics are 
   assert.deepEqual(readingTopics(articles, []), ["Climate"]);
   assert.deepEqual(readingTopics(articles, [{ id: "", label: "Broken" }]), ["Climate"]);
   assert.deepEqual(groupedReadingArticles(articles, "Climate", [])[0].articles.map((article) => article.id), ["a"]);
+});
+
+
+test("Today’s Reading backend learner overlay marks already-saved expressions", () => {
+  assert.deepEqual(readingSavedExpressionIDs({ expressions: [
+    { id: "a", saved: true },
+    { id: "b", saved: false },
+    { id: "", saved: true },
+    { id: "c" }
+  ] }), ["a"]);
 });

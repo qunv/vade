@@ -41,10 +41,11 @@ type SourceStats struct {
 }
 
 type StatsSnapshot struct {
-	Sources     []SourceStats    `json:"sources"`
-	Semantic    *SemanticStats   `json:"semantic,omitempty"`
-	Topics      *TopicStats      `json:"topics,omitempty"`
-	Expressions *ExpressionStats `json:"expressions,omitempty"`
+	Sources     []SourceStats        `json:"sources"`
+	Semantic    *SemanticStats       `json:"semantic,omitempty"`
+	Topics      *TopicStats          `json:"topics,omitempty"`
+	Expressions *ExpressionStats     `json:"expressions,omitempty"`
+	Learner     *LearnerOverlayStats `json:"learner_overlay,omitempty"`
 }
 
 type sourceCounters struct {

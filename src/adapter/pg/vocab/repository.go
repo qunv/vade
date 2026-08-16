@@ -2,6 +2,7 @@ package vocab
 
 import (
 	"gorm.io/gorm"
+	readingprovider "vade.dev/core/reading/provider"
 	vocabrepo "vade.dev/core/vocab/repo"
 )
 
@@ -24,3 +25,5 @@ func NewClientRepository(db *gorm.DB) vocabrepo.ClientRepository {
 var _ vocabrepo.VocabularyRepository = (*Repository)(nil)
 var _ vocabrepo.ClientRepository = (*Repository)(nil)
 var _ vocabrepo.TopicRepository = (*Repository)(nil)
+
+var _ readingprovider.LearnerVocabularyReader = (*Repository)(nil)

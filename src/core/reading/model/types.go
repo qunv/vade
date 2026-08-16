@@ -34,11 +34,16 @@ type SourceStatus struct {
 }
 
 type Expression struct {
-	ID        string `json:"id"`
-	Text      string `json:"text"`
-	Kind      string `json:"kind"`
-	CEFRLevel string `json:"cefr_level"`
-	Dynamic   bool   `json:"dynamic,omitempty"`
+	ID               string `json:"id"`
+	Text             string `json:"text"`
+	Kind             string `json:"kind"`
+	CEFRLevel        string `json:"cefr_level"`
+	Dynamic          bool   `json:"dynamic,omitempty"`
+	Saved            *bool  `json:"saved,omitempty"`
+	NewToYou         *bool  `json:"new_to_you,omitempty"`
+	LearningState    string `json:"learning_state,omitempty"`
+	Introduced       *bool  `json:"introduced,omitempty"`
+	UserVocabularyID string `json:"user_vocabulary_id,omitempty"`
 }
 
 type Event struct {
@@ -62,6 +67,7 @@ type Topic struct {
 	SourceCount     int          `json:"source_count"`
 	ExpressionCount int          `json:"expression_count"`
 	Expressions     []Expression `json:"expressions,omitempty"`
+	NewToYouCount   *int         `json:"new_to_you_count,omitempty"`
 	Score           int          `json:"score"`
 	Rank            int          `json:"rank"`
 }

@@ -2,7 +2,7 @@ import { detailRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
 import { initializeTheme } from "./lib/theme.js";
 import { getI18n, initializeI18n } from "./lib/i18n.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
-import { articleExpressionSelection, groupedReadingArticles, readingTopicSummaries, readingTopPicks, readingTopics } from "./lib/reading-ui.js";
+import { articleExpressionSelection, groupedReadingArticles, readingTopicSummaries, readingTopPicks, readingTopics, readingSavedExpressionIDs } from "./lib/reading-ui.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
@@ -146,6 +146,13 @@ async function renderReading() {
     readingState.savedExpressions.clear();
   }
   readingState.digest = digest;
+  for (const article of Array.isArray(digest?.articles) ? digest.articles : []) {
+    const articleID = String(article?.id || "");
+    if (!articleID) continue;
+    const saved = new Set(readingState.savedExpressions.get(articleID) || []);
+    for (const expressionID of readingSavedExpressionIDs(article)) saved.add(expressionID);
+    if (saved.size) readingState.savedExpressions.set(articleID, saved);
+  }
   const availableTopics = readingTopics(digest?.articles || [], digest?.topics || []);
   if (readingState.topic !== "all" && !availableTopics.includes(readingState.topic)) readingState.topic = "all";
   renderReadingDigest(digest);

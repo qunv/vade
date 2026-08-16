@@ -159,3 +159,10 @@ function countTopicExpressions(articleIds, articleById) {
   }
   return expressions.size;
 }
+
+export function readingSavedExpressionIDs(article = {}) {
+  return (Array.isArray(article?.expressions) ? article.expressions : [])
+    .filter((expression) => expression?.saved === true)
+    .map((expression) => String(expression?.id || "").trim())
+    .filter(Boolean);
+}

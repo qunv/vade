@@ -129,7 +129,7 @@ func main() {
 				})
 			}
 		}
-		reading = readingapp.NewServiceWithSourcesAndEmbedder(sources, embedder, readingapp.Config{
+		reading = readingapp.NewServiceWithDependencies(sources, embedder, repository, readingapp.Config{
 			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
 			Semantic: readingapp.SemanticConfig{
 				Enabled: semanticCfg.Enabled, Mode: semanticCfg.Mode, SimilarityThreshold: semanticCfg.SimilarityThreshold, TopicSimilarityThreshold: semanticCfg.TopicSimilarityThreshold,

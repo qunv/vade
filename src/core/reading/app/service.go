@@ -37,6 +37,7 @@ type Service struct {
 	events      *EventEngine
 	topics      *TopicEngine
 	expressions *ExpressionEngine
+	learner     *LearnerOverlay
 	config      Config
 }
 
@@ -51,6 +52,10 @@ func NewServiceWithSources(sources []SourceConfig, cfg Config) *Service {
 }
 
 func NewServiceWithSourcesAndEmbedder(sources []SourceConfig, embedder provider.Embedder, cfg Config) *Service {
+	return NewServiceWithDependencies(sources, embedder, nil, cfg)
+}
+
+func NewServiceWithDependencies(sources []SourceConfig, embedder provider.Embedder, learner provider.LearnerVocabularyReader, cfg Config) *Service {
 	if cfg.CacheTTL <= 0 {
 		cfg.CacheTTL = 15 * time.Minute
 	}
@@ -65,7 +70,7 @@ func NewServiceWithSourcesAndEmbedder(sources []SourceConfig, embedder provider.
 	events := newEventEngine(embedder, cfg.Semantic)
 	return &Service{
 		aggregator: newSourceAggregator(sources), events: events, topics: newTopicEngine(events, cfg.Semantic, cfg.TopicRanking),
-		expressions: newExpressionEngine(events, cfg.Expressions), config: cfg,
+		expressions: newExpressionEngine(events, cfg.Expressions), learner: newLearnerOverlay(learner), config: cfg,
 	}
 }
 
@@ -145,6 +150,23 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 	}, nil
 }
 
+func (s *Service) TodayForLearner(ctx context.Context, timezone string, now time.Time, learner LearnerContext) (model.DailyDigest, error) {
+	digest, err := s.Today(ctx, timezone, now)
+	if err != nil {
+		return model.DailyDigest{}, err
+	}
+	if s == nil || s.learner == nil {
+		return digest, nil
+	}
+	overlaid, overlayErr := s.learner.Apply(ctx, digest, learner)
+	if overlayErr != nil {
+		// Learner data is a late overlay. It must never make the public Reading
+		// digest unavailable or contaminate any shared semantic/cache result.
+		return digest, nil
+	}
+	return overlaid, nil
+}
+
 func cloneRawArticles(items []model.RawArticle) []model.RawArticle {
 	out := append([]model.RawArticle(nil), items...)
 	for i := range out {
@@ -183,6 +205,10 @@ func (s *Service) Stats() StatsSnapshot {
 	if s.expressions != nil {
 		expressions := s.expressions.Stats()
 		stats.Expressions = &expressions
+	}
+	if s.learner != nil {
+		learner := s.learner.Stats()
+		stats.Learner = &learner
 	}
 	return stats
 }

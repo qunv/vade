@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	readingapp "vade.dev/core/reading/app"
+	readingmodel "vade.dev/core/reading/model"
 )
 
 const (
@@ -19,7 +20,24 @@ func (s *apiServer) todaysReading(c *gin.Context) {
 		writeError(c, http.StatusServiceUnavailable, errReadingUnavailable)
 		return
 	}
-	digest, err := s.reading.Today(c, c.Query("timezone"), time.Now().UTC())
+	now := time.Now().UTC()
+	var digest readingmodel.DailyDigest
+	var err error
+	if s.study != nil {
+		userID := currentUser(c)
+		preferences, preferencesErr := s.study.Preferences(c, userID)
+		if preferencesErr == nil {
+			digest, err = s.reading.TodayForLearner(c, c.Query("timezone"), now, readingapp.LearnerContext{
+				UserID:              userID,
+				SourceLanguage:      string(preferences.PreferredSourceLanguage),
+				TranslationLanguage: string(preferences.PreferredTargetLanguage),
+			})
+		} else {
+			digest, err = s.reading.Today(c, c.Query("timezone"), now)
+		}
+	} else {
+		digest, err = s.reading.Today(c, c.Query("timezone"), now)
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, readingapp.ErrInvalidRequest):
