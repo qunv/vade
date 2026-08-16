@@ -30,12 +30,22 @@ type Config struct {
 	MaxArticles int
 }
 
+type readingRefresh struct {
+	done             chan struct{}
+	items            []model.RawArticle
+	fetched          time.Time
+	stale            bool
+	retryAfterCancel bool
+	err              error
+}
+
 type Service struct {
 	provider provider.Provider
 	config   Config
 	mu       sync.Mutex
 	cache    []model.RawArticle
 	fetched  time.Time
+	refresh  *readingRefresh
 }
 
 func NewService(feed provider.Provider, cfg Config) *Service {
@@ -111,20 +121,66 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 
 func (s *Service) load(ctx context.Context, now time.Time) ([]model.RawArticle, time.Time, bool, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if len(s.cache) > 0 && now.Sub(s.fetched) < s.config.CacheTTL {
-		return append([]model.RawArticle(nil), s.cache...), s.fetched, false, nil
+		items, fetched := cloneRawArticles(s.cache), s.fetched
+		s.mu.Unlock()
+		return items, fetched, false, nil
 	}
-	items, err := s.provider.Fetch(ctx)
-	if err != nil {
+	if refresh := s.refresh; refresh != nil {
 		if len(s.cache) > 0 {
-			return append([]model.RawArticle(nil), s.cache...), s.fetched, true, nil
+			items, fetched := cloneRawArticles(s.cache), s.fetched
+			s.mu.Unlock()
+			return items, fetched, true, nil
 		}
-		return nil, time.Time{}, false, ErrSourceUnavailable
+		s.mu.Unlock()
+		select {
+		case <-refresh.done:
+			if refresh.retryAfterCancel && ctx.Err() == nil {
+				return s.load(ctx, now)
+			}
+			if refresh.err != nil {
+				return nil, time.Time{}, false, refresh.err
+			}
+			return cloneRawArticles(refresh.items), refresh.fetched, refresh.stale, nil
+		case <-ctx.Done():
+			return nil, time.Time{}, false, ErrSourceUnavailable
+		}
 	}
-	s.cache = append([]model.RawArticle(nil), items...)
-	s.fetched = now
-	return append([]model.RawArticle(nil), s.cache...), s.fetched, false, nil
+
+	refresh := &readingRefresh{done: make(chan struct{})}
+	s.refresh = refresh
+	s.mu.Unlock()
+
+	items, fetchErr := s.provider.Fetch(ctx)
+
+	s.mu.Lock()
+	if fetchErr == nil {
+		s.cache = cloneRawArticles(items)
+		s.fetched = now
+		refresh.items = cloneRawArticles(s.cache)
+		refresh.fetched = s.fetched
+	} else if len(s.cache) > 0 {
+		refresh.items = cloneRawArticles(s.cache)
+		refresh.fetched = s.fetched
+		refresh.stale = true
+	} else {
+		refresh.retryAfterCancel = errors.Is(fetchErr, context.Canceled) || errors.Is(fetchErr, context.DeadlineExceeded)
+		refresh.err = ErrSourceUnavailable
+	}
+	s.refresh = nil
+	close(refresh.done)
+	resultItems := cloneRawArticles(refresh.items)
+	resultFetched, resultStale, resultErr := refresh.fetched, refresh.stale, refresh.err
+	s.mu.Unlock()
+
+	if resultErr != nil {
+		return nil, time.Time{}, false, resultErr
+	}
+	return resultItems, resultFetched, resultStale, nil
+}
+
+func cloneRawArticles(items []model.RawArticle) []model.RawArticle {
+	return append([]model.RawArticle(nil), items...)
 }
 
 func enrichArticle(raw model.RawArticle, publisher string, now time.Time) model.Article {

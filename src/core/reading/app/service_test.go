@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,6 +23,86 @@ func (p *readingProviderFake) Fetch(context.Context) ([]model.RawArticle, error)
 		return nil, p.err
 	}
 	return append([]model.RawArticle(nil), p.items...), nil
+}
+
+type blockingReadingProvider struct {
+	mu          sync.Mutex
+	items       []model.RawArticle
+	calls       int
+	active      int
+	maxActive   int
+	blockFrom   int
+	started     chan struct{}
+	startedOnce sync.Once
+	release     chan struct{}
+}
+
+func (p *blockingReadingProvider) Name() string { return "CNBC" }
+func (p *blockingReadingProvider) Fetch(ctx context.Context) ([]model.RawArticle, error) {
+	p.mu.Lock()
+	p.calls++
+	call := p.calls
+	p.active++
+	if p.active > p.maxActive {
+		p.maxActive = p.active
+	}
+	items := append([]model.RawArticle(nil), p.items...)
+	block := p.release != nil && call >= p.blockFrom
+	if block && p.started != nil {
+		p.startedOnce.Do(func() { close(p.started) })
+	}
+	p.mu.Unlock()
+
+	defer func() {
+		p.mu.Lock()
+		p.active--
+		p.mu.Unlock()
+	}()
+	if block {
+		select {
+		case <-p.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return items, nil
+}
+
+func (p *blockingReadingProvider) stats() (calls, maxActive int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.calls, p.maxActive
+}
+
+type cancelThenSuccessReadingProvider struct {
+	mu        sync.Mutex
+	items     []model.RawArticle
+	calls     int
+	started   chan struct{}
+	startOnce sync.Once
+}
+
+func (p *cancelThenSuccessReadingProvider) Name() string { return "CNBC" }
+func (p *cancelThenSuccessReadingProvider) Fetch(ctx context.Context) ([]model.RawArticle, error) {
+	p.mu.Lock()
+	p.calls++
+	call := p.calls
+	items := append([]model.RawArticle(nil), p.items...)
+	if call == 1 {
+		p.startOnce.Do(func() { close(p.started) })
+	}
+	p.mu.Unlock()
+	if call == 1 {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return items, nil
+}
+
+func (p *cancelThenSuccessReadingProvider) callCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.calls
 }
 
 func TestTodayFiltersByLearnerTimezoneAndBuildsLearningMetadata(t *testing.T) {
@@ -82,6 +163,169 @@ func TestTodayUsesFreshCacheAndFallsBackToStaleCache(t *testing.T) {
 	}
 	if !digest.Stale || len(digest.Articles) != 1 || provider.calls != 2 {
 		t.Fatalf("stale fallback digest=%+v calls=%d", digest, provider.calls)
+	}
+}
+
+func TestTodayConcurrentColdCacheCoalescesProviderFetch(t *testing.T) {
+	provider := &blockingReadingProvider{
+		items: []model.RawArticle{{
+			Title: "Concurrent reading cache", URL: "https://www.cnbc.com/2026/08/15/concurrent.html",
+			Summary: "Markets remain under pressure.", PublishedAt: time.Date(2026, 8, 15, 5, 0, 0, 0, time.UTC),
+		}},
+		blockFrom: 1, started: make(chan struct{}), release: make(chan struct{}),
+	}
+	service := NewService(provider, Config{CacheTTL: 10 * time.Minute, MaxArticles: 10})
+	now := time.Date(2026, 8, 15, 8, 0, 0, 0, time.UTC)
+
+	const callers = 12
+	start := make(chan struct{})
+	results := make(chan error, callers)
+	var wg sync.WaitGroup
+	wg.Add(callers)
+	for range callers {
+		go func() {
+			defer wg.Done()
+			<-start
+			digest, err := service.Today(context.Background(), "UTC", now)
+			if err == nil && (digest.Stale || len(digest.Articles) != 1) {
+				err = errors.New("unexpected concurrent digest")
+			}
+			results <- err
+		}()
+	}
+	close(start)
+	select {
+	case <-provider.started:
+	case <-time.After(time.Second):
+		t.Fatal("provider fetch did not start")
+	}
+	if calls, maxActive := provider.stats(); calls != 1 || maxActive != 1 {
+		close(provider.release)
+		t.Fatalf("provider calls=%d max_active=%d before release", calls, maxActive)
+	}
+	close(provider.release)
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls, maxActive := provider.stats(); calls != 1 || maxActive != 1 {
+		t.Fatalf("provider calls=%d max_active=%d", calls, maxActive)
+	}
+}
+
+func TestTodayColdFollowerRetriesWhenRefreshLeaderIsCanceled(t *testing.T) {
+	provider := &cancelThenSuccessReadingProvider{
+		items: []model.RawArticle{{
+			Title: "Retry after canceled leader", URL: "https://www.cnbc.com/2026/08/15/retry-cancel.html",
+			Summary: "Markets rebound after uncertainty.", PublishedAt: time.Date(2026, 8, 15, 5, 0, 0, 0, time.UTC),
+		}},
+		started: make(chan struct{}),
+	}
+	service := NewService(provider, Config{CacheTTL: 10 * time.Minute, MaxArticles: 10})
+	now := time.Date(2026, 8, 15, 8, 0, 0, 0, time.UTC)
+	leaderCtx, cancelLeader := context.WithCancel(context.Background())
+	leaderDone := make(chan error, 1)
+	go func() {
+		_, err := service.Today(leaderCtx, "UTC", now)
+		leaderDone <- err
+	}()
+	select {
+	case <-provider.started:
+	case <-time.After(time.Second):
+		t.Fatal("leader fetch did not start")
+	}
+
+	followerDone := make(chan error, 1)
+	go func() {
+		digest, err := service.Today(context.Background(), "UTC", now)
+		if err == nil && (digest.Stale || len(digest.Articles) != 1) {
+			err = errors.New("unexpected follower digest")
+		}
+		followerDone <- err
+	}()
+	cancelLeader()
+	select {
+	case err := <-leaderDone:
+		if !errors.Is(err, ErrSourceUnavailable) {
+			t.Fatalf("leader err=%v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("canceled leader did not finish")
+	}
+	select {
+	case err := <-followerDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("follower did not retry after leader cancellation")
+	}
+	if calls := provider.callCount(); calls != 2 {
+		t.Fatalf("provider calls=%d, want 2", calls)
+	}
+}
+
+func TestTodayExpiredCacheServesStaleWhileRefreshInFlight(t *testing.T) {
+	provider := &blockingReadingProvider{
+		items: []model.RawArticle{{
+			Title: "Stale while refresh", URL: "https://www.cnbc.com/2026/08/15/stale-refresh.html",
+			Summary: "Investors reassess the outlook.", PublishedAt: time.Date(2026, 8, 15, 5, 0, 0, 0, time.UTC),
+		}},
+		blockFrom: 2, started: make(chan struct{}), release: make(chan struct{}),
+	}
+	service := NewService(provider, Config{CacheTTL: 10 * time.Minute, MaxArticles: 10})
+	now := time.Date(2026, 8, 15, 8, 0, 0, 0, time.UTC)
+	if digest, err := service.Today(context.Background(), "UTC", now); err != nil || digest.Stale {
+		t.Fatalf("prime digest=%+v err=%v", digest, err)
+	}
+
+	type outcome struct {
+		digest model.DailyDigest
+		err    error
+	}
+	leaderDone := make(chan outcome, 1)
+	go func() {
+		digest, err := service.Today(context.Background(), "UTC", now.Add(20*time.Minute))
+		leaderDone <- outcome{digest: digest, err: err}
+	}()
+	select {
+	case <-provider.started:
+	case <-time.After(time.Second):
+		close(provider.release)
+		t.Fatal("refresh fetch did not start")
+	}
+
+	followerDone := make(chan outcome, 1)
+	go func() {
+		digest, err := service.Today(context.Background(), "UTC", now.Add(20*time.Minute))
+		followerDone <- outcome{digest: digest, err: err}
+	}()
+	select {
+	case follower := <-followerDone:
+		if follower.err != nil || !follower.digest.Stale || len(follower.digest.Articles) != 1 || !follower.digest.FetchedAt.Equal(now) {
+			close(provider.release)
+			t.Fatalf("stale follower digest=%+v err=%v", follower.digest, follower.err)
+		}
+	case <-time.After(250 * time.Millisecond):
+		close(provider.release)
+		t.Fatal("stale cache caller waited for upstream refresh")
+	}
+	if calls, maxActive := provider.stats(); calls != 2 || maxActive != 1 {
+		close(provider.release)
+		t.Fatalf("provider calls=%d max_active=%d during refresh", calls, maxActive)
+	}
+
+	close(provider.release)
+	select {
+	case leader := <-leaderDone:
+		if leader.err != nil || leader.digest.Stale || !leader.digest.FetchedAt.Equal(now.Add(20*time.Minute)) {
+			t.Fatalf("refresh leader digest=%+v err=%v", leader.digest, leader.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("refresh leader did not finish")
 	}
 }
 
