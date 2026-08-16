@@ -29,13 +29,15 @@ type Config struct {
 	MaxArticles  int
 	Semantic     SemanticConfig
 	TopicRanking TopicRankingConfig
+	Expressions  ExpressionConfig
 }
 
 type Service struct {
-	aggregator *SourceAggregator
-	events     *EventEngine
-	topics     *TopicEngine
-	config     Config
+	aggregator  *SourceAggregator
+	events      *EventEngine
+	topics      *TopicEngine
+	expressions *ExpressionEngine
+	config      Config
 }
 
 // NewService preserves the single-source construction path while Reading
@@ -61,7 +63,10 @@ func NewServiceWithSourcesAndEmbedder(sources []SourceConfig, embedder provider.
 		}
 	}
 	events := newEventEngine(embedder, cfg.Semantic)
-	return &Service{aggregator: newSourceAggregator(sources), events: events, topics: newTopicEngine(events, cfg.Semantic, cfg.TopicRanking), config: cfg}
+	return &Service{
+		aggregator: newSourceAggregator(sources), events: events, topics: newTopicEngine(events, cfg.Semantic, cfg.TopicRanking),
+		expressions: newExpressionEngine(events, cfg.Expressions), config: cfg,
+	}
 }
 
 func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (model.DailyDigest, error) {
@@ -127,6 +132,9 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 	if s.topics != nil {
 		articles, events, topics = s.topics.Build(ctx, articles, events, now)
 	}
+	if s.expressions != nil {
+		articles, topics = s.expressions.Build(ctx, articles, events, topics)
+	}
 	publisher := "Multiple sources"
 	if len(loaded.statuses) == 1 {
 		publisher = loaded.statuses[0].Publisher
@@ -171,6 +179,10 @@ func (s *Service) Stats() StatsSnapshot {
 	if s.topics != nil {
 		topics := s.topics.Stats()
 		stats.Topics = &topics
+	}
+	if s.expressions != nil {
+		expressions := s.expressions.Stats()
+		stats.Expressions = &expressions
 	}
 	return stats
 }

@@ -51,6 +51,15 @@ type ReadingTopicRankingConfig struct {
 	ExpressionWeight int `yaml:"expressionWeight"`
 }
 
+type ReadingExpressionConfig struct {
+	Enabled               bool   `yaml:"enabled"`
+	Mode                  string `yaml:"mode"`
+	MaxCandidates         int    `yaml:"maxCandidates"`
+	MaxArticleCandidates  int    `yaml:"maxArticleCandidates"`
+	MaxArticleSuggestions int    `yaml:"maxArticleSuggestions"`
+	MaxTopicSuggestions   int    `yaml:"maxTopicSuggestions"`
+}
+
 type Config struct {
 	App struct {
 		Name        string `yaml:"name"`
@@ -82,6 +91,7 @@ type Config struct {
 			Sources         []ReadingSourceConfig     `yaml:"sources"`
 			Semantic        ReadingSemanticConfig     `yaml:"semantic"`
 			TopicRanking    ReadingTopicRankingConfig `yaml:"topicRanking"`
+			Expressions     ReadingExpressionConfig   `yaml:"expressions"`
 		} `yaml:"reading"`
 		Datasource struct {
 			Host                   string `yaml:"host"`
@@ -264,6 +274,23 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if topicRanking.ExpressionWeight == 0 {
 		topicRanking.ExpressionWeight = 2
+	}
+	expressions := &cfg.App.Reading.Expressions
+	expressions.Mode = strings.ToLower(strings.TrimSpace(expressions.Mode))
+	if expressions.Mode == "" {
+		expressions.Mode = "shadow"
+	}
+	if expressions.MaxCandidates == 0 {
+		expressions.MaxCandidates = 192
+	}
+	if expressions.MaxArticleCandidates == 0 {
+		expressions.MaxArticleCandidates = 40
+	}
+	if expressions.MaxArticleSuggestions == 0 {
+		expressions.MaxArticleSuggestions = 8
+	}
+	if expressions.MaxTopicSuggestions == 0 {
+		expressions.MaxTopicSuggestions = 12
 	}
 	for i := range cfg.App.Reading.Sources {
 		source := &cfg.App.Reading.Sources[i]
@@ -540,6 +567,27 @@ func applyEnv(cfg *Config) error {
 		}
 		semantic.TopicSimilarityThreshold = threshold
 	}
+	expressions := &cfg.App.Reading.Expressions
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_EXPRESSIONS_ENABLED")); v != "" {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid VADE_READING_EXPRESSIONS_ENABLED: %w", err)
+		}
+		expressions.Enabled = enabled
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_EXPRESSIONS_MODE")); v != "" {
+		expressions.Mode = strings.ToLower(v)
+	}
+	for envName, target := range map[string]*int{
+		"VADE_READING_EXPRESSIONS_MAX_CANDIDATES":          &expressions.MaxCandidates,
+		"VADE_READING_EXPRESSIONS_MAX_ARTICLE_CANDIDATES":  &expressions.MaxArticleCandidates,
+		"VADE_READING_EXPRESSIONS_MAX_ARTICLE_SUGGESTIONS": &expressions.MaxArticleSuggestions,
+		"VADE_READING_EXPRESSIONS_MAX_TOPIC_SUGGESTIONS":   &expressions.MaxTopicSuggestions,
+	} {
+		if err := applyPositiveIntEnv(envName, target); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -683,6 +731,21 @@ func validateConfig(cfg Config) error {
 			return fmt.Errorf("reading requires at least one enabled source")
 		}
 		semantic := cfg.App.Reading.Semantic
+		expressions := cfg.App.Reading.Expressions
+		if expressions.Enabled {
+			if expressions.Mode != "shadow" && expressions.Mode != "active" {
+				return fmt.Errorf("invalid reading expressions mode %q", expressions.Mode)
+			}
+			if !semantic.Enabled {
+				return fmt.Errorf("reading expressions require semantic embeddings to be enabled")
+			}
+			if expressions.MaxCandidates < 1 || expressions.MaxCandidates > 512 || expressions.MaxArticleCandidates < 1 || expressions.MaxArticleCandidates > 128 || expressions.MaxArticleSuggestions < 1 || expressions.MaxArticleSuggestions > 24 || expressions.MaxTopicSuggestions < 1 || expressions.MaxTopicSuggestions > 32 {
+				return fmt.Errorf("invalid reading expression limits")
+			}
+			if expressions.MaxArticleSuggestions > expressions.MaxArticleCandidates {
+				return fmt.Errorf("reading expression article suggestions cannot exceed article candidates")
+			}
+		}
 		if semantic.Enabled {
 			if semantic.Mode != "shadow" && semantic.Mode != "active" {
 				return fmt.Errorf("invalid reading semantic mode %q", semantic.Mode)

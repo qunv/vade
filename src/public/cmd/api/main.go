@@ -140,6 +140,10 @@ func main() {
 				EventWeight: cfg.App.Reading.TopicRanking.EventWeight, SourceWeight: cfg.App.Reading.TopicRanking.SourceWeight, FreshnessWeight: cfg.App.Reading.TopicRanking.FreshnessWeight,
 				NewsWeight: cfg.App.Reading.TopicRanking.NewsWeight, EnglishWeight: cfg.App.Reading.TopicRanking.EnglishWeight, ExpressionWeight: cfg.App.Reading.TopicRanking.ExpressionWeight,
 			},
+			Expressions: readingapp.ExpressionConfig{
+				Enabled: cfg.App.Reading.Expressions.Enabled, Mode: cfg.App.Reading.Expressions.Mode, MaxCandidates: cfg.App.Reading.Expressions.MaxCandidates,
+				MaxArticleCandidates: cfg.App.Reading.Expressions.MaxArticleCandidates, MaxArticleSuggestions: cfg.App.Reading.Expressions.MaxArticleSuggestions, MaxTopicSuggestions: cfg.App.Reading.Expressions.MaxTopicSuggestions,
+			},
 		})
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

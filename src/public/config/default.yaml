@@ -45,6 +45,13 @@ app:
       newsWeight: 4
       englishWeight: 4
       expressionWeight: 2
+    expressions:
+      enabled: false
+      mode: shadow
+      maxCandidates: 192
+      maxArticleCandidates: 40
+      maxArticleSuggestions: 8
+      maxTopicSuggestions: 12
   datasource:
     host: 127.0.0.1
     port: 55432

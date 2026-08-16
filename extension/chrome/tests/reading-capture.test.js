@@ -58,3 +58,24 @@ test("Today’s Reading still saves when lexical preview is temporarily unavaila
   assert.equal(prepared.preferredSense, null);
   assert.equal(prepared.enrichmentReady, false);
 });
+
+test("Today’s Reading saves a dynamic phrase even when CEFR is intentionally blank", async () => {
+  let request = null;
+  const prepared = await prepareReadingExpressionCapture(
+    { id: "dynamic-1", text: "strong demand", kind: "PHRASE", cefr_level: "", dynamic: true },
+    {
+      sourceLanguage: "en",
+      translationLanguage: "vi",
+      contextSentence: "Factories continue to see strong demand.",
+      previewVocabularySenses: async (payload) => {
+        request = payload;
+        return { meanings: [] };
+      }
+    }
+  );
+
+  assert.equal(prepared.text, "strong demand");
+  assert.equal(prepared.itemType, "PHRASE");
+  assert.equal(prepared.enrichmentReady, false);
+  assert.equal(request.item_type, "PHRASE");
+});

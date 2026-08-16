@@ -397,3 +397,73 @@ func TestReadingTopicThresholdEnvironmentOverride(t *testing.T) {
 		t.Fatalf("topic threshold=%v", cfg.App.Reading.Semantic.TopicSimilarityThreshold)
 	}
 }
+
+func TestReadingExpressionDefaultsRemainDisabledShadow(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	expressions := cfg.App.Reading.Expressions
+	if expressions.Enabled || expressions.Mode != "shadow" || expressions.MaxCandidates != 192 || expressions.MaxArticleCandidates != 40 || expressions.MaxArticleSuggestions != 8 || expressions.MaxTopicSuggestions != 12 {
+		t.Fatalf("expression defaults=%+v", expressions)
+	}
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("disabled expressions rejected: %v", err)
+	}
+}
+
+func TestReadingExpressionsRequireSemanticButHaveIndependentRolloutMode(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	cfg.App.Reading.Expressions.Enabled = true
+	cfg.App.Reading.Expressions.Mode = "active"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "require semantic embeddings") {
+		t.Fatalf("expected semantic requirement, got %v", err)
+	}
+	cfg.App.Reading.Semantic.Enabled = true
+	cfg.App.Reading.Semantic.Mode = "shadow"
+	cfg.App.Reading.Semantic.ModelVersion = "fixture-v1"
+	cfg.App.Reading.Semantic.SimilarityThreshold = 0.91
+	cfg.App.Reading.Semantic.OpenAIAPIKey = "test-secret"
+	// Topic threshold deliberately remains zero: expression active rollout must
+	// not force topic clustering active.
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("independent expression active rollout rejected: %v", err)
+	}
+}
+
+func TestReadingExpressionConfigRejectsInvalidModeAndLimits(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	cfg.App.Reading.Semantic.Enabled = true
+	cfg.App.Reading.Semantic.ModelVersion = "fixture-v1"
+	cfg.App.Reading.Semantic.SimilarityThreshold = 0.91
+	cfg.App.Reading.Semantic.OpenAIAPIKey = "test-secret"
+	cfg.App.Reading.Expressions.Enabled = true
+	cfg.App.Reading.Expressions.Mode = "maybe"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "expressions mode") {
+		t.Fatalf("expected expression mode rejection, got %v", err)
+	}
+	cfg.App.Reading.Expressions.Mode = "shadow"
+	cfg.App.Reading.Expressions.MaxArticleCandidates = 10
+	cfg.App.Reading.Expressions.MaxArticleSuggestions = 11
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "suggestions cannot exceed") {
+		t.Fatalf("expected expression limit rejection, got %v", err)
+	}
+}
+
+func TestReadingExpressionEnvironmentOverrides(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	t.Setenv("VADE_READING_EXPRESSIONS_ENABLED", "true")
+	t.Setenv("VADE_READING_EXPRESSIONS_MODE", "active")
+	t.Setenv("VADE_READING_EXPRESSIONS_MAX_CANDIDATES", "128")
+	t.Setenv("VADE_READING_EXPRESSIONS_MAX_ARTICLE_CANDIDATES", "48")
+	t.Setenv("VADE_READING_EXPRESSIONS_MAX_ARTICLE_SUGGESTIONS", "7")
+	t.Setenv("VADE_READING_EXPRESSIONS_MAX_TOPIC_SUGGESTIONS", "11")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	expressions := cfg.App.Reading.Expressions
+	if !expressions.Enabled || expressions.Mode != "active" || expressions.MaxCandidates != 128 || expressions.MaxArticleCandidates != 48 || expressions.MaxArticleSuggestions != 7 || expressions.MaxTopicSuggestions != 11 {
+		t.Fatalf("expression env=%+v", expressions)
+	}
+}

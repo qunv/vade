@@ -706,6 +706,7 @@ func cloneTopics(items []model.Topic) []model.Topic {
 		out[i].EventIDs = append([]string(nil), out[i].EventIDs...)
 		out[i].ArticleIDs = append([]string(nil), out[i].ArticleIDs...)
 		out[i].SourceIDs = append([]model.SourceID(nil), out[i].SourceIDs...)
+		out[i].Expressions = append([]model.Expression(nil), out[i].Expressions...)
 	}
 	return out
 }

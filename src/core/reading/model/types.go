@@ -38,6 +38,7 @@ type Expression struct {
 	Text      string `json:"text"`
 	Kind      string `json:"kind"`
 	CEFRLevel string `json:"cefr_level"`
+	Dynamic   bool   `json:"dynamic,omitempty"`
 }
 
 type Event struct {
@@ -50,18 +51,19 @@ type Event struct {
 }
 
 type Topic struct {
-	ID              string     `json:"id"`
-	Label           string     `json:"label"`
-	Aliases         []string   `json:"aliases,omitempty"`
-	EventIDs        []string   `json:"event_ids"`
-	ArticleIDs      []string   `json:"article_ids"`
-	SourceIDs       []SourceID `json:"source_ids"`
-	EventCount      int        `json:"event_count"`
-	ArticleCount    int        `json:"article_count"`
-	SourceCount     int        `json:"source_count"`
-	ExpressionCount int        `json:"expression_count"`
-	Score           int        `json:"score"`
-	Rank            int        `json:"rank"`
+	ID              string       `json:"id"`
+	Label           string       `json:"label"`
+	Aliases         []string     `json:"aliases,omitempty"`
+	EventIDs        []string     `json:"event_ids"`
+	ArticleIDs      []string     `json:"article_ids"`
+	SourceIDs       []SourceID   `json:"source_ids"`
+	EventCount      int          `json:"event_count"`
+	ArticleCount    int          `json:"article_count"`
+	SourceCount     int          `json:"source_count"`
+	ExpressionCount int          `json:"expression_count"`
+	Expressions     []Expression `json:"expressions,omitempty"`
+	Score           int          `json:"score"`
+	Rank            int          `json:"rank"`
 }
 
 type Article struct {

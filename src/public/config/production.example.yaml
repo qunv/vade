@@ -44,6 +44,13 @@ app:
       newsWeight: 4
       englishWeight: 4
       expressionWeight: 2
+    expressions:
+      enabled: false
+      mode: shadow
+      maxCandidates: 192
+      maxArticleCandidates: 40
+      maxArticleSuggestions: 8
+      maxTopicSuggestions: 12
     sources:
       - id: cnbc
         type: cnbc
