@@ -69,10 +69,23 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 			SELECT count(*) AS active_words
 			FROM vocab.user_vocabularies
 			WHERE user_id=? AND status='ACTIVE'
+		), activity_days AS (
+			SELECT local_day AS day
+			FROM generate_series(
+				timezone(?,?::timestamptz),
+				timezone(?,?::timestamptz),
+				interval '1 day'
+			) AS days(local_day)
 		), activity_rows AS (
-			SELECT DISTINCT to_char(timezone(?,reviewed_at),'YYYY-MM-DD') AS day
-			FROM vocab.review_events
-			WHERE user_id=? AND reviewed_at>=?
+			SELECT to_char(day,'YYYY-MM-DD') AS day
+			FROM activity_days
+			WHERE EXISTS (
+				SELECT 1
+				FROM vocab.review_events re
+				WHERE re.user_id=?
+				  AND re.reviewed_at>=day AT TIME ZONE ?
+				  AND re.reviewed_at<(day+interval '1 day') AT TIME ZONE ?
+			)
 		), activity_summary AS (
 			SELECT COALESCE(jsonb_agg(day ORDER BY day DESC),'[]'::jsonb) AS activity_json
 			FROM activity_rows
@@ -131,7 +144,7 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 		userID, userID,
 		query.Now.UTC(), query.TodayStart.UTC(), query.SevenDayStart.UTC(), query.TodayStart.UTC(), query.TodayEnd.UTC(),
 		query.TodayStart.UTC(), query.SevenDayStart.UTC(), query.SevenDayStart.UTC(), userID, query.ThirtyDayStart.UTC(),
-		userID, query.Timezone, userID, query.ActivitySince.UTC(),
+		userID, query.Timezone, query.ActivitySince.UTC(), query.Timezone, query.TodayEnd.UTC(), userID, query.Timezone, query.Timezone,
 		userID, query.TodayStart.UTC(), query.TodayEnd.UTC(), query.TodayEnd.UTC(),
 		query.Timezone, query.TodayStart.UTC(), query.WorkloadEnd.UTC(), userID).Scan(&found).Error
 	if err != nil {

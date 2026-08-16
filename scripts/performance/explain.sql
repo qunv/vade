@@ -39,10 +39,23 @@ WITH active_cards AS MATERIALIZED (
     SELECT count(*) AS active_words
     FROM vocab.user_vocabularies
     WHERE user_id=:'user_id'::uuid AND status='ACTIVE'
+), activity_days AS (
+    SELECT local_day AS day
+    FROM generate_series(
+        timezone('UTC',date_trunc('day',now())-interval '365 days'),
+        timezone('UTC',date_trunc('day',now())+interval '1 day'),
+        interval '1 day'
+    ) AS days(local_day)
 ), activity_rows AS (
-    SELECT DISTINCT to_char(timezone('UTC',reviewed_at),'YYYY-MM-DD') AS day
-    FROM vocab.review_events
-    WHERE user_id=:'user_id'::uuid AND reviewed_at>=date_trunc('day',now())-interval '365 days'
+    SELECT to_char(day,'YYYY-MM-DD') AS day
+    FROM activity_days
+    WHERE EXISTS (
+        SELECT 1
+        FROM vocab.review_events re
+        WHERE re.user_id=:'user_id'::uuid
+          AND re.reviewed_at>=day AT TIME ZONE 'UTC'
+          AND re.reviewed_at<(day+interval '1 day') AT TIME ZONE 'UTC'
+    )
 ), activity_summary AS (
     SELECT COALESCE(jsonb_agg(day ORDER BY day DESC),'[]'::jsonb) AS activity_json
     FROM activity_rows

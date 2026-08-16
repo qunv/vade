@@ -25,5 +25,5 @@ export VOCAB_TEST_DSN="host=$SOCKET_DIR port=$PORT dbname=$DB_NAME sslmode=disab
 (
   cd "$ROOT_DIR/src"
   read -r -a extra_flags <<< "${VOCAB_GO_TEST_FLAGS:-}"
-  go test "${extra_flags[@]}" ./adapter/pg/vocab -run 'TestReviewFlowIntegration|TestAdaptiveCardUnlockIntegration|TestAdaptiveCardPreferenceDisablesUnlockIntegration|TestProgressSnapshotIntegration|TestProgressSnapshotWithoutPreferencesIntegration' -count=1 -v
+  go test "${extra_flags[@]}" ./adapter/pg/vocab -run 'TestReviewFlowIntegration|TestAdaptiveCardUnlockIntegration|TestAdaptiveCardPreferenceDisablesUnlockIntegration|TestProgressSnapshotIntegration|TestProgressSnapshotWithoutPreferencesIntegration|TestProgressSnapshotActivityRespectsDSTBoundariesIntegration' -count=1 -v
 )
