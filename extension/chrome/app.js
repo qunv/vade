@@ -1,8 +1,8 @@
-import { detailRoute, parseRoute, safeReturnRoute, topicRoute } from "./lib/router.js";
+import { detailRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
 import { initializeTheme } from "./lib/theme.js";
 import { getI18n, initializeI18n } from "./lib/i18n.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
-import { articleExpressionSelection, groupedReadingArticles, readingTopPicks, readingTopics } from "./lib/reading-ui.js";
+import { articleExpressionSelection, groupedReadingArticles, readingTopicSummaries, readingTopPicks, readingTopics } from "./lib/reading-ui.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
@@ -33,14 +33,12 @@ async function render() {
     return;
   }
   const route = parseRoute(location.hash);
-  const navName = ["detail", "topics", "topic-detail"].includes(route.name) ? "library" : route.name;
+  const navName = route.name === "detail" ? "library" : route.name;
   setActiveNav(navName);
   if (route.name !== "review") renderRouteLoading(route.name);
   try {
     if (route.name === "reading") return await renderReading();
     if (route.name === "library") return await renderLibrary();
-    if (route.name === "topics") return await renderTopics();
-    if (route.name === "topic-detail") return await renderTopicDetail(route.slug);
     if (route.name === "detail") return await renderDetail(route.id, route.tab);
     if (route.name === "review") {
       location.href = chrome.runtime.getURL("review.html");
@@ -59,8 +57,6 @@ function renderRouteLoading(routeName) {
     home: [t("nav.today"), t("route.home.loading")],
     reading: [t("nav.reading"), t("route.reading.loading")],
     library: [t("nav.library"), t("route.library.loading")],
-    topics: [t("topics.eyebrow"), t("topics.loading")],
-    "topic-detail": [t("topics.eyebrow"), t("topics.loadingTopic")],
     detail: [t("route.detail.eyebrow"), t("route.detail.loading")],
     progress: [t("nav.progress"), t("route.progress.loading")],
     settings: [t("nav.settings"), t("route.settings.loading")]
@@ -157,7 +153,8 @@ async function renderReading() {
 
 function renderReadingDigest(digest) {
   const articles = Array.isArray(digest?.articles) ? digest.articles : [];
-  const topics = readingTopics(articles);
+  const topicSummaries = readingTopicSummaries(articles);
+  const topics = topicSummaries.map((summary) => summary.topic);
   const selectedTopic = readingState.topic || "all";
   const topPicks = selectedTopic === "all" ? readingTopPicks(articles) : [];
   const primaryPick = topPicks[0] || null;
@@ -165,14 +162,14 @@ function renderReadingDigest(digest) {
   const topIDs = new Set(topPicks.map((article) => String(article?.id || "")));
   const remaining = selectedTopic === "all" ? articles.filter((article) => !topIDs.has(String(article?.id || ""))) : articles;
   const groups = groupedReadingArticles(remaining, selectedTopic);
-  const topicCounts = new Map(topics.map((topic) => [topic, articles.filter((article) => article?.topic === topic).length]));
   view.innerHTML = `
     <header class="reading-head"><span class="eyebrow">${t("reading.eyebrow")}</span><h1>${t("reading.title")}</h1><p class="muted">${t("reading.description")}</p><div class="reading-head-context"><span>${escapeText(formatReadingDate(digest?.date))}</span><span aria-hidden="true">·</span><span>${escapeText(tp("reading.storyCount", articles.length, { count: articles.length }))}</span></div></header>
     <section class="reading-principle" aria-label="${escapeText(t("reading.principleTitle"))}">${iconMarkup("info", "sm")}<div><strong>${t("reading.principleTitle")}</strong><span>${t("reading.principleCopy")}</span></div></section>
     ${digest?.stale ? `<div class="reading-stale" role="status">${t("reading.stale")}</div>` : ""}
+    ${topicSummaries.length ? `<section class="reading-live-topics" aria-labelledby="reading-live-topics-title"><div class="reading-live-topics-head"><div><span class="eyebrow">${t("reading.liveTopics")}</span><h2 id="reading-live-topics-title">${t("reading.liveTopicsTitle")}</h2></div><p>${t("reading.liveTopicsCopy")}</p></div><div class="reading-live-topic-grid">${topicSummaries.slice(0, 6).map((summary) => readingLiveTopicHTML(summary, selectedTopic)).join("")}</div></section>` : ""}
     <div class="reading-topic-filter filter-chips" role="group" aria-label="${escapeText(t("reading.filterA11y"))}">
       <button type="button" class="filter-chip${selectedTopic === "all" ? " active" : ""}" data-reading-topic="all" aria-pressed="${selectedTopic === "all"}"><span>${t("reading.allTopics")}</span><span class="reading-filter-count">${getI18n().formatNumber(articles.length)}</span></button>
-      ${topics.map((topic) => `<button type="button" class="filter-chip${selectedTopic === topic ? " active" : ""}" data-reading-topic="${escapeText(topic)}" aria-pressed="${selectedTopic === topic}"><span>${escapeText(readingTopicLabel(topic))}</span><span class="reading-filter-count">${getI18n().formatNumber(topicCounts.get(topic) || 0)}</span></button>`).join("")}
+      ${topicSummaries.map((summary) => `<button type="button" class="filter-chip${selectedTopic === summary.topic ? " active" : ""}" data-reading-topic="${escapeText(summary.topic)}" aria-pressed="${selectedTopic === summary.topic}"><span>${escapeText(readingTopicLabel(summary.topic))}</span><span class="reading-filter-count">${getI18n().formatNumber(summary.articleCount)}</span></button>`).join("")}
     </div>
     ${articles.length ? `
       ${primaryPick ? `<section class="reading-section reading-start"><div class="reading-start-grid${secondaryPicks.length ? "" : " single"}"><div class="reading-start-primary-head"><span class="eyebrow">${t("reading.bestPicks")}</span><h2>${t("reading.bestPicksCopy")}</h2></div>${secondaryPicks.length ? `<div class="reading-secondary-heading"><strong>${t("reading.twoMore")}</strong></div>` : ""}${readingFeatureArticleHTML(primaryPick)}${secondaryPicks.length ? `<aside class="reading-secondary-picks" aria-label="${escapeText(t("reading.twoMore"))}">${secondaryPicks.map(readingSecondaryPickHTML).join("")}</aside>` : ""}</div></section>` : ""}
@@ -181,6 +178,12 @@ function renderReadingDigest(digest) {
     <details class="topic-evidence reading-method"><summary>${iconMarkup("info", "sm")}<span>${t("reading.methodTitle")}</span></summary><div class="topic-evidence-body"><p>${t("reading.methodCopy")}</p></div></details>
     ${readingExpressionDrawerHTML()}`;
 
+  for (const card of document.querySelectorAll("[data-reading-live-topic]")) {
+    card.addEventListener("click", () => {
+      readingState.topic = card.dataset.readingLiveTopic || "all";
+      renderReadingDigest(digest);
+    });
+  }
   for (const chip of document.querySelectorAll("[data-reading-topic]")) {
     chip.addEventListener("click", () => {
       readingState.topic = chip.dataset.readingTopic || "all";
@@ -189,6 +192,15 @@ function renderReadingDigest(digest) {
   }
   bindReadingCards();
   bindReadingExpressionDrawer();
+}
+
+function readingLiveTopicHTML(summary, selectedTopic) {
+  const topic = String(summary?.topic || "Latest");
+  const active = topic === selectedTopic;
+  const articleCount = Number(summary?.articleCount || 0);
+  const expressionCount = Number(summary?.expressionCount || 0);
+  const stats = `${tp("reading.storyCount", articleCount, { count: articleCount })} · ${tp("reading.usefulExpressions", expressionCount, { count: expressionCount })}`;
+  return `<button type="button" class="reading-live-topic-card${active ? " active" : ""}" data-reading-live-topic="${escapeText(topic)}" aria-pressed="${active}"><span class="reading-live-topic-name">${escapeText(readingTopicLabel(topic))}</span><span class="reading-live-topic-stats">${escapeText(stats)}</span>${summary?.leadTitle ? `<small>${escapeText(t("reading.topicLead", { title: summary.leadTitle }))}</small>` : ""}</button>`;
 }
 
 function readingFeatureArticleHTML(article) {
@@ -226,7 +238,7 @@ function readingArticleRowHTML(article) {
 function readingSourceMetaHTML(article, includeTopic) {
   const publisher = String(article?.publisher || "CNBC");
   const published = article?.published_at ? getI18n().formatDate(new Date(article.published_at), { month: "short", day: "numeric" }) : "";
-  return `${includeTopic ? `<span class="reading-topic-pill">${escapeText(readingTopicLabel(article?.topic || "Business"))}</span>` : ""}<span>${escapeText(publisher)}</span>${published ? `<span>${escapeText(published)}</span>` : ""}`;
+  return `${includeTopic ? `<span class="reading-topic-pill">${escapeText(readingTopicLabel(article?.topic || "Latest"))}</span>` : ""}<span>${escapeText(publisher)}</span>${published ? `<span>${escapeText(published)}</span>` : ""}`;
 }
 
 function readingMetricsHTML(article, includeNews) {
@@ -397,9 +409,8 @@ function syncReadingExpressionSavedState(articleID, count) {
 }
 
 function readingTopicLabel(topic) {
-  const key = String(topic || "").toLowerCase().replace(/\s*&\s*/g, "_").replace(/\s+/g, "_");
-  const known = new Set(["technology", "markets", "economy", "business", "world", "work_life"]);
-  return known.has(key) ? t(`reading.topic.${key}`) : topic;
+  const value = String(topic || "").trim();
+  return !value || value === "Latest" ? t("reading.topic.latest") : value;
 }
 
 function formatReadingDate(value) {
@@ -408,131 +419,10 @@ function formatReadingDate(value) {
   return getI18n().formatDate(date, { dateStyle: "long" });
 }
 
-async function renderTopics() {
-  const catalog = await send("topics.list");
-  const topics = Array.isArray(catalog?.items) ? catalog.items : [];
-  view.innerHTML = `
-    <div class="detail-backline"><a class="detail-back-button" href="#/library">${iconMarkup("arrow-left", "sm")}<span>${t("topics.backLibrary")}</span></a></div>
-    <header class="page-head topics-head"><div><span class="eyebrow">${t("topics.eyebrow")}</span><h1>${t("topics.title")}</h1><p class="muted">${t("topics.description")}</p></div></header>
-    <section class="topic-principle" aria-label="${escapeText(t("topics.saveNotLearnTitle"))}">${iconMarkup("info", "sm")}<div><strong>${t("topics.saveNotLearnTitle")}</strong><span>${t("topics.saveNotLearnCopy")}</span></div></section>
-    <section class="topic-catalog" aria-label="${escapeText(t("topics.catalogA11y"))}">
-      ${topics.length ? topics.map(topicCardHTML).join("") : `<div class="card empty topics-empty"><div class="empty-icon">Aa</div><strong>${t("topics.emptyTitle")}</strong><span class="muted">${t("topics.emptyCopy")}</span></div>`}
-    </section>
-    ${topicEvidenceHTML(catalog)}`;
-  for (const card of document.querySelectorAll("[data-topic-slug]")) {
-    card.addEventListener("click", () => { location.hash = topicRoute(card.dataset.topicSlug || ""); });
-  }
-}
-
-async function renderTopicDetail(slug) {
-  const topic = await send("topics.detail", { slug });
-  const entries = Array.isArray(topic?.entries) ? topic.entries : [];
-  const selected = new Set();
-  const unsaved = entries.filter((entry) => !entry.saved);
-  const savedCount = Math.max(0, Number(topic?.saved_count || 0));
-  const wordCount = Math.max(savedCount, Number(topic?.word_count || entries.length));
-  const remainingCount = Math.max(0, Number(topic?.remaining_count ?? (wordCount - savedCount)));
-  const hasMore = topic?.has_more === true;
-  view.innerHTML = `
-    <div class="detail-backline"><a class="detail-back-button" href="${topicRoute()}">${iconMarkup("arrow-left", "sm")}<span>${t("topics.backTopics")}</span></a></div>
-    <header class="page-head topic-detail-head"><div><span class="eyebrow">${t("topics.eyebrow")}</span><h1>${escapeText(topicTitle(slug))}</h1><p class="muted">${escapeText(topicDescription(slug))}</p></div><span class="topic-progress">${escapeText(t("topics.poolProgress", { saved: savedCount, remaining: remainingCount }))}</span></header>
-    <section class="topic-detail-toolbar">
-      <div><strong>${t("topics.chooseWords")}</strong><span>${escapeText(t("topics.batchProgress", { shown: entries.length, remaining: remainingCount }))}</span><small class="topic-batch-note">${remainingCount ? (hasMore ? t("topics.batchMore") : t("topics.batchLast")) : t("topics.allSaved")}</small></div>
-      <button id="topic-select-all" class="ghost" type="button" ${unsaved.length ? "" : "disabled"}>${t("topics.selectAll")}</button>
-    </section>
-    <section class="card topic-word-list${entries.length ? "" : " is-empty"}" aria-label="${escapeText(t("topics.wordsA11y", { topic: topicTitle(slug) }))}">
-      ${entries.length ? entries.map(topicEntryHTML).join("") : `<div class="topic-pool-complete">${iconMarkup("check", "sm")}<div><strong>${t("topics.allSaved")}</strong><span>${t("topics.allSavedCopy")}</span></div></div>`}
-    </section>
-    ${topicEvidenceHTML(topic)}
-    <div class="topic-save-bar">
-      <span id="topic-selection-state" class="topic-selection-state" role="status" aria-live="polite">${unsaved.length ? t("topics.noneSelected") : t("topics.allSaved")}</span>
-      <a class="secondary" href="#/library">${t("topics.openLibrary")}</a>
-      <button id="topic-save-selected" class="primary" type="button" disabled>${t("topics.addSelected")}</button>
-    </div>`;
-
-  const checkboxes = [...document.querySelectorAll("[data-topic-entry]")];
-  const saveButton = document.getElementById("topic-save-selected");
-  const selectAllButton = document.getElementById("topic-select-all");
-  const selectionState = document.getElementById("topic-selection-state");
-  const syncSelectionUI = () => {
-    const count = selected.size;
-    saveButton.disabled = count === 0;
-    saveButton.textContent = count ? t("topics.addSelectedCount", { count }) : t("topics.addSelected");
-    selectionState.textContent = count ? t("topics.selectedCount", { count }) : (unsaved.length ? t("topics.noneSelected") : t("topics.allSaved"));
-    const allSelected = unsaved.length > 0 && count === unsaved.length;
-    selectAllButton.textContent = allSelected ? t("topics.clearSelection") : t("topics.selectAll");
-  };
-  for (const checkbox of checkboxes) {
-    checkbox.addEventListener("change", () => {
-      const id = checkbox.dataset.topicEntry || "";
-      if (checkbox.checked) selected.add(id); else selected.delete(id);
-      checkbox.closest(".topic-word-row")?.classList.toggle("selected", checkbox.checked);
-      syncSelectionUI();
-    });
-  }
-  selectAllButton?.addEventListener("click", () => {
-    const shouldSelect = selected.size !== unsaved.length;
-    selected.clear();
-    for (const checkbox of checkboxes) {
-      checkbox.checked = shouldSelect;
-      checkbox.closest(".topic-word-row")?.classList.toggle("selected", shouldSelect);
-      if (shouldSelect) selected.add(checkbox.dataset.topicEntry || "");
-    }
-    syncSelectionUI();
-  });
-  saveButton?.addEventListener("click", () => void withBusyButton(saveButton, t("topics.adding"), async () => {
-    const result = await send("topics.save", { slug, entryIds: [...selected] });
-    const count = Number(result?.added_count || 0);
-    showToast(t("topics.addedToast", { count }), "success");
-    await renderTopicDetail(slug);
-  }));
-}
-
-function topicCardHTML(topic) {
-  const slug = String(topic?.slug || "");
-  return `<button type="button" class="card topic-card" data-topic-slug="${escapeText(slug)}"><span class="topic-card-mark" aria-hidden="true">${topicMonogram(slug)}</span><span class="topic-card-copy"><strong>${escapeText(topicTitle(slug))}</strong><span>${escapeText(topicDescription(slug))}</span><small>${escapeText(t("topics.progress", { saved: Number(topic?.saved_count || 0), total: Number(topic?.word_count || 0) }))}</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></button>`;
-}
-
-function topicEntryHTML(entry) {
-  const saved = entry?.saved === true;
-  const zipf = Number(entry?.frequency_zipf || 0);
-  const band = String(entry?.frequency_band || "");
-  const frequency = band ? `<span class="topic-frequency topic-frequency-${escapeText(band)}" title="${escapeText(t("topics.frequencyScore", { score: zipf.toFixed(2) }))}">${escapeText(topicFrequencyLabel(band))}</span>` : "";
-  const cefr = entry?.cefr_level ? `<span class="topic-cefr">${escapeText(String(entry.cefr_level))}</span>` : "";
-  return `<label class="topic-word-row${saved ? " saved" : ""}">${saved ? `<span class="topic-saved-check" aria-hidden="true">${iconMarkup("check", "sm")}</span>` : `<input type="checkbox" data-topic-entry="${escapeText(entry?.id || "")}" aria-label="${escapeText(t("topics.selectWord", { word: entry?.text || "" }))}">`}<span class="topic-word-copy"><span class="topic-word-title"><strong>${escapeText(entry?.text || "")}</strong><small>${escapeText(entry?.part_of_speech || "")}</small>${frequency}${cefr}</span><span>${escapeText(entry?.meaning || "")}</span></span><span class="topic-word-status">${saved ? t("common.saved") : t("topics.newToLibrary")}</span></label>`;
-}
-
-function topicFrequencyLabel(band) {
-  const key = ["very_common", "common", "useful", "specialized"].includes(band) ? band : "useful";
-  return t(`topics.frequency.${key}`);
-}
-
-function topicEvidenceHTML(topic) {
-  const source = topic?.frequency_source || {};
-  if (!source?.id) return "";
-  const catalogVersion = String(topic?.catalog_version || "");
-  const sourceName = String(source.name || source.id || "");
-  const sourceVersion = String(source.version || "");
-  const attribution = String(source.attribution || "");
-  return `<details class="topic-evidence"><summary>${iconMarkup("info", "sm")}<span>${t("topics.evidenceTitle")}</span><span class="topic-evidence-summary">${escapeText(sourceName)} ${escapeText(sourceVersion)}</span></summary><div class="topic-evidence-body"><p>${t("topics.evidenceCopy")}</p><dl><div><dt>${t("topics.catalogVersion")}</dt><dd>${escapeText(catalogVersion)}</dd></div><div><dt>${t("topics.frequencySource")}</dt><dd>${escapeText(`${sourceName} ${sourceVersion}`.trim())}</dd></div><div><dt>${t("topics.attribution")}</dt><dd>${escapeText(attribution)}</dd></div><div><dt>${t("topics.cefrSource")}</dt><dd>${topic?.cefr_source ? escapeText(`${topic.cefr_source.name || topic.cefr_source.id} ${topic.cefr_source.version || ""}`.trim()) : t("topics.cefrPending")}</dd></div></dl><p class="topic-evidence-footnote">${t("topics.meaningSourceNote")}</p></div></details>`;
-}
-
-function topicTitle(slug) { return t(`topics.${slug}.title`); }
-function topicDescription(slug) { return t(`topics.${slug}.description`); }
-function topicMonogram(slug) {
-  const marks = { everyday: "Aa", work: "W", travel: "✈", technology: "T", news: "N", feelings: "♡", academic: "A+", wellbeing: "+" };
-  return marks[slug] || "Aa";
-}
-
 async function renderLibrary() {
   const moreFilterActive = ["learning", "difficult", "mature", "archived"].includes(libraryState.filter);
   view.innerHTML = `
     <header class="page-head library-head"><div><span class="eyebrow">${t("library.title")}</span><h1>${t("library.headerTitle")}</h1><p class="muted">${t("library.headerCopy")}</p></div></header>
-    <section class="library-topic-callout card" aria-labelledby="library-topic-title">
-      <div class="library-topic-icon" aria-hidden="true">${iconMarkup("library")}</div>
-      <div class="library-topic-copy"><span class="eyebrow">${t("topics.eyebrow")}</span><h2 id="library-topic-title">${t("topics.libraryTitle")}</h2><p>${t("topics.libraryCopy")}</p><div class="topic-teasers" aria-hidden="true"><span>${t("topics.work.title")}</span><span>${t("topics.travel.title")}</span><span>${t("topics.technology.title")}</span></div></div>
-      <a class="secondary library-topic-action" href="${topicRoute()}">${t("topics.explore")}</a>
-    </section>
     <section class="library-controls" aria-label="${escapeText(t("library.controlsA11y"))}">
       <div class="library-search-row">
         <label class="library-search-field"><span class="sr-only">${t("library.searchA11y")}</span>${iconMarkup("search", "sm")}<input id="library-search" class="search" type="search" placeholder="${escapeText(t("library.searchPlaceholder"))}" value="${escapeText(libraryState.query)}" autocomplete="off"></label>

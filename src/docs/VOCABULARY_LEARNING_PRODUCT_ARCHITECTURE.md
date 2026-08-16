@@ -398,27 +398,24 @@ vocab.user_vocabulary_tags
 
 Do not force folders. Tags support `work`, `IELTS`, `news`, `programming`, etc. A word may belong to multiple tags.
 
-### 7.5.1 Curated topic discovery
+### 7.5.1 Live topic discovery
 
-Topics are a **Discover** surface, not another user-organization primitive.
+Topics are a **Discover** surface, not another user-organization primitive. Discovery belongs with the material being read, while Library stays focused on vocabulary the learner already saved.
 
 Product contract:
 
-- Topics are first-party curated vocabulary pools for intentional discovery; Tags remain user-owned organization. A pool may grow across catalog versions without changing the learner's saved vocabulary.
-- Topic discovery lives under Library (`Library -> Explore topics`) instead of adding another primary-navigation destination.
-- A topic may overlap another topic; topic membership must never imply a folder hierarchy or exclusive ownership.
-- Topic detail shows a compact target-language gloss so the learner can decide whether a word is useful before saving it.
-- The default interaction is selective: choose useful words, not `import everything` as the primary action. Topic detail shows at most 10 currently-unsaved entries, ordered by usefulness evidence; after a save, the window refills from the next unsaved entries automatically.
-- **Add to Library is Save, not Learn.** Added topic words enter the existing New/Inbox lifecycle and must not generate due-review pressure until a learning session introduces them.
-- Adding from a topic uses the normal capture/enrichment pipeline so duplicate identity, lexical enrichment, offline-safe domain rules, and later FSRS behavior stay consistent with captured vocabulary.
-- Topic origin can be retained as capture metadata, but adding a topic word must not silently create a personal Tag.
-- Saved state is derived from the learner's active Library. Saved words are excluded from the discovery window entirely, while aggregate topic progress still reports saved versus remaining pool size.
-- Every topic contract is language-pair aware. The first curated catalog is English -> Vietnamese; unsupported pairs show an honest empty state rather than falling back to mismatched vocabulary.
+- Today’s Reading derives live topics from editorial categories supplied by the current RSS items instead of a fixed client taxonomy or a hardcoded vocabulary pool.
+- One article may participate in multiple live topics. Topic membership never implies a folder hierarchy, exclusive ownership, or a personal Tag.
+- Each live topic summarizes how many current stories and distinct useful expressions it contains, so the learner can choose a relevant language context before opening individual stories.
+- Topic filtering is data-driven: categories that appear in today's feed appear in the UI without requiring a client release. If the source provides no category, the article uses an honest neutral `Latest` fallback rather than guessing a taxonomy.
+- Useful expressions remain article-grounded and selectively saved. **Add to Library is Save, not Learn**: saved expressions enter the existing New/Inbox lifecycle and do not generate review pressure until explicit study.
+- Saving from Reading uses the normal capture/enrichment pipeline so duplicate identity, lexical enrichment, offline-safe domain rules, and later FSRS behavior stay consistent with other captures.
+- The earlier curated topic API/catalog is retained temporarily as a compatibility contract, not as a Library surface. Its catalog provenance remains documented while compatibility consumers exist.
 
 This fills the front of the product loop without changing its learning semantics:
 
 ```text
-Explore topic -> choose words -> Save/New -> Enrich -> Learn -> Review -> Progress
+Live topic -> current story -> choose expressions -> Save/New -> Enrich -> Learn -> Review -> Progress
 ```
 
 ## 7.6 Personal state
@@ -1394,18 +1391,15 @@ Highest product value without changing scheduling behavior too much.
 - Review UI renders card-specific prompt directions and prevents audio/IPA/context hints from leaking a hidden English answer;
 - Word Detail shows Meaning recall / Productive recall / Context cloze as New, learning, or Locked states.
 
-### Phase R — Curated topic discovery — COMPLETE
+### Phase R — Topic discovery — COMPLETE, then migrated to live Reading topics
 
-- nested `Library -> Explore topics` discovery flow without adding primary navigation;
-- first-party EN -> VI catalog across everyday English, work, travel, technology, news, feelings, academic English, and wellbeing;
-- versioned topic data with explicit provenance: Vade editorial taxonomy/glosses plus source-backed corpus-frequency evidence; the client exposes source/version instead of presenting curation as opaque authority;
-- frequency-derived usefulness bands are kept distinct from CEFR; CEFR remains unset until a distribution-compatible sourced dataset is adopted;
-- per-topic Library progress plus a continuous discovery window: the API excludes already-saved active terms and returns the next 10 unsaved entries by usefulness;
-- selective multi-add rather than forced whole-pool import; saving immediately refills the window from the remaining curated pool;
-- topic additions reuse the ordinary capture/enrichment pipeline and remain New/unintroduced;
-- topic origin, catalog version, frequency source/version, and frequency evidence are retained as capture metadata and are intentionally separate from personal Tags;
-- topic API and client requests stay language-pair aware;
-- data provenance and regeneration policy live in `VOCABULARY_DATA_SOURCES.md`.
+- the original first-party EN -> VI curated catalog and language-pair-aware API remain available as a compatibility contract with versioned provenance;
+- the active product surface moved out of Library and into Today’s Reading so discovery stays attached to current content instead of a static vocabulary pool;
+- live topics preserve the editorial RSS categories actually present on today's articles, including overlapping categories, and need no fixed client topic order;
+- live topic cards expose current story count plus distinct useful-expression count and lead directly into the stories that produced that language;
+- selected expressions reuse the ordinary capture/enrichment pipeline and remain New/unintroduced until explicit study;
+- legacy `#/library/topics...` client routes resolve to Today’s Reading rather than leaving stale bookmarks on a dead screen;
+- the legacy catalog provenance and regeneration policy remain in `VOCABULARY_DATA_SOURCES.md` while compatibility endpoints exist.
 
 ---
 

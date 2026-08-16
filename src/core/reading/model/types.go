@@ -7,6 +7,7 @@ type RawArticle struct {
 	URL         string
 	Summary     string
 	Author      string
+	Categories  []string
 	PublishedAt time.Time
 }
 
@@ -26,6 +27,7 @@ type Article struct {
 	Author          string       `json:"author,omitempty"`
 	PublishedAt     time.Time    `json:"published_at"`
 	Topic           string       `json:"topic"`
+	Topics          []string     `json:"topics,omitempty"`
 	EnglishScore    int          `json:"english_score"`
 	NewsScore       int          `json:"news_score"`
 	Difficulty      string       `json:"difficulty"`

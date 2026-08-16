@@ -34,7 +34,7 @@ All three package layers live in the single `vade.dev` Go module rooted at `src/
 
 ## Product architecture and implementation status
 
-The detailed product design lives in `VOCABULARY_LEARNING_PRODUCT_ARCHITECTURE.md`. Its original implementation phases **A-E are complete**. Product roadmap phases **O-R are also complete**: opt-in Smart Capture, context-aware multi-sense lexical intelligence, adaptive scored learning cards, and curated topic discovery. The target loop is implemented as Discover -> Capture/Save -> Enrich -> New Inbox -> Learn -> FSRS Review -> adaptive reinforcement -> Progress, with deterministic navigation and matching backend/client contracts.
+The detailed product design lives in `VOCABULARY_LEARNING_PRODUCT_ARCHITECTURE.md`. Its original implementation phases **A-E are complete**. Product roadmap phases **O-R are also complete**: opt-in Smart Capture, context-aware multi-sense lexical intelligence, adaptive scored learning cards, and topic-based discovery. The target loop is implemented as Discover -> Capture/Save -> Enrich -> New Inbox -> Learn -> FSRS Review -> adaptive reinforcement -> Progress, with deterministic navigation and matching backend/client contracts.
 
 Deliberate V1 choices:
 
@@ -43,7 +43,7 @@ Deliberate V1 choices:
 - the vanilla ES-module client remains in place because the current component/router split does not justify a framework migration;
 - Smart Capture is opt-in, dynamically registered, and does not send highlighted text to the API merely to display the bubble;
 - adaptive scored cards are policy-driven in core: `RECALL_TERM` unlocks after at least 3 recognition repetitions with a 7-day scheduled interval; `CLOZE` additionally requires saved context and at least 5 repetitions with a 21-day interval. Unlocked cards remain pressure-free New cards until explicit study, and the learner can disable adaptive unlocks;
-- curated Topics are a Library-nested Discover surface, not folders or automatic Tags. Each topic is an expandable vocabulary pool whose detail view returns the next 10 unsaved entries by usefulness; saving refills the window automatically and never resurfaces active Library terms. Topic additions reuse the ordinary capture/enrichment path and remain New/unintroduced until explicit study. The topic catalog is versioned data with explicit corpus-frequency provenance; frequency bands are not mislabeled as CEFR, and source/licensing policy is documented in `VOCABULARY_DATA_SOURCES.md`.
+- discovery topics live in **Today’s Reading**, while Library is reserved for vocabulary the learner already owns. Live topics are derived from the editorial categories actually present in the current RSS feed, may overlap, and summarize both story count and useful-expression count without a fixed client taxonomy. Saving an expression still reuses the ordinary capture/enrichment path and remains New/unintroduced until explicit study. The earlier versioned curated-topic API/catalog remains available as a compatibility contract for now, with its source/licensing policy documented in `VOCABULARY_DATA_SOURCES.md`, but it is no longer a Library product surface.
 
 ## Remaining external / product-policy steps
 

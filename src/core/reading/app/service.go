@@ -180,17 +180,22 @@ func (s *Service) load(ctx context.Context, now time.Time) ([]model.RawArticle, 
 }
 
 func cloneRawArticles(items []model.RawArticle) []model.RawArticle {
-	return append([]model.RawArticle(nil), items...)
+	out := append([]model.RawArticle(nil), items...)
+	for i := range out {
+		out[i].Categories = append([]string(nil), out[i].Categories...)
+	}
+	return out
 }
 
 func enrichArticle(raw model.RawArticle, publisher string, now time.Time) model.Article {
 	text := strings.TrimSpace(raw.Title + ". " + raw.Summary)
 	expressions := recommendExpressions(text)
 	difficulty := estimateDifficulty(text)
+	topics := articleTopics(raw.Categories)
 	return model.Article{
 		ID: articleID(raw.URL), Publisher: publisher, Title: strings.TrimSpace(raw.Title), URL: strings.TrimSpace(raw.URL),
 		Summary: strings.TrimSpace(raw.Summary), Author: strings.TrimSpace(raw.Author), PublishedAt: raw.PublishedAt.UTC(),
-		Topic: classifyTopic(text), EnglishScore: scoreEnglish(text, len(expressions)), NewsScore: scoreNews(text, raw.PublishedAt, now),
+		Topic: topics[0], Topics: topics, EnglishScore: scoreEnglish(text, len(expressions)), NewsScore: scoreNews(text, raw.PublishedAt, now),
 		Difficulty: difficulty, ReadingMinutes: estimateReadingMinutes(text, difficulty), Expressions: expressions,
 	}
 }
@@ -295,32 +300,25 @@ func estimateReadingMinutes(text, difficulty string) int {
 	return clamp(minutes, 4, 7)
 }
 
-func classifyTopic(text string) string {
-	lower := " " + strings.ToLower(text) + " "
-	topics := []struct {
-		name     string
-		keywords []string
-	}{
-		{"Technology", []string{" artificial intelligence ", " ai ", " tech", "software", "software-defined", " chip", "nvidia", "openai", "robot", "cyber", "semiconductor", "tesla", "rivian", "autonomy", "autonomous", "self-driving", "hands-free driving", "driving system"}},
-		{"Markets", []string{" stock", "market", "investor", "shares", "wall street", " bond", "yield", "crypto", "bitcoin", "nasdaq", "s&p"}},
-		{"Economy", []string{"economy", "inflation", "unemployment", "jobs", "gdp", "recession", "labor market", "interest rate", "federal reserve", "tariff"}},
-		{"World", []string{"china", "russia", "europe", "india", "japan", "ukraine", "government", "election", "geopolit", "foreign policy"}},
-		{"Work & Life", []string{"career", "workplace", "employee", "leadership", "personal finance", "retirement", "health", "travel", "salary"}},
-		{"Business", []string{"business", "company", "ceo", "earnings", "revenue", "profit", "sales", "deal", "merger", "acquisition", "retail", "bank"}},
-	}
-	bestName, bestScore := "Business", 0
-	for _, topic := range topics {
-		score := 0
-		for _, keyword := range topic.keywords {
-			if strings.Contains(lower, keyword) {
-				score++
-			}
+func articleTopics(categories []string) []string {
+	out := make([]string, 0, len(categories))
+	seen := make(map[string]struct{}, len(categories))
+	for _, category := range categories {
+		topic := strings.TrimSpace(category)
+		if topic == "" {
+			continue
 		}
-		if score > bestScore {
-			bestName, bestScore = topic.name, score
+		key := strings.ToLower(topic)
+		if _, exists := seen[key]; exists {
+			continue
 		}
+		seen[key] = struct{}{}
+		out = append(out, topic)
 	}
-	return bestName
+	if len(out) == 0 {
+		return []string{"Latest"}
+	}
+	return out
 }
 
 type usefulExpression struct {

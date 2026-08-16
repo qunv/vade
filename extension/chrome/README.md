@@ -16,7 +16,7 @@ Production ZIPs are created by `scripts/build-release.py`: the requested HTTPS A
 
 ## Today’s Reading
 
-**Today’s Reading** is a discovery surface, not a second review queue. The server reads CNBC's public RSS feed, filters stories to the learner's local date, groups them by topic and produces deterministic learning estimates for English value, news value, difficulty, reading time and useful vocabulary/collocations. The client only shows RSS headline/summary content; opening an article goes to CNBC. Expressions selected from a story use the normal capture outbox and enter the Library as **New**, so they do not affect FSRS until the learner explicitly studies them.
+**Today’s Reading** is the product's discovery surface, not a second review queue. The server reads CNBC's public RSS feed, filters stories to the learner's local date, preserves the editorial categories supplied by each RSS item, and produces deterministic learning estimates for English value, news value, difficulty, reading time and useful vocabulary/collocations. The client turns the categories that actually appear today into live topic cards with story and expression counts; an article may belong to more than one live topic. Library stays focused on vocabulary the learner already saved. The client only shows RSS headline/summary content; opening an article goes to CNBC. Expressions selected from a story use the normal capture outbox and enter the Library as **New**, so they do not affect FSRS until the learner explicitly studies them.
 
 ## Save, enrich, then learn
 

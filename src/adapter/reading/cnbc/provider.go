@@ -16,7 +16,11 @@ import (
 	readingmodel "vade.dev/core/reading/model"
 )
 
-const maxFeedBytes = 2 * 1024 * 1024
+const (
+	maxFeedBytes         = 2 * 1024 * 1024
+	maxArticleCategories = 6
+	maxCategoryBytes     = 80
+)
 
 var htmlTagPattern = regexp.MustCompile(`<[^>]+>`)
 
@@ -91,7 +95,8 @@ func (p *Provider) Fetch(ctx context.Context) ([]readingmodel.RawArticle, error)
 			author = normalizeText(item.Author)
 		}
 		items = append(items, readingmodel.RawArticle{
-			Title: title, URL: articleURL, Summary: normalizeHTMLText(item.Description), Author: author, PublishedAt: publishedAt,
+			Title: title, URL: articleURL, Summary: normalizeHTMLText(item.Description), Author: author,
+			Categories: normalizeCategories(item.Categories), PublishedAt: publishedAt,
 		})
 	}
 	return items, nil
@@ -104,12 +109,13 @@ type rss struct {
 }
 
 type rssItem struct {
-	Title       string `xml:"title"`
-	Link        string `xml:"link"`
-	Description string `xml:"description"`
-	PubDate     string `xml:"pubDate"`
-	Author      string `xml:"author"`
-	Creator     string `xml:"creator"`
+	Title       string   `xml:"title"`
+	Link        string   `xml:"link"`
+	Description string   `xml:"description"`
+	PubDate     string   `xml:"pubDate"`
+	Author      string   `xml:"author"`
+	Creator     string   `xml:"creator"`
+	Categories  []string `xml:"category"`
 }
 
 func parsePublishedAt(raw string) (time.Time, bool) {
@@ -137,6 +143,31 @@ func safeArticleURL(raw string) (string, bool) {
 
 func normalizeHTMLText(raw string) string {
 	return normalizeText(html.UnescapeString(htmlTagPattern.ReplaceAllString(raw, " ")))
+}
+
+func normalizeCategories(values []string) []string {
+	capacity := len(values)
+	if capacity > maxArticleCategories {
+		capacity = maxArticleCategories
+	}
+	out := make([]string, 0, capacity)
+	seen := make(map[string]struct{}, len(values))
+	for _, raw := range values {
+		value := normalizeHTMLText(raw)
+		if value == "" || len(value) > maxCategoryBytes {
+			continue
+		}
+		key := strings.ToLower(value)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, value)
+		if len(out) >= maxArticleCategories {
+			break
+		}
+	}
+	return out
 }
 
 func normalizeText(raw string) string {

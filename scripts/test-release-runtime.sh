@@ -27,6 +27,12 @@ done
 CHROME_BIN="${CHROME_BIN:-$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)}"
 [[ -n "$CHROME_BIN" ]] || { echo "Chrome/Chromium is required for the runtime gate" >&2; exit 1; }
 
+# This gate explicitly verifies that SSO providers are disabled in its disposable
+# runtime. Do not let developer .env.local credentials change that test contract.
+unset VADE_SSO_EXTENSION_IDS \
+  VADE_GOOGLE_CLIENT_ID VADE_GOOGLE_CLIENT_SECRET VADE_GOOGLE_CALLBACK_URL VADE_GOOGLE_AUTHORIZATION_URL VADE_GOOGLE_TOKEN_URL VADE_GOOGLE_JWKS_URL \
+  VADE_APPLE_CLIENT_ID VADE_APPLE_TEAM_ID VADE_APPLE_KEY_ID VADE_APPLE_PRIVATE_KEY VADE_APPLE_CALLBACK_URL VADE_APPLE_AUTHORIZATION_URL VADE_APPLE_TOKEN_URL VADE_APPLE_JWKS_URL
+
 free_port() {
   python3 - <<'PY'
 import socket

@@ -5,10 +5,7 @@ export function parseRoute(hash = "") {
   const value = String(hash || "").replace(/^#\/?/, "").replace(/^\//, "");
   const [pathname, search = ""] = value.split("?", 2);
   const parts = pathname.split("/").filter(Boolean);
-  if (parts[0] === "library" && parts[1] === "topics") {
-    if (parts[2]) return { name: "topic-detail", slug: decodeURIComponent(parts[2]) };
-    return { name: "topics" };
-  }
+  if (parts[0] === "library" && parts[1] === "topics") return { name: "reading" };
   if (parts[0] === "library" && parts[1]) {
     const tab = new URLSearchParams(search).get("tab") || "word";
     return { name: "detail", id: parts[1], tab: DETAIL_TABS.has(tab) ? tab : "word" };
@@ -22,10 +19,6 @@ export function detailRoute(id, tab = "word") {
   return `#/library/${encodeURIComponent(id)}?tab=${safeTab}`;
 }
 
-export function topicRoute(slug = "") {
-  const normalized = String(slug || "").trim();
-  return normalized ? `#/library/topics/${encodeURIComponent(normalized)}` : "#/library/topics";
-}
 
 export function safeReturnRoute(value, fallback = "#/library") {
   const route = String(value || "");

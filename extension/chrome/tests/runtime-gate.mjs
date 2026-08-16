@@ -103,13 +103,14 @@ try {
       activeFilterPressed: document.querySelector('[data-library-filter="all"]')?.getAttribute("aria-pressed") || "",
       searchHeight: Math.round(document.querySelector("#library-search")?.getBoundingClientRect().height || 0),
       hasSingleResultsSurface: Boolean(document.querySelector(".library-word-list.card")),
+      hasExploreTopics: Boolean(document.querySelector(".library-topic-callout, [href^='#/library/topics']")),
       loadMoreBelowResults: document.querySelector("#library-more")?.closest(".library-pagination") != null,
       sortLabel: document.querySelector(".library-sort-field > span")?.textContent || ""
     };
   }, word);
   assert(fullLibraryState.learningState === "New", `library did not prioritize learning state: ${JSON.stringify(fullLibraryState)}`);
   assert(fullLibraryState.filterTargetHeights.every((height) => height >= 44) && fullLibraryState.searchHeight >= 44, `library controls target below 44px: ${JSON.stringify(fullLibraryState)}`);
-  assert(fullLibraryState.activeFilterPressed === "true" && fullLibraryState.hasSingleResultsSurface && fullLibraryState.loadMoreBelowResults && fullLibraryState.sortLabel === "Sort", `library hierarchy or accessibility regressed: ${JSON.stringify(fullLibraryState)}`);
+  assert(fullLibraryState.activeFilterPressed === "true" && fullLibraryState.hasSingleResultsSurface && !fullLibraryState.hasExploreTopics && fullLibraryState.loadMoreBelowResults && fullLibraryState.sortLabel === "Sort", `library hierarchy or accessibility regressed: ${JSON.stringify(fullLibraryState)}`);
   await appPage.evaluate((expected) => {
     const row = [...document.querySelectorAll(".word-row")].find((el) => el.querySelector(".word-title")?.textContent === expected);
     row?.click();
@@ -739,16 +740,6 @@ try {
     await new Promise((resolve) => smartServer.close(resolve));
   }
 
-  await appPage.evaluate(() => { location.hash = "#/library/topics/technology"; });
-  await appPage.waitForFunction(() => document.querySelectorAll(".topic-word-row").length === 10 && document.querySelector(".topic-progress")?.textContent?.includes("20 available"), { timeout: 15000 });
-  const firstTopicBatch = await appPage.$$eval(".topic-word-row .topic-word-title strong", (nodes) => nodes.map((node) => node.textContent));
-  assert(firstTopicBatch.length === 10, `topic discovery did not render a ten-word batch: ${JSON.stringify(firstTopicBatch)}`);
-  await appPage.click("#topic-select-all");
-  await appPage.waitForFunction(() => !document.querySelector("#topic-save-selected")?.disabled && document.querySelector("#topic-save-selected")?.textContent?.includes("10"));
-  await appPage.click("#topic-save-selected");
-  await appPage.waitForFunction(() => document.querySelectorAll(".topic-word-row").length === 10 && document.querySelector(".topic-progress")?.textContent?.includes("10 saved") && document.querySelector(".topic-progress")?.textContent?.includes("10 available"), { timeout: 30000 });
-  const secondTopicBatch = await appPage.$$eval(".topic-word-row .topic-word-title strong", (nodes) => nodes.map((node) => node.textContent));
-  assert(secondTopicBatch.length === 10 && secondTopicBatch.every((word) => !firstTopicBatch.includes(word)), `topic discovery did not refill with a fresh unsaved batch: first=${JSON.stringify(firstTopicBatch)} second=${JSON.stringify(secondTopicBatch)}`);
   console.log(`CHROME_RUNTIME_GATE=PASS extension_id=${extensionId} word=${word}`);
 } finally {
   await browser.close();

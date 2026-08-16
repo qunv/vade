@@ -111,6 +111,7 @@ func TestTodayFiltersByLearnerTimezoneAndBuildsLearningMetadata(t *testing.T) {
 			Title:       "AI hiring outlook improves while companies remain under pressure",
 			URL:         "https://www.cnbc.com/2026/08/15/ai-hiring.html",
 			Summary:     "Technology employers face uncertainty, but analysts say the outlook could improve as investment rebounds.",
+			Categories:  []string{"Artificial Intelligence"},
 			PublishedAt: time.Date(2026, 8, 15, 3, 0, 0, 0, time.UTC),
 		},
 		{
@@ -132,7 +133,7 @@ func TestTodayFiltersByLearnerTimezoneAndBuildsLearningMetadata(t *testing.T) {
 		t.Fatalf("articles=%d", len(digest.Articles))
 	}
 	article := digest.Articles[0]
-	if article.RecommendedRank != 1 || article.Topic != "Technology" || article.EnglishScore < 5 || article.NewsScore < 6 || article.ReadingMinutes < 4 {
+	if article.RecommendedRank != 1 || article.Topic != "Artificial Intelligence" || len(article.Topics) != 1 || article.Topics[0] != "Artificial Intelligence" || article.EnglishScore < 5 || article.NewsScore < 6 || article.ReadingMinutes < 4 {
 		t.Fatalf("article metadata=%+v", article)
 	}
 	if len(article.Expressions) < 2 {
@@ -355,14 +356,14 @@ func TestRecommendExpressionsPrefersReusablePhrasesOverGenericLongWords(t *testi
 	}
 }
 
-func TestClassifyTopicTreatsSoftwareDefinedAndAutonomyStoriesAsTechnology(t *testing.T) {
-	for _, text := range []string{
-		"I drove Tesla FSD, Rivian Autonomy+ hands-free driving systems. Here's how they compare.",
-		"How long will software-defined cars last? The auto industry doesn't know yet.",
-	} {
-		if got := classifyTopic(text); got != "Technology" {
-			t.Fatalf("classifyTopic(%q)=%q", text, got)
-		}
+func TestArticleTopicsUseEditorialCategoriesWithoutFixedTaxonomy(t *testing.T) {
+	got := articleTopics([]string{"Energy Transition", "Climate", "energy transition"})
+	if len(got) != 2 || got[0] != "Energy Transition" || got[1] != "Climate" {
+		t.Fatalf("articleTopics()=%v", got)
+	}
+	fallback := articleTopics(nil)
+	if len(fallback) != 1 || fallback[0] != "Latest" {
+		t.Fatalf("articleTopics(nil)=%v", fallback)
 	}
 }
 
