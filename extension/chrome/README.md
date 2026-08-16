@@ -16,7 +16,7 @@ Production ZIPs are created by `scripts/build-release.py`: the requested HTTPS A
 
 ## Today’s Reading
 
-**Today’s Reading** is the product's discovery surface, not a second review queue. The server aggregates multiple configured RSS sources with per-source capability policies. CNBC, BBC World and Al Jazeera English use bounded RSS excerpts with clear publisher attribution and direct link-out, and still receive local learning metadata plus useful word/collocation suggestions. Their content is excluded from external semantic/embedding processing; Federal Reserve and U.S. SEC currently use the full capability set. Library stays focused on vocabulary the learner already saved, and Vade never fetches or stores full article bodies.
+**Today’s Reading** is the product's discovery surface, not a second review queue. The server aggregates multiple configured RSS sources with per-source capability policies. CNBC, BBC World and Al Jazeera English use bounded RSS excerpts with clear publisher attribution and direct link-out, and still receive local learning metadata plus useful word/collocation suggestions. Publisher excerpts remain excluded from external semantic/embedding processing; Federal Reserve and U.S. SEC currently use the full capability set. Useful expression meanings are resolved cache-first from Vade’s shared canonical lexicon. Bounded cache misses are prewarmed asynchronously using only the expression text and learner language pair, never the article headline/summary context; this creates shared lexical data but no user Library ownership. Library stays focused on vocabulary the learner explicitly saved, and Vade never fetches or stores full article bodies.
 
 ## Save, enrich, then learn
 

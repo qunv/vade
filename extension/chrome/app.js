@@ -180,7 +180,7 @@ function renderReadingDigest(digest) {
     </div>
     ${articles.length ? `
       ${primaryPick ? `<section class="reading-section reading-start"><div class="reading-start-grid${secondaryPicks.length ? "" : " single"}"><div class="reading-start-primary-head"><span class="eyebrow">${t("reading.bestPicks")}</span><h2>${t("reading.bestPicksCopy")}</h2></div>${secondaryPicks.length ? `<div class="reading-secondary-heading"><strong>${t("reading.twoMore")}</strong></div>` : ""}${readingFeatureArticleHTML(primaryPick)}${secondaryPicks.length ? `<aside class="reading-secondary-picks" aria-label="${escapeText(t("reading.twoMore"))}">${secondaryPicks.map(readingSecondaryPickHTML).join("")}</aside>` : ""}</div></section>` : ""}
-      ${groups.length ? `<section class="reading-section"><div class="reading-section-head"><div><span class="eyebrow">${t("reading.moreStories")}</span><h2>${selectedTopic === "all" ? t("reading.allTopics") : escapeText(readingTopicLabel(selectedTopicLabel))}</h2></div></div><div class="reading-groups">${groups.map((group) => `<section class="reading-topic-group"><div class="reading-topic-heading"><h3>${escapeText(readingTopicLabel(group.label || group.topic))}</h3><span>${getI18n().formatNumber(group.articles.length)}</span></div><div class="card reading-list">${group.articles.map(readingArticleRowHTML).join("")}</div></section>`).join("")}</div></section>` : ""}` : `
+      ${groups.length ? `<section class="reading-section"><div class="reading-section-head"><div><span class="eyebrow">${t("reading.moreStories")}</span><h2>${selectedTopic === "all" ? t("reading.allTopics") : escapeText(readingTopicLabel(selectedTopicLabel))}</h2></div></div><div class="reading-groups">${groups.map((group) => `<section class="reading-topic-group"><div class="reading-topic-heading"><h3>${escapeText(readingTopicLabel(group.label || group.topic) || t("reading.otherStories"))}</h3><span>${getI18n().formatNumber(group.articles.length)}</span></div><div class="card reading-list">${group.articles.map(readingArticleRowHTML).join("")}</div></section>`).join("")}</div></section>` : ""}` : `
       <section class="card empty reading-empty"><div class="empty-icon">Aa</div><strong>${t("reading.emptyTitle")}</strong><span class="muted">${t("reading.emptyCopy")}</span></section>`}
     <details class="topic-evidence reading-method"><summary>${iconMarkup("info", "sm")}<span>${t("reading.methodTitle")}</span></summary><div class="topic-evidence-body"><p>${t("reading.methodCopy")}</p></div></details>
     ${readingExpressionDrawerHTML()}`;
@@ -202,7 +202,7 @@ function renderReadingDigest(digest) {
 }
 
 function readingLiveTopicHTML(summary, selectedTopic) {
-  const topic = String(summary?.topic || "Latest");
+  const topic = String(summary?.topic || "");
   const key = String(summary?.key || topic);
   const active = key === selectedTopic;
   const articleCount = Number(summary?.articleCount || 0);
@@ -246,7 +246,8 @@ function readingArticleRowHTML(article) {
 function readingSourceMetaHTML(article, includeTopic) {
   const publisher = String(article?.publisher || "").trim();
   const published = article?.published_at ? getI18n().formatDate(new Date(article.published_at), { month: "short", day: "numeric" }) : "";
-  return `${includeTopic ? `<span class="reading-topic-pill">${escapeText(readingTopicLabel(article?.topic || "Latest"))}</span>` : ""}${publisher ? `<span>${escapeText(publisher)}</span>` : ""}${published ? `<span>${escapeText(published)}</span>` : ""}`;
+  const topic = readingTopicLabel(article?.topic || "");
+  return `${includeTopic && topic ? `<span class="reading-topic-pill">${escapeText(topic)}</span>` : ""}${publisher ? `<span>${escapeText(publisher)}</span>` : ""}${published ? `<span>${escapeText(published)}</span>` : ""}`;
 }
 
 function readingMetricsHTML(article, includeNews) {
@@ -262,9 +263,8 @@ function readingArticleHasCapability(article, capability) {
 
 function readingStatusHTML(article) {
   const articleID = String(article?.id || "");
-  const savedCount = readingState.savedExpressions.get(articleID)?.size || 0;
   const read = readingState.readArticles.has(articleID);
-  return `<div class="reading-status"><span data-reading-read-state class="reading-state${read ? "" : " is-hidden"}">${iconMarkup("check", "sm")}${t("reading.read")}</span><span data-reading-saved-state class="reading-state${savedCount ? "" : " is-hidden"}">${escapeText(t("reading.savedCount", { count: savedCount }))}</span></div>`;
+  return `<div class="reading-status"><span data-reading-read-state class="reading-state${read ? "" : " is-hidden"}">${iconMarkup("check", "sm")}${t("reading.read")}</span></div>`;
 }
 
 function readingExpressionLauncherHTML(article, variant = "compact") {
@@ -272,7 +272,7 @@ function readingExpressionLauncherHTML(article, variant = "compact") {
   if (!expressions.length) return "";
   const articleID = String(article?.id || "");
   const savedCount = readingState.savedExpressions.get(articleID)?.size || 0;
-  return `<button type="button" class="reading-expression-launcher ${variant}" data-reading-expressions-open data-reading-expression-article="${escapeText(articleID)}" aria-haspopup="dialog"><span>${escapeText(tp("reading.usefulExpressions", expressions.length, { count: expressions.length }))}</span><span data-reading-vocab-saved class="reading-vocab-inline-saved${savedCount ? "" : " is-hidden"}">${escapeText(t("reading.savedCount", { count: savedCount }))}</span>${iconMarkup("chevron-right", "sm")}</button>`;
+  return `<button type="button" class="reading-expression-launcher ${variant}" data-reading-expressions-open data-reading-expression-article="${escapeText(articleID)}" aria-haspopup="dialog"><span>${escapeText(tp("reading.usefulExpressions", expressions.length, { count: expressions.length }))}</span><span data-reading-vocab-saved class="reading-vocab-inline-saved${savedCount ? "" : " is-hidden"}">${escapeText(t("reading.savedInLibraryCount", { count: savedCount }))}</span>${iconMarkup("chevron-right", "sm")}</button>`;
 }
 
 function readingExpressionDrawerHTML() {
@@ -287,7 +287,16 @@ function readingExpressionDrawerHTML() {
 function readingVocabularyBodyHTML(article, savedIDs) {
   const expressions = Array.isArray(article?.expressions) ? article.expressions : [];
   const savedCount = savedIDs.size;
-  return `<div class="reading-vocabulary-body"><p class="reading-vocabulary-hint">${t("reading.vocabularyCopy")}</p><div class="reading-expression-list">${expressions.map((expression) => { const id = String(expression?.id || ""); const saved = savedIDs.has(id); const kindKey = expression?.kind === "COLLOCATION" ? "collocation" : "word"; return `<label class="reading-expression${saved ? " saved" : ""}"><input type="checkbox" data-reading-expression="${escapeText(id)}" aria-label="${escapeText(t("reading.expressionA11y", { expression: expression?.text || "" }))}" ${saved ? "checked disabled" : ""}><span><strong>${escapeText(expression?.text || "")}</strong><small>${escapeText([t(`reading.expressionKind.${kindKey}`), expression?.cefr_level || ""].filter(Boolean).join(" · "))}</small></span></label>`; }).join("")}</div><div class="reading-save-row"><span class="reading-selection-state" role="status" aria-live="polite">${savedCount ? t("reading.savedCount", { count: savedCount }) : t("reading.noneSelected")}</span><button type="button" class="primary reading-save" disabled>${t("reading.addSelected")}</button></div></div>`;
+  return `<div class="reading-vocabulary-body"><p class="reading-vocabulary-hint">${t("reading.vocabularyCopy")}</p><div class="reading-expression-list">${expressions.map((expression) => { const id = String(expression?.id || ""); const saved = savedIDs.has(id); const kind = String(expression?.kind || "WORD").toUpperCase(); const kindKey = kind === "COLLOCATION" ? "collocation" : kind === "PHRASE" ? "phrase" : kind === "IDIOM" ? "idiom" : "word"; return `<label class="reading-expression${saved ? " saved" : ""}"><input type="checkbox" data-reading-expression="${escapeText(id)}" aria-label="${escapeText(t("reading.expressionA11y", { expression: expression?.text || "" }))}" ${saved ? "checked disabled" : ""}><span><strong>${escapeText(expression?.text || "")}</strong>${readingExpressionMeaningHTML(expression)}<small>${escapeText([t(`reading.expressionKind.${kindKey}`), expression?.cefr_level || ""].filter(Boolean).join(" · "))}</small></span></label>`; }).join("")}</div><div class="reading-save-row"><span class="reading-selection-state" role="status" aria-live="polite">${savedCount ? t("reading.savedCount", { count: savedCount }) : t("reading.noneSelected")}</span><button type="button" class="primary reading-save" disabled>${t("reading.addSelected")}</button></div></div>`;
+}
+
+function readingExpressionMeaningHTML(expression) {
+  const meaning = String(expression?.meaning || "").trim();
+  const language = String(expression?.meaning_language || "").trim();
+  if (meaning) return `<span class="reading-expression-meaning"${language ? ` lang="${escapeText(language)}"` : ""}>${escapeText(meaning)}</span>`;
+  const status = String(expression?.lexical_status || "").trim().toUpperCase();
+  if (status === "QUEUED" || status === "PENDING") return `<span class="reading-expression-meaning pending">${t("reading.meaningPending")}</span>`;
+  return "";
 }
 
 function bindReadingCards() {
@@ -404,15 +413,7 @@ function bindReadingExpressionDrawerForm(drawer, article, savedExpressions) {
 }
 
 function syncReadingExpressionSavedState(articleID, count) {
-  const savedCopy = t("reading.savedCount", { count });
-  for (const card of document.querySelectorAll("[data-reading-article]")) {
-    if (card.dataset.readingArticle !== articleID) continue;
-    const savedState = card.querySelector("[data-reading-saved-state]");
-    if (savedState) {
-      savedState.textContent = savedCopy;
-      savedState.classList.toggle("is-hidden", count === 0);
-    }
-  }
+  const savedCopy = t("reading.savedInLibraryCount", { count });
   for (const launcher of document.querySelectorAll("[data-reading-expressions-open]")) {
     if (launcher.dataset.readingExpressionArticle !== articleID) continue;
     const savedState = launcher.querySelector("[data-reading-vocab-saved]");
@@ -425,7 +426,7 @@ function syncReadingExpressionSavedState(articleID, count) {
 
 function readingTopicLabel(topic) {
   const value = String(topic || "").trim();
-  return !value || value === "Latest" ? t("reading.topic.latest") : value;
+  return !value || value.toLocaleLowerCase() === "latest" ? "" : value;
 }
 
 function formatReadingDate(value) {

@@ -10,7 +10,7 @@ export function readingTopicSummaries(articles = [], serverTopics = []) {
         return {
           key: String(topic.id),
           topicId: String(topic.id),
-          topic: String(topic.label || "Latest").trim() || "Latest",
+          topic: visibleTopicLabel(topic.label),
           articleCount: boundedCount(topic.article_count, articleIds.length),
           eventCount: boundedCount(topic.event_count, uniqueStrings(topic.event_ids).length),
           sourceCount: boundedCount(topic.source_count, uniqueStrings(topic.source_ids).length),
@@ -20,6 +20,7 @@ export function readingTopicSummaries(articles = [], serverTopics = []) {
           rank: boundedCount(topic.rank, index + 1)
         };
       })
+      .filter((summary) => summary.topic)
       .sort((left, right) => left.rank - right.rank || right.eventCount - left.eventCount || left.topic.localeCompare(right.topic) || left.key.localeCompare(right.key));
   }
 
@@ -73,20 +74,20 @@ export function groupedReadingArticles(articles = [], selectedTopic = "all", ser
     }
     return [...groups.entries()]
       .sort(([left], [right]) => (order.get(left) ?? Number.MAX_SAFE_INTEGER) - (order.get(right) ?? Number.MAX_SAFE_INTEGER) || left.localeCompare(right))
-      .map(([topic, values]) => ({ topic, label: labelById.get(topic) || "Latest", articles: values }));
+      .map(([topic, values]) => ({ topic, label: labelById.get(topic) || "", articles: values }));
   }
 
   const filtered = selectedTopic === "all" ? items : items.filter((article) => articleTopics(article).includes(selectedTopic));
   const groups = new Map();
   for (const article of filtered) {
-    const topic = selectedTopic === "all" ? articleTopics(article)[0] : selectedTopic;
+    const topic = selectedTopic === "all" ? (articleTopics(article)[0] || "__unassigned__") : selectedTopic;
     if (!groups.has(topic)) groups.set(topic, []);
     groups.get(topic).push(article);
   }
   const topicOrder = new Map(readingTopics(filtered).map((topic, index) => [topic, index]));
   return [...groups.entries()]
     .sort(([left], [right]) => (topicOrder.get(left) ?? Number.MAX_SAFE_INTEGER) - (topicOrder.get(right) ?? Number.MAX_SAFE_INTEGER))
-    .map(([topic, values]) => ({ topic, label: topic, articles: values }));
+    .map(([topic, values]) => ({ topic, label: topic === "__unassigned__" ? "" : topic, articles: values }));
 }
 
 export function readingTopPicks(articles = [], limit = 3) {
@@ -102,7 +103,7 @@ export function articleExpressionSelection(expressions = [], selected = new Set(
 
 function validServerTopics(values) {
   if (!Array.isArray(values)) return [];
-  return values.filter((topic) => String(topic?.id || "").trim() && String(topic?.label || "").trim());
+  return values.filter((topic) => String(topic?.id || "").trim() && visibleTopicLabel(topic?.label));
 }
 
 function articleTopicIDs(article) {
@@ -118,17 +119,23 @@ function articleTopicIDs(article) {
 }
 
 function articleTopics(article) {
-  const values = Array.isArray(article?.topics) && article.topics.length ? article.topics : [article?.topic || "Latest"];
+  const values = Array.isArray(article?.topics) && article.topics.length ? article.topics : [article?.topic];
   const out = [];
   const seen = new Set();
   for (const raw of values) {
-    const value = String(raw || "").trim() || "Latest";
+    const value = visibleTopicLabel(raw);
+    if (!value) continue;
     const key = value.toLocaleLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(value);
   }
-  return out.length ? out : ["Latest"];
+  return out;
+}
+
+function visibleTopicLabel(value) {
+  const label = String(value || "").trim();
+  return !label || label.toLocaleLowerCase() === "latest" ? "" : label;
 }
 
 function uniqueStrings(values) {

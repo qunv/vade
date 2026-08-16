@@ -54,11 +54,20 @@ test("Today’s Reading prefers canonical server topic IDs and avoids duplicate 
   assert.deepEqual(groupedReadingArticles(articles, "topic-policy", serverTopics)[0].articles.map((article) => article.id), ["a", "b"]);
 });
 
-test("Today’s Reading falls back to article categories when server topics are absent or invalid", () => {
-  const articles = [{ id: "a", topic: "Climate", topics: ["Climate"], title: "Grid story", expressions: [] }];
+test("Today’s Reading falls back to article categories without exposing synthetic Latest", () => {
+  const articles = [
+    { id: "a", topic: "Climate", topics: ["Climate"], title: "Grid story", expressions: [] },
+    { id: "b", topic: "Latest", topics: ["Latest"], title: "Legacy fallback", expressions: [] },
+    { id: "c", topic: "", topics: [], title: "Unassigned", expressions: [] }
+  ];
   assert.deepEqual(readingTopics(articles, []), ["Climate"]);
-  assert.deepEqual(readingTopics(articles, [{ id: "", label: "Broken" }]), ["Climate"]);
+  assert.deepEqual(readingTopics(articles, [{ id: "", label: "Broken" }, { id: "legacy", label: "Latest" }]), ["Climate"]);
   assert.deepEqual(groupedReadingArticles(articles, "Climate", [])[0].articles.map((article) => article.id), ["a"]);
+  const groups = groupedReadingArticles(articles, "all", []);
+  assert.deepEqual(groups.map(({ topic, label, articles: items }) => ({ topic, label, ids: items.map((item) => item.id) })), [
+    { topic: "Climate", label: "Climate", ids: ["a"] },
+    { topic: "__unassigned__", label: "", ids: ["b", "c"] }
+  ]);
 });
 
 

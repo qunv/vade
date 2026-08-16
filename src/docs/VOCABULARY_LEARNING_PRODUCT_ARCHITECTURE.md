@@ -407,7 +407,7 @@ Product contract:
 - Today’s Reading derives live topics from editorial categories supplied by the current RSS items instead of a fixed client taxonomy or a hardcoded vocabulary pool.
 - One article may participate in multiple live topics. Topic membership never implies a folder hierarchy, exclusive ownership, or a personal Tag.
 - Each live topic summarizes how many current stories and distinct useful expressions it contains, so the learner can choose a relevant language context before opening individual stories.
-- Topic filtering is data-driven: categories that appear in today's feed appear in the UI without requiring a client release. If the source provides no category, the article uses an honest neutral `Latest` fallback rather than guessing a taxonomy.
+- Topic filtering is data-driven: editorial categories that appear in today's feed remain authoritative and require no client release. If a source provides no category, Vade derives a short deterministic local keyphrase from the bounded RSS headline/summary; if that text still has no useful topic signal, the story remains available under All without inventing a visible topic bucket.
 - Useful expressions remain article-grounded and selectively saved. **Add to Library is Save, not Learn**: saved expressions enter the existing New/Inbox lifecycle and do not generate review pressure until explicit study.
 - Saving from Reading uses the normal capture/enrichment pipeline so duplicate identity, lexical enrichment, offline-safe domain rules, and later FSRS behavior stay consistent with other captures.
 - The earlier curated topic API/catalog is retained temporarily as a compatibility contract, not as a Library surface. Its catalog provenance remains documented while compatibility consumers exist.

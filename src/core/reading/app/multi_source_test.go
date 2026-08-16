@@ -107,7 +107,7 @@ func TestTodayReaderOnlySourceDisplaysRSSWithoutLearningOrSemanticAnalysis(t *te
 	if article.Title != "Publisher headline" || article.Summary != "A bounded RSS description for the reader." || article.URL != "https://news.example.com/story" || article.Publisher != "Publisher" {
 		t.Fatalf("reader article=%+v", article)
 	}
-	if article.EnglishScore != 0 || article.NewsScore != 0 || article.Difficulty != "" || article.ReadingMinutes != 0 || len(article.Expressions) != 0 || article.Topic != "Latest" {
+	if article.EnglishScore != 0 || article.NewsScore != 0 || article.Difficulty != "" || article.ReadingMinutes != 0 || len(article.Expressions) != 0 || article.Topic != "" || len(article.Topics) != 0 {
 		t.Fatalf("reader-only article received learning metadata=%+v", article)
 	}
 	if len(article.Capabilities) != 1 || article.Capabilities[0] != SourceCapabilityDisplayExcerpt {
@@ -148,8 +148,8 @@ func TestTodayLocalLearningSourceSuggestsExpressionsWithoutExternalSemanticAnaly
 		t.Fatalf("digest=%+v", digest)
 	}
 	article := digest.Articles[0]
-	if article.EnglishScore == 0 || article.NewsScore == 0 || article.Difficulty == "" || article.ReadingMinutes == 0 || len(article.Expressions) == 0 {
-		t.Fatalf("local learning suggestions missing=%+v", article)
+	if article.EnglishScore == 0 || article.NewsScore == 0 || article.Difficulty == "" || article.ReadingMinutes == 0 || len(article.Expressions) == 0 || article.Topic == "" || article.Topic == "Latest" {
+		t.Fatalf("local learning metadata/topic missing=%+v", article)
 	}
 	collocation := findExpression(article.Expressions, "under pressure")
 	if collocation.Text == "" || collocation.Kind != "COLLOCATION" {

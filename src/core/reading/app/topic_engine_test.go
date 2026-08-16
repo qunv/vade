@@ -94,7 +94,7 @@ func TestTopicEngineIsDeterministicForFixedEmbeddingsThresholdAndInputSet(t *tes
 	}
 }
 
-func TestTopicEngineFallsBackToEditorialCategoriesAndLatest(t *testing.T) {
+func TestTopicEngineFallsBackToEditorialCategoriesWithoutSyntheticLatest(t *testing.T) {
 	now := time.Date(2026, 8, 16, 9, 0, 0, 0, time.UTC)
 	articles := []model.Article{
 		fixtureArticle("a", "one", "1", "Story one", now.Add(-time.Hour)),
@@ -104,6 +104,7 @@ func TestTopicEngineFallsBackToEditorialCategoriesAndLatest(t *testing.T) {
 	articles[0].Topics = []string{"Climate", "Energy"}
 	articles[1].Topics = []string{"climate"}
 	articles[2].Topics = nil
+	articles[2].Topic = ""
 	semantic := newEventEngine(nil, SemanticConfig{})
 	annotated, events := semantic.Build(context.Background(), articles)
 	engine := newTopicEngine(semantic, activeSemanticTestConfig(), TopicRankingConfig{})
@@ -112,10 +113,13 @@ func TestTopicEngineFallsBackToEditorialCategoriesAndLatest(t *testing.T) {
 	for _, topic := range topics {
 		labels[topic.Label] = topic
 	}
-	if len(topics) != 3 || labels["Climate"].ArticleCount != 2 || labels["Energy"].ArticleCount != 1 || labels["Latest"].ArticleCount != 1 {
+	if len(topics) != 2 || labels["Climate"].ArticleCount != 2 || labels["Energy"].ArticleCount != 1 {
 		t.Fatalf("fallback topics=%+v", topics)
 	}
-	if len(annotated[0].TopicIDs) != 2 || len(annotated[2].TopicIDs) != 1 || len(events[2].TopicIDs) != 1 {
+	if _, exists := labels["Latest"]; exists {
+		t.Fatalf("synthetic Latest topic survived: %+v", topics)
+	}
+	if len(annotated[0].TopicIDs) != 2 || len(annotated[2].TopicIDs) != 0 || len(events[2].TopicIDs) != 0 {
 		t.Fatalf("fallback membership articles=%+v events=%+v", annotated, events)
 	}
 	if stats := engine.Stats(); stats.CategoryFallbacks != 1 || stats.SemanticAttempts != 0 {

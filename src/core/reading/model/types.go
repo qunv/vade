@@ -39,6 +39,9 @@ type Expression struct {
 	Text             string `json:"text"`
 	Kind             string `json:"kind"`
 	CEFRLevel        string `json:"cefr_level"`
+	Meaning          string `json:"meaning,omitempty"`
+	MeaningLanguage  string `json:"meaning_language,omitempty"`
+	LexicalStatus    string `json:"lexical_status,omitempty"`
 	Dynamic          bool   `json:"dynamic,omitempty"`
 	Saved            *bool  `json:"saved,omitempty"`
 	NewToYou         *bool  `json:"new_to_you,omitempty"`

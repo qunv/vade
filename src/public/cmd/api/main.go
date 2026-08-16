@@ -96,7 +96,10 @@ func main() {
 	library := vocabapp.NewLibraryService(repository)
 	topics := vocabapp.NewTopicService(repository, vocabulary)
 	progress := vocabapp.NewProgressService(repository, repository)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	var reading *readingapp.Service
+	var readingLexiconDone <-chan struct{}
 	if cfg.App.Reading.Enabled {
 		sources := make([]readingapp.SourceConfig, 0, len(cfg.EffectiveReadingSources()))
 		for _, sourceCfg := range cfg.EffectiveReadingSources() {
@@ -136,7 +139,9 @@ func main() {
 				})
 			}
 		}
-		reading = readingapp.NewServiceWithAllDependencies(sources, embedder, repository, readingMemoryRepository, readingapp.Config{
+		sharedLexicon := newReadingLexicon(repository, lexical)
+		readingLexiconDone = sharedLexicon.Start(ctx, cfg.App.Enrichment.Workers)
+		reading = readingapp.NewServiceWithRuntimeDependencies(sources, embedder, repository, readingMemoryRepository, sharedLexicon, readingapp.Config{
 			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
 			Semantic: readingapp.SemanticConfig{
 				Enabled: semanticCfg.Enabled, Mode: semanticCfg.Mode, SimilarityThreshold: semanticCfg.SimilarityThreshold, TopicSimilarityThreshold: semanticCfg.TopicSimilarityThreshold,
@@ -158,8 +163,6 @@ func main() {
 			},
 		})
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -213,6 +216,13 @@ func main() {
 		case <-workerDone:
 		case <-shutdownCtx.Done():
 			slog.Warn("enrichment_worker_shutdown_timeout")
+		}
+		if readingLexiconDone != nil {
+			select {
+			case <-readingLexiconDone:
+			case <-shutdownCtx.Done():
+				slog.Warn("reading_lexicon_worker_shutdown_timeout")
+			}
 		}
 		slog.Info("shutdown_complete")
 	}

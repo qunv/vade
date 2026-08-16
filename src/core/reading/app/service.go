@@ -40,6 +40,7 @@ type Service struct {
 	expressions *ExpressionEngine
 	memory      *MemoryEngine
 	learner     *LearnerOverlay
+	lexical     *LexicalOverlay
 	config      Config
 }
 
@@ -62,6 +63,10 @@ func NewServiceWithDependencies(sources []SourceConfig, embedder provider.Embedd
 }
 
 func NewServiceWithAllDependencies(sources []SourceConfig, embedder provider.Embedder, learner provider.LearnerVocabularyReader, memory provider.TopicMemoryRepository, cfg Config) *Service {
+	return NewServiceWithRuntimeDependencies(sources, embedder, learner, memory, nil, cfg)
+}
+
+func NewServiceWithRuntimeDependencies(sources []SourceConfig, embedder provider.Embedder, learner provider.LearnerVocabularyReader, memory provider.TopicMemoryRepository, lexicon provider.SharedLexicon, cfg Config) *Service {
 	if cfg.CacheTTL <= 0 {
 		cfg.CacheTTL = 15 * time.Minute
 	}
@@ -76,7 +81,7 @@ func NewServiceWithAllDependencies(sources []SourceConfig, embedder provider.Emb
 	events := newEventEngine(embedder, cfg.Semantic)
 	return &Service{
 		aggregator: newSourceAggregator(sources), events: events, topics: newTopicEngine(events, cfg.Semantic, cfg.TopicRanking),
-		expressions: newExpressionEngine(events, cfg.Expressions), memory: newMemoryEngine(memory, cfg.Memory), learner: newLearnerOverlay(learner), config: cfg,
+		expressions: newExpressionEngine(events, cfg.Expressions), memory: newMemoryEngine(memory, cfg.Memory), learner: newLearnerOverlay(learner), lexical: newLexicalOverlay(lexicon), config: cfg,
 	}
 }
 
@@ -180,16 +185,22 @@ func (s *Service) TodayForLearner(ctx context.Context, timezone string, now time
 	if err != nil {
 		return model.DailyDigest{}, err
 	}
-	if s == nil || s.learner == nil {
-		return digest, nil
-	}
-	overlaid, overlayErr := s.learner.Apply(ctx, digest, learner)
-	if overlayErr != nil {
+	out := digest
+	if s != nil && s.learner != nil {
+		if overlaid, overlayErr := s.learner.Apply(ctx, out, learner); overlayErr == nil {
+			out = overlaid
+		}
 		// Learner data is a late overlay. It must never make the public Reading
 		// digest unavailable or contaminate any shared semantic/cache result.
-		return digest, nil
 	}
-	return overlaid, nil
+	if s != nil && s.lexical != nil {
+		if enriched, lexicalErr := s.lexical.Apply(ctx, out, learner); lexicalErr == nil {
+			out = enriched
+		}
+		// Shared lexical enrichment is also fail-open. A cache/provider problem
+		// must never make Today Reading unavailable.
+	}
+	return out, nil
 }
 
 func cloneRawArticles(items []model.RawArticle) []model.RawArticle {
@@ -204,7 +215,7 @@ func enrichArticle(raw model.RawArticle, now time.Time, capabilities SourceCapab
 	article := model.Article{
 		ID: articleID(raw.CanonicalURL), SourceID: raw.SourceID, SourceArticleID: strings.TrimSpace(raw.SourceArticleID),
 		Publisher: strings.TrimSpace(raw.Publisher), Language: strings.TrimSpace(raw.Language), Title: strings.TrimSpace(raw.Title), URL: strings.TrimSpace(raw.CanonicalURL),
-		Author: strings.TrimSpace(raw.Author), PublishedAt: raw.PublishedAt.UTC(), Topic: "Latest", Capabilities: capabilities.Labels(), Expressions: []model.Expression{},
+		Author: strings.TrimSpace(raw.Author), PublishedAt: raw.PublishedAt.UTC(), Capabilities: capabilities.Labels(), Expressions: []model.Expression{},
 	}
 	if capabilities.DisplayExcerpt {
 		article.Summary = strings.TrimSpace(raw.Summary)
@@ -216,9 +227,11 @@ func enrichArticle(raw model.RawArticle, now time.Time, capabilities SourceCapab
 	expressions := recommendExpressions(text)
 	expressions = fillLocalExpressionSuggestions(raw.Title, raw.Summary, expressions, 3)
 	difficulty := estimateDifficulty(text)
-	topics := articleTopics(raw.Categories)
-	article.Topic = topics[0]
-	article.Topics = topics
+	topics := articleTopics(raw.Categories, raw.Title, raw.Summary)
+	if len(topics) > 0 {
+		article.Topic = topics[0]
+		article.Topics = topics
+	}
 	article.EnglishScore = scoreEnglish(text, len(expressions))
 	article.NewsScore = scoreNews(text, raw.PublishedAt, now)
 	article.Difficulty = difficulty
@@ -398,12 +411,12 @@ func estimateReadingMinutes(text, difficulty string) int {
 	return clamp(minutes, 4, 7)
 }
 
-func articleTopics(categories []string) []string {
+func articleTopics(categories []string, title, summary string) []string {
 	out := make([]string, 0, len(categories))
 	seen := make(map[string]struct{}, len(categories))
 	for _, category := range categories {
 		topic := strings.TrimSpace(category)
-		if topic == "" {
+		if topic == "" || strings.EqualFold(topic, "Latest") {
 			continue
 		}
 		key := strings.ToLower(topic)
@@ -413,10 +426,13 @@ func articleTopics(categories []string) []string {
 		seen[key] = struct{}{}
 		out = append(out, topic)
 	}
-	if len(out) == 0 {
-		return []string{"Latest"}
+	if len(out) > 0 {
+		return out
 	}
-	return out
+	if topic := deriveLocalTopicLabel(title, summary); topic != "" {
+		return []string{topic}
+	}
+	return nil
 }
 
 type usefulExpression struct {

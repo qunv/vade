@@ -362,14 +362,21 @@ func TestRecommendExpressionsPrefersReusablePhrasesOverGenericLongWords(t *testi
 	}
 }
 
-func TestArticleTopicsUseEditorialCategoriesWithoutFixedTaxonomy(t *testing.T) {
-	got := articleTopics([]string{"Energy Transition", "Climate", "energy transition"})
+func TestArticleTopicsPreferEditorialCategoriesAndDeriveLocalFallback(t *testing.T) {
+	got := articleTopics([]string{"Energy Transition", "Climate", "energy transition"}, "Ignored title", "Ignored summary")
 	if len(got) != 2 || got[0] != "Energy Transition" || got[1] != "Climate" {
 		t.Fatalf("articleTopics()=%v", got)
 	}
-	fallback := articleTopics(nil)
-	if len(fallback) != 1 || fallback[0] != "Latest" {
-		t.Fatalf("articleTopics(nil)=%v", fallback)
+	fallback := articleTopics(nil, "Scientists unveil a new battery design", "Researchers say the material stores energy longer and charges more quickly.")
+	if len(fallback) != 1 || fallback[0] != "battery design" {
+		t.Fatalf("derived articleTopics=%v", fallback)
+	}
+	market := articleTopics(nil, "Nvidia shares rise as AI spending accelerates", "Investors expect data-center demand to stay strong.")
+	if len(market) != 1 || market[0] != "Nvidia shares" {
+		t.Fatalf("market derived topic=%v", market)
+	}
+	if empty := articleTopics([]string{"Latest"}, "Good story", "Latest news update"); len(empty) != 0 {
+		t.Fatalf("synthetic Latest should not survive as a visible topic: %v", empty)
 	}
 }
 

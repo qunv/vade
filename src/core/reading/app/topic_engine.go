@@ -206,6 +206,9 @@ func (e *TopicEngine) buildSemantic(ctx context.Context, articles []model.Articl
 			}
 		}
 		label, aliases := e.chooseTopicLabel(semanticCtx, memberVectors, aliasSupport, aliasDisplay)
+		if strings.TrimSpace(label) == "" {
+			continue
+		}
 		topic := buildTopicModel(memberEvents, label, aliases, articles, now, e.ranking)
 		topic.SemanticCentroid = vectorCentroid(memberVectors)
 		topic.SemanticModelVersion = e.semantic.modelVersion()
@@ -226,7 +229,7 @@ func (e *TopicEngine) chooseTopicLabel(ctx context.Context, memberVectors [][]fl
 		}
 	}
 	if len(keys) == 0 {
-		return "Latest", nil
+		return "", nil
 	}
 	sort.Slice(keys, func(i, j int) bool {
 		if support[keys[i]] != support[keys[j]] {
@@ -302,13 +305,12 @@ func (e *TopicEngine) buildCategoryFallback(articles []model.Article, events []m
 			}
 		}
 		if len(labels) == 0 {
-			labels = []string{"Latest"}
+			continue
 		}
 		for _, label := range labels {
 			key := normalizeTitleIdentity(label)
 			if key == "" {
-				key = "latest"
-				label = "Latest"
+				continue
 			}
 			b := buckets[key]
 			if b == nil {
@@ -494,9 +496,6 @@ func buildTopicModel(events []model.Event, label string, aliases []string, artic
 		}
 	}
 	topic := model.Topic{ID: stableSemanticTopicID(eventIDs), Label: strings.TrimSpace(label), Aliases: normalizedAliases, EventIDs: eventIDs, ArticleIDs: articleIDs, SourceIDs: sources, EventCount: len(eventIDs), ArticleCount: len(articleIDs), SourceCount: len(sources), ExpressionCount: len(expressionSet)}
-	if topic.Label == "" {
-		topic.Label = "Latest"
-	}
 	topic.Score = scoreTopic(topic, articles, now, weights)
 	return topic
 }

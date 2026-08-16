@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"vade.dev/core/vocab/model"
+	vocabrepo "vade.dev/core/vocab/repo"
 )
 
 func TestContextualSenseRankingAndManualLock(t *testing.T) {
@@ -147,6 +148,17 @@ func TestPreviewCachePersistsBeforeUserSaveIntegration(t *testing.T) {
 	cached, status, found, err := repository.FindCachedEnrichment(ctx, word, "en", "vi", model.ItemTypeWord)
 	if err != nil || !found || status != model.EnrichmentReady || cached.Provider != source || len(cached.Meanings) != 1 {
 		t.Fatalf("preview cache was not persisted status=%s found=%v cached=%+v err=%v", status, found, cached, err)
+	}
+	glosses, err := repository.FindCachedGlosses(ctx, "en", "vi", []vocabrepo.LexicalGlossRequest{
+		{NormalizedText: word, ItemType: model.ItemTypeWord},
+		{NormalizedText: "not-cached", ItemType: model.ItemTypeWord},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gloss, ok := glosses[vocabrepo.LexicalGlossKey(model.ItemTypeWord, word)]
+	if !ok || gloss.Status != model.EnrichmentReady || gloss.Meaning != "nghĩa đã cache" || len(glosses) != 1 {
+		t.Fatalf("bulk shared gloss lookup=%+v", glosses)
 	}
 	var ownersBefore int64
 	if err := db.Raw(`SELECT count(*) FROM vocab.user_vocabularies WHERE vocabulary_item_id=?`, item.ID).Scan(&ownersBefore).Error; err != nil {
