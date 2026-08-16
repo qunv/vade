@@ -13,10 +13,6 @@ WITH active_cards AS MATERIALIZED (
     FROM vocab.review_schedules rs
     JOIN active_cards ac ON ac.card_id=rs.card_id
     WHERE rs.user_id=:'user_id'::uuid
-), review_base AS MATERIALIZED (
-    SELECT card_id,reviewed_at,rating,duration_ms
-    FROM vocab.review_events
-    WHERE user_id=:'user_id'::uuid AND reviewed_at>=date_trunc('day',now())-interval '365 days'
 ), schedule_summary AS (
     SELECT
         count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<=now() AND state NOT IN ('SUSPENDED','BURIED')) AS due_now,
@@ -31,26 +27,29 @@ WITH active_cards AS MATERIALIZED (
     SELECT
         count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())) AS reviews_today,
         count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())-interval '6 days') AS reviews7_days,
-        count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())-interval '29 days' AND rating>=3) AS remembered_reviews30,
-        count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())-interval '29 days') AS total_reviews30,
+        count(*) FILTER (WHERE rating>=3) AS remembered_reviews30,
+        count(*) AS total_reviews30,
         COALESCE(round(avg(duration_ms) FILTER (WHERE reviewed_at>=date_trunc('day',now())-interval '6 days' AND duration_ms IS NOT NULL))::int,0) AS average_duration_ms7
-    FROM review_base
+    FROM vocab.review_events
+    WHERE user_id=:'user_id'::uuid AND reviewed_at>=date_trunc('day',now())-interval '29 days'
 ), word_summary AS (
     SELECT count(*) AS active_words
     FROM vocab.user_vocabularies
     WHERE user_id=:'user_id'::uuid AND status='ACTIVE'
 ), activity_rows AS (
     SELECT DISTINCT to_char(timezone('UTC',reviewed_at),'YYYY-MM-DD') AS day
-    FROM review_base
+    FROM vocab.review_events
+    WHERE user_id=:'user_id'::uuid AND reviewed_at>=date_trunc('day',now())-interval '365 days'
 ), activity_summary AS (
     SELECT COALESCE(jsonb_agg(day ORDER BY day DESC),'[]'::jsonb) AS activity_json
     FROM activity_rows
 ), reviewed_today AS (
-    SELECT DISTINCT rb.card_id
-    FROM review_base rb
-    JOIN active_cards ac ON ac.card_id=rb.card_id AND ac.enabled=true
-    WHERE rb.reviewed_at>=date_trunc('day',now())
-      AND rb.reviewed_at<date_trunc('day',now())+interval '1 day'
+    SELECT DISTINCT re.card_id
+    FROM vocab.review_events re
+    JOIN active_cards ac ON ac.card_id=re.card_id AND ac.enabled=true
+    WHERE re.user_id=:'user_id'::uuid
+      AND re.reviewed_at>=date_trunc('day',now())
+      AND re.reviewed_at<date_trunc('day',now())+interval '1 day'
 ), remaining_today AS (
     SELECT card_id
     FROM schedule_base

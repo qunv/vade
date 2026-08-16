@@ -43,10 +43,6 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 			FROM vocab.review_schedules rs
 			JOIN active_cards ac ON ac.card_id=rs.card_id
 			WHERE rs.user_id=?
-		), review_base AS MATERIALIZED (
-			SELECT card_id,reviewed_at,rating,duration_ms
-			FROM vocab.review_events
-			WHERE user_id=? AND reviewed_at>=?
 		), schedule_summary AS (
 			SELECT
 				count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<=? AND state NOT IN ('SUSPENDED','BURIED')) AS due_now,
@@ -61,25 +57,27 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 			SELECT
 				count(*) FILTER (WHERE reviewed_at>=?) AS reviews_today,
 				count(*) FILTER (WHERE reviewed_at>=?) AS reviews7_days,
-				count(*) FILTER (WHERE reviewed_at>=? AND rating>=3) AS remembered_reviews30,
-				count(*) FILTER (WHERE reviewed_at>=?) AS total_reviews30,
+				count(*) FILTER (WHERE rating>=3) AS remembered_reviews30,
+				count(*) AS total_reviews30,
 				COALESCE(round(avg(duration_ms) FILTER (WHERE reviewed_at>=? AND duration_ms IS NOT NULL))::int,0) AS average_duration_ms7
-			FROM review_base
+			FROM vocab.review_events
+			WHERE user_id=? AND reviewed_at>=?
 		), word_summary AS (
 			SELECT count(*) AS active_words
 			FROM vocab.user_vocabularies
 			WHERE user_id=? AND status='ACTIVE'
 		), activity_rows AS (
 			SELECT DISTINCT to_char(timezone(?,reviewed_at),'YYYY-MM-DD') AS day
-			FROM review_base
+			FROM vocab.review_events
+			WHERE user_id=? AND reviewed_at>=?
 		), activity_summary AS (
 			SELECT COALESCE(jsonb_agg(day ORDER BY day DESC),'[]'::jsonb) AS activity_json
 			FROM activity_rows
 		), reviewed_today AS (
-			SELECT DISTINCT rb.card_id
-			FROM review_base rb
-			JOIN active_cards ac ON ac.card_id=rb.card_id AND ac.enabled=true
-			WHERE rb.reviewed_at>=? AND rb.reviewed_at<?
+			SELECT DISTINCT re.card_id
+			FROM vocab.review_events re
+			JOIN active_cards ac ON ac.card_id=re.card_id AND ac.enabled=true
+			WHERE re.user_id=? AND re.reviewed_at>=? AND re.reviewed_at<?
 		), remaining_today AS (
 			SELECT card_id
 			FROM schedule_base
@@ -129,11 +127,11 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 		CROSS JOIN activity_summary a
 		CROSS JOIN workload_summary w
 		LEFT JOIN preferences p ON true`,
-		userID, userID, userID, query.ActivitySince.UTC(),
+		userID, userID,
 		query.Now.UTC(), query.TodayStart.UTC(), query.SevenDayStart.UTC(), query.TodayStart.UTC(),
-		query.TodayStart.UTC(), query.SevenDayStart.UTC(), query.ThirtyDayStart.UTC(), query.ThirtyDayStart.UTC(), query.SevenDayStart.UTC(),
-		userID, query.Timezone,
-		query.TodayStart.UTC(), query.TodayEnd.UTC(), query.TodayEnd.UTC(),
+		query.TodayStart.UTC(), query.SevenDayStart.UTC(), query.SevenDayStart.UTC(), userID, query.ThirtyDayStart.UTC(),
+		userID, query.Timezone, userID, query.ActivitySince.UTC(),
+		userID, query.TodayStart.UTC(), query.TodayEnd.UTC(), query.TodayEnd.UTC(),
 		query.Timezone, query.TodayStart.UTC(), query.WorkloadEnd.UTC(), userID).Scan(&found).Error
 	if err != nil {
 		return model.ProgressSnapshot{}, err
