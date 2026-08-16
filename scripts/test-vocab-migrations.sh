@@ -61,12 +61,13 @@ apply_down() {
 }
 
 assert_up() {
-  local table_count due_index_count enrichment_table_count library_search_index_count review_event_time_index_count trigram_extension_count ledger_count
+  local table_count due_index_count enrichment_table_count library_search_index_count review_event_time_index_count study_card_lookup_index_count trigram_extension_count ledger_count
   table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab';")"
   due_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname = 'vocab' AND indexname = 'review_schedules_due_idx';")"
   enrichment_table_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'vocab' AND table_name IN ('vocabulary_pronunciations','user_vocabulary_meanings','vocabulary_enrichments','enrichment_jobs');")"
   library_search_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='vocab' AND indexname IN ('vocabulary_items_display_text_trgm_idx','vocabulary_items_normalized_text_trgm_idx','user_vocabularies_custom_meaning_trgm_idx','user_vocabularies_personal_note_trgm_idx','vocabulary_meanings_text_trgm_idx','user_vocabularies_recent_page_idx');")"
   review_event_time_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='vocab' AND indexname='review_events_user_time_idx';")"
+  study_card_lookup_index_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='vocab' AND indexname='study_cards_user_vocab_type_idx';")"
   trigram_extension_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM pg_extension WHERE extname='pg_trgm';")"
   ledger_count="$("${psql_cmd[@]}" -Atc "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
   [[ "$table_count" == "24" ]] || {
@@ -89,8 +90,12 @@ assert_up() {
     echo "expected review_events_user_time_idx" >&2
     exit 1
   }
-  [[ "$ledger_count" == "12" ]] || {
-    echo "expected 12 vocab migration ledger rows, got $ledger_count" >&2
+  [[ "$study_card_lookup_index_count" == "1" ]] || {
+    echo "expected study_cards_user_vocab_type_idx" >&2
+    exit 1
+  }
+  [[ "$ledger_count" == "13" ]] || {
+    echo "expected 13 vocab migration ledger rows, got $ledger_count" >&2
     exit 1
   }
 }
@@ -151,7 +156,7 @@ fi
 # A second run must be a no-op, and an edited already-applied migration must fail
 # before any SQL is executed.
 run_migrate >"$TMP_DIR/rerun.log" 2>&1
-[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "12" ]] || {
+[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "13" ]] || {
   cat "$TMP_DIR/rerun.log" >&2
   echo "expected all vocab migrations to be skipped on rerun" >&2
   exit 1
@@ -188,7 +193,7 @@ wait "$pid1"
 wait "$pid2"
 concurrent_tables="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='vocab';")"
 concurrent_ledger="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
-[[ "$concurrent_tables" == "24" && "$concurrent_ledger" == "12" ]] || {
+[[ "$concurrent_tables" == "24" && "$concurrent_ledger" == "13" ]] || {
   cat "$TMP_DIR/concurrent-1.log" "$TMP_DIR/concurrent-2.log" >&2
   echo "concurrent migration convergence failed tables=$concurrent_tables ledger=$concurrent_ledger" >&2
   exit 1

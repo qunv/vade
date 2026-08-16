@@ -90,17 +90,16 @@ func (r *Repository) SearchLibrary(ctx context.Context, userID uuid.UUID, query 
 
 	baseWhere := strings.Join(where, " AND ")
 	var total int
-	countSQL := fmt.Sprintf(`
-		SELECT count(*)
-		FROM vocab.user_vocabularies uv
-		JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
-		WHERE %s`, baseWhere)
+	countFrom := "FROM vocab.user_vocabularies uv"
+	if query.Query != "" {
+		countFrom += " JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id"
+	}
+	countSQL := fmt.Sprintf(`SELECT count(*) %s WHERE %s`, countFrom, baseWhere)
 	countArgs := args
 	if query.LearningState != "" {
 		countSQL = fmt.Sprintf(`
 			SELECT count(*)
-			FROM vocab.user_vocabularies uv
-			JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
+			%s
 			LEFT JOIN LATERAL (
 			  SELECT candidate.id,candidate.vocabulary_meaning_id
 			  FROM vocab.study_cards candidate
@@ -110,7 +109,7 @@ func (r *Repository) SearchLibrary(ctx context.Context, userID uuid.UUID, query 
 			  LIMIT 1
 			) sc ON true
 			LEFT JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=uv.user_id
-			WHERE %s`, baseWhere)
+			WHERE %s`, countFrom, baseWhere)
 		countArgs = append([]any{model.CardTypeRecallMeaning}, args...)
 	}
 	if err := r.db.WithContext(ctx).Raw(countSQL, countArgs...).Scan(&total).Error; err != nil {

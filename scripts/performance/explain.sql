@@ -147,7 +147,6 @@ LIMIT 20;
 EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
 SELECT count(*)
 FROM vocab.user_vocabularies uv
-JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
 WHERE uv.user_id=:'user_id'::uuid AND uv.status='ACTIVE';
 
 \echo '=== library_data_recent ==='
