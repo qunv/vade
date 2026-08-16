@@ -14,7 +14,7 @@ Every profile measures these production HTTP paths:
 - `GET /v1/library?status=ACTIVE&sort=recent&limit=20`
 - `GET /v1/vocabulary/:id`
 
-For every endpoint/concurrency pair, `vade-perfload` reports request count, error count/rate, throughput, p50, p95, p99 and maximum end-to-end HTTP latency through complete response-body consumption. It uses one shared keep-alive HTTP transport, releases each concurrency cohort only after every worker is ready, and uses a fixed request count so repeated runs are directly comparable.
+For every endpoint/concurrency pair, `vade-perfload` reports request count, error count/rate, throughput, p50, p95, p99 and maximum end-to-end HTTP latency through complete response-body consumption. The repository harness also samples `/actuator/metrics` immediately before and after each workload and records PostgreSQL `db_wait_count_delta` / `db_wait_duration_ms_delta`, making connection-pool admission pressure attributable to a specific endpoint and concurrency level instead of only to the whole run. It uses one shared keep-alive HTTP transport, releases each concurrency cohort only after every worker is ready, and uses a fixed request count so repeated runs are directly comparable.
 
 The same run also captures `EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)` for representative production SQL behind Progress, Study counts/due cards, Library count/data and Vocabulary Detail. These plans are saved as `explain.txt` beside the HTTP report.
 

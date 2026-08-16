@@ -29,20 +29,27 @@ type sample struct {
 }
 
 type workloadResult struct {
-	Endpoint       string         `json:"endpoint"`
-	Path           string         `json:"path"`
-	Concurrency    int            `json:"concurrency"`
-	Requests       int            `json:"requests"`
-	Successes      int            `json:"successes"`
-	Errors         int            `json:"errors"`
-	ErrorRate      float64        `json:"error_rate"`
-	RequestsPerSec float64        `json:"requests_per_second"`
-	P50MS          float64        `json:"p50_ms"`
-	P95MS          float64        `json:"p95_ms"`
-	P99MS          float64        `json:"p99_ms"`
-	MaxMS          float64        `json:"max_ms"`
-	ElapsedMS      float64        `json:"elapsed_ms"`
-	Statuses       map[string]int `json:"statuses"`
+	Endpoint              string         `json:"endpoint"`
+	Path                  string         `json:"path"`
+	Concurrency           int            `json:"concurrency"`
+	Requests              int            `json:"requests"`
+	Successes             int            `json:"successes"`
+	Errors                int            `json:"errors"`
+	ErrorRate             float64        `json:"error_rate"`
+	RequestsPerSec        float64        `json:"requests_per_second"`
+	P50MS                 float64        `json:"p50_ms"`
+	P95MS                 float64        `json:"p95_ms"`
+	P99MS                 float64        `json:"p99_ms"`
+	MaxMS                 float64        `json:"max_ms"`
+	ElapsedMS             float64        `json:"elapsed_ms"`
+	DBWaitCountDelta      int64          `json:"db_wait_count_delta"`
+	DBWaitDurationMSDelta float64        `json:"db_wait_duration_ms_delta"`
+	Statuses              map[string]int `json:"statuses"`
+}
+
+type dbPoolMetrics struct {
+	WaitCount      int64   `json:"wait_count"`
+	WaitDurationMS float64 `json:"wait_duration_ms"`
 }
 
 type report struct {
@@ -64,6 +71,7 @@ func main() {
 		warmup         = flag.Int("warmup", 5, "Warm-up requests per endpoint")
 		timeout        = flag.Duration("timeout", 30*time.Second, "HTTP client timeout")
 		jsonPath       = flag.String("json", "", "Optional JSON report output path")
+		metricsPath    = flag.String("metrics-path", "", "Optional API metrics path used to attribute database-pool waits per workload")
 	)
 	flag.Parse()
 
@@ -103,6 +111,14 @@ func main() {
 	defer transport.CloseIdleConnections()
 
 	base := strings.TrimRight(strings.TrimSpace(*baseURL), "/")
+	metricsURL := ""
+	if path := strings.TrimSpace(*metricsPath); path != "" {
+		if !strings.HasPrefix(path, "/") {
+			fatal(errors.New("metrics-path must start with /"))
+		}
+		metricsURL = base + path
+	}
+	opsToken := strings.TrimSpace(os.Getenv("VADE_PERF_OPS_TOKEN"))
 	for _, ep := range endpoints {
 		for i := 0; i < *warmup; i++ {
 			one := issueRequest(context.Background(), client, base+ep.Path, accessToken)
@@ -124,7 +140,16 @@ func main() {
 	printHeader()
 	for _, ep := range endpoints {
 		for _, concurrency := range concurrencies {
+			before, err := fetchDBPoolMetrics(context.Background(), client, metricsURL, opsToken)
+			if err != nil {
+				fatal(fmt.Errorf("read database metrics before endpoint=%s concurrency=%d: %w", ep.Name, concurrency, err))
+			}
 			result := runWorkload(client, base, accessToken, ep, concurrency, *requests)
+			after, err := fetchDBPoolMetrics(context.Background(), client, metricsURL, opsToken)
+			if err != nil {
+				fatal(fmt.Errorf("read database metrics after endpoint=%s concurrency=%d: %w", ep.Name, concurrency, err))
+			}
+			result.DBWaitCountDelta, result.DBWaitDurationMSDelta = dbWaitDelta(before, after)
 			out.Results = append(out.Results, result)
 			printResult(result)
 		}
@@ -186,6 +211,52 @@ func runWorkload(client *http.Client, baseURL, token string, ep endpoint, concur
 	close(startGate)
 	wg.Wait()
 	return summarize(ep, concurrency, samples, time.Since(started))
+}
+
+func fetchDBPoolMetrics(ctx context.Context, client *http.Client, url, opsToken string) (dbPoolMetrics, error) {
+	if strings.TrimSpace(url) == "" {
+		return dbPoolMetrics{}, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return dbPoolMetrics{}, err
+	}
+	if strings.TrimSpace(opsToken) != "" {
+		req.Header.Set("X-Vade-Ops-Token", opsToken)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return dbPoolMetrics{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return dbPoolMetrics{}, fmt.Errorf("metrics status %d", resp.StatusCode)
+	}
+	var envelope struct {
+		Data struct {
+			Database *dbPoolMetrics `json:"database"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+		return dbPoolMetrics{}, err
+	}
+	if envelope.Data.Database == nil {
+		return dbPoolMetrics{}, errors.New("metrics response is missing database pool stats")
+	}
+	return *envelope.Data.Database, nil
+}
+
+func dbWaitDelta(before, after dbPoolMetrics) (int64, float64) {
+	count := after.WaitCount - before.WaitCount
+	duration := after.WaitDurationMS - before.WaitDurationMS
+	if count < 0 {
+		count = 0
+	}
+	if duration < 0 {
+		duration = 0
+	}
+	return count, duration
 }
 
 func issueRequest(ctx context.Context, client *http.Client, url, token string) sample {
@@ -273,13 +344,14 @@ func durationMS(value time.Duration) float64 {
 }
 
 func printHeader() {
-	fmt.Printf("%-18s %5s %8s %8s %7s %9s %10s %10s %10s %10s\n", "endpoint", "conc", "requests", "errors", "err%", "req/s", "p50(ms)", "p95(ms)", "p99(ms)", "max(ms)")
+	fmt.Printf("%-18s %5s %8s %8s %7s %9s %10s %10s %10s %10s %9s %12s\n", "endpoint", "conc", "requests", "errors", "err%", "req/s", "p50(ms)", "p95(ms)", "p99(ms)", "max(ms)", "db_wait", "db_wait(ms)")
 }
 
 func printResult(result workloadResult) {
-	fmt.Printf("%-18s %5d %8d %8d %6.2f%% %9.1f %10.2f %10.2f %10.2f %10.2f\n",
+	fmt.Printf("%-18s %5d %8d %8d %6.2f%% %9.1f %10.2f %10.2f %10.2f %10.2f %9d %12.2f\n",
 		result.Endpoint, result.Concurrency, result.Requests, result.Errors, result.ErrorRate*100,
-		result.RequestsPerSec, result.P50MS, result.P95MS, result.P99MS, result.MaxMS)
+		result.RequestsPerSec, result.P50MS, result.P95MS, result.P99MS, result.MaxMS,
+		result.DBWaitCountDelta, result.DBWaitDurationMSDelta)
 }
 
 func writeJSON(path string, value report) error {

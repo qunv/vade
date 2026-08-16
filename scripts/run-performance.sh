@@ -184,6 +184,7 @@ VADE_PERF_ACCESS_TOKEN="$ACCESS_TOKEN" "$RUNTIME_DIR/bin/vade-perfload" \
   -concurrency "$CONCURRENCY" \
   -requests "$REQUESTS" \
   -warmup "${VADE_PERF_WARMUP:-5}" \
+  -metrics-path "/actuator/metrics" \
   -json "$RESULT_DIR/report.json" | tee "$RESULT_DIR/report.txt"
 
 curl -fsS "$BASE_URL/actuator/metrics" >"$RESULT_DIR/metrics.json"

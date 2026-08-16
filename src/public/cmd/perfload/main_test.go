@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 	"time"
@@ -23,6 +26,42 @@ func TestParseConcurrenciesRejectsInvalid(t *testing.T) {
 		if _, err := parseConcurrencies(value); err == nil {
 			t.Fatalf("expected %q to fail", value)
 		}
+	}
+}
+
+func TestFetchDBPoolMetricsAndDelta(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Vade-Ops-Token") != "ops-secret" {
+			t.Fatalf("ops token=%q", r.Header.Get("X-Vade-Ops-Token"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"database":{"wait_count":17,"wait_duration_ms":245.5}}}`))
+	}))
+	defer server.Close()
+	got, err := fetchDBPoolMetrics(context.Background(), server.Client(), server.URL, "ops-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WaitCount != 17 || got.WaitDurationMS != 245.5 {
+		t.Fatalf("metrics=%+v", got)
+	}
+	count, duration := dbWaitDelta(dbPoolMetrics{WaitCount: 10, WaitDurationMS: 100}, got)
+	if count != 7 || duration != 145.5 {
+		t.Fatalf("delta count=%d duration=%f", count, duration)
+	}
+}
+
+func TestFetchDBPoolMetricsCanBeDisabled(t *testing.T) {
+	got, err := fetchDBPoolMetrics(context.Background(), http.DefaultClient, "", "")
+	if err != nil || got != (dbPoolMetrics{}) {
+		t.Fatalf("metrics=%+v err=%v", got, err)
+	}
+}
+
+func TestDBWaitDeltaClampsCounterReset(t *testing.T) {
+	count, duration := dbWaitDelta(dbPoolMetrics{WaitCount: 10, WaitDurationMS: 100}, dbPoolMetrics{WaitCount: 2, WaitDurationMS: 20})
+	if count != 0 || duration != 0 {
+		t.Fatalf("delta count=%d duration=%f", count, duration)
 	}
 }
 
