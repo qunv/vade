@@ -11,14 +11,14 @@
 <body>
   <main class="review-shell">
     <header class="review-topbar">
-      <button id="back-home" class="brand brand-button" type="button" aria-label="Back to Vade today" data-i18n-aria-label="review.backTodayA11y">
+      <button id="back-home" class="brand brand-button" type="button" aria-label="Back to Vade today" data-i18n-aria-label="review.backTodayA11y" aria-keyshortcuts="Escape">
         <img class="brand-mark" src="brand-mark.svg" alt="" aria-hidden="true">
         <div class="brand-copy"><p class="brand-name brand-wordmark">Vade</p><p class="brand-subtitle" data-i18n="brand.focusedStudy">Focused study</p></div>
       </button>
-      <div class="session-state"><span id="progress">—</span><span id="status" class="status-pill" data-i18n="common.loading">Loading…</span></div>
+      <div class="session-state" aria-live="polite"><span id="status" class="session-label" data-i18n="common.loading">Loading…</span><strong id="progress" class="session-progress">—</strong></div>
     </header>
 
-    <div id="progress-track" class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
+    <div id="progress-track" class="progress-track" role="progressbar" aria-label="Review session progress" data-i18n-aria-label="review.progressA11y" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-bar"></span></div>
 
     <section id="empty" class="empty-card" hidden>
       <div class="empty-check" aria-hidden="true"><svg class="ui-icon lg"><use href="icons.svg#check"></use></svg></div>
@@ -49,7 +49,7 @@
 
       <div class="prompt-zone">
         <h1 id="prompt"></h1>
-        <button id="speak" type="button" class="pronunciation-control" aria-label="Play pronunciation" data-i18n-aria-label="review.pronounceA11y">
+        <button id="speak" type="button" class="pronunciation-control" aria-label="Play pronunciation" data-i18n-aria-label="review.pronounceA11y" aria-keyshortcuts="P">
           <span id="phonetic"></span>
           <svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#volume"></use></svg>
         </button>
@@ -68,8 +68,8 @@
       </div>
 
       <div id="recall-actions" class="recall-actions">
-        <button id="hint" type="button" class="secondary-button"><span data-i18n="review.hint">Hint</span> <kbd>H</kbd></button>
-        <button id="reveal" type="button" class="reveal-button"><span id="reveal-label" data-i18n="review.revealAnswer">Reveal answer</span><kbd>Space</kbd></button>
+        <button id="hint" type="button" class="secondary-button" aria-keyshortcuts="H"><span data-i18n="review.hint">Hint</span> <kbd aria-hidden="true">H</kbd></button>
+        <button id="reveal" type="button" class="reveal-button" aria-keyshortcuts="Space"><span id="reveal-label" data-i18n="review.revealAnswer">Reveal answer</span><kbd aria-hidden="true">Space</kbd></button>
       </div>
 
       <div id="ratings" class="ratings" hidden>
@@ -78,10 +78,10 @@
           <span class="rating-keys" aria-hidden="true">1–4</span>
         </div>
         <div id="rating-grid" class="rating-grid">
-          <button type="button" class="rating again" data-rating="1"><span class="rating-copy"><strong data-i18n="rating.again">Again</strong><small data-preview="1">—</small></span><kbd>1</kbd></button>
-          <button type="button" class="rating hard" data-rating="2"><span class="rating-copy"><strong data-i18n="rating.hard">Hard</strong><small data-preview="2">—</small></span><kbd>2</kbd></button>
-          <button type="button" class="rating good" data-rating="3"><span class="rating-copy"><strong data-i18n="rating.good">Good</strong><small data-preview="3">—</small></span><kbd>3</kbd></button>
-          <button type="button" class="rating easy" data-rating="4"><span class="rating-copy"><strong data-i18n="rating.easy">Easy</strong><small data-preview="4">—</small></span><kbd>4</kbd></button>
+          <button type="button" class="rating again" data-rating="1" aria-keyshortcuts="1"><span class="rating-copy"><strong data-i18n="rating.again">Again</strong><small data-preview="1">—</small></span><kbd aria-hidden="true">1</kbd></button>
+          <button type="button" class="rating hard" data-rating="2" aria-keyshortcuts="2"><span class="rating-copy"><strong data-i18n="rating.hard">Hard</strong><small data-preview="2">—</small></span><kbd aria-hidden="true">2</kbd></button>
+          <button type="button" class="rating good" data-rating="3" aria-keyshortcuts="3"><span class="rating-copy"><strong data-i18n="rating.good">Good</strong><small data-preview="3">—</small></span><kbd aria-hidden="true">3</kbd></button>
+          <button type="button" class="rating easy" data-rating="4" aria-keyshortcuts="4"><span class="rating-copy"><strong data-i18n="rating.easy">Easy</strong><small data-preview="4">—</small></span><kbd aria-hidden="true">4</kbd></button>
         </div>
         <div id="rating-feedback" class="rating-feedback" role="status" aria-live="polite" hidden>
           <svg class="ui-icon sm" aria-hidden="true"><use id="rating-feedback-icon" href="icons.svg#check"></use></svg>

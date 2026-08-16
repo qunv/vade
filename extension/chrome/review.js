@@ -142,7 +142,7 @@ async function loadCard() {
   $("example-translation").textContent = currentCard.example_translation || "";
   $("example-translation").hidden = !currentCard.example_translation;
   $("answer-context").hidden = !currentCard.example_sentence && !currentCard.example_translation;
-  $("status").textContent = firstExposure ? t("review.newWord") : t("review.kindReview");
+  $("status").textContent = firstExposure ? t("review.newWord") : t("review.sessionLabel");
   if (firstExposure) revealHint(true);
   if (learningPreferences?.auto_play_pronunciation && canSpeakNow) speakCurrentWord();
   await loadPreviews();
@@ -185,7 +185,7 @@ async function loadPreviews() {
     const now = Date.now();
     for (const preview of previews || []) {
       const el = document.querySelector(`[data-preview="${preview.rating}"]`);
-      if (el) el.textContent = formatReviewInterval(preview, now);
+      if (el) el.textContent = t("review.ratingDue", { interval: formatReviewInterval(preview, now) });
     }
   } catch {
     // Preview failure never blocks a review; the scored transition remains server authoritative.
@@ -201,8 +201,8 @@ async function showSummary() {
 function renderSummary(summary) {
   hideAllPanels();
   $("summary").hidden = false;
-  $("progress").textContent = `${summary.total}/${summary.total}`;
-  $("progress-bar").style.width = "100%";
+  $("progress").textContent = t("review.progress", { current: summary.total, total: summary.total });
+  setProgressValue(100);
   const seconds = Math.round((summary.durationMs || 0) / 1000);
   const cards = tp("review.summary.cardsCompleted", summary.total);
   const newPart = summary.newIntroduced ? ` · ${t("review.summaryNew", { count: summary.newIntroduced })}` : "";
@@ -222,7 +222,7 @@ function showEmpty(message) {
   $("empty-message").textContent = message;
   $("status").textContent = t("review.upToDate");
   $("progress").textContent = t("review.zeroCards");
-  $("progress-bar").style.width = "0";
+  setProgressValue(0);
 }
 
 function hideAllPanels() {
@@ -232,9 +232,15 @@ function hideAllPanels() {
 }
 
 function updateProgress(session) {
-  if (!session?.total) { $("progress").textContent = t("review.zeroCards"); $("progress-bar").style.width = "0"; return; }
-  $("progress").textContent = `${session.current}/${session.total}`;
-  $("progress-bar").style.width = `${Math.min(100, Math.round((session.index / session.total) * 100))}%`;
+  if (!session?.total) { $("progress").textContent = t("review.zeroCards"); setProgressValue(0); return; }
+  $("progress").textContent = t("review.progress", { current: session.current, total: session.total });
+  setProgressValue(Math.min(100, Math.round((session.index / session.total) * 100)));
+}
+
+function setProgressValue(value) {
+  const normalized = Math.max(0, Math.min(100, Number(value) || 0));
+  $("progress-bar").style.width = `${normalized}%`;
+  $("progress-track").setAttribute("aria-valuenow", String(normalized));
 }
 
 function speakCurrentWord() {

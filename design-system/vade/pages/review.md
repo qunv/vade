@@ -20,6 +20,9 @@
 - Keep the Master indigo interaction palette. Reserve green for completion/success, red/amber/blue/green rating semantics only inside rating controls.
 - Use semantic tokens from `design-system.css`; no page-specific raw brand colors.
 - Keep the main review surface visually quiet: one card, one answer surface, one action region.
+- Session state is tertiary plain text (`Review session · 2 of 5`), never a button-like pill competing with the rating controls.
+- Revealed answers use a low-emphasis tinted surface without a decorative accent rail; the prompt remains visually dominant.
+- Rating previews include a relative-time cue (`in 6m`, `in 1d`) and keyboard badges remain secondary to the rating label.
 - Reduce vertical eye travel versus the global app. Desktop content should normally fit without scrolling for short meanings/examples.
 - Maintain a 4/8px rhythm; target page density is intentionally higher than the rest of the application.
 
