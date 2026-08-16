@@ -26,21 +26,25 @@ app:
     sources:
       - id: cnbc
         type: cnbc
-        enabled: true
+        enabled: false
         publisher: CNBC
         feedUrl: "https://www.cnbc.com/id/100003114/device/rss/rss.html"
         allowedArticleHosts: ["cnbc.com"]
         language: en
+        rightsStatus: restricted
+        rightsReference: "https://www.nbcuniversal.com/terms"
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24
       - id: federal-reserve
         type: rss
         enabled: true
-        publisher: Federal Reserve
+        publisher: Board of Governors of the Federal Reserve System
         feedUrl: "https://www.federalreserve.gov/feeds/press_all.xml"
         allowedArticleHosts: ["federalreserve.gov"]
         language: en
+        rightsStatus: public-domain
+        rightsReference: "https://www.federalreserve.gov/disclaimer.htm"
         timeoutMs: 6000
         cacheTtlMinutes: 30
         maxItems: 24
@@ -51,6 +55,8 @@ app:
         feedUrl: "https://www.sec.gov/news/pressreleases.rss"
         allowedArticleHosts: ["sec.gov"]
         language: en
+        rightsStatus: public-domain
+        rightsReference: "https://www.sec.gov/about/webmaster-frequently-asked-questions"
         timeoutMs: 6000
         cacheTtlMinutes: 30
         maxItems: 24
@@ -63,6 +69,8 @@ app:
         feedUrl: "https://feeds.bbci.co.uk/news/world/rss.xml"
         allowedArticleHosts: ["bbc.co.uk", "bbc.com"]
         language: en
+        rightsStatus: unverified
+        rightsReference: "https://support.bbc.co.uk/platform/feeds/NewsFeeds.htm"
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24
@@ -73,6 +81,8 @@ app:
         feedUrl: "https://www.aljazeera.com/xml/rss/all.xml"
         allowedArticleHosts: ["aljazeera.com"]
         language: en
+        rightsStatus: restricted
+        rightsReference: "https://www.aljazeera.com/terms-and-conditions/"
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24

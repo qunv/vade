@@ -6,13 +6,16 @@ Today’s Reading treats a feed as an ingestion source, but source onboarding is
 
 | Source | Role | Feed signal | Why enabled |
 | --- | --- | --- | --- |
-| CNBC | Business/markets anchor | RSS 2.0 headline/description | Existing product source and compatibility baseline |
-| Federal Reserve | Monetary policy, banking and enforcement | RSS with explicit editorial category values | Official feed; Board information is generally public domain unless marked otherwise |
+| Board of Governors of the Federal Reserve System | Monetary policy, banking and enforcement | RSS with explicit editorial category values | Official feed; Board information is generally public domain unless marked otherwise |
 | U.S. SEC | Markets, regulation, enforcement and investor protection | RSS with useful press-release descriptions | Official feed; government-created SEC content is free to access and reuse |
 
-Federal Reserve and SEC are authoritative primary sources rather than general-news publishers. They add high-value financial/regulatory English without pretending to replace broad editorial coverage. Their lower publishing cadence is acceptable because each source fails/empties independently and CNBC remains the daily market-news anchor.
+The default set is intentionally conservative: only sources with an official rights statement that permits reuse are enabled. Lower publishing cadence is preferable to silently ingesting proprietary news content without a licence.
 
 ## Technically compatible but disabled by default
+
+### CNBC
+
+CNBC remains supported by its adapter for compatibility, but it is disabled by default. NBCUniversal's current Terms prohibit unauthorized copying, aggregation/data extraction and incorporation of Content into other products or services. Enable CNBC only after obtaining a licence or explicit written permission that covers Vade's RSS ingestion, display and semantic processing.
 
 ### BBC World
 
@@ -38,6 +41,8 @@ A source is eligible when all of the following hold:
 6. Adding it increases editorial/source value rather than counting multiple feeds from one publisher as fake diversity.
 7. Failure is safe under per-source cache/stale/fail-open behavior.
 8. Usage/licensing terms are appropriate for the target deployment.
+9. Every configured source declares `rightsStatus` and an HTTPS `rightsReference`. Only `public-domain`, `licensed`, or `permission-granted` sources may be enabled; `restricted` and `unverified` sources are rejected by configuration validation when enabled. For `licensed` or `permission-granted`, the referenced grant must cover the actual Vade pipeline: RSS ingestion, excerpt display, automated ranking/topic/expression analysis, and third-party semantic embedding when that feature is enabled.
+10. Today’s Reading capture persists the canonical source URL and Vade provenance only; publisher headline/description text is not archived into vocabulary context.
 
 ## Current configuration
 

@@ -19,10 +19,20 @@ type ReadingSourceConfig struct {
 	FeedURL             string   `yaml:"feedUrl"`
 	AllowedArticleHosts []string `yaml:"allowedArticleHosts"`
 	Language            string   `yaml:"language"`
+	RightsStatus        string   `yaml:"rightsStatus"`
+	RightsReference     string   `yaml:"rightsReference"`
 	TimeoutMS           int      `yaml:"timeoutMs"`
 	CacheTTLMinutes     int      `yaml:"cacheTtlMinutes"`
 	MaxItems            int      `yaml:"maxItems"`
 }
+
+const (
+	readingRightsPublicDomain      = "public-domain"
+	readingRightsLicensed          = "licensed"
+	readingRightsPermissionGranted = "permission-granted"
+	readingRightsRestricted        = "restricted"
+	readingRightsUnverified        = "unverified"
+)
 
 type ReadingSemanticConfig struct {
 	Enabled                  bool    `yaml:"enabled"`
@@ -325,6 +335,8 @@ func ApplyDefaults(cfg *Config) {
 		source.Publisher = strings.TrimSpace(source.Publisher)
 		source.FeedURL = strings.TrimSpace(source.FeedURL)
 		source.Language = strings.ToLower(strings.TrimSpace(source.Language))
+		source.RightsStatus = strings.ToLower(strings.TrimSpace(source.RightsStatus))
+		source.RightsReference = strings.TrimSpace(source.RightsReference)
 		if source.Language == "" {
 			source.Language = "en"
 		}
@@ -736,13 +748,6 @@ func validateConfig(cfg Config) error {
 		enabledCount := 0
 		seenSourceIDs := make(map[string]struct{}, len(sources))
 		for _, source := range sources {
-			if !source.Enabled {
-				continue
-			}
-			enabledCount++
-			if enabledCount > 8 {
-				return fmt.Errorf("reading supports at most 8 enabled sources")
-			}
 			if !validReadingSourceID(source.ID) {
 				return fmt.Errorf("invalid reading source id %q", source.ID)
 			}
@@ -750,6 +755,25 @@ func validateConfig(cfg Config) error {
 				return fmt.Errorf("duplicate reading source id %q", source.ID)
 			}
 			seenSourceIDs[source.ID] = struct{}{}
+			if !validReadingRightsStatus(source.RightsStatus) {
+				return fmt.Errorf("invalid reading rights status %q for source %q", source.RightsStatus, source.ID)
+			}
+			if source.RightsReference != "" {
+				rightsURL, err := url.Parse(source.RightsReference)
+				if err != nil || rightsURL.Scheme != "https" || rightsURL.Host == "" || rightsURL.User != nil {
+					return fmt.Errorf("invalid reading rights reference %q for source %q", source.RightsReference, source.ID)
+				}
+			}
+			if !source.Enabled {
+				continue
+			}
+			enabledCount++
+			if enabledCount > 8 {
+				return fmt.Errorf("reading supports at most 8 enabled sources")
+			}
+			if !readingRightsAllowUse(source.RightsStatus) || source.RightsReference == "" {
+				return fmt.Errorf("reading source %q cannot be enabled without approved rights and an HTTPS rights reference", source.ID)
+			}
 			if source.Type != "rss" && source.Type != "cnbc" {
 				return fmt.Errorf("unsupported reading source type %q", source.Type)
 			}
@@ -1015,11 +1039,40 @@ func (c Config) EffectiveReadingSources() []ReadingSourceConfig {
 	if !c.App.Reading.Enabled {
 		return nil
 	}
-	return []ReadingSourceConfig{{
-		ID: "cnbc", Type: "cnbc", Enabled: true, Publisher: "CNBC", FeedURL: c.App.Reading.CNBCFeedURL,
-		AllowedArticleHosts: []string{"cnbc.com"}, Language: "en", TimeoutMS: c.App.Reading.TimeoutMS,
-		CacheTTLMinutes: c.App.Reading.CacheTTLMinutes, MaxItems: c.App.Reading.MaxArticles,
-	}}
+	// Rights-safe fallback for deployments that have not migrated to an explicit
+	// source catalog. Do not silently re-enable proprietary publishers.
+	return []ReadingSourceConfig{
+		{
+			ID: "federal-reserve", Type: "rss", Enabled: true, Publisher: "Board of Governors of the Federal Reserve System",
+			FeedURL: "https://www.federalreserve.gov/feeds/press_all.xml", AllowedArticleHosts: []string{"federalreserve.gov"}, Language: "en",
+			RightsStatus: readingRightsPublicDomain, RightsReference: "https://www.federalreserve.gov/disclaimer.htm",
+			TimeoutMS: c.App.Reading.TimeoutMS, CacheTTLMinutes: c.App.Reading.CacheTTLMinutes, MaxItems: c.App.Reading.MaxArticles,
+		},
+		{
+			ID: "sec", Type: "rss", Enabled: true, Publisher: "U.S. SEC",
+			FeedURL: "https://www.sec.gov/news/pressreleases.rss", AllowedArticleHosts: []string{"sec.gov"}, Language: "en",
+			RightsStatus: readingRightsPublicDomain, RightsReference: "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+			TimeoutMS: c.App.Reading.TimeoutMS, CacheTTLMinutes: c.App.Reading.CacheTTLMinutes, MaxItems: c.App.Reading.MaxArticles,
+		},
+	}
+}
+
+func validReadingRightsStatus(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case readingRightsPublicDomain, readingRightsLicensed, readingRightsPermissionGranted, readingRightsRestricted, readingRightsUnverified:
+		return true
+	default:
+		return false
+	}
+}
+
+func readingRightsAllowUse(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case readingRightsPublicDomain, readingRightsLicensed, readingRightsPermissionGranted:
+		return true
+	default:
+		return false
+	}
 }
 
 func validReadingSourceID(value string) bool {

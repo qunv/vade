@@ -265,20 +265,25 @@ func testApplePrivateKey(t *testing.T) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded}))
 }
 
-func TestReadingConfigSynthesizesLegacyCNBCSource(t *testing.T) {
+func TestReadingConfigUsesRightsSafeFallbackSources(t *testing.T) {
 	cfg := validConfigForTest()
 	cfg.App.Reading.Sources = nil
 	sources := cfg.EffectiveReadingSources()
-	if len(sources) != 1 || sources[0].ID != "cnbc" || sources[0].Type != "cnbc" || !sources[0].Enabled || sources[0].Publisher != "CNBC" || sources[0].FeedURL != cfg.App.Reading.CNBCFeedURL {
-		t.Fatalf("legacy sources=%+v", sources)
+	if len(sources) != 2 || sources[0].ID != "federal-reserve" || sources[1].ID != "sec" {
+		t.Fatalf("rights-safe fallback sources=%+v", sources)
+	}
+	for _, source := range sources {
+		if !source.Enabled || source.RightsStatus != readingRightsPublicDomain || source.RightsReference == "" {
+			t.Fatalf("unsafe fallback source=%+v", source)
+		}
 	}
 }
 
 func TestReadingConfigAcceptsMultipleBoundedSources(t *testing.T) {
 	cfg := validConfigForTest()
 	cfg.App.Reading.Sources = []ReadingSourceConfig{
-		{ID: "cnbc", Type: "cnbc", Enabled: true, Publisher: "CNBC", FeedURL: "https://www.cnbc.com/feed", AllowedArticleHosts: []string{"cnbc.com"}, Language: "en", TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24},
-		{ID: "wire", Type: "rss", Enabled: true, Publisher: "Example Wire", FeedURL: "https://feeds.example.com/news.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en", TimeoutMS: 5000, CacheTTLMinutes: 10, MaxItems: 20},
+		{ID: "cnbc", Type: "cnbc", Enabled: true, Publisher: "CNBC", FeedURL: "https://www.cnbc.com/feed", AllowedArticleHosts: []string{"cnbc.com"}, Language: "en", RightsStatus: readingRightsLicensed, RightsReference: "https://license.example.com/cnbc", TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24},
+		{ID: "wire", Type: "rss", Enabled: true, Publisher: "Example Wire", FeedURL: "https://feeds.example.com/news.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en", RightsStatus: readingRightsPermissionGranted, RightsReference: "https://license.example.com/wire", TimeoutMS: 5000, CacheTTLMinutes: 10, MaxItems: 20},
 	}
 	if err := validateConfig(cfg); err != nil {
 		t.Fatalf("multi-source config rejected: %v", err)
@@ -291,7 +296,7 @@ func TestReadingConfigAcceptsMultipleBoundedSources(t *testing.T) {
 
 func TestLegacyCNBCEnvOverridesExplicitCNBCSource(t *testing.T) {
 	cfg := validConfigForTest()
-	cfg.App.Reading.Sources = []ReadingSourceConfig{{ID: "cnbc", Type: "cnbc", Enabled: true, Publisher: "CNBC", FeedURL: "https://old.example/feed", AllowedArticleHosts: []string{"cnbc.com"}, Language: "en", TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24}}
+	cfg.App.Reading.Sources = []ReadingSourceConfig{{ID: "cnbc", Type: "cnbc", Enabled: false, Publisher: "CNBC", FeedURL: "https://old.example/feed", AllowedArticleHosts: []string{"cnbc.com"}, Language: "en", RightsStatus: readingRightsRestricted, RightsReference: "https://www.nbcuniversal.com/terms", TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24}}
 	t.Setenv("VADE_READING_CNBC_FEED_URL", "https://www.cnbc.com/new-feed")
 	if err := applyEnv(&cfg); err != nil {
 		t.Fatal(err)
@@ -564,8 +569,8 @@ func TestDefaultConfigHasRightsAwareReadingSourceCatalog(t *testing.T) {
 		feedHost  string
 		enabled   bool
 	}{
-		"cnbc":            {publisher: "CNBC", feedHost: "www.cnbc.com", enabled: true},
-		"federal-reserve": {publisher: "Federal Reserve", feedHost: "www.federalreserve.gov", enabled: true},
+		"cnbc":            {publisher: "CNBC", feedHost: "www.cnbc.com", enabled: false},
+		"federal-reserve": {publisher: "Board of Governors of the Federal Reserve System", feedHost: "www.federalreserve.gov", enabled: true},
 		"sec":             {publisher: "U.S. SEC", feedHost: "www.sec.gov", enabled: true},
 		"bbc-world":       {publisher: "BBC News", feedHost: "feeds.bbci.co.uk", enabled: false},
 		"aljazeera":       {publisher: "Al Jazeera English", feedHost: "www.aljazeera.com", enabled: false},
@@ -587,7 +592,21 @@ func TestDefaultConfigHasRightsAwareReadingSourceCatalog(t *testing.T) {
 			enabledPublishers[source.Publisher] = struct{}{}
 		}
 	}
-	if len(enabledPublishers) != 3 {
-		t.Fatalf("enabled default sources lack diversity: %+v", sources)
+	if len(enabledPublishers) != 2 {
+		t.Fatalf("enabled default sources must be rights-approved only: %+v", sources)
+	}
+}
+
+func TestReadingConfigRejectsEnabledRestrictedOrUnverifiedSource(t *testing.T) {
+	for _, status := range []string{readingRightsRestricted, readingRightsUnverified, ""} {
+		cfg := validConfigForTest()
+		cfg.App.Reading.Sources = []ReadingSourceConfig{{
+			ID: "publisher", Type: "rss", Enabled: true, Publisher: "Publisher",
+			FeedURL: "https://feeds.example.com/rss.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en",
+			RightsStatus: status, RightsReference: "https://example.com/terms", TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24,
+		}}
+		if err := validateConfig(cfg); err == nil {
+			t.Fatalf("enabled source with rights status %q was accepted", status)
+		}
 	}
 }

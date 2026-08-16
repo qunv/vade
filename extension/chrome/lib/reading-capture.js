@@ -1,6 +1,20 @@
 import { inferItemType, normalizeSelectedText } from "./capture.js";
 import { buildSmartSensePreview } from "./smart-capture.js";
 
+export function readingCaptureProvenance(article = {}) {
+  // Today’s Reading may use a source excerpt transiently for ranking and sense
+  // disambiguation, but persistent vocabulary provenance should retain only the
+  // canonical link. Do not archive a source headline or RSS description.
+  return {
+    pageUrl: article?.url ?? null,
+    pageTitle: null,
+    contextSentence: null,
+    contextBefore: null,
+    contextAfter: null,
+    anchorData: {}
+  };
+}
+
 export async function prepareReadingExpressionCapture(expression, {
   sourceLanguage,
   translationLanguage,

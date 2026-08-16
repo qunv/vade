@@ -110,7 +110,7 @@ func (p *Provider) Fetch(ctx context.Context) ([]readingmodel.RawArticle, error)
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8")
-	req.Header.Set("User-Agent", "Vade-Reading/1.0")
+	req.Header.Set("User-Agent", "Vade-Reading/1.0 (+https://github.com/qunv/vade)")
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return nil, err

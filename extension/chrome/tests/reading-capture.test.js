@@ -1,6 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prepareReadingExpressionCapture } from "../lib/reading-capture.js";
+import { prepareReadingExpressionCapture, readingCaptureProvenance } from "../lib/reading-capture.js";
+
+test("Today’s Reading does not persist source headline or summary as vocabulary provenance", () => {
+  assert.deepEqual(readingCaptureProvenance({
+    url: "https://publisher.example/story",
+    title: "Publisher headline",
+    summary: "A source summary that should remain transient."
+  }), {
+    pageUrl: "https://publisher.example/story",
+    pageTitle: null,
+    contextSentence: null,
+    contextBefore: null,
+    contextAfter: null,
+    anchorData: {}
+  });
+});
 
 test("Today’s Reading prepares lexical meaning before saving an expression", async () => {
   let request = null;

@@ -244,9 +244,9 @@ function readingArticleRowHTML(article) {
 }
 
 function readingSourceMetaHTML(article, includeTopic) {
-  const publisher = String(article?.publisher || "CNBC");
+  const publisher = String(article?.publisher || "").trim();
   const published = article?.published_at ? getI18n().formatDate(new Date(article.published_at), { month: "short", day: "numeric" }) : "";
-  return `${includeTopic ? `<span class="reading-topic-pill">${escapeText(readingTopicLabel(article?.topic || "Latest"))}</span>` : ""}<span>${escapeText(publisher)}</span>${published ? `<span>${escapeText(published)}</span>` : ""}`;
+  return `${includeTopic ? `<span class="reading-topic-pill">${escapeText(readingTopicLabel(article?.topic || "Latest"))}</span>` : ""}${publisher ? `<span>${escapeText(publisher)}</span>` : ""}${published ? `<span>${escapeText(published)}</span>` : ""}`;
 }
 
 function readingMetricsHTML(article, includeNews) {
@@ -333,7 +333,7 @@ function openReadingExpressionDrawer(article, trigger) {
   readingExpressionDrawerTrigger = trigger || null;
   title.textContent = tp("reading.usefulExpressions", expressions.length, { count: expressions.length });
   articleTitle.textContent = String(article?.title || "");
-  meta.textContent = [String(article?.publisher || "CNBC"), String(article?.difficulty || ""), t("reading.readingTime", { minutes: article?.reading_minutes || 0 })].filter(Boolean).join(" · ");
+  meta.textContent = [String(article?.publisher || "").trim(), String(article?.difficulty || ""), t("reading.readingTime", { minutes: article?.reading_minutes || 0 })].filter(Boolean).join(" · ");
   body.innerHTML = readingVocabularyBodyHTML(article, savedExpressions);
   drawer.hidden = false;
   document.documentElement.classList.add("reading-expression-modal-open");

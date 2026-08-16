@@ -1,6 +1,6 @@
 import { MENU_CAPTURE_SELECTION, STORAGE } from "./lib/constants.js";
 import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizeSelectedText } from "./lib/capture.js";
-import { prepareReadingExpressionCapture } from "./lib/reading-capture.js";
+import { prepareReadingExpressionCapture, readingCaptureProvenance } from "./lib/reading-capture.js";
 import {
   authStatus,
   changePassword,
@@ -256,20 +256,14 @@ async function queueReadingCaptures(article, expressions) {
   if (!status.authenticated) throw new Error(runtimeI18n(settings).t("smart.signInRequired"));
   const selected = Array.isArray(expressions) ? expressions.slice(0, 10) : [];
   if (!selected.length) return { requested: 0, sent: 0, pending: 0, failed: 0 };
-  const retained = applyCapturePrivacy({
-    pageUrl: article.url ?? null,
-    pageTitle: article.title ?? null,
-    contextSentence: article.summary ?? null,
-    contextBefore: null,
-    contextAfter: null,
-    anchorData: {}
-  }, settings);
+  const analysisContext = String(article?.summary || "").trim() || null;
+  const retained = applyCapturePrivacy(readingCaptureProvenance(article), settings);
   let requested = 0;
   for (const expression of selected) {
     const prepared = await prepareReadingExpressionCapture(expression, {
       sourceLanguage: settings.sourceLanguage,
       translationLanguage: settings.translationLanguage,
-      contextSentence: retained.contextSentence,
+      contextSentence: analysisContext,
       previewVocabularySenses
     });
     if (!prepared) continue;
@@ -297,7 +291,7 @@ async function queueReadingCaptures(article, expressions) {
         reading_event_id: String(article.event_id || "").slice(0, 64),
         reading_topic_ids: (Array.isArray(article.topic_ids) ? article.topic_ids : []).slice(0, 8).map((value) => String(value || "").slice(0, 64)).filter(Boolean),
         reading_topic_label: String(article.topic_label || article.topic || "").slice(0, 120),
-        reading_publisher: String(article.publisher || "CNBC").slice(0, 120),
+        reading_publisher: String(article.publisher || "").slice(0, 120),
         reading_topic: String(article.topic || "").slice(0, 120),
         reading_english_score: Number(article.english_score || 0),
         reading_news_score: Number(article.news_score || 0),

@@ -89,7 +89,7 @@ Size `VADE_DB_MAX_OPEN_CONNS` as a per-process budget, not a universal throughpu
 | `VADE_READING_MAX_ARTICLES` | maximum stories returned per local day; default 24, max 60 |
 | `VADE_PORT` | API port, default 18081 |
 
-The example production configuration enables CNBC, Federal Reserve, and U.S. SEC. BBC World and Al Jazeera English remain explicit disabled candidates until deployment-specific content-use rights are confirmed. Each source has its own feed URL, identity, article-host allowlist, timeout, cache TTL, and item bound under `app.reading.sources`; failures degrade independently.
+The example production configuration enables only Federal Reserve and U.S. SEC because their official policies permit reuse of the government-created text Vade ingests. CNBC, BBC World, and Al Jazeera English remain explicit disabled candidates until deployment-specific rights are confirmed. Every source declares `rightsStatus` plus an HTTPS `rightsReference`; validation refuses to enable `restricted` or `unverified` sources. Each source still has its own feed URL, identity, article-host allowlist, timeout, cache TTL, and item bound under `app.reading.sources`; failures degrade independently.
 
 For a published Chrome extension, include its exact origin in CORS:
 
