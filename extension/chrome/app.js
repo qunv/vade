@@ -172,6 +172,7 @@ function renderReadingDigest(digest) {
   view.innerHTML = `
     <header class="reading-head"><span class="eyebrow">${t("reading.eyebrow")}</span><h1>${t("reading.title")}</h1><p class="muted">${t("reading.description")}</p><div class="reading-head-context"><span>${escapeText(formatReadingDate(digest?.date))}</span><span aria-hidden="true">·</span><span>${escapeText(tp("reading.storyCount", articles.length, { count: articles.length }))}</span></div></header>
     <section class="reading-principle" aria-label="${escapeText(t("reading.principleTitle"))}">${iconMarkup("info", "sm")}<div><strong>${t("reading.principleTitle")}</strong><span>${t("reading.principleCopy")}</span></div></section>
+    ${digest?.recent_fallback ? `<div class="reading-recent-fallback" role="status">${t("reading.recentFallback")}</div>` : ""}
     ${digest?.stale ? `<div class="reading-stale" role="status">${t("reading.stale")}</div>` : ""}
     ${topicSummaries.length ? `<section class="reading-live-topics" aria-labelledby="reading-live-topics-title"><div class="reading-live-topics-head"><div><span class="eyebrow">${t("reading.liveTopics")}</span><h2 id="reading-live-topics-title">${t("reading.liveTopicsTitle")}</h2></div><p>${t("reading.liveTopicsCopy")}</p></div><div class="reading-live-topic-grid">${topicSummaries.slice(0, 6).map((summary) => readingLiveTopicHTML(summary, selectedTopic)).join("")}</div></section>` : ""}
     <div class="reading-topic-filter filter-chips" role="group" aria-label="${escapeText(t("reading.filterA11y"))}">
@@ -293,10 +294,7 @@ function readingVocabularyBodyHTML(article, savedIDs) {
 function readingExpressionMeaningHTML(expression) {
   const meaning = String(expression?.meaning || "").trim();
   const language = String(expression?.meaning_language || "").trim();
-  if (meaning) return `<span class="reading-expression-meaning"${language ? ` lang="${escapeText(language)}"` : ""}>${escapeText(meaning)}</span>`;
-  const status = String(expression?.lexical_status || "").trim().toUpperCase();
-  if (status === "QUEUED" || status === "PENDING") return `<span class="reading-expression-meaning pending">${t("reading.meaningPending")}</span>`;
-  return "";
+  return meaning ? `<span class="reading-expression-meaning"${language ? ` lang="${escapeText(language)}"` : ""}>${escapeText(meaning)}</span>` : "";
 }
 
 function bindReadingCards() {

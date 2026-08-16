@@ -80,6 +80,51 @@ func TestTodayAggregatesSourcesAndPreservesPublisherProvenance(t *testing.T) {
 	}
 }
 
+func TestTodayFallsBackToRecentArticlesAcrossLocalMidnight(t *testing.T) {
+	location, err := time.LoadLocation("Asia/Bangkok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nowLocal := time.Date(2026, 8, 17, 0, 2, 0, 0, location)
+	now := nowLocal.UTC()
+	publisher := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "wire", Type: "rss", Publisher: "Wire"}, items: []model.RawArticle{
+		testRawArticle("https://news.example.com/recent", "Recent story", now.Add(-32*time.Minute)),
+		testRawArticle("https://news.example.com/old", "Old story", now.Add(-25*time.Hour)),
+		testRawArticle("https://news.example.com/future", "Future story", now.Add(10*time.Minute)),
+	}}
+	service := NewServiceWithSources([]SourceConfig{{Source: publisher}}, Config{MaxArticles: 10})
+
+	digest, err := service.Today(context.Background(), "Asia/Bangkok", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if digest.Date != "2026-08-17" || !digest.RecentFallback || len(digest.Articles) != 1 || digest.Articles[0].Title != "Recent story" {
+		t.Fatalf("midnight fallback digest=%+v", digest)
+	}
+}
+
+func TestTodayPrefersCurrentLocalDateOverRecentFallback(t *testing.T) {
+	location, err := time.LoadLocation("Asia/Bangkok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nowLocal := time.Date(2026, 8, 17, 8, 0, 0, 0, location)
+	now := nowLocal.UTC()
+	publisher := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "wire", Type: "rss", Publisher: "Wire"}, items: []model.RawArticle{
+		testRawArticle("https://news.example.com/today", "Today story", now.Add(-time.Hour)),
+		testRawArticle("https://news.example.com/yesterday", "Yesterday story", now.Add(-10*time.Hour)),
+	}}
+	service := NewServiceWithSources([]SourceConfig{{Source: publisher}}, Config{MaxArticles: 10})
+
+	digest, err := service.Today(context.Background(), "Asia/Bangkok", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if digest.RecentFallback || len(digest.Articles) != 1 || digest.Articles[0].Title != "Today story" {
+		t.Fatalf("current-day selection digest=%+v", digest)
+	}
+}
+
 func TestTodayReaderOnlySourceDisplaysRSSWithoutLearningOrSemanticAnalysis(t *testing.T) {
 	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
 	publisher := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "publisher", Type: "rss", Publisher: "Publisher"}, items: []model.RawArticle{{

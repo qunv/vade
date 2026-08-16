@@ -110,14 +110,15 @@ type Article struct {
 }
 
 type DailyDigest struct {
-	Date        string         `json:"date"`
-	Timezone    string         `json:"timezone"`
-	Publisher   string         `json:"publisher"`
-	GeneratedAt time.Time      `json:"generated_at"`
-	FetchedAt   time.Time      `json:"fetched_at"`
-	Stale       bool           `json:"stale"`
-	Sources     []SourceStatus `json:"sources,omitempty"`
-	Events      []Event        `json:"events,omitempty"`
-	Topics      []Topic        `json:"topics,omitempty"`
-	Articles    []Article      `json:"articles"`
+	Date           string         `json:"date"`
+	Timezone       string         `json:"timezone"`
+	Publisher      string         `json:"publisher"`
+	GeneratedAt    time.Time      `json:"generated_at"`
+	FetchedAt      time.Time      `json:"fetched_at"`
+	Stale          bool           `json:"stale"`
+	RecentFallback bool           `json:"recent_fallback,omitempty"`
+	Sources        []SourceStatus `json:"sources,omitempty"`
+	Events         []Event        `json:"events,omitempty"`
+	Topics         []Topic        `json:"topics,omitempty"`
+	Articles       []Article      `json:"articles"`
 }

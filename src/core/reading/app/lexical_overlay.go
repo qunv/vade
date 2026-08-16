@@ -11,8 +11,7 @@ import (
 
 const (
 	maxLexicalOverlayTerms       = 512
-	maxLexicalPrewarmPerRequest  = 24
-	defaultLexicalOverlayTimeout = 1500 * time.Millisecond
+	defaultLexicalOverlayTimeout = 9 * time.Second
 )
 
 type LexicalOverlay struct {
@@ -34,6 +33,7 @@ func (o *LexicalOverlay) Apply(ctx context.Context, digest model.DailyDigest, le
 	sourceLanguage := normalizeLanguageCode(learner.SourceLanguage)
 	translationLanguage := normalizeLanguageCode(learner.TranslationLanguage)
 	if sourceLanguage == "" || translationLanguage == "" {
+		stripLexicalExpressions(&out)
 		return out, nil
 	}
 
@@ -41,33 +41,17 @@ func (o *LexicalOverlay) Apply(ctx context.Context, digest model.DailyDigest, le
 	if len(requests) == 0 {
 		return out, nil
 	}
-	lookupCtx, cancel := context.WithTimeout(ctx, defaultLexicalOverlayTimeout)
+	resolveCtx, cancel := context.WithTimeout(ctx, defaultLexicalOverlayTimeout)
 	defer cancel()
-	cached, err := o.lexicon.Lookup(lookupCtx, requests)
+	resolved, err := o.lexicon.Resolve(resolveCtx, requests)
 	if err != nil {
+		// Today Reading remains available when lexical infrastructure fails, but
+		// unresolved suggestions must not escape the API contract.
+		stripLexicalExpressions(&out)
 		return out, err
 	}
 
-	missing := make([]provider.LexicalExpressionRequest, 0, min(len(requests), maxLexicalPrewarmPerRequest))
-	for _, request := range requests {
-		if _, found := cached[request.Key]; found {
-			continue
-		}
-		if len(missing) >= maxLexicalPrewarmPerRequest {
-			break
-		}
-		missing = append(missing, request)
-	}
-	queued := make(map[string]struct{}, len(missing))
-	if len(missing) > 0 {
-		for _, key := range o.lexicon.Schedule(missing) {
-			if key != "" {
-				queued[key] = struct{}{}
-			}
-		}
-	}
-
-	applyLexicalExpressionResults(out.Articles, out.Topics, sourceLanguage, translationLanguage, cached, queued)
+	applyResolvedLexicalExpressions(&out, sourceLanguage, translationLanguage, resolved)
 	return out, nil
 }
 
@@ -90,7 +74,8 @@ func lexicalOverlayRequests(digest model.DailyDigest, sourceLanguage, translatio
 			out = append(out, request)
 		}
 	}
-	// Article order is already relevance-ranked, so keep it as prewarm priority.
+	// Article order is already relevance-ranked, so materialize article-grounded
+	// suggestions before topic-level duplicates/additions.
 	for _, article := range digest.Articles {
 		if language := normalizeLanguageCode(article.Language); language != "" && language != sourceLanguage {
 			continue
@@ -141,40 +126,58 @@ func lexicalExpressionKey(sourceLanguage, translationLanguage, kind, normalized 
 	return strings.Join([]string{sourceLanguage, translationLanguage, kind, normalized}, "\x1f")
 }
 
-func applyLexicalExpressionResults(articles []model.Article, topics []model.Topic, sourceLanguage, translationLanguage string, cached map[string]provider.LexicalExpressionResult, queued map[string]struct{}) {
-	apply := func(expression *model.Expression) {
-		if expression == nil {
-			return
-		}
-		request, ok := lexicalExpressionRequest(*expression, sourceLanguage, translationLanguage)
-		if !ok {
-			return
-		}
-		if result, found := cached[request.Key]; found {
-			expression.Meaning = strings.TrimSpace(result.Meaning)
-			expression.LexicalStatus = strings.ToUpper(strings.TrimSpace(result.Status))
+func applyResolvedLexicalExpressions(digest *model.DailyDigest, sourceLanguage, translationLanguage string, resolved map[string]provider.LexicalExpressionResult) {
+	if digest == nil {
+		return
+	}
+	materialize := func(expressions []model.Expression) []model.Expression {
+		out := make([]model.Expression, 0, len(expressions))
+		for _, expression := range expressions {
+			request, ok := lexicalExpressionRequest(expression, sourceLanguage, translationLanguage)
+			if !ok {
+				continue
+			}
+			result, found := resolved[request.Key]
+			if !found {
+				continue
+			}
+			status := strings.ToUpper(strings.TrimSpace(result.Status))
+			meaning := strings.TrimSpace(result.Meaning)
+			if meaning == "" || (status != "READY" && status != "PARTIAL") {
+				continue
+			}
+			expression.Meaning = meaning
+			expression.LexicalStatus = status
 			expression.MeaningLanguage = normalizeLanguageCode(result.TranslationLanguage)
 			if expression.MeaningLanguage == "" {
 				expression.MeaningLanguage = translationLanguage
 			}
-			return
+			out = append(out, expression)
 		}
-		if _, found := queued[request.Key]; found {
-			expression.LexicalStatus = "QUEUED"
-			expression.MeaningLanguage = translationLanguage
-		}
+		return out
 	}
-	for i := range articles {
-		if language := normalizeLanguageCode(articles[i].Language); language != "" && language != sourceLanguage {
+	for i := range digest.Articles {
+		if language := normalizeLanguageCode(digest.Articles[i].Language); language != "" && language != sourceLanguage {
+			digest.Articles[i].Expressions = nil
 			continue
 		}
-		for j := range articles[i].Expressions {
-			apply(&articles[i].Expressions[j])
-		}
+		digest.Articles[i].Expressions = materialize(digest.Articles[i].Expressions)
 	}
-	for i := range topics {
-		for j := range topics[i].Expressions {
-			apply(&topics[i].Expressions[j])
-		}
+	for i := range digest.Topics {
+		digest.Topics[i].Expressions = materialize(digest.Topics[i].Expressions)
+		digest.Topics[i].ExpressionCount = len(digest.Topics[i].Expressions)
+	}
+}
+
+func stripLexicalExpressions(digest *model.DailyDigest) {
+	if digest == nil {
+		return
+	}
+	for i := range digest.Articles {
+		digest.Articles[i].Expressions = nil
+	}
+	for i := range digest.Topics {
+		digest.Topics[i].Expressions = nil
+		digest.Topics[i].ExpressionCount = 0
 	}
 }

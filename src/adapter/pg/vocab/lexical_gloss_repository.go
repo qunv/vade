@@ -75,7 +75,7 @@ func (r *Repository) FindCachedGlosses(ctx context.Context, sourceLanguage, tran
 		itemType := model.VocabularyItemType(strings.TrimSpace(row.ItemType))
 		if !itemType.Valid() || strings.TrimSpace(row.NormalizedText) == "" || row.Status == nil {
 			// An item without a language-pair enrichment lifecycle is a true miss;
-			// the Reading prewarmer may safely route it through PreviewSenses.
+			// Reading may safely route it through synchronous PreviewSenses materialization.
 			continue
 		}
 		gloss := vocabrepo.LexicalGloss{

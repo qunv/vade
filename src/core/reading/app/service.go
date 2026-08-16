@@ -20,8 +20,9 @@ var (
 )
 
 const (
-	DefaultMaxArticles = 24
-	MaxArticlesLimit   = 60
+	DefaultMaxArticles     = 24
+	MaxArticlesLimit       = 60
+	recentFallbackLookback = 24 * time.Hour
 )
 
 type Config struct {
@@ -107,12 +108,10 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 		return model.DailyDigest{}, err
 	}
 	localDate := now.In(location).Format("2006-01-02")
-	articles := make([]model.Article, 0, len(loaded.items))
+	selectedItems, recentFallback := selectReadingItems(loaded.items, location, now)
+	articles := make([]model.Article, 0, len(selectedItems))
 	seen := map[string]struct{}{}
-	for _, item := range loaded.items {
-		if item.PublishedAt.IsZero() || item.PublishedAt.In(location).Format("2006-01-02") != localDate {
-			continue
-		}
+	for _, item := range selectedItems {
 		url := strings.TrimSpace(item.CanonicalURL)
 		if url == "" {
 			continue
@@ -176,8 +175,38 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 	}
 	return model.DailyDigest{
 		Date: localDate, Timezone: timezone, Publisher: publisher, GeneratedAt: now,
-		FetchedAt: loaded.fetchedAt, Stale: loaded.stale, Sources: loaded.statuses, Events: events, Topics: topics, Articles: articles,
+		FetchedAt: loaded.fetchedAt, Stale: loaded.stale, RecentFallback: recentFallback,
+		Sources: loaded.statuses, Events: events, Topics: topics, Articles: articles,
 	}, nil
+}
+
+func selectReadingItems(items []model.RawArticle, location *time.Location, now time.Time) ([]model.RawArticle, bool) {
+	if location == nil {
+		location = time.UTC
+	}
+	localDate := now.In(location).Format("2006-01-02")
+	today := make([]model.RawArticle, 0, len(items))
+	for _, item := range items {
+		if item.PublishedAt.IsZero() || item.PublishedAt.After(now) {
+			continue
+		}
+		if item.PublishedAt.In(location).Format("2006-01-02") == localDate {
+			today = append(today, item)
+		}
+	}
+	if len(today) > 0 {
+		return today, false
+	}
+
+	cutoff := now.Add(-recentFallbackLookback)
+	recent := make([]model.RawArticle, 0, len(items))
+	for _, item := range items {
+		if item.PublishedAt.IsZero() || item.PublishedAt.After(now) || item.PublishedAt.Before(cutoff) {
+			continue
+		}
+		recent = append(recent, item)
+	}
+	return recent, len(recent) > 0
 }
 
 func (s *Service) TodayForLearner(ctx context.Context, timezone string, now time.Time, learner LearnerContext) (model.DailyDigest, error) {
@@ -186,19 +215,19 @@ func (s *Service) TodayForLearner(ctx context.Context, timezone string, now time
 		return model.DailyDigest{}, err
 	}
 	out := digest
+	if s != nil && s.lexical != nil {
+		enriched, _ := s.lexical.Apply(ctx, out, learner)
+		// Lexical materialization runs before learner state so saved/new counts only
+		// describe expressions that have a usable shared meaning in this response.
+		// Its failure may remove suggestions, but must never remove the article.
+		out = enriched
+	}
 	if s != nil && s.learner != nil {
 		if overlaid, overlayErr := s.learner.Apply(ctx, out, learner); overlayErr == nil {
 			out = overlaid
 		}
 		// Learner data is a late overlay. It must never make the public Reading
 		// digest unavailable or contaminate any shared semantic/cache result.
-	}
-	if s != nil && s.lexical != nil {
-		if enriched, lexicalErr := s.lexical.Apply(ctx, out, learner); lexicalErr == nil {
-			out = enriched
-		}
-		// Shared lexical enrichment is also fail-open. A cache/provider problem
-		// must never make Today Reading unavailable.
 	}
 	return out, nil
 }

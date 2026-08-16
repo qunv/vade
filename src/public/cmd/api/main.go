@@ -99,7 +99,6 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var reading *readingapp.Service
-	var readingLexiconDone <-chan struct{}
 	if cfg.App.Reading.Enabled {
 		sources := make([]readingapp.SourceConfig, 0, len(cfg.EffectiveReadingSources()))
 		for _, sourceCfg := range cfg.EffectiveReadingSources() {
@@ -139,8 +138,7 @@ func main() {
 				})
 			}
 		}
-		sharedLexicon := newReadingLexicon(repository, lexical)
-		readingLexiconDone = sharedLexicon.Start(ctx, cfg.App.Enrichment.Workers)
+		sharedLexicon := newReadingLexicon(repository, lexical, cfg.App.Enrichment.MaxConcurrentRequests)
 		reading = readingapp.NewServiceWithRuntimeDependencies(sources, embedder, repository, readingMemoryRepository, sharedLexicon, readingapp.Config{
 			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
 			Semantic: readingapp.SemanticConfig{
@@ -216,13 +214,6 @@ func main() {
 		case <-workerDone:
 		case <-shutdownCtx.Done():
 			slog.Warn("enrichment_worker_shutdown_timeout")
-		}
-		if readingLexiconDone != nil {
-			select {
-			case <-readingLexiconDone:
-			case <-shutdownCtx.Done():
-				slog.Warn("reading_lexicon_worker_shutdown_timeout")
-			}
 		}
 		slog.Info("shutdown_complete")
 	}

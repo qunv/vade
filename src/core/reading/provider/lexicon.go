@@ -4,8 +4,8 @@ import "context"
 
 // LexicalExpressionRequest is the minimal, source-neutral identity required to
 // resolve one Reading expression against the shared canonical lexicon.
-// Article headline/summary context is intentionally excluded so prewarming never
-// sends publisher excerpts to a lexical provider.
+// Article headline/summary context is intentionally excluded so lexical
+// materialization never sends publisher excerpts to a lexical provider.
 type LexicalExpressionRequest struct {
 	Key                 string
 	Text                string
@@ -21,10 +21,9 @@ type LexicalExpressionResult struct {
 	TranslationLanguage string
 }
 
-// SharedLexicon exposes cache-first lexical data to Reading. Lookup must not
-// create user-owned vocabulary. Schedule is best-effort and must not block the
-// Today Reading request path.
+// SharedLexicon resolves Reading expressions cache-first and may synchronously
+// enrich true cache misses. It must not create learner-owned vocabulary or accept
+// article headline/summary context.
 type SharedLexicon interface {
-	Lookup(ctx context.Context, requests []LexicalExpressionRequest) (map[string]LexicalExpressionResult, error)
-	Schedule(requests []LexicalExpressionRequest) []string
+	Resolve(ctx context.Context, requests []LexicalExpressionRequest) (map[string]LexicalExpressionResult, error)
 }

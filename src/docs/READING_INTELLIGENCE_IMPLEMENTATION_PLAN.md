@@ -752,7 +752,7 @@ If topic semantic clustering fails:
 
 - derive live topics from normalized editorial categories exactly as the current product does;
 - category-less stories derive a bounded deterministic local keyphrase from RSS headline/summary; stories with no useful local signal remain unassigned and visible under All rather than creating a synthetic `Latest` topic;
-- useful expressions are bulk-resolved against the shared canonical lexical cache for the learner language pair; READY/PARTIAL meanings are attached to the response and a bounded set of true misses is asynchronously prewarmed without creating user-owned vocabulary or sending article context to lexical enrichment;
+- useful expressions are deduplicated and bulk-resolved against the shared canonical lexical cache for the learner language pair before the API responds; READY/PARTIAL meanings are reused immediately, true misses are synchronously enriched with bounded concurrency, and unresolved expressions are omitted without creating user-owned vocabulary or sending article context to lexical enrichment;
 - no request failure.
 
 ---

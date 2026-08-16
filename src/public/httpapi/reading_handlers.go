@@ -7,7 +7,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	readingapp "vade.dev/core/reading/app"
-	readingmodel "vade.dev/core/reading/model"
 )
 
 const (
@@ -21,23 +20,17 @@ func (s *apiServer) todaysReading(c *gin.Context) {
 		return
 	}
 	now := time.Now().UTC()
-	var digest readingmodel.DailyDigest
-	var err error
+	learner := readingapp.LearnerContext{UserID: currentUser(c)}
 	if s.study != nil {
-		userID := currentUser(c)
-		preferences, preferencesErr := s.study.Preferences(c, userID)
-		if preferencesErr == nil {
-			digest, err = s.reading.TodayForLearner(c, c.Query("timezone"), now, readingapp.LearnerContext{
-				UserID:              userID,
-				SourceLanguage:      string(preferences.PreferredSourceLanguage),
-				TranslationLanguage: string(preferences.PreferredTargetLanguage),
-			})
-		} else {
-			digest, err = s.reading.Today(c, c.Query("timezone"), now)
+		if preferences, preferencesErr := s.study.Preferences(c, learner.UserID); preferencesErr == nil {
+			learner.SourceLanguage = string(preferences.PreferredSourceLanguage)
+			learner.TranslationLanguage = string(preferences.PreferredTargetLanguage)
 		}
-	} else {
-		digest, err = s.reading.Today(c, c.Query("timezone"), now)
 	}
+	// The learner endpoint always passes through lexical materialization. If the
+	// language pair cannot be loaded, articles remain available but suggestions
+	// are omitted rather than returning expressions without meanings.
+	digest, err := s.reading.TodayForLearner(c, c.Query("timezone"), now, learner)
 	if err != nil {
 		switch {
 		case errors.Is(err, readingapp.ErrInvalidRequest):
