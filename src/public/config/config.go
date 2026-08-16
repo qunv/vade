@@ -787,8 +787,8 @@ func validateConfig(cfg Config) error {
 			if source.RightsReference == "" {
 				return fmt.Errorf("reading source %q cannot be enabled without an HTTPS rights reference", source.ID)
 			}
-			if capabilities[readingCapabilityLocalLearning] && !readingRightsAllowUse(source.RightsStatus) {
-				return fmt.Errorf("reading source %q cannot enable local learning analysis without approved content-use rights", source.ID)
+			if capabilities[readingCapabilityLocalLearning] && !capabilities[readingCapabilityDisplayExcerpt] {
+				return fmt.Errorf("reading source %q local learning analysis requires excerpt display", source.ID)
 			}
 			if capabilities[readingCapabilityExternalSemantic] && !readingRightsAllowUse(source.RightsStatus) {
 				return fmt.Errorf("reading source %q cannot enable external semantic analysis without approved content-use rights", source.ID)

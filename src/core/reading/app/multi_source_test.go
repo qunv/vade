@@ -121,6 +121,48 @@ func TestTodayReaderOnlySourceDisplaysRSSWithoutLearningOrSemanticAnalysis(t *te
 	}
 }
 
+func TestTodayLocalLearningSourceSuggestsExpressionsWithoutExternalSemanticAnalysis(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	publisher := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "publisher", Type: "rss", Publisher: "Publisher"}, items: []model.RawArticle{{
+		CanonicalURL: "https://news.example.com/story", Title: "Markets rebound as investors reassess outlook",
+		Summary: "Companies remain under pressure while demand picks up and investors look ahead.", Categories: []string{"Markets"}, PublishedAt: now.Add(-time.Hour),
+	}}}
+	embedder := &fixtureEmbedder{}
+	service := NewServiceWithSourcesAndEmbedder([]SourceConfig{{
+		Source: publisher,
+		Capabilities: SourceCapabilities{
+			DisplayExcerpt: true,
+			LocalLearning:  true,
+		},
+	}}, embedder, Config{
+		MaxArticles: 10,
+		Semantic:    SemanticConfig{Enabled: true, Mode: "active", SimilarityThreshold: 0.8, TopicSimilarityThreshold: 0.8, Timeout: time.Second},
+		Expressions: ExpressionConfig{Enabled: true, Mode: "active"},
+	})
+
+	digest, err := service.Today(context.Background(), "UTC", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(digest.Articles) != 1 {
+		t.Fatalf("digest=%+v", digest)
+	}
+	article := digest.Articles[0]
+	if article.EnglishScore == 0 || article.NewsScore == 0 || article.Difficulty == "" || article.ReadingMinutes == 0 || len(article.Expressions) == 0 {
+		t.Fatalf("local learning suggestions missing=%+v", article)
+	}
+	collocation := findExpression(article.Expressions, "under pressure")
+	if collocation.Text == "" || collocation.Kind != "COLLOCATION" {
+		t.Fatalf("expected local collocation suggestion, got=%+v", article.Expressions)
+	}
+	if !articleHasCapability(article, SourceCapabilityLocalLearning) || articleHasCapability(article, SourceCapabilityExternalSemantic) {
+		t.Fatalf("article capabilities=%v", article.Capabilities)
+	}
+	if calls, inputs := embedder.snapshot(); calls != 0 || inputs != 0 {
+		t.Fatalf("local-only source leaked text to semantic provider calls=%d inputs=%d", calls, inputs)
+	}
+}
+
 func TestTodayPartialSourceFailureReturnsUsableDigest(t *testing.T) {
 	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
 	good := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "good", Type: "rss", Publisher: "Good"}, items: []model.RawArticle{testRawArticle("https://good.example/story", "Good story", now.Add(-time.Hour))}}

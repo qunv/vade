@@ -569,12 +569,13 @@ func TestDefaultConfigHasCapabilityAwareReadingSourceCatalog(t *testing.T) {
 		feedHost  string
 		enabled   bool
 		learning  bool
+		external  bool
 	}{
-		"cnbc":            {publisher: "CNBC", feedHost: "www.cnbc.com", enabled: true, learning: false},
-		"federal-reserve": {publisher: "Board of Governors of the Federal Reserve System", feedHost: "www.federalreserve.gov", enabled: true, learning: true},
-		"sec":             {publisher: "U.S. SEC", feedHost: "www.sec.gov", enabled: true, learning: true},
-		"bbc-world":       {publisher: "BBC News", feedHost: "feeds.bbci.co.uk", enabled: true, learning: false},
-		"aljazeera":       {publisher: "Al Jazeera English", feedHost: "www.aljazeera.com", enabled: true, learning: false},
+		"cnbc":            {publisher: "CNBC", feedHost: "www.cnbc.com", enabled: true, learning: true, external: false},
+		"federal-reserve": {publisher: "Board of Governors of the Federal Reserve System", feedHost: "www.federalreserve.gov", enabled: true, learning: true, external: true},
+		"sec":             {publisher: "U.S. SEC", feedHost: "www.sec.gov", enabled: true, learning: true, external: true},
+		"bbc-world":       {publisher: "BBC News", feedHost: "feeds.bbci.co.uk", enabled: true, learning: true, external: false},
+		"aljazeera":       {publisher: "Al Jazeera English", feedHost: "www.aljazeera.com", enabled: true, learning: true, external: false},
 	}
 	enabledPublishers := map[string]struct{}{}
 	for _, source := range sources {
@@ -592,8 +593,8 @@ func TestDefaultConfigHasCapabilityAwareReadingSourceCatalog(t *testing.T) {
 		if !source.HasCapability(readingCapabilityDisplayExcerpt) || source.HasCapability(readingCapabilityLocalLearning) != expected.learning {
 			t.Fatalf("source capabilities=%+v", source)
 		}
-		if !expected.learning && source.HasCapability(readingCapabilityExternalSemantic) {
-			t.Fatalf("reader-only source unexpectedly allows external semantic analysis: %+v", source)
+		if source.HasCapability(readingCapabilityExternalSemantic) != expected.external {
+			t.Fatalf("source external semantic capability=%+v", source)
 		}
 		if source.Enabled {
 			enabledPublishers[source.Publisher] = struct{}{}
@@ -618,7 +619,7 @@ func TestReadingConfigAllowsReaderOnlyRestrictedOrUnverifiedSources(t *testing.T
 	}
 }
 
-func TestReadingConfigRejectsAnalysisForRestrictedOrUnverifiedSources(t *testing.T) {
+func TestReadingConfigAllowsLocalLearningForRestrictedOrUnverifiedSources(t *testing.T) {
 	for _, status := range []string{readingRightsRestricted, readingRightsUnverified} {
 		cfg := validConfigForTest()
 		cfg.App.Reading.Sources = []ReadingSourceConfig{{
@@ -626,8 +627,22 @@ func TestReadingConfigRejectsAnalysisForRestrictedOrUnverifiedSources(t *testing
 			FeedURL: "https://feeds.example.com/rss.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en",
 			RightsStatus: status, RightsReference: "https://example.com/terms", Capabilities: []string{readingCapabilityDisplayExcerpt, readingCapabilityLocalLearning}, TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24,
 		}}
-		if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "local learning analysis") {
-			t.Fatalf("analysis source with rights status %q err=%v", status, err)
+		if err := validateConfig(cfg); err != nil {
+			t.Fatalf("local learning source with rights status %q rejected: %v", status, err)
+		}
+	}
+}
+
+func TestReadingConfigRejectsExternalSemanticForRestrictedOrUnverifiedSources(t *testing.T) {
+	for _, status := range []string{readingRightsRestricted, readingRightsUnverified} {
+		cfg := validConfigForTest()
+		cfg.App.Reading.Sources = []ReadingSourceConfig{{
+			ID: "publisher", Type: "rss", Enabled: true, Publisher: "Publisher",
+			FeedURL: "https://feeds.example.com/rss.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en",
+			RightsStatus: status, RightsReference: "https://example.com/terms", Capabilities: []string{readingCapabilityDisplayExcerpt, readingCapabilityLocalLearning, readingCapabilityExternalSemantic}, TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24,
+		}}
+		if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "external semantic analysis") {
+			t.Fatalf("external semantic source with rights status %q err=%v", status, err)
 		}
 	}
 }

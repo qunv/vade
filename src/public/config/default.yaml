@@ -33,7 +33,7 @@ app:
         language: en
         rightsStatus: restricted
         rightsReference: "https://www.nbcuniversal.com/terms"
-        capabilities: ["display-excerpt"]
+        capabilities: ["display-excerpt", "local-learning-analysis"]
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24
@@ -63,8 +63,8 @@ app:
         timeoutMs: 6000
         cacheTtlMinutes: 30
         maxItems: 24
-      # Reader-only publishers are enabled for bounded RSS excerpt display +
-      # attribution/link-out, while learning/semantic analysis stays disabled.
+      # Publisher RSS sources keep local learning suggestions enabled, while
+      # external semantic/embedding analysis remains disabled.
       - id: bbc-world
         type: rss
         enabled: true
@@ -74,7 +74,7 @@ app:
         language: en
         rightsStatus: unverified
         rightsReference: "https://support.bbc.co.uk/platform/feeds/NewsFeeds.htm"
-        capabilities: ["display-excerpt"]
+        capabilities: ["display-excerpt", "local-learning-analysis"]
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24
@@ -87,7 +87,7 @@ app:
         language: en
         rightsStatus: restricted
         rightsReference: "https://www.aljazeera.com/terms-and-conditions/"
-        capabilities: ["display-excerpt"]
+        capabilities: ["display-excerpt", "local-learning-analysis"]
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24

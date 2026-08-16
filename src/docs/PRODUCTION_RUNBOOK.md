@@ -89,7 +89,7 @@ Size `VADE_DB_MAX_OPEN_CONNS` as a per-process budget, not a universal throughpu
 | `VADE_READING_MAX_ARTICLES` | maximum stories returned per local day; default 24, max 60 |
 | `VADE_PORT` | API port, default 18081 |
 
-The example production configuration uses capability-based source policy. CNBC, BBC World and Al Jazeera English are enabled in **reader-only** mode (`display-excerpt`): Vade may show bounded RSS excerpts with publisher attribution and direct link-out, but those sources do not participate in local learning analysis or external semantic processing. Federal Reserve and U.S. SEC additionally enable `local-learning-analysis` and `external-semantic-analysis`. Every source declares `rightsStatus`, an HTTPS `rightsReference`, and explicit capabilities under `app.reading.sources`; validation rejects learning/semantic capabilities for `restricted` or `unverified` sources. Source failures still degrade independently.
+The example production configuration uses capability-based source policy. CNBC, BBC World and Al Jazeera English enable `display-excerpt` plus `local-learning-analysis`, so Today’s Reading can show bounded RSS excerpts with attribution/link-out and generate local learning scores and useful word/collocation suggestions. They do not enable `external-semantic-analysis`, so their text is not sent to the configured embedding provider. Federal Reserve and U.S. SEC enable the full capability set. Every source declares `rightsStatus`, an HTTPS `rightsReference`, and explicit capabilities under `app.reading.sources`; validation keeps external semantic processing gated for `restricted` or `unverified` sources. Source failures still degrade independently.
 
 For a published Chrome extension, include its exact origin in CORS:
 

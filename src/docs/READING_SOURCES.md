@@ -8,27 +8,27 @@ Today’s Reading no longer treats `enabled` as a claim that every downstream us
 
 | Source | Default mode | Capabilities |
 | --- | --- | --- |
-| CNBC | Reader only | `display-excerpt` |
-| BBC World | Reader only | `display-excerpt` |
-| Al Jazeera English | Reader only | `display-excerpt` |
+| CNBC | Local learning | `display-excerpt`, `local-learning-analysis` |
+| BBC World | Local learning | `display-excerpt`, `local-learning-analysis` |
+| Al Jazeera English | Local learning | `display-excerpt`, `local-learning-analysis` |
 | Board of Governors of the Federal Reserve System | Learning enabled | `display-excerpt`, `local-learning-analysis`, `external-semantic-analysis` |
 | U.S. SEC | Learning enabled | `display-excerpt`, `local-learning-analysis`, `external-semantic-analysis` |
 
 `display-excerpt` means Vade may render the bounded title/description received from the configured RSS feed, always with publisher attribution and a direct link to the canonical article. `local-learning-analysis` enables Vade's local scoring, category/topic processing and vocabulary/expression derivation. `external-semantic-analysis` additionally allows source text to enter the configured embedding pipeline.
 
-For `restricted` or `unverified` sources, configuration validation permits reader-only display but rejects both learning-analysis capabilities. This is an operational safety boundary, not a legal determination or licence grant; deployment owners still need to verify that their actual use complies with the applicable publisher/feed terms.
+For `restricted` or `unverified` sources, configuration validation permits bounded excerpt display and local learning analysis, but rejects `external-semantic-analysis`. This keeps word/collocation suggestions and deterministic learning metadata available without sending publisher text to a third-party embedding provider. This is an operational boundary, not a legal determination or licence grant; deployment owners still need to verify that their actual use complies with the applicable publisher/feed terms.
 
 ### CNBC
 
-CNBC uses its existing RSS adapter in reader-only mode. Its bounded feed excerpt can appear in Today’s Reading with CNBC attribution and link-out, while Vade excludes CNBC text from learning/topic/expression analysis and from external semantic providers.
+CNBC uses its existing RSS adapter with bounded excerpt display plus local learning analysis. Today’s Reading can generate useful words/collocations and deterministic learning metadata from the RSS title/description, while CNBC text remains excluded from external semantic providers.
 
 ### BBC World
 
-BBC World uses the generic RSS adapter in reader-only mode by default. The feed remains visible as reading material, while learning and semantic capabilities stay off unless a deployment deliberately records a stronger rights basis.
+BBC World uses the generic RSS adapter with bounded excerpt display plus local learning analysis by default. Useful word/collocation suggestions stay available, while external semantic processing remains off unless a deployment deliberately records a stronger rights basis.
 
 ### Al Jazeera English
 
-Al Jazeera English also runs reader-only by default. Vade displays only bounded RSS material with attribution/link-out and does not use that source for automated learning or semantic analysis.
+Al Jazeera English also enables bounded excerpt display plus local learning analysis by default. Vade can derive local learning metadata and useful word/collocation suggestions, but does not send that source text to external semantic analysis.
 
 ### The Guardian Business
 
@@ -46,9 +46,9 @@ A source is eligible when all of the following hold:
 6. Adding it increases editorial/source value rather than counting multiple feeds from one publisher as fake diversity.
 7. Failure is safe under per-source cache/stale/fail-open behavior.
 8. Usage/licensing terms are appropriate for the target deployment.
-9. Every configured source declares `rightsStatus`, an HTTPS `rightsReference`, and explicit capabilities. `restricted` and `unverified` sources may be enabled only for reader-safe capabilities such as bounded excerpt display; configuration validation rejects `local-learning-analysis` and `external-semantic-analysis` for them. For `licensed` or `permission-granted`, the referenced grant should cover the actual capabilities enabled for that source.
+9. Every configured source declares `rightsStatus`, an HTTPS `rightsReference`, and explicit capabilities. `restricted` and `unverified` sources may use bounded excerpt display and local learning analysis, while configuration validation rejects `external-semantic-analysis` for them. For `licensed` or `permission-granted`, the referenced grant should cover the actual capabilities enabled for that source.
 10. Today’s Reading capture persists the canonical source URL and Vade provenance only; publisher headline/description text is not archived into vocabulary context.
 
 ## Current configuration
 
-The source catalog lives under `app.reading.sources` in `src/public/config/default.yaml` and `production.example.yaml`. Treat `enabled` and `capabilities` separately: an enabled source may still be reader-only, and adding a capability must be justified against the deployment's content-use terms. `VADE_READING_CNBC_FEED_URL` remains only as a backward-compatible CNBC override.
+The source catalog lives under `app.reading.sources` in `src/public/config/default.yaml` and `production.example.yaml`. Treat `enabled` and `capabilities` separately: display, local learning, and external semantic processing are independent choices, and adding a capability must be justified against the deployment's content-use terms. `VADE_READING_CNBC_FEED_URL` remains only as a backward-compatible CNBC override.
