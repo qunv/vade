@@ -9,19 +9,22 @@ WITH active_cards AS MATERIALIZED (
     JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
     WHERE sc.user_id=:'user_id'::uuid AND uv.status='ACTIVE'
 ), schedule_base AS MATERIALIZED (
-    SELECT rs.card_id,ac.enabled,rs.introduced_at,rs.due_at,rs.state,rs.scheduled_days,rs.lapses
+    SELECT ac.enabled,rs.introduced_at,rs.due_at,
+           rs.state NOT IN ('SUSPENDED','BURIED') AS reviewable,
+           rs.state='NEW' AS is_new,rs.scheduled_days,rs.lapses
     FROM vocab.review_schedules rs
     JOIN active_cards ac ON ac.card_id=rs.card_id
     WHERE rs.user_id=:'user_id'::uuid
 ), schedule_summary AS (
     SELECT
-        count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<=now() AND state NOT IN ('SUSPENDED','BURIED')) AS due_now,
+        count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<=now() AND reviewable) AS due_now,
         count(*) FILTER (WHERE introduced_at>=date_trunc('day',now())) AS new_today,
         count(*) FILTER (WHERE introduced_at>=date_trunc('day',now())-interval '6 days') AS new7_days,
         count(*) FILTER (WHERE introduced_at IS NOT NULL AND COALESCE(scheduled_days,0)>=21 AND COALESCE(lapses,0)<3) AS mature_words,
         count(*) FILTER (WHERE introduced_at IS NOT NULL AND COALESCE(lapses,0)>=3) AS difficult_words,
-        count(*) FILTER (WHERE enabled=true AND introduced_at IS NULL AND state='NEW') AS new_count,
-        count(*) FILTER (WHERE enabled=true AND introduced_at>=date_trunc('day',now())) AS introduced_today
+        count(*) FILTER (WHERE enabled=true AND introduced_at IS NULL AND is_new) AS new_count,
+        count(*) FILTER (WHERE enabled=true AND introduced_at>=date_trunc('day',now())) AS introduced_today,
+        count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<date_trunc('day',now())+interval '1 day' AND reviewable) AS remaining_cards
     FROM schedule_base
 ), review_summary AS (
     SELECT
@@ -43,30 +46,29 @@ WITH active_cards AS MATERIALIZED (
 ), activity_summary AS (
     SELECT COALESCE(jsonb_agg(day ORDER BY day DESC),'[]'::jsonb) AS activity_json
     FROM activity_rows
-), reviewed_today AS (
-    SELECT DISTINCT re.card_id
-    FROM vocab.review_events re
-    JOIN active_cards ac ON ac.card_id=re.card_id AND ac.enabled=true
-    WHERE re.user_id=:'user_id'::uuid
-      AND re.reviewed_at>=date_trunc('day',now())
-      AND re.reviewed_at<date_trunc('day',now())+interval '1 day'
-), remaining_today AS (
-    SELECT card_id
-    FROM schedule_base
-    WHERE enabled=true AND introduced_at IS NOT NULL
-      AND due_at<date_trunc('day',now())+interval '1 day'
-      AND state NOT IN ('SUSPENDED','BURIED')
 ), today_summary AS (
-    SELECT
-        (SELECT count(*) FROM reviewed_today rt WHERE NOT EXISTS (SELECT 1 FROM remaining_today rem WHERE rem.card_id=rt.card_id)) AS completed_cards,
-        (SELECT count(*) FROM remaining_today) AS remaining_cards
+    SELECT count(*) AS completed_cards
+    FROM (
+        SELECT DISTINCT re.card_id
+        FROM vocab.review_events re
+        JOIN active_cards ac ON ac.card_id=re.card_id AND ac.enabled=true
+        JOIN vocab.review_schedules current_rs ON current_rs.card_id=re.card_id AND current_rs.user_id=re.user_id
+        WHERE re.user_id=:'user_id'::uuid
+          AND re.reviewed_at>=date_trunc('day',now())
+          AND re.reviewed_at<date_trunc('day',now())+interval '1 day'
+          AND NOT (
+              current_rs.introduced_at IS NOT NULL
+              AND current_rs.due_at<date_trunc('day',now())+interval '1 day'
+              AND current_rs.state NOT IN ('SUSPENDED','BURIED')
+          )
+    ) completed
 ), workload_rows AS (
     SELECT to_char(timezone('UTC',due_at),'YYYY-MM-DD') AS date,count(*) AS count
     FROM schedule_base
     WHERE enabled=true AND introduced_at IS NOT NULL
       AND due_at>=date_trunc('day',now())
       AND due_at<date_trunc('day',now())+interval '7 days'
-      AND state NOT IN ('SUSPENDED','BURIED')
+      AND reviewable
     GROUP BY date
 ), workload_summary AS (
     SELECT COALESCE(jsonb_agg(jsonb_build_object('Date',date,'Count',count) ORDER BY date),'[]'::jsonb) AS workload_json
@@ -89,7 +91,7 @@ WITH active_cards AS MATERIALIZED (
     FROM vocab.learning_preferences
     WHERE user_id=:'user_id'::uuid
 )
-SELECT ss.*,rs.*,ws.*,ts.*,a.activity_json,w.workload_json,p.preferences_json
+SELECT ss.*,rs.*,ws.*,ts.completed_cards,a.activity_json,w.workload_json,p.preferences_json
 FROM schedule_summary ss
 CROSS JOIN review_summary rs
 CROSS JOIN word_summary ws

@@ -39,19 +39,22 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 			JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
 			WHERE sc.user_id=? AND uv.status='ACTIVE'
 		), schedule_base AS MATERIALIZED (
-			SELECT rs.card_id,ac.enabled,rs.introduced_at,rs.due_at,rs.state,rs.scheduled_days,rs.lapses
+			SELECT ac.enabled,rs.introduced_at,rs.due_at,
+			       rs.state NOT IN ('SUSPENDED','BURIED') AS reviewable,
+			       rs.state='NEW' AS is_new,rs.scheduled_days,rs.lapses
 			FROM vocab.review_schedules rs
 			JOIN active_cards ac ON ac.card_id=rs.card_id
 			WHERE rs.user_id=?
 		), schedule_summary AS (
 			SELECT
-				count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<=? AND state NOT IN ('SUSPENDED','BURIED')) AS due_now,
+				count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<=? AND reviewable) AS due_now,
 				count(*) FILTER (WHERE introduced_at>=?) AS new_today,
 				count(*) FILTER (WHERE introduced_at>=?) AS new7_days,
 				count(*) FILTER (WHERE introduced_at IS NOT NULL AND COALESCE(scheduled_days,0)>=21 AND COALESCE(lapses,0)<3) AS mature_words,
 				count(*) FILTER (WHERE introduced_at IS NOT NULL AND COALESCE(lapses,0)>=3) AS difficult_words,
-				count(*) FILTER (WHERE enabled=true AND introduced_at IS NULL AND state='NEW') AS new_count,
-				count(*) FILTER (WHERE enabled=true AND introduced_at>=?) AS introduced_today
+				count(*) FILTER (WHERE enabled=true AND introduced_at IS NULL AND is_new) AS new_count,
+				count(*) FILTER (WHERE enabled=true AND introduced_at>=?) AS introduced_today,
+				count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<? AND reviewable) AS remaining_cards
 			FROM schedule_base
 		), review_summary AS (
 			SELECT
@@ -73,25 +76,23 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 		), activity_summary AS (
 			SELECT COALESCE(jsonb_agg(day ORDER BY day DESC),'[]'::jsonb) AS activity_json
 			FROM activity_rows
-		), reviewed_today AS (
-			SELECT DISTINCT re.card_id
-			FROM vocab.review_events re
-			JOIN active_cards ac ON ac.card_id=re.card_id AND ac.enabled=true
-			WHERE re.user_id=? AND re.reviewed_at>=? AND re.reviewed_at<?
-		), remaining_today AS (
-			SELECT card_id
-			FROM schedule_base
-			WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<?
-			  AND state NOT IN ('SUSPENDED','BURIED')
 		), today_summary AS (
-			SELECT
-				(SELECT count(*) FROM reviewed_today rt WHERE NOT EXISTS (SELECT 1 FROM remaining_today rem WHERE rem.card_id=rt.card_id)) AS completed_cards,
-				(SELECT count(*) FROM remaining_today) AS remaining_cards
+			SELECT count(*) AS completed_cards
+			FROM (
+				SELECT DISTINCT re.card_id
+				FROM vocab.review_events re
+				JOIN active_cards ac ON ac.card_id=re.card_id AND ac.enabled=true
+				JOIN vocab.review_schedules current_rs ON current_rs.card_id=re.card_id AND current_rs.user_id=re.user_id
+				WHERE re.user_id=? AND re.reviewed_at>=? AND re.reviewed_at<?
+				  AND NOT (
+					current_rs.introduced_at IS NOT NULL AND current_rs.due_at<?
+					AND current_rs.state NOT IN ('SUSPENDED','BURIED')
+				  )
+			) completed
 		), workload_rows AS (
 			SELECT to_char(timezone(?,due_at),'YYYY-MM-DD') AS date,count(*) AS count
 			FROM schedule_base
-			WHERE enabled=true AND introduced_at IS NOT NULL AND due_at>=? AND due_at<?
-			  AND state NOT IN ('SUSPENDED','BURIED')
+			WHERE enabled=true AND introduced_at IS NOT NULL AND due_at>=? AND due_at<? AND reviewable
 			GROUP BY date
 		), workload_summary AS (
 			SELECT COALESCE(jsonb_agg(jsonb_build_object('Date',date,'Count',count) ORDER BY date),'[]'::jsonb) AS workload_json
@@ -118,7 +119,7 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 			ss.due_now,rs.reviews_today,rs.reviews7_days,ss.new_today,ss.new7_days,ws.active_words,
 			ss.mature_words,ss.difficult_words,rs.remembered_reviews30,rs.total_reviews30,rs.average_duration_ms7,
 			ss.due_now AS due_count,ss.new_count,ss.introduced_today,
-			ts.completed_cards,ts.remaining_cards,
+			ts.completed_cards,ss.remaining_cards,
 			a.activity_json,w.workload_json,p.preferences_json
 		FROM schedule_summary ss
 		CROSS JOIN review_summary rs
@@ -128,7 +129,7 @@ func (r *Repository) GetProgressSnapshot(ctx context.Context, userID uuid.UUID, 
 		CROSS JOIN workload_summary w
 		LEFT JOIN preferences p ON true`,
 		userID, userID,
-		query.Now.UTC(), query.TodayStart.UTC(), query.SevenDayStart.UTC(), query.TodayStart.UTC(),
+		query.Now.UTC(), query.TodayStart.UTC(), query.SevenDayStart.UTC(), query.TodayStart.UTC(), query.TodayEnd.UTC(),
 		query.TodayStart.UTC(), query.SevenDayStart.UTC(), query.SevenDayStart.UTC(), userID, query.ThirtyDayStart.UTC(),
 		userID, query.Timezone, userID, query.ActivitySince.UTC(),
 		userID, query.TodayStart.UTC(), query.TodayEnd.UTC(), query.TodayEnd.UTC(),
