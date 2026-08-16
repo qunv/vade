@@ -75,6 +75,8 @@ make test-release-runtime
 
 The release runtime gate builds the Go module, boots disposable PostgreSQL, exercises auth, capture, enrichment-ready data contracts, New/Study behavior, Library edits/conflicts, review previews, Progress and preferences, then loads the real unpacked Chrome extension and verifies the end-to-end flow.
 
+For repeatable latency/throughput measurements against a disposable database and the real protected API, use `make perf-quick`, `make perf-medium`, or the explicit large profile. The workload matrix, seed shape, p50/p95/p99 reports and PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` output are documented in `src/docs/PERFORMANCE.md`.
+
 For offline/reconnect, browser-restart and multi-profile schedule-conflict coverage:
 
 ```bash

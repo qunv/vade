@@ -1,0 +1,199 @@
+\set ON_ERROR_STOP on
+\pset pager off
+
+\echo '=== progress_metrics ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+WITH schedule_metrics AS (
+    SELECT
+        count(*) FILTER (WHERE sc.enabled=true AND rs.introduced_at IS NOT NULL AND rs.due_at<=now() AND rs.state NOT IN ('SUSPENDED','BURIED')) AS due_now,
+        count(*) FILTER (WHERE rs.introduced_at>=date_trunc('day',now())) AS new_today,
+        count(*) FILTER (WHERE rs.introduced_at>=now()-interval '7 days') AS new7_days,
+        count(*) FILTER (WHERE rs.introduced_at IS NOT NULL AND COALESCE(rs.scheduled_days,0)>=21 AND COALESCE(rs.lapses,0)<3) AS mature_words,
+        count(*) FILTER (WHERE rs.introduced_at IS NOT NULL AND COALESCE(rs.lapses,0)>=3) AS difficult_words
+    FROM vocab.review_schedules rs
+    JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id
+    JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
+    WHERE rs.user_id=:'user_id'::uuid AND uv.status='ACTIVE'
+), review_metrics AS (
+    SELECT
+        count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())) AS reviews_today,
+        count(*) FILTER (WHERE reviewed_at>=now()-interval '7 days') AS reviews7_days,
+        count(*) FILTER (WHERE reviewed_at>=now()-interval '30 days' AND rating>=3) AS remembered_reviews30,
+        count(*) FILTER (WHERE reviewed_at>=now()-interval '30 days') AS total_reviews30,
+        COALESCE(round(avg(duration_ms) FILTER (WHERE reviewed_at>=now()-interval '7 days' AND duration_ms IS NOT NULL))::int,0) AS average_duration_ms7
+    FROM vocab.review_events
+    WHERE user_id=:'user_id'::uuid AND reviewed_at>=now()-interval '30 days'
+), word_metrics AS (
+    SELECT count(*) AS active_words
+    FROM vocab.user_vocabularies
+    WHERE user_id=:'user_id'::uuid AND status='ACTIVE'
+)
+SELECT sm.*,rm.*,wm.* FROM schedule_metrics sm CROSS JOIN review_metrics rm CROSS JOIN word_metrics wm;
+
+\echo '=== review_activity_dates ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+SELECT DISTINCT to_char(timezone('UTC',reviewed_at),'YYYY-MM-DD') AS day
+FROM vocab.review_events
+WHERE user_id=:'user_id'::uuid AND reviewed_at>=now()-interval '365 days'
+ORDER BY day DESC;
+
+\echo '=== today_progress_state ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+WITH active_cards AS (
+    SELECT sc.id AS card_id
+    FROM vocab.study_cards sc
+    JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
+    WHERE sc.user_id=:'user_id'::uuid AND sc.enabled=true AND uv.status='ACTIVE'
+), reviewed_today AS (
+    SELECT DISTINCT re.card_id
+    FROM vocab.review_events re
+    JOIN active_cards ac ON ac.card_id=re.card_id
+    WHERE re.user_id=:'user_id'::uuid
+      AND re.reviewed_at>=date_trunc('day',now())
+      AND re.reviewed_at<date_trunc('day',now())+interval '1 day'
+), remaining_today AS (
+    SELECT rs.card_id
+    FROM vocab.review_schedules rs
+    JOIN active_cards ac ON ac.card_id=rs.card_id
+    WHERE rs.user_id=:'user_id'::uuid AND rs.introduced_at IS NOT NULL
+      AND rs.due_at<date_trunc('day',now())+interval '1 day'
+      AND rs.state NOT IN ('SUSPENDED','BURIED')
+)
+SELECT
+    (SELECT count(*) FROM reviewed_today rt WHERE NOT EXISTS (SELECT 1 FROM remaining_today rem WHERE rem.card_id=rt.card_id)) AS completed_cards,
+    (SELECT count(*) FROM remaining_today) AS remaining_cards;
+
+\echo '=== progress_workload ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+SELECT to_char(timezone('UTC',rs.due_at),'YYYY-MM-DD') AS date,count(*) AS count
+FROM vocab.review_schedules rs
+JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id
+JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
+WHERE rs.user_id=:'user_id'::uuid AND uv.status='ACTIVE' AND sc.enabled=true
+  AND rs.introduced_at IS NOT NULL
+  AND rs.due_at>=date_trunc('day',now())
+  AND rs.due_at<date_trunc('day',now())+interval '7 days'
+  AND rs.state NOT IN ('SUSPENDED','BURIED')
+GROUP BY date ORDER BY date;
+
+\echo '=== study_counts ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+SELECT
+    count(*) FILTER (WHERE rs.introduced_at IS NOT NULL AND rs.due_at<=now() AND rs.state NOT IN ('SUSPENDED','BURIED')) AS due_count,
+    count(*) FILTER (WHERE rs.introduced_at IS NULL AND rs.state='NEW') AS new_count,
+    count(*) FILTER (WHERE rs.introduced_at>=date_trunc('day',now())) AS introduced_today
+FROM vocab.review_schedules rs
+JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id
+JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
+WHERE rs.user_id=:'user_id'::uuid AND sc.enabled=true AND uv.status='ACTIVE';
+
+\echo '=== due_cards ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+SELECT sc.id,uv.id,vi.display_text,rs.due_at,rs.version,
+       primary_meaning.meaning_text,latest_source.context_sentence
+FROM vocab.review_schedules rs
+JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id
+JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
+JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
+LEFT JOIN LATERAL (
+    SELECT vm.meaning_text
+    FROM vocab.vocabulary_meanings vm
+    LEFT JOIN vocab.user_vocabulary_meanings uvm
+      ON uvm.vocabulary_meaning_id=vm.id AND uvm.user_vocabulary_id=uv.id
+    WHERE vm.vocabulary_item_id=vi.id AND vm.meaning_language_code=uv.translation_language_code
+      AND (sc.vocabulary_meaning_id IS NULL OR vm.id=sc.vocabulary_meaning_id)
+    ORDER BY (sc.vocabulary_meaning_id IS NOT NULL AND vm.id=sc.vocabulary_meaning_id) DESC,
+             (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
+             COALESCE(uvm.selected,false) DESC,vm.position,vm.id
+    LIMIT 1
+) primary_meaning ON true
+LEFT JOIN LATERAL (
+    SELECT vs.context_sentence
+    FROM vocab.vocabulary_sources vs
+    WHERE vs.user_vocabulary_id=uv.id AND vs.user_id=uv.user_id
+    ORDER BY vs.captured_at DESC,vs.id DESC
+    LIMIT 1
+) latest_source ON true
+WHERE rs.user_id=:'user_id'::uuid
+  AND rs.introduced_at IS NOT NULL AND rs.due_at<=now()
+  AND rs.state NOT IN ('SUSPENDED','BURIED') AND sc.enabled=true AND uv.status='ACTIVE'
+ORDER BY rs.due_at,rs.card_id
+LIMIT 20;
+
+\echo '=== library_count_recent ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+SELECT count(*)
+FROM vocab.user_vocabularies uv
+JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
+WHERE uv.user_id=:'user_id'::uuid AND uv.status='ACTIVE';
+
+\echo '=== library_data_recent ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+SELECT uv.id,uv.vocabulary_item_id,vi.display_text,vi.normalized_text,
+       primary_meaning.meaning_text,sc.id AS card_id,rs.due_at,rs.introduced_at,tags.tag_list
+FROM vocab.user_vocabularies uv
+JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
+LEFT JOIN LATERAL (
+    SELECT candidate.id,candidate.vocabulary_meaning_id
+    FROM vocab.study_cards candidate
+    LEFT JOIN vocab.user_vocabulary_meanings mapped
+      ON mapped.user_vocabulary_id=candidate.user_vocabulary_id
+     AND mapped.vocabulary_meaning_id=candidate.vocabulary_meaning_id
+    WHERE candidate.user_vocabulary_id=uv.id AND candidate.user_id=uv.user_id
+      AND candidate.card_type='RECALL_MEANING'
+    ORDER BY (COALESCE(mapped.selected,false) AND COALESCE(mapped.is_primary,false)) DESC,
+             COALESCE(mapped.selected,false) DESC,candidate.enabled DESC,
+             (candidate.vocabulary_meaning_id IS NULL) DESC,candidate.created_at,candidate.id
+    LIMIT 1
+) sc ON true
+LEFT JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=uv.user_id
+LEFT JOIN LATERAL (
+    SELECT vm.meaning_text
+    FROM vocab.vocabulary_meanings vm
+    LEFT JOIN vocab.user_vocabulary_meanings uvm
+      ON uvm.vocabulary_meaning_id=vm.id AND uvm.user_vocabulary_id=uv.id
+    WHERE vm.vocabulary_item_id=vi.id AND vm.meaning_language_code=uv.translation_language_code
+    ORDER BY (COALESCE(uvm.selected,false) AND COALESCE(uvm.is_primary,false)) DESC,
+             COALESCE(uvm.selected,false) DESC,vm.position,vm.id
+    LIMIT 1
+) primary_meaning ON true
+LEFT JOIN LATERAL (
+    SELECT string_agg(t.name,E'\x1f' ORDER BY t.normalized_name) AS tag_list
+    FROM vocab.user_vocabulary_tags uvt
+    JOIN vocab.tags t ON t.id=uvt.tag_id
+    WHERE uvt.user_vocabulary_id=uv.id AND t.user_id=uv.user_id
+) tags ON true
+WHERE uv.user_id=:'user_id'::uuid AND uv.status='ACTIVE'
+ORDER BY uv.last_saved_at DESC,uv.id DESC
+LIMIT 21 OFFSET 0;
+
+\echo '=== vocabulary_detail_base ==='
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
+SELECT uv.id,uv.vocabulary_item_id,vi.display_text,vi.normalized_text,vi.lemma,
+       sc.id AS card_id,rs.due_at,rs.version,rs.state,rs.introduced_at,ve.status,tags.tag_list
+FROM vocab.user_vocabularies uv
+JOIN vocab.vocabulary_items vi ON vi.id=uv.vocabulary_item_id
+LEFT JOIN LATERAL (
+    SELECT candidate.id,candidate.vocabulary_meaning_id
+    FROM vocab.study_cards candidate
+    LEFT JOIN vocab.user_vocabulary_meanings mapped
+      ON mapped.user_vocabulary_id=candidate.user_vocabulary_id
+     AND mapped.vocabulary_meaning_id=candidate.vocabulary_meaning_id
+    WHERE candidate.user_vocabulary_id=uv.id AND candidate.user_id=uv.user_id
+      AND candidate.card_type='RECALL_MEANING'
+    ORDER BY (COALESCE(mapped.selected,false) AND COALESCE(mapped.is_primary,false)) DESC,
+             COALESCE(mapped.selected,false) DESC,candidate.enabled DESC,
+             (candidate.vocabulary_meaning_id IS NULL) DESC,candidate.created_at,candidate.id
+    LIMIT 1
+) sc ON true
+LEFT JOIN vocab.review_schedules rs ON rs.card_id=sc.id AND rs.user_id=uv.user_id
+LEFT JOIN vocab.vocabulary_enrichments ve
+  ON ve.vocabulary_item_id=vi.id AND ve.translation_language_code=uv.translation_language_code
+LEFT JOIN LATERAL (
+    SELECT string_agg(t.name,E'\x1f' ORDER BY t.normalized_name,t.id) AS tag_list
+    FROM vocab.user_vocabulary_tags uvt
+    JOIN vocab.tags t ON t.id=uvt.tag_id
+    WHERE uvt.user_vocabulary_id=uv.id AND t.user_id=uv.user_id
+) tags ON true
+WHERE uv.id=:'detail_id'::uuid AND uv.user_id=:'user_id'::uuid
+LIMIT 1;

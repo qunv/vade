@@ -67,6 +67,15 @@ test:
 test-release-runtime:
 	bash scripts/test-release-runtime.sh
 
+perf-quick:
+	bash scripts/run-performance.sh quick
+
+perf-medium:
+	bash scripts/run-performance.sh medium
+
+perf-large:
+	VADE_PERF_CONFIRM_LARGE=1 bash scripts/run-performance.sh large
+
 test-db:
 	bash scripts/test-vocab-migrations.sh
 	bash scripts/test-vocab-capture.sh
