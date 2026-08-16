@@ -2,13 +2,35 @@ package model
 
 import "time"
 
+type SourceID string
+
+type SourceDescriptor struct {
+	ID        SourceID `json:"id"`
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	Publisher string   `json:"publisher"`
+}
+
 type RawArticle struct {
-	Title       string
-	URL         string
-	Summary     string
-	Author      string
-	Categories  []string
-	PublishedAt time.Time
+	SourceID        SourceID
+	SourceArticleID string
+	Publisher       string
+	Title           string
+	CanonicalURL    string
+	Summary         string
+	Author          string
+	Categories      []string
+	Language        string
+	PublishedAt     time.Time
+}
+
+type SourceStatus struct {
+	SourceID  SourceID  `json:"source_id"`
+	Publisher string    `json:"publisher"`
+	FetchedAt time.Time `json:"fetched_at"`
+	Stale     bool      `json:"stale"`
+	Available bool      `json:"available"`
+	ItemCount int       `json:"item_count"`
 }
 
 type Expression struct {
@@ -20,7 +42,10 @@ type Expression struct {
 
 type Article struct {
 	ID              string       `json:"id"`
+	SourceID        SourceID     `json:"source_id,omitempty"`
+	SourceArticleID string       `json:"source_article_id,omitempty"`
 	Publisher       string       `json:"publisher"`
+	Language        string       `json:"language,omitempty"`
 	Title           string       `json:"title"`
 	URL             string       `json:"url"`
 	Summary         string       `json:"summary"`
@@ -37,11 +62,12 @@ type Article struct {
 }
 
 type DailyDigest struct {
-	Date        string    `json:"date"`
-	Timezone    string    `json:"timezone"`
-	Publisher   string    `json:"publisher"`
-	GeneratedAt time.Time `json:"generated_at"`
-	FetchedAt   time.Time `json:"fetched_at"`
-	Stale       bool      `json:"stale"`
-	Articles    []Article `json:"articles"`
+	Date        string         `json:"date"`
+	Timezone    string         `json:"timezone"`
+	Publisher   string         `json:"publisher"`
+	GeneratedAt time.Time      `json:"generated_at"`
+	FetchedAt   time.Time      `json:"fetched_at"`
+	Stale       bool           `json:"stale"`
+	Sources     []SourceStatus `json:"sources,omitempty"`
+	Articles    []Article      `json:"articles"`
 }

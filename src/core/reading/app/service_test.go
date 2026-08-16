@@ -16,7 +16,9 @@ type readingProviderFake struct {
 	calls int
 }
 
-func (p *readingProviderFake) Name() string { return "CNBC" }
+func (p *readingProviderFake) Descriptor() model.SourceDescriptor {
+	return model.SourceDescriptor{ID: "cnbc", Name: "CNBC", Type: "rss", Publisher: "CNBC"}
+}
 func (p *readingProviderFake) Fetch(context.Context) ([]model.RawArticle, error) {
 	p.calls++
 	if p.err != nil {
@@ -37,7 +39,9 @@ type blockingReadingProvider struct {
 	release     chan struct{}
 }
 
-func (p *blockingReadingProvider) Name() string { return "CNBC" }
+func (p *blockingReadingProvider) Descriptor() model.SourceDescriptor {
+	return model.SourceDescriptor{ID: "cnbc", Name: "CNBC", Type: "rss", Publisher: "CNBC"}
+}
 func (p *blockingReadingProvider) Fetch(ctx context.Context) ([]model.RawArticle, error) {
 	p.mu.Lock()
 	p.calls++
@@ -82,7 +86,9 @@ type cancelThenSuccessReadingProvider struct {
 	startOnce sync.Once
 }
 
-func (p *cancelThenSuccessReadingProvider) Name() string { return "CNBC" }
+func (p *cancelThenSuccessReadingProvider) Descriptor() model.SourceDescriptor {
+	return model.SourceDescriptor{ID: "cnbc", Name: "CNBC", Type: "rss", Publisher: "CNBC"}
+}
 func (p *cancelThenSuccessReadingProvider) Fetch(ctx context.Context) ([]model.RawArticle, error) {
 	p.mu.Lock()
 	p.calls++
@@ -108,17 +114,17 @@ func (p *cancelThenSuccessReadingProvider) callCount() int {
 func TestTodayFiltersByLearnerTimezoneAndBuildsLearningMetadata(t *testing.T) {
 	provider := &readingProviderFake{items: []model.RawArticle{
 		{
-			Title:       "AI hiring outlook improves while companies remain under pressure",
-			URL:         "https://www.cnbc.com/2026/08/15/ai-hiring.html",
-			Summary:     "Technology employers face uncertainty, but analysts say the outlook could improve as investment rebounds.",
-			Categories:  []string{"Artificial Intelligence"},
-			PublishedAt: time.Date(2026, 8, 15, 3, 0, 0, 0, time.UTC),
+			Title:        "AI hiring outlook improves while companies remain under pressure",
+			CanonicalURL: "https://www.cnbc.com/2026/08/15/ai-hiring.html",
+			Summary:      "Technology employers face uncertainty, but analysts say the outlook could improve as investment rebounds.",
+			Categories:   []string{"Artificial Intelligence"},
+			PublishedAt:  time.Date(2026, 8, 15, 3, 0, 0, 0, time.UTC),
 		},
 		{
-			Title:       "Older story",
-			URL:         "https://www.cnbc.com/2026/08/14/older.html",
-			Summary:     "This item belongs to the previous Bangkok calendar day.",
-			PublishedAt: time.Date(2026, 8, 14, 15, 30, 0, 0, time.UTC),
+			Title:        "Older story",
+			CanonicalURL: "https://www.cnbc.com/2026/08/14/older.html",
+			Summary:      "This item belongs to the previous Bangkok calendar day.",
+			PublishedAt:  time.Date(2026, 8, 14, 15, 30, 0, 0, time.UTC),
 		},
 	}}
 	service := NewService(provider, Config{CacheTTL: 15 * time.Minute, MaxArticles: 10})
@@ -143,7 +149,7 @@ func TestTodayFiltersByLearnerTimezoneAndBuildsLearningMetadata(t *testing.T) {
 
 func TestTodayUsesFreshCacheAndFallsBackToStaleCache(t *testing.T) {
 	provider := &readingProviderFake{items: []model.RawArticle{{
-		Title: "Markets rebound as investors reassess outlook", URL: "https://www.cnbc.com/2026/08/15/markets.html",
+		Title: "Markets rebound as investors reassess outlook", CanonicalURL: "https://www.cnbc.com/2026/08/15/markets.html",
 		Summary: "Shares rebound while investors weigh uncertainty.", PublishedAt: time.Date(2026, 8, 15, 5, 0, 0, 0, time.UTC),
 	}}}
 	service := NewService(provider, Config{CacheTTL: 10 * time.Minute, MaxArticles: 10})
@@ -170,7 +176,7 @@ func TestTodayUsesFreshCacheAndFallsBackToStaleCache(t *testing.T) {
 func TestTodayConcurrentColdCacheCoalescesProviderFetch(t *testing.T) {
 	provider := &blockingReadingProvider{
 		items: []model.RawArticle{{
-			Title: "Concurrent reading cache", URL: "https://www.cnbc.com/2026/08/15/concurrent.html",
+			Title: "Concurrent reading cache", CanonicalURL: "https://www.cnbc.com/2026/08/15/concurrent.html",
 			Summary: "Markets remain under pressure.", PublishedAt: time.Date(2026, 8, 15, 5, 0, 0, 0, time.UTC),
 		}},
 		blockFrom: 1, started: make(chan struct{}), release: make(chan struct{}),
@@ -220,7 +226,7 @@ func TestTodayConcurrentColdCacheCoalescesProviderFetch(t *testing.T) {
 func TestTodayColdFollowerRetriesWhenRefreshLeaderIsCanceled(t *testing.T) {
 	provider := &cancelThenSuccessReadingProvider{
 		items: []model.RawArticle{{
-			Title: "Retry after canceled leader", URL: "https://www.cnbc.com/2026/08/15/retry-cancel.html",
+			Title: "Retry after canceled leader", CanonicalURL: "https://www.cnbc.com/2026/08/15/retry-cancel.html",
 			Summary: "Markets rebound after uncertainty.", PublishedAt: time.Date(2026, 8, 15, 5, 0, 0, 0, time.UTC),
 		}},
 		started: make(chan struct{}),
@@ -272,7 +278,7 @@ func TestTodayColdFollowerRetriesWhenRefreshLeaderIsCanceled(t *testing.T) {
 func TestTodayExpiredCacheServesStaleWhileRefreshInFlight(t *testing.T) {
 	provider := &blockingReadingProvider{
 		items: []model.RawArticle{{
-			Title: "Stale while refresh", URL: "https://www.cnbc.com/2026/08/15/stale-refresh.html",
+			Title: "Stale while refresh", CanonicalURL: "https://www.cnbc.com/2026/08/15/stale-refresh.html",
 			Summary: "Investors reassess the outlook.", PublishedAt: time.Date(2026, 8, 15, 5, 0, 0, 0, time.UTC),
 		}},
 		blockFrom: 2, started: make(chan struct{}), release: make(chan struct{}),

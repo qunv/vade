@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"vade.dev/core/reading/model"
@@ -30,36 +29,34 @@ type Config struct {
 	MaxArticles int
 }
 
-type readingRefresh struct {
-	done             chan struct{}
-	items            []model.RawArticle
-	fetched          time.Time
-	stale            bool
-	retryAfterCancel bool
-	err              error
-}
-
 type Service struct {
-	provider provider.Provider
-	config   Config
-	mu       sync.Mutex
-	cache    []model.RawArticle
-	fetched  time.Time
-	refresh  *readingRefresh
+	aggregator *SourceAggregator
+	config     Config
 }
 
-func NewService(feed provider.Provider, cfg Config) *Service {
+// NewService preserves the single-source construction path while Reading
+// internally operates on a source-neutral source set.
+func NewService(feed provider.Source, cfg Config) *Service {
+	return NewServiceWithSources([]SourceConfig{{Source: feed, CacheTTL: cfg.CacheTTL}}, cfg)
+}
+
+func NewServiceWithSources(sources []SourceConfig, cfg Config) *Service {
 	if cfg.CacheTTL <= 0 {
 		cfg.CacheTTL = 15 * time.Minute
 	}
 	if cfg.MaxArticles <= 0 || cfg.MaxArticles > MaxArticlesLimit {
 		cfg.MaxArticles = DefaultMaxArticles
 	}
-	return &Service{provider: feed, config: cfg}
+	for i := range sources {
+		if sources[i].CacheTTL <= 0 {
+			sources[i].CacheTTL = cfg.CacheTTL
+		}
+	}
+	return &Service{aggregator: newSourceAggregator(sources), config: cfg}
 }
 
 func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (model.DailyDigest, error) {
-	if s == nil || s.provider == nil {
+	if s == nil || s.aggregator == nil {
 		return model.DailyDigest{}, ErrSourceUnavailable
 	}
 	timezone = strings.TrimSpace(timezone)
@@ -75,18 +72,18 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 	} else {
 		now = now.UTC()
 	}
-	raw, fetchedAt, stale, err := s.load(ctx, now)
+	loaded, err := s.aggregator.load(ctx, now)
 	if err != nil {
 		return model.DailyDigest{}, err
 	}
 	localDate := now.In(location).Format("2006-01-02")
-	articles := make([]model.Article, 0, len(raw))
+	articles := make([]model.Article, 0, len(loaded.items))
 	seen := map[string]struct{}{}
-	for _, item := range raw {
+	for _, item := range loaded.items {
 		if item.PublishedAt.IsZero() || item.PublishedAt.In(location).Format("2006-01-02") != localDate {
 			continue
 		}
-		url := strings.TrimSpace(item.URL)
+		url := strings.TrimSpace(item.CanonicalURL)
 		if url == "" {
 			continue
 		}
@@ -94,7 +91,7 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 			continue
 		}
 		seen[url] = struct{}{}
-		article := enrichArticle(item, s.provider.Name(), now)
+		article := enrichArticle(item, now)
 		articles = append(articles, article)
 	}
 	sort.SliceStable(articles, func(i, j int) bool {
@@ -113,70 +110,14 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 			articles[i].RecommendedRank = i + 1
 		}
 	}
+	publisher := "Multiple sources"
+	if len(loaded.statuses) == 1 {
+		publisher = loaded.statuses[0].Publisher
+	}
 	return model.DailyDigest{
-		Date: localDate, Timezone: timezone, Publisher: s.provider.Name(), GeneratedAt: now,
-		FetchedAt: fetchedAt, Stale: stale, Articles: articles,
+		Date: localDate, Timezone: timezone, Publisher: publisher, GeneratedAt: now,
+		FetchedAt: loaded.fetchedAt, Stale: loaded.stale, Sources: loaded.statuses, Articles: articles,
 	}, nil
-}
-
-func (s *Service) load(ctx context.Context, now time.Time) ([]model.RawArticle, time.Time, bool, error) {
-	s.mu.Lock()
-	if len(s.cache) > 0 && now.Sub(s.fetched) < s.config.CacheTTL {
-		items, fetched := cloneRawArticles(s.cache), s.fetched
-		s.mu.Unlock()
-		return items, fetched, false, nil
-	}
-	if refresh := s.refresh; refresh != nil {
-		if len(s.cache) > 0 {
-			items, fetched := cloneRawArticles(s.cache), s.fetched
-			s.mu.Unlock()
-			return items, fetched, true, nil
-		}
-		s.mu.Unlock()
-		select {
-		case <-refresh.done:
-			if refresh.retryAfterCancel && ctx.Err() == nil {
-				return s.load(ctx, now)
-			}
-			if refresh.err != nil {
-				return nil, time.Time{}, false, refresh.err
-			}
-			return cloneRawArticles(refresh.items), refresh.fetched, refresh.stale, nil
-		case <-ctx.Done():
-			return nil, time.Time{}, false, ErrSourceUnavailable
-		}
-	}
-
-	refresh := &readingRefresh{done: make(chan struct{})}
-	s.refresh = refresh
-	s.mu.Unlock()
-
-	items, fetchErr := s.provider.Fetch(ctx)
-
-	s.mu.Lock()
-	if fetchErr == nil {
-		s.cache = cloneRawArticles(items)
-		s.fetched = now
-		refresh.items = cloneRawArticles(s.cache)
-		refresh.fetched = s.fetched
-	} else if len(s.cache) > 0 {
-		refresh.items = cloneRawArticles(s.cache)
-		refresh.fetched = s.fetched
-		refresh.stale = true
-	} else {
-		refresh.retryAfterCancel = errors.Is(fetchErr, context.Canceled) || errors.Is(fetchErr, context.DeadlineExceeded)
-		refresh.err = ErrSourceUnavailable
-	}
-	s.refresh = nil
-	close(refresh.done)
-	resultItems := cloneRawArticles(refresh.items)
-	resultFetched, resultStale, resultErr := refresh.fetched, refresh.stale, refresh.err
-	s.mu.Unlock()
-
-	if resultErr != nil {
-		return nil, time.Time{}, false, resultErr
-	}
-	return resultItems, resultFetched, resultStale, nil
 }
 
 func cloneRawArticles(items []model.RawArticle) []model.RawArticle {
@@ -187,17 +128,25 @@ func cloneRawArticles(items []model.RawArticle) []model.RawArticle {
 	return out
 }
 
-func enrichArticle(raw model.RawArticle, publisher string, now time.Time) model.Article {
+func enrichArticle(raw model.RawArticle, now time.Time) model.Article {
 	text := strings.TrimSpace(raw.Title + ". " + raw.Summary)
 	expressions := recommendExpressions(text)
 	difficulty := estimateDifficulty(text)
 	topics := articleTopics(raw.Categories)
 	return model.Article{
-		ID: articleID(raw.URL), Publisher: publisher, Title: strings.TrimSpace(raw.Title), URL: strings.TrimSpace(raw.URL),
+		ID: articleID(raw.CanonicalURL), SourceID: raw.SourceID, SourceArticleID: strings.TrimSpace(raw.SourceArticleID),
+		Publisher: strings.TrimSpace(raw.Publisher), Language: strings.TrimSpace(raw.Language), Title: strings.TrimSpace(raw.Title), URL: strings.TrimSpace(raw.CanonicalURL),
 		Summary: strings.TrimSpace(raw.Summary), Author: strings.TrimSpace(raw.Author), PublishedAt: raw.PublishedAt.UTC(),
 		Topic: topics[0], Topics: topics, EnglishScore: scoreEnglish(text, len(expressions)), NewsScore: scoreNews(text, raw.PublishedAt, now),
 		Difficulty: difficulty, ReadingMinutes: estimateReadingMinutes(text, difficulty), Expressions: expressions,
 	}
+}
+
+func (s *Service) Stats() StatsSnapshot {
+	if s == nil || s.aggregator == nil {
+		return StatsSnapshot{}
+	}
+	return s.aggregator.statsSnapshot()
 }
 
 func articleID(url string) string {

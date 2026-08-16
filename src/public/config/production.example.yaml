@@ -17,6 +17,22 @@ app:
     maxRequestsPerMinute: 120
     maxConcurrentRequests: 8
     workers: 2
+  reading:
+    enabled: true
+    timeoutMs: 6000
+    cacheTtlMinutes: 15
+    maxArticles: 24
+    sources:
+      - id: cnbc
+        type: cnbc
+        enabled: true
+        publisher: CNBC
+        feedUrl: "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+        allowedArticleHosts: ["cnbc.com"]
+        language: en
+        timeoutMs: 6000
+        cacheTtlMinutes: 15
+        maxItems: 24
   datasource:
     host: "REPLACE_WITH_POSTGRES_HOST"
     port: 5432

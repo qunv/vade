@@ -21,10 +21,12 @@ import (
 	pgauth "vade.dev/adapter/pg/auth"
 	pgvocab "vade.dev/adapter/pg/vocab"
 	readingcnbc "vade.dev/adapter/reading/cnbc"
+	readingrss "vade.dev/adapter/reading/rss"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	authapp "vade.dev/core/auth/app"
 	authprovider "vade.dev/core/auth/provider"
 	readingapp "vade.dev/core/reading/app"
+	readingmodel "vade.dev/core/reading/model"
 	vocabapp "vade.dev/core/vocab/app"
 	appconfig "vade.dev/public/config"
 	"vade.dev/public/httpapi"
@@ -92,13 +94,30 @@ func main() {
 	progress := vocabapp.NewProgressService(repository, repository)
 	var reading *readingapp.Service
 	if cfg.App.Reading.Enabled {
-		readingProvider := readingcnbc.NewProvider(readingcnbc.Config{
-			FeedURL: cfg.App.Reading.CNBCFeedURL,
-			Timeout: time.Duration(cfg.App.Reading.TimeoutMS) * time.Millisecond,
-		})
-		reading = readingapp.NewService(readingProvider, readingapp.Config{
-			CacheTTL:    time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute,
-			MaxArticles: cfg.App.Reading.MaxArticles,
+		sources := make([]readingapp.SourceConfig, 0, len(cfg.EffectiveReadingSources()))
+		for _, sourceCfg := range cfg.EffectiveReadingSources() {
+			if !sourceCfg.Enabled {
+				continue
+			}
+			var sourceConfig readingapp.SourceConfig
+			switch sourceCfg.Type {
+			case "cnbc":
+				sourceConfig.Source = readingcnbc.NewProvider(readingcnbc.Config{
+					FeedURL: sourceCfg.FeedURL, Timeout: time.Duration(sourceCfg.TimeoutMS) * time.Millisecond, MaxItems: sourceCfg.MaxItems,
+				})
+			case "rss":
+				sourceConfig.Source = readingrss.NewProvider(readingrss.Config{
+					SourceID: readingmodel.SourceID(sourceCfg.ID), Publisher: sourceCfg.Publisher, FeedURL: sourceCfg.FeedURL,
+					AllowedArticleHosts: sourceCfg.AllowedArticleHosts, Language: sourceCfg.Language,
+					Timeout: time.Duration(sourceCfg.TimeoutMS) * time.Millisecond, MaxItems: sourceCfg.MaxItems,
+				})
+			}
+			sourceConfig.CacheTTL = time.Duration(sourceCfg.CacheTTLMinutes) * time.Minute
+			sourceConfig.MaxItems = sourceCfg.MaxItems
+			sources = append(sources, sourceConfig)
+		}
+		reading = readingapp.NewServiceWithSources(sources, readingapp.Config{
+			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
 		})
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

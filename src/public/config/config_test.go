@@ -260,3 +260,39 @@ func testApplePrivateKey(t *testing.T) string {
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded}))
 }
+
+func TestReadingConfigSynthesizesLegacyCNBCSource(t *testing.T) {
+	cfg := validConfigForTest()
+	cfg.App.Reading.Sources = nil
+	sources := cfg.EffectiveReadingSources()
+	if len(sources) != 1 || sources[0].ID != "cnbc" || sources[0].Type != "cnbc" || !sources[0].Enabled || sources[0].Publisher != "CNBC" || sources[0].FeedURL != cfg.App.Reading.CNBCFeedURL {
+		t.Fatalf("legacy sources=%+v", sources)
+	}
+}
+
+func TestReadingConfigAcceptsMultipleBoundedSources(t *testing.T) {
+	cfg := validConfigForTest()
+	cfg.App.Reading.Sources = []ReadingSourceConfig{
+		{ID: "cnbc", Type: "cnbc", Enabled: true, Publisher: "CNBC", FeedURL: "https://www.cnbc.com/feed", AllowedArticleHosts: []string{"cnbc.com"}, Language: "en", TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24},
+		{ID: "wire", Type: "rss", Enabled: true, Publisher: "Example Wire", FeedURL: "https://feeds.example.com/news.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en", TimeoutMS: 5000, CacheTTLMinutes: 10, MaxItems: 20},
+	}
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("multi-source config rejected: %v", err)
+	}
+	cfg.App.Reading.Sources[1].ID = "cnbc"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "duplicate reading source") {
+		t.Fatalf("expected duplicate source rejection, got %v", err)
+	}
+}
+
+func TestLegacyCNBCEnvOverridesExplicitCNBCSource(t *testing.T) {
+	cfg := validConfigForTest()
+	cfg.App.Reading.Sources = []ReadingSourceConfig{{ID: "cnbc", Type: "cnbc", Enabled: true, Publisher: "CNBC", FeedURL: "https://old.example/feed", AllowedArticleHosts: []string{"cnbc.com"}, Language: "en", TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24}}
+	t.Setenv("VADE_READING_CNBC_FEED_URL", "https://www.cnbc.com/new-feed")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.Reading.CNBCFeedURL != "https://www.cnbc.com/new-feed" || cfg.App.Reading.Sources[0].FeedURL != "https://www.cnbc.com/new-feed" {
+		t.Fatalf("reading config=%+v", cfg.App.Reading)
+	}
+}

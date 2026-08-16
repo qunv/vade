@@ -11,6 +11,19 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+type ReadingSourceConfig struct {
+	ID                  string   `yaml:"id"`
+	Type                string   `yaml:"type"`
+	Enabled             bool     `yaml:"enabled"`
+	Publisher           string   `yaml:"publisher"`
+	FeedURL             string   `yaml:"feedUrl"`
+	AllowedArticleHosts []string `yaml:"allowedArticleHosts"`
+	Language            string   `yaml:"language"`
+	TimeoutMS           int      `yaml:"timeoutMs"`
+	CacheTTLMinutes     int      `yaml:"cacheTtlMinutes"`
+	MaxItems            int      `yaml:"maxItems"`
+}
+
 type Config struct {
 	App struct {
 		Name        string `yaml:"name"`
@@ -34,11 +47,12 @@ type Config struct {
 			Workers               int    `yaml:"workers"`
 		} `yaml:"enrichment"`
 		Reading struct {
-			Enabled         bool   `yaml:"enabled"`
-			CNBCFeedURL     string `yaml:"cnbcFeedUrl"`
-			TimeoutMS       int    `yaml:"timeoutMs"`
-			CacheTTLMinutes int    `yaml:"cacheTtlMinutes"`
-			MaxArticles     int    `yaml:"maxArticles"`
+			Enabled         bool                  `yaml:"enabled"`
+			CNBCFeedURL     string                `yaml:"cnbcFeedUrl"`
+			TimeoutMS       int                   `yaml:"timeoutMs"`
+			CacheTTLMinutes int                   `yaml:"cacheTtlMinutes"`
+			MaxArticles     int                   `yaml:"maxArticles"`
+			Sources         []ReadingSourceConfig `yaml:"sources"`
 		} `yaml:"reading"`
 		Datasource struct {
 			Host                   string `yaml:"host"`
@@ -169,6 +183,40 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if cfg.App.Reading.MaxArticles == 0 {
 		cfg.App.Reading.MaxArticles = 24
+	}
+	for i := range cfg.App.Reading.Sources {
+		source := &cfg.App.Reading.Sources[i]
+		source.ID = strings.ToLower(strings.TrimSpace(source.ID))
+		source.Type = strings.ToLower(strings.TrimSpace(source.Type))
+		if source.Type == "" {
+			source.Type = "rss"
+		}
+		source.Publisher = strings.TrimSpace(source.Publisher)
+		source.FeedURL = strings.TrimSpace(source.FeedURL)
+		source.Language = strings.ToLower(strings.TrimSpace(source.Language))
+		if source.Language == "" {
+			source.Language = "en"
+		}
+		if source.TimeoutMS == 0 {
+			source.TimeoutMS = cfg.App.Reading.TimeoutMS
+		}
+		if source.CacheTTLMinutes == 0 {
+			source.CacheTTLMinutes = cfg.App.Reading.CacheTTLMinutes
+		}
+		if source.MaxItems == 0 {
+			source.MaxItems = cfg.App.Reading.MaxArticles
+		}
+		if source.Type == "cnbc" {
+			if source.Publisher == "" {
+				source.Publisher = "CNBC"
+			}
+			if source.FeedURL == "" {
+				source.FeedURL = cfg.App.Reading.CNBCFeedURL
+			}
+			if len(source.AllowedArticleHosts) == 0 {
+				source.AllowedArticleHosts = []string{"cnbc.com"}
+			}
+		}
 	}
 	if cfg.App.Auth.SSO.AttemptTTLMinutes == 0 {
 		cfg.App.Auth.SSO.AttemptTTLMinutes = 10
@@ -348,6 +396,11 @@ func applyEnv(cfg *Config) error {
 	}
 	if v := strings.TrimSpace(os.Getenv("VADE_READING_CNBC_FEED_URL")); v != "" {
 		cfg.App.Reading.CNBCFeedURL = v
+		for i := range cfg.App.Reading.Sources {
+			if cfg.App.Reading.Sources[i].Type == "cnbc" || cfg.App.Reading.Sources[i].ID == "cnbc" {
+				cfg.App.Reading.Sources[i].FeedURL = v
+			}
+		}
 	}
 	if err := applyPositiveIntEnv("VADE_READING_TIMEOUT_MS", &cfg.App.Reading.TimeoutMS); err != nil {
 		return err
@@ -454,12 +507,51 @@ func validateConfig(cfg Config) error {
 		if cfg.App.Reading.TimeoutMS < 100 || cfg.App.Reading.TimeoutMS > 30000 || cfg.App.Reading.CacheTTLMinutes < 1 || cfg.App.Reading.CacheTTLMinutes > 1440 || cfg.App.Reading.MaxArticles < 1 || cfg.App.Reading.MaxArticles > 60 {
 			return fmt.Errorf("invalid reading configuration")
 		}
-		readingURL, err := url.Parse(cfg.App.Reading.CNBCFeedURL)
-		if err != nil || readingURL.Host == "" || (readingURL.Scheme != "http" && readingURL.Scheme != "https") {
-			return fmt.Errorf("invalid reading endpoint %q", cfg.App.Reading.CNBCFeedURL)
+		sources := cfg.EffectiveReadingSources()
+		enabledCount := 0
+		seenSourceIDs := make(map[string]struct{}, len(sources))
+		for _, source := range sources {
+			if !source.Enabled {
+				continue
+			}
+			enabledCount++
+			if enabledCount > 8 {
+				return fmt.Errorf("reading supports at most 8 enabled sources")
+			}
+			if !validReadingSourceID(source.ID) {
+				return fmt.Errorf("invalid reading source id %q", source.ID)
+			}
+			if _, exists := seenSourceIDs[source.ID]; exists {
+				return fmt.Errorf("duplicate reading source id %q", source.ID)
+			}
+			seenSourceIDs[source.ID] = struct{}{}
+			if source.Type != "rss" && source.Type != "cnbc" {
+				return fmt.Errorf("unsupported reading source type %q", source.Type)
+			}
+			if strings.TrimSpace(source.Publisher) == "" || len(source.Publisher) > 120 || len(source.Language) < 2 || len(source.Language) > 16 {
+				return fmt.Errorf("invalid reading source metadata for %q", source.ID)
+			}
+			if source.TimeoutMS < 100 || source.TimeoutMS > 30000 || source.CacheTTLMinutes < 1 || source.CacheTTLMinutes > 1440 || source.MaxItems < 1 || source.MaxItems > 100 {
+				return fmt.Errorf("invalid reading source limits for %q", source.ID)
+			}
+			readingURL, err := url.Parse(source.FeedURL)
+			if err != nil || readingURL.Host == "" || readingURL.User != nil || (readingURL.Scheme != "http" && readingURL.Scheme != "https") {
+				return fmt.Errorf("invalid reading endpoint %q", source.FeedURL)
+			}
+			if cfg.App.Environment == "production" && readingURL.Scheme != "https" {
+				return fmt.Errorf("production reading endpoint must use HTTPS: %q", source.FeedURL)
+			}
+			if len(source.AllowedArticleHosts) == 0 {
+				return fmt.Errorf("reading source %q requires allowed article hosts", source.ID)
+			}
+			for _, host := range source.AllowedArticleHosts {
+				if !validReadingHost(host) {
+					return fmt.Errorf("invalid reading article host %q for source %q", host, source.ID)
+				}
+			}
 		}
-		if cfg.App.Environment == "production" && readingURL.Scheme != "https" {
-			return fmt.Errorf("production reading endpoint must use HTTPS: %q", cfg.App.Reading.CNBCFeedURL)
+		if enabledCount == 0 {
+			return fmt.Errorf("reading requires at least one enabled source")
 		}
 	}
 	for _, endpoint := range []string{cfg.App.Enrichment.DictionaryBaseURL, cfg.App.Enrichment.TranslationBaseURL} {
@@ -621,6 +713,48 @@ func validateOrigin(origin string) error {
 	default:
 		return fmt.Errorf("unsupported CORS origin scheme %q", u.Scheme)
 	}
+}
+
+func (c Config) EffectiveReadingSources() []ReadingSourceConfig {
+	if len(c.App.Reading.Sources) > 0 {
+		out := make([]ReadingSourceConfig, len(c.App.Reading.Sources))
+		copy(out, c.App.Reading.Sources)
+		for i := range out {
+			out[i].AllowedArticleHosts = append([]string(nil), out[i].AllowedArticleHosts...)
+		}
+		return out
+	}
+	if !c.App.Reading.Enabled {
+		return nil
+	}
+	return []ReadingSourceConfig{{
+		ID: "cnbc", Type: "cnbc", Enabled: true, Publisher: "CNBC", FeedURL: c.App.Reading.CNBCFeedURL,
+		AllowedArticleHosts: []string{"cnbc.com"}, Language: "en", TimeoutMS: c.App.Reading.TimeoutMS,
+		CacheTTLMinutes: c.App.Reading.CacheTTLMinutes, MaxItems: c.App.Reading.MaxArticles,
+	}}
+}
+
+func validReadingSourceID(value string) bool {
+	value = strings.TrimSpace(value)
+	if len(value) < 1 || len(value) > 40 {
+		return false
+	}
+	for _, ch := range value {
+		if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func validReadingHost(value string) bool {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" || strings.ContainsAny(value, "/:@?#") {
+		return false
+	}
+	u, err := url.Parse("https://" + value)
+	return err == nil && strings.EqualFold(u.Hostname(), value)
 }
 
 func (c Config) DSN() string {

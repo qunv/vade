@@ -177,6 +177,10 @@ func (s *apiServer) httpMetrics(c *gin.Context) {
 		stats := s.enrichmentStats()
 		snapshot.Enrichment = &stats
 	}
+	if s.reading != nil {
+		stats := s.reading.Stats()
+		snapshot.Reading = &stats
+	}
 	writeOK(c, snapshot)
 }
 

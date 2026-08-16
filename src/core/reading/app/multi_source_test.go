@@ -1,0 +1,164 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"vade.dev/core/reading/model"
+)
+
+type multiSourceFake struct {
+	descriptor model.SourceDescriptor
+	mu         sync.Mutex
+	items      []model.RawArticle
+	err        error
+	calls      int
+	blockFrom  int
+	started    chan struct{}
+	startOnce  sync.Once
+	release    chan struct{}
+}
+
+func (p *multiSourceFake) Descriptor() model.SourceDescriptor { return p.descriptor }
+
+func (p *multiSourceFake) Fetch(ctx context.Context) ([]model.RawArticle, error) {
+	p.mu.Lock()
+	p.calls++
+	call := p.calls
+	items := cloneRawArticles(p.items)
+	err := p.err
+	block := p.release != nil && p.blockFrom > 0 && call >= p.blockFrom
+	if block && p.started != nil {
+		p.startOnce.Do(func() { close(p.started) })
+	}
+	p.mu.Unlock()
+	if block {
+		select {
+		case <-p.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (p *multiSourceFake) setError(err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.err = err
+}
+
+func testRawArticle(url, title string, published time.Time) model.RawArticle {
+	return model.RawArticle{CanonicalURL: url, Title: title, Summary: "Markets remain under pressure as investors reassess the outlook.", PublishedAt: published}
+}
+
+func TestTodayAggregatesSourcesAndPreservesPublisherProvenance(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	cnbc := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "cnbc", Type: "rss", Publisher: "CNBC"}, items: []model.RawArticle{testRawArticle("https://www.cnbc.com/story-a", "CNBC story", now.Add(-time.Hour))}}
+	wire := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "wire", Type: "rss", Publisher: "Example Wire"}, items: []model.RawArticle{testRawArticle("https://news.example.com/story-b", "Wire story", now.Add(-2*time.Hour))}}
+	service := NewServiceWithSources([]SourceConfig{{Source: cnbc}, {Source: wire}}, Config{MaxArticles: 10})
+
+	digest, err := service.Today(context.Background(), "UTC", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if digest.Publisher != "Multiple sources" || digest.Stale || len(digest.Sources) != 2 || len(digest.Articles) != 2 {
+		t.Fatalf("digest=%+v", digest)
+	}
+	publishers := map[model.SourceID]string{}
+	for _, article := range digest.Articles {
+		publishers[article.SourceID] = article.Publisher
+	}
+	if publishers["cnbc"] != "CNBC" || publishers["wire"] != "Example Wire" {
+		t.Fatalf("publisher provenance=%v", publishers)
+	}
+}
+
+func TestTodayPartialSourceFailureReturnsUsableDigest(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	good := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "good", Type: "rss", Publisher: "Good"}, items: []model.RawArticle{testRawArticle("https://good.example/story", "Good story", now.Add(-time.Hour))}}
+	failed := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "failed", Type: "rss", Publisher: "Failed"}, err: errors.New("upstream unavailable")}
+	service := NewServiceWithSources([]SourceConfig{{Source: good}, {Source: failed}}, Config{MaxArticles: 10})
+
+	digest, err := service.Today(context.Background(), "UTC", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(digest.Articles) != 1 || len(digest.Sources) != 2 || !digest.Stale {
+		t.Fatalf("partial digest=%+v", digest)
+	}
+	if !digest.Sources[0].Available || digest.Sources[1].Available {
+		t.Fatalf("source statuses=%+v", digest.Sources)
+	}
+	statsByID := map[model.SourceID]SourceStats{}
+	for _, stats := range service.Stats().Sources {
+		statsByID[stats.SourceID] = stats
+	}
+	if statsByID["good"].FetchSuccesses != 1 || statsByID["failed"].FetchFailures != 1 {
+		t.Fatalf("source stats=%+v", statsByID)
+	}
+
+	failedAll := NewServiceWithSources([]SourceConfig{{Source: &multiSourceFake{descriptor: model.SourceDescriptor{ID: "a", Publisher: "A"}, err: errors.New("a")}}, {Source: &multiSourceFake{descriptor: model.SourceDescriptor{ID: "b", Publisher: "B"}, err: errors.New("b")}}}, Config{})
+	if _, err := failedAll.Today(context.Background(), "UTC", now); !errors.Is(err, ErrSourceUnavailable) {
+		t.Fatalf("all unavailable err=%v", err)
+	}
+}
+
+func TestTodayExposesPerSourceStaleAndFreshStatus(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	stale := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "stale", Type: "rss", Publisher: "Stale"}, items: []model.RawArticle{testRawArticle("https://stale.example/story", "Stale story", now.Add(-time.Hour))}}
+	fresh := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "fresh", Type: "rss", Publisher: "Fresh"}, items: []model.RawArticle{testRawArticle("https://fresh.example/story", "Fresh story", now.Add(-time.Hour))}}
+	service := NewServiceWithSources([]SourceConfig{{Source: stale, CacheTTL: time.Minute}, {Source: fresh, CacheTTL: time.Hour}}, Config{MaxArticles: 10})
+	if _, err := service.Today(context.Background(), "UTC", now); err != nil {
+		t.Fatal(err)
+	}
+	stale.setError(errors.New("refresh failed"))
+	digest, err := service.Today(context.Background(), "UTC", now.Add(2*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !digest.Stale || !digest.Sources[0].Available || !digest.Sources[0].Stale || !digest.Sources[1].Available || digest.Sources[1].Stale {
+		t.Fatalf("source statuses=%+v", digest.Sources)
+	}
+}
+
+func TestTodaySlowUnavailableSourceDoesNotBlockFreshCachedSource(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	fresh := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "fresh", Type: "rss", Publisher: "Fresh"}, items: []model.RawArticle{testRawArticle("https://fresh.example/story", "Fresh story", now.Add(-time.Hour))}}
+	slow := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "slow", Type: "rss", Publisher: "Slow"}, err: errors.New("cold failure")}
+	service := NewServiceWithSources([]SourceConfig{{Source: fresh, CacheTTL: time.Hour}, {Source: slow, CacheTTL: time.Minute}}, Config{MaxArticles: 10})
+	if _, err := service.Today(context.Background(), "UTC", now); err != nil {
+		t.Fatal(err)
+	}
+
+	slow.mu.Lock()
+	slow.err = nil
+	slow.blockFrom = 2
+	slow.started = make(chan struct{})
+	slow.release = make(chan struct{})
+	slow.mu.Unlock()
+	defer close(slow.release)
+
+	started := time.Now()
+	digest, err := service.Today(context.Background(), "UTC", now.Add(2*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 200*time.Millisecond {
+		t.Fatalf("cached source was blocked for %s", elapsed)
+	}
+	if len(digest.Articles) != 1 || !digest.Sources[0].Available || digest.Sources[1].Available {
+		t.Fatalf("digest=%+v", digest)
+	}
+	select {
+	case <-slow.started:
+	case <-time.After(time.Second):
+		t.Fatal("slow source background refresh did not start")
+	}
+}
