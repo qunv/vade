@@ -207,6 +207,8 @@ func (e *TopicEngine) buildSemantic(ctx context.Context, articles []model.Articl
 		}
 		label, aliases := e.chooseTopicLabel(semanticCtx, memberVectors, aliasSupport, aliasDisplay)
 		topic := buildTopicModel(memberEvents, label, aliases, articles, now, e.ranking)
+		topic.SemanticCentroid = vectorCentroid(memberVectors)
+		topic.SemanticModelVersion = e.semantic.modelVersion()
 		topics = append(topics, topic)
 	}
 	rankTopics(topics)
@@ -707,6 +709,7 @@ func cloneTopics(items []model.Topic) []model.Topic {
 		out[i].ArticleIDs = append([]string(nil), out[i].ArticleIDs...)
 		out[i].SourceIDs = append([]model.SourceID(nil), out[i].SourceIDs...)
 		out[i].Expressions = append([]model.Expression(nil), out[i].Expressions...)
+		out[i].SemanticCentroid = append([]float32(nil), out[i].SemanticCentroid...)
 	}
 	return out
 }

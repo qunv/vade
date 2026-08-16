@@ -41,7 +41,7 @@ func main() {
 	var root, scopes string
 	var baseline bool
 	flag.StringVar(&root, "root", "../migrations", "migration root containing scope directories")
-	flag.StringVar(&scopes, "scopes", "auth,vocab", "comma-separated migration scopes")
+	flag.StringVar(&scopes, "scopes", "auth,vocab,reading,reading", "comma-separated migration scopes")
 	flag.BoolVar(&baseline, "baseline", false, "record existing migrations without executing them")
 	flag.Parse()
 

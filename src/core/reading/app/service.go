@@ -30,6 +30,7 @@ type Config struct {
 	Semantic     SemanticConfig
 	TopicRanking TopicRankingConfig
 	Expressions  ExpressionConfig
+	Memory       MemoryConfig
 }
 
 type Service struct {
@@ -37,6 +38,7 @@ type Service struct {
 	events      *EventEngine
 	topics      *TopicEngine
 	expressions *ExpressionEngine
+	memory      *MemoryEngine
 	learner     *LearnerOverlay
 	config      Config
 }
@@ -56,6 +58,10 @@ func NewServiceWithSourcesAndEmbedder(sources []SourceConfig, embedder provider.
 }
 
 func NewServiceWithDependencies(sources []SourceConfig, embedder provider.Embedder, learner provider.LearnerVocabularyReader, cfg Config) *Service {
+	return NewServiceWithAllDependencies(sources, embedder, learner, nil, cfg)
+}
+
+func NewServiceWithAllDependencies(sources []SourceConfig, embedder provider.Embedder, learner provider.LearnerVocabularyReader, memory provider.TopicMemoryRepository, cfg Config) *Service {
 	if cfg.CacheTTL <= 0 {
 		cfg.CacheTTL = 15 * time.Minute
 	}
@@ -70,7 +76,7 @@ func NewServiceWithDependencies(sources []SourceConfig, embedder provider.Embedd
 	events := newEventEngine(embedder, cfg.Semantic)
 	return &Service{
 		aggregator: newSourceAggregator(sources), events: events, topics: newTopicEngine(events, cfg.Semantic, cfg.TopicRanking),
-		expressions: newExpressionEngine(events, cfg.Expressions), learner: newLearnerOverlay(learner), config: cfg,
+		expressions: newExpressionEngine(events, cfg.Expressions), memory: newMemoryEngine(memory, cfg.Memory), learner: newLearnerOverlay(learner), config: cfg,
 	}
 }
 
@@ -140,6 +146,9 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 	if s.expressions != nil {
 		articles, topics = s.expressions.Build(ctx, articles, events, topics)
 	}
+	if s.memory != nil {
+		articles, events, topics = s.memory.Build(ctx, localDate, articles, events, topics)
+	}
 	publisher := "Multiple sources"
 	if len(loaded.statuses) == 1 {
 		publisher = loaded.statuses[0].Publisher
@@ -205,6 +214,10 @@ func (s *Service) Stats() StatsSnapshot {
 	if s.expressions != nil {
 		expressions := s.expressions.Stats()
 		stats.Expressions = &expressions
+	}
+	if s.memory != nil {
+		memory := s.memory.Stats()
+		stats.Memory = &memory
 	}
 	if s.learner != nil {
 		learner := s.learner.Stats()

@@ -52,6 +52,13 @@ app:
       maxArticleCandidates: 40
       maxArticleSuggestions: 8
       maxTopicSuggestions: 12
+    memory:
+      enabled: false
+      similarityThreshold: 0
+      windowDays: 7
+      retentionDays: 35
+      maxIdentities: 256
+      timeoutMs: 2000
   datasource:
     host: 127.0.0.1
     port: 55432

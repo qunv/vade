@@ -467,3 +467,73 @@ func TestReadingExpressionEnvironmentOverrides(t *testing.T) {
 		t.Fatalf("expression env=%+v", expressions)
 	}
 }
+
+func TestReadingMemoryDefaultsRemainDisabledAndBounded(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	memory := cfg.App.Reading.Memory
+	if memory.Enabled || memory.SimilarityThreshold != 0 || memory.WindowDays != 7 || memory.RetentionDays != 35 || memory.MaxIdentities != 256 || memory.TimeoutMS != 2000 {
+		t.Fatalf("memory defaults=%+v", memory)
+	}
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("disabled memory rejected: %v", err)
+	}
+}
+
+func TestReadingMemoryRequiresActiveSemanticAndCalibratedThreshold(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	cfg.App.Reading.Memory.Enabled = true
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "requires semantic mode active") {
+		t.Fatalf("expected semantic active requirement, got %v", err)
+	}
+	cfg.App.Reading.Semantic.Enabled = true
+	cfg.App.Reading.Semantic.Mode = "active"
+	cfg.App.Reading.Semantic.ModelVersion = "fixture-v1"
+	cfg.App.Reading.Semantic.SimilarityThreshold = 0.91
+	cfg.App.Reading.Semantic.TopicSimilarityThreshold = 0.84
+	cfg.App.Reading.Semantic.OpenAIAPIKey = "test-secret"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "memory similarityThreshold") {
+		t.Fatalf("expected memory threshold requirement, got %v", err)
+	}
+	cfg.App.Reading.Memory.SimilarityThreshold = 0.88
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("valid memory config rejected: %v", err)
+	}
+}
+
+func TestReadingMemoryRejectsInvalidRetentionWindow(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	cfg.App.Reading.Semantic.Enabled = true
+	cfg.App.Reading.Semantic.Mode = "active"
+	cfg.App.Reading.Semantic.ModelVersion = "fixture-v1"
+	cfg.App.Reading.Semantic.SimilarityThreshold = 0.91
+	cfg.App.Reading.Semantic.TopicSimilarityThreshold = 0.84
+	cfg.App.Reading.Semantic.OpenAIAPIKey = "test-secret"
+	cfg.App.Reading.Memory.Enabled = true
+	cfg.App.Reading.Memory.SimilarityThreshold = 0.88
+	cfg.App.Reading.Memory.WindowDays = 14
+	cfg.App.Reading.Memory.RetentionDays = 7
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "topic memory limits") {
+		t.Fatalf("expected memory retention/window rejection, got %v", err)
+	}
+}
+
+func TestReadingMemoryEnvironmentOverrides(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	t.Setenv("VADE_READING_MEMORY_ENABLED", "true")
+	t.Setenv("VADE_READING_MEMORY_SIMILARITY_THRESHOLD", "0.89")
+	t.Setenv("VADE_READING_MEMORY_WINDOW_DAYS", "9")
+	t.Setenv("VADE_READING_MEMORY_RETENTION_DAYS", "42")
+	t.Setenv("VADE_READING_MEMORY_MAX_IDENTITIES", "300")
+	t.Setenv("VADE_READING_MEMORY_TIMEOUT_MS", "2500")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	memory := cfg.App.Reading.Memory
+	if !memory.Enabled || memory.SimilarityThreshold != 0.89 || memory.WindowDays != 9 || memory.RetentionDays != 42 || memory.MaxIdentities != 300 || memory.TimeoutMS != 2500 {
+		t.Fatalf("memory env=%+v", memory)
+	}
+}

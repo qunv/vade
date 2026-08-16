@@ -60,6 +60,15 @@ type ReadingExpressionConfig struct {
 	MaxTopicSuggestions   int    `yaml:"maxTopicSuggestions"`
 }
 
+type ReadingMemoryConfig struct {
+	Enabled             bool    `yaml:"enabled"`
+	SimilarityThreshold float64 `yaml:"similarityThreshold"`
+	WindowDays          int     `yaml:"windowDays"`
+	RetentionDays       int     `yaml:"retentionDays"`
+	MaxIdentities       int     `yaml:"maxIdentities"`
+	TimeoutMS           int     `yaml:"timeoutMs"`
+}
+
 type Config struct {
 	App struct {
 		Name        string `yaml:"name"`
@@ -92,6 +101,7 @@ type Config struct {
 			Semantic        ReadingSemanticConfig     `yaml:"semantic"`
 			TopicRanking    ReadingTopicRankingConfig `yaml:"topicRanking"`
 			Expressions     ReadingExpressionConfig   `yaml:"expressions"`
+			Memory          ReadingMemoryConfig       `yaml:"memory"`
 		} `yaml:"reading"`
 		Datasource struct {
 			Host                   string `yaml:"host"`
@@ -291,6 +301,19 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if expressions.MaxTopicSuggestions == 0 {
 		expressions.MaxTopicSuggestions = 12
+	}
+	memory := &cfg.App.Reading.Memory
+	if memory.WindowDays == 0 {
+		memory.WindowDays = 7
+	}
+	if memory.RetentionDays == 0 {
+		memory.RetentionDays = 35
+	}
+	if memory.MaxIdentities == 0 {
+		memory.MaxIdentities = 256
+	}
+	if memory.TimeoutMS == 0 {
+		memory.TimeoutMS = 2000
 	}
 	for i := range cfg.App.Reading.Sources {
 		source := &cfg.App.Reading.Sources[i]
@@ -588,6 +611,31 @@ func applyEnv(cfg *Config) error {
 			return err
 		}
 	}
+	memory := &cfg.App.Reading.Memory
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_MEMORY_ENABLED")); v != "" {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid VADE_READING_MEMORY_ENABLED: %w", err)
+		}
+		memory.Enabled = enabled
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_MEMORY_SIMILARITY_THRESHOLD")); v != "" {
+		threshold, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return fmt.Errorf("invalid VADE_READING_MEMORY_SIMILARITY_THRESHOLD: %w", err)
+		}
+		memory.SimilarityThreshold = threshold
+	}
+	for envName, target := range map[string]*int{
+		"VADE_READING_MEMORY_WINDOW_DAYS":    &memory.WindowDays,
+		"VADE_READING_MEMORY_RETENTION_DAYS": &memory.RetentionDays,
+		"VADE_READING_MEMORY_MAX_IDENTITIES": &memory.MaxIdentities,
+		"VADE_READING_MEMORY_TIMEOUT_MS":     &memory.TimeoutMS,
+	} {
+		if err := applyPositiveIntEnv(envName, target); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -731,6 +779,18 @@ func validateConfig(cfg Config) error {
 			return fmt.Errorf("reading requires at least one enabled source")
 		}
 		semantic := cfg.App.Reading.Semantic
+		memory := cfg.App.Reading.Memory
+		if memory.Enabled {
+			if !semantic.Enabled || semantic.Mode != "active" {
+				return fmt.Errorf("reading topic memory requires semantic mode active")
+			}
+			if memory.SimilarityThreshold <= 0 || memory.SimilarityThreshold > 1 {
+				return fmt.Errorf("reading topic memory similarityThreshold must be calibrated between 0 and 1")
+			}
+			if memory.WindowDays < 2 || memory.WindowDays > 30 || memory.RetentionDays < memory.WindowDays || memory.RetentionDays > 365 || memory.MaxIdentities < 1 || memory.MaxIdentities > 1024 || memory.TimeoutMS < 100 || memory.TimeoutMS > 10000 {
+				return fmt.Errorf("invalid reading topic memory limits")
+			}
+		}
 		expressions := cfg.App.Reading.Expressions
 		if expressions.Enabled {
 			if expressions.Mode != "shadow" && expressions.Mode != "active" {

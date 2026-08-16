@@ -19,6 +19,7 @@ import (
 	authoidc "vade.dev/adapter/auth/oidc"
 	freeenrich "vade.dev/adapter/enrich/free"
 	pgauth "vade.dev/adapter/pg/auth"
+	readingpg "vade.dev/adapter/pg/reading"
 	pgvocab "vade.dev/adapter/pg/vocab"
 	readingcnbc "vade.dev/adapter/reading/cnbc"
 	readingopenai "vade.dev/adapter/reading/embedding/openai"
@@ -81,6 +82,7 @@ func main() {
 		}, nil)
 	}
 	repository := pgvocab.NewRepository(db)
+	readingMemoryRepository := readingpg.NewRepository(db)
 	enrichmentProvider := freeenrich.NewProviderWithConfig(freeenrich.Config{
 		DictionaryBaseURL: cfg.App.Enrichment.DictionaryBaseURL, TranslationBaseURL: cfg.App.Enrichment.TranslationBaseURL,
 		Timeout:               time.Duration(cfg.App.Enrichment.TimeoutMS) * time.Millisecond,
@@ -129,7 +131,7 @@ func main() {
 				})
 			}
 		}
-		reading = readingapp.NewServiceWithDependencies(sources, embedder, repository, readingapp.Config{
+		reading = readingapp.NewServiceWithAllDependencies(sources, embedder, repository, readingMemoryRepository, readingapp.Config{
 			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
 			Semantic: readingapp.SemanticConfig{
 				Enabled: semanticCfg.Enabled, Mode: semanticCfg.Mode, SimilarityThreshold: semanticCfg.SimilarityThreshold, TopicSimilarityThreshold: semanticCfg.TopicSimilarityThreshold,
@@ -143,6 +145,11 @@ func main() {
 			Expressions: readingapp.ExpressionConfig{
 				Enabled: cfg.App.Reading.Expressions.Enabled, Mode: cfg.App.Reading.Expressions.Mode, MaxCandidates: cfg.App.Reading.Expressions.MaxCandidates,
 				MaxArticleCandidates: cfg.App.Reading.Expressions.MaxArticleCandidates, MaxArticleSuggestions: cfg.App.Reading.Expressions.MaxArticleSuggestions, MaxTopicSuggestions: cfg.App.Reading.Expressions.MaxTopicSuggestions,
+			},
+			Memory: readingapp.MemoryConfig{
+				Enabled: cfg.App.Reading.Memory.Enabled, SimilarityThreshold: cfg.App.Reading.Memory.SimilarityThreshold,
+				WindowDays: cfg.App.Reading.Memory.WindowDays, RetentionDays: cfg.App.Reading.Memory.RetentionDays, MaxIdentities: cfg.App.Reading.Memory.MaxIdentities,
+				Timeout: time.Duration(cfg.App.Reading.Memory.TimeoutMS) * time.Millisecond,
 			},
 		})
 	}

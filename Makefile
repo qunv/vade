@@ -23,13 +23,13 @@ db-down:
 	docker compose down
 
 db-init:
-	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab
+	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab,reading
 
 migrate-up:
-	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab
+	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab,reading
 
 migrate-baseline:
-	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab -baseline
+	@cd src && DATABASE_URL="$(DATABASE_URL)" go run ./public/cmd/migrate -root migrations -scopes auth,vocab,reading -baseline
 
 migrate-down:
 	@echo "migrate-down is intentionally disabled: production migrations are forward-only; use disposable DB tests for down scripts" >&2

@@ -46,6 +46,7 @@ type StatsSnapshot struct {
 	Topics      *TopicStats          `json:"topics,omitempty"`
 	Expressions *ExpressionStats     `json:"expressions,omitempty"`
 	Learner     *LearnerOverlayStats `json:"learner_overlay,omitempty"`
+	Memory      *MemoryStats         `json:"topic_memory,omitempty"`
 }
 
 type sourceCounters struct {

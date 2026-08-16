@@ -20,7 +20,7 @@ pg_ctl -D "$DATA_DIR" -o "-p $PORT -k $SOCKET_DIR" -w start >/dev/null
 createdb -h "$SOCKET_DIR" -p "$PORT" "$SOURCE_DB"
 (
   cd "$ROOT_DIR/src"
-  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$SOURCE_DB?sslmode=disable" go run ./public/cmd/migrate -root migrations -scopes auth,vocab >/dev/null
+  DATABASE_URL="postgresql://$(id -un)@127.0.0.1:$PORT/$SOURCE_DB?sslmode=disable" go run ./public/cmd/migrate -root migrations -scopes auth,vocab,reading >/dev/null
 )
 psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" <<'SQL' >/dev/null
 INSERT INTO auth.users(email,display_name,password_hash)
@@ -36,8 +36,8 @@ TABLES="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT co
 ITEMS="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM vocab.vocabulary_items WHERE normalized_text='backup';")"
 USERS="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM auth.users WHERE email='backup@example.com';")"
 LEDGER="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM public.vade_schema_migrations;")"
-[[ "$TABLES" == "24" ]] || { echo "restored table count=$TABLES" >&2; exit 1; }
+[[ "$TABLES" == "26" ]] || { echo "restored table count=$TABLES" >&2; exit 1; }
 [[ "$ITEMS" == "1" ]] || { echo "restored vocabulary fixture count=$ITEMS" >&2; exit 1; }
 [[ "$USERS" == "1" ]] || { echo "restored auth fixture count=$USERS" >&2; exit 1; }
-[[ "$LEDGER" == "16" ]] || { echo "restored migration ledger count=$LEDGER" >&2; exit 1; }
+[[ "$LEDGER" == "17" ]] || { echo "restored migration ledger count=$LEDGER" >&2; exit 1; }
 echo "full database backup/restore smoke: ok"

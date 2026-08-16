@@ -56,20 +56,28 @@ type Event struct {
 }
 
 type Topic struct {
-	ID              string       `json:"id"`
-	Label           string       `json:"label"`
-	Aliases         []string     `json:"aliases,omitempty"`
-	EventIDs        []string     `json:"event_ids"`
-	ArticleIDs      []string     `json:"article_ids"`
-	SourceIDs       []SourceID   `json:"source_ids"`
-	EventCount      int          `json:"event_count"`
-	ArticleCount    int          `json:"article_count"`
-	SourceCount     int          `json:"source_count"`
-	ExpressionCount int          `json:"expression_count"`
-	Expressions     []Expression `json:"expressions,omitempty"`
-	NewToYouCount   *int         `json:"new_to_you_count,omitempty"`
-	Score           int          `json:"score"`
-	Rank            int          `json:"rank"`
+	ID                   string       `json:"id"`
+	Label                string       `json:"label"`
+	Aliases              []string     `json:"aliases,omitempty"`
+	EventIDs             []string     `json:"event_ids"`
+	ArticleIDs           []string     `json:"article_ids"`
+	SourceIDs            []SourceID   `json:"source_ids"`
+	EventCount           int          `json:"event_count"`
+	ArticleCount         int          `json:"article_count"`
+	SourceCount          int          `json:"source_count"`
+	ExpressionCount      int          `json:"expression_count"`
+	Expressions          []Expression `json:"expressions,omitempty"`
+	NewToYouCount        *int         `json:"new_to_you_count,omitempty"`
+	Score                int          `json:"score"`
+	Rank                 int          `json:"rank"`
+	DailyTopicID         string       `json:"daily_topic_id,omitempty"`
+	TrendState           string       `json:"trend_state,omitempty"`
+	TrendActivity        int          `json:"trend_activity,omitempty"`
+	SeenDays             int          `json:"seen_days,omitempty"`
+	FirstSeenDate        string       `json:"first_seen_date,omitempty"`
+	LastSeenDate         string       `json:"last_seen_date,omitempty"`
+	SemanticCentroid     []float32    `json:"-"`
+	SemanticModelVersion string       `json:"-"`
 }
 
 type Article struct {
