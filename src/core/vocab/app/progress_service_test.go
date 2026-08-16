@@ -7,54 +7,35 @@ import (
 
 	"github.com/google/uuid"
 	"vade.dev/core/vocab/model"
+	"vade.dev/core/vocab/repo"
 )
 
 type fakeProgressRepo struct {
-	metrics    model.ProgressMetrics
-	todayState model.ProgressTodayState
-	activity   []string
-	workload   []model.ProgressWorkloadDay
+	snapshot model.ProgressSnapshot
+	query    repo.ProgressQuery
 }
 
-func (f *fakeProgressRepo) GetProgressMetrics(context.Context, uuid.UUID, time.Time, time.Time, time.Time, time.Time) (model.ProgressMetrics, error) {
-	return f.metrics, nil
-}
-func (f *fakeProgressRepo) GetTodayProgressState(context.Context, uuid.UUID, time.Time, time.Time) (model.ProgressTodayState, error) {
-	return f.todayState, nil
-}
-func (f *fakeProgressRepo) GetReviewActivityDates(context.Context, uuid.UUID, time.Time, string) ([]string, error) {
-	return f.activity, nil
-}
-func (f *fakeProgressRepo) GetProgressWorkload(context.Context, uuid.UUID, time.Time, time.Time, string) ([]model.ProgressWorkloadDay, error) {
-	return f.workload, nil
+func (f *fakeProgressRepo) GetProgressSnapshot(_ context.Context, _ uuid.UUID, query repo.ProgressQuery) (model.ProgressSnapshot, error) {
+	f.query = query
+	return f.snapshot, nil
 }
 
 type progressStudyRepo struct {
 	timezone string
-	prefs    model.LearningPreferences
-	found    bool
-	counts   model.StudyCounts
 }
 
-func (f *progressStudyRepo) GetLearningPreferences(context.Context, uuid.UUID) (model.LearningPreferences, bool, error) {
-	return f.prefs, f.found, nil
-}
-func (f *progressStudyRepo) UpsertLearningPreferences(context.Context, uuid.UUID, model.LearningPreferences) (model.LearningPreferences, error) {
-	panic("unused")
-}
 func (f *progressStudyRepo) GetStudyTimezone(context.Context, uuid.UUID) (string, error) {
 	return f.timezone, nil
 }
-func (f *progressStudyRepo) GetStudyCounts(context.Context, uuid.UUID, time.Time, time.Time) (model.StudyCounts, error) {
-	return f.counts, nil
-}
-func (f *progressStudyRepo) GetNewCards(context.Context, uuid.UUID, int) ([]model.DueCard, error) {
-	panic("unused")
-}
 
 func TestProgressOverviewCalculatesRateStreakAndSevenDayWorkload(t *testing.T) {
-	repo := &fakeProgressRepo{metrics: model.ProgressMetrics{DueNow: 2, ReviewsToday: 11, NewToday: 7, RememberedReviews30: 8, TotalReviews30: 10}, todayState: model.ProgressTodayState{CompletedCards: 7}, activity: []string{"2026-08-09", "2026-08-08", "2026-08-07"}, workload: []model.ProgressWorkloadDay{{Date: "2026-08-10", Count: 3}}}
-	svc := NewProgressService(repo, &progressStudyRepo{timezone: "Asia/Bangkok", found: true, prefs: DefaultLearningPreferences(), counts: model.StudyCounts{NewCount: 12, IntroducedToday: 7}})
+	repository := &fakeProgressRepo{snapshot: model.ProgressSnapshot{
+		Metrics:    model.ProgressMetrics{DueNow: 2, ReviewsToday: 11, NewToday: 7, RememberedReviews30: 8, TotalReviews30: 10},
+		TodayState: model.ProgressTodayState{CompletedCards: 7}, Activity: []string{"2026-08-09", "2026-08-08", "2026-08-07"},
+		Workload: []model.ProgressWorkloadDay{{Date: "2026-08-10", Count: 3}}, StudyCounts: model.StudyCounts{NewCount: 12, IntroducedToday: 7},
+		Preferences: DefaultLearningPreferences(), PreferencesFound: true,
+	}}
+	svc := NewProgressService(repository, &progressStudyRepo{timezone: "Asia/Bangkok"})
 	now := time.Date(2026, 8, 9, 14, 0, 0, 0, time.UTC)
 	overview, err := svc.Overview(context.Background(), uuid.New(), now)
 	if err != nil {
@@ -68,6 +49,21 @@ func TestProgressOverviewCalculatesRateStreakAndSevenDayWorkload(t *testing.T) {
 	}
 	if overview.TodayPlan.CompletedCards != 7 || overview.TodayPlan.RemainingCards != 0 || overview.TodayPlan.IntroducedNew != 7 || overview.TodayPlan.PlannedNew != 3 || overview.TodayPlan.Completed != 7 || overview.TodayPlan.Total != 10 {
 		t.Fatalf("today_plan=%+v", overview.TodayPlan)
+	}
+	if repository.query.Timezone != "Asia/Bangkok" || !repository.query.TodayStart.Equal(time.Date(2026, 8, 8, 17, 0, 0, 0, time.UTC)) || !repository.query.TodayEnd.Equal(time.Date(2026, 8, 9, 17, 0, 0, 0, time.UTC)) {
+		t.Fatalf("query boundaries=%+v", repository.query)
+	}
+}
+
+func TestProgressOverviewUsesDefaultPreferencesWhenSnapshotHasNoPreferenceRow(t *testing.T) {
+	repository := &fakeProgressRepo{snapshot: model.ProgressSnapshot{StudyCounts: model.StudyCounts{NewCount: 20}}}
+	svc := NewProgressService(repository, &progressStudyRepo{timezone: "UTC"})
+	overview, err := svc.Overview(context.Background(), uuid.New(), time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overview.NewDailyLimit != DefaultLearningPreferences().NewCardsPerDay || overview.NewAvailableToday != DefaultLearningPreferences().NewCardsPerDay {
+		t.Fatalf("overview=%+v", overview)
 	}
 }
 

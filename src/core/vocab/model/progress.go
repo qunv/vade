@@ -27,6 +27,16 @@ type ProgressTodayState struct {
 	RemainingCards int
 }
 
+type ProgressSnapshot struct {
+	Metrics          ProgressMetrics
+	TodayState       ProgressTodayState
+	Activity         []string
+	Workload         []ProgressWorkloadDay
+	StudyCounts      StudyCounts
+	Preferences      LearningPreferences
+	PreferencesFound bool
+}
+
 type ProgressTodayPlan struct {
 	CompletedCards   int
 	RemainingCards   int

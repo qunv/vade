@@ -1,80 +1,103 @@
 \set ON_ERROR_STOP on
 \pset pager off
 
-\echo '=== progress_metrics ==='
+\echo '=== progress_snapshot ==='
 EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
-WITH schedule_metrics AS (
-    SELECT
-        count(*) FILTER (WHERE sc.enabled=true AND rs.introduced_at IS NOT NULL AND rs.due_at<=now() AND rs.state NOT IN ('SUSPENDED','BURIED')) AS due_now,
-        count(*) FILTER (WHERE rs.introduced_at>=date_trunc('day',now())) AS new_today,
-        count(*) FILTER (WHERE rs.introduced_at>=now()-interval '7 days') AS new7_days,
-        count(*) FILTER (WHERE rs.introduced_at IS NOT NULL AND COALESCE(rs.scheduled_days,0)>=21 AND COALESCE(rs.lapses,0)<3) AS mature_words,
-        count(*) FILTER (WHERE rs.introduced_at IS NOT NULL AND COALESCE(rs.lapses,0)>=3) AS difficult_words
-    FROM vocab.review_schedules rs
-    JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id
+WITH active_cards AS MATERIALIZED (
+    SELECT sc.id AS card_id,sc.enabled
+    FROM vocab.study_cards sc
     JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
-    WHERE rs.user_id=:'user_id'::uuid AND uv.status='ACTIVE'
-), review_metrics AS (
+    WHERE sc.user_id=:'user_id'::uuid AND uv.status='ACTIVE'
+), schedule_base AS MATERIALIZED (
+    SELECT rs.card_id,ac.enabled,rs.introduced_at,rs.due_at,rs.state,rs.scheduled_days,rs.lapses
+    FROM vocab.review_schedules rs
+    JOIN active_cards ac ON ac.card_id=rs.card_id
+    WHERE rs.user_id=:'user_id'::uuid
+), review_base AS MATERIALIZED (
+    SELECT card_id,reviewed_at,rating,duration_ms
+    FROM vocab.review_events
+    WHERE user_id=:'user_id'::uuid AND reviewed_at>=date_trunc('day',now())-interval '365 days'
+), schedule_summary AS (
+    SELECT
+        count(*) FILTER (WHERE enabled=true AND introduced_at IS NOT NULL AND due_at<=now() AND state NOT IN ('SUSPENDED','BURIED')) AS due_now,
+        count(*) FILTER (WHERE introduced_at>=date_trunc('day',now())) AS new_today,
+        count(*) FILTER (WHERE introduced_at>=date_trunc('day',now())-interval '6 days') AS new7_days,
+        count(*) FILTER (WHERE introduced_at IS NOT NULL AND COALESCE(scheduled_days,0)>=21 AND COALESCE(lapses,0)<3) AS mature_words,
+        count(*) FILTER (WHERE introduced_at IS NOT NULL AND COALESCE(lapses,0)>=3) AS difficult_words,
+        count(*) FILTER (WHERE enabled=true AND introduced_at IS NULL AND state='NEW') AS new_count,
+        count(*) FILTER (WHERE enabled=true AND introduced_at>=date_trunc('day',now())) AS introduced_today
+    FROM schedule_base
+), review_summary AS (
     SELECT
         count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())) AS reviews_today,
-        count(*) FILTER (WHERE reviewed_at>=now()-interval '7 days') AS reviews7_days,
-        count(*) FILTER (WHERE reviewed_at>=now()-interval '30 days' AND rating>=3) AS remembered_reviews30,
-        count(*) FILTER (WHERE reviewed_at>=now()-interval '30 days') AS total_reviews30,
-        COALESCE(round(avg(duration_ms) FILTER (WHERE reviewed_at>=now()-interval '7 days' AND duration_ms IS NOT NULL))::int,0) AS average_duration_ms7
-    FROM vocab.review_events
-    WHERE user_id=:'user_id'::uuid AND reviewed_at>=now()-interval '30 days'
-), word_metrics AS (
+        count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())-interval '6 days') AS reviews7_days,
+        count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())-interval '29 days' AND rating>=3) AS remembered_reviews30,
+        count(*) FILTER (WHERE reviewed_at>=date_trunc('day',now())-interval '29 days') AS total_reviews30,
+        COALESCE(round(avg(duration_ms) FILTER (WHERE reviewed_at>=date_trunc('day',now())-interval '6 days' AND duration_ms IS NOT NULL))::int,0) AS average_duration_ms7
+    FROM review_base
+), word_summary AS (
     SELECT count(*) AS active_words
     FROM vocab.user_vocabularies
     WHERE user_id=:'user_id'::uuid AND status='ACTIVE'
-)
-SELECT sm.*,rm.*,wm.* FROM schedule_metrics sm CROSS JOIN review_metrics rm CROSS JOIN word_metrics wm;
-
-\echo '=== review_activity_dates ==='
-EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
-SELECT DISTINCT to_char(timezone('UTC',reviewed_at),'YYYY-MM-DD') AS day
-FROM vocab.review_events
-WHERE user_id=:'user_id'::uuid AND reviewed_at>=now()-interval '365 days'
-ORDER BY day DESC;
-
-\echo '=== today_progress_state ==='
-EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
-WITH active_cards AS (
-    SELECT sc.id AS card_id
-    FROM vocab.study_cards sc
-    JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
-    WHERE sc.user_id=:'user_id'::uuid AND sc.enabled=true AND uv.status='ACTIVE'
+), activity_rows AS (
+    SELECT DISTINCT to_char(timezone('UTC',reviewed_at),'YYYY-MM-DD') AS day
+    FROM review_base
+), activity_summary AS (
+    SELECT COALESCE(jsonb_agg(day ORDER BY day DESC),'[]'::jsonb) AS activity_json
+    FROM activity_rows
 ), reviewed_today AS (
-    SELECT DISTINCT re.card_id
-    FROM vocab.review_events re
-    JOIN active_cards ac ON ac.card_id=re.card_id
-    WHERE re.user_id=:'user_id'::uuid
-      AND re.reviewed_at>=date_trunc('day',now())
-      AND re.reviewed_at<date_trunc('day',now())+interval '1 day'
+    SELECT DISTINCT rb.card_id
+    FROM review_base rb
+    JOIN active_cards ac ON ac.card_id=rb.card_id AND ac.enabled=true
+    WHERE rb.reviewed_at>=date_trunc('day',now())
+      AND rb.reviewed_at<date_trunc('day',now())+interval '1 day'
 ), remaining_today AS (
-    SELECT rs.card_id
-    FROM vocab.review_schedules rs
-    JOIN active_cards ac ON ac.card_id=rs.card_id
-    WHERE rs.user_id=:'user_id'::uuid AND rs.introduced_at IS NOT NULL
-      AND rs.due_at<date_trunc('day',now())+interval '1 day'
-      AND rs.state NOT IN ('SUSPENDED','BURIED')
+    SELECT card_id
+    FROM schedule_base
+    WHERE enabled=true AND introduced_at IS NOT NULL
+      AND due_at<date_trunc('day',now())+interval '1 day'
+      AND state NOT IN ('SUSPENDED','BURIED')
+), today_summary AS (
+    SELECT
+        (SELECT count(*) FROM reviewed_today rt WHERE NOT EXISTS (SELECT 1 FROM remaining_today rem WHERE rem.card_id=rt.card_id)) AS completed_cards,
+        (SELECT count(*) FROM remaining_today) AS remaining_cards
+), workload_rows AS (
+    SELECT to_char(timezone('UTC',due_at),'YYYY-MM-DD') AS date,count(*) AS count
+    FROM schedule_base
+    WHERE enabled=true AND introduced_at IS NOT NULL
+      AND due_at>=date_trunc('day',now())
+      AND due_at<date_trunc('day',now())+interval '7 days'
+      AND state NOT IN ('SUSPENDED','BURIED')
+    GROUP BY date
+), workload_summary AS (
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('Date',date,'Count',count) ORDER BY date),'[]'::jsonb) AS workload_json
+    FROM workload_rows
+), preferences AS (
+    SELECT jsonb_build_object(
+        'NewCardsPerDay',new_cards_per_day,
+        'ReviewGoalPerDay',review_goal_per_day,
+        'PreferredSourceLanguage',preferred_source_language,
+        'PreferredTargetLanguage',preferred_target_language,
+        'PreferredPronunciationLocale',preferred_pronunciation_locale,
+        'AutoPlayPronunciation',auto_play_pronunciation,
+        'DesiredRetention',desired_retention,
+        'ProductiveRecallEnabled',productive_recall_enabled,
+        'ClozePracticeEnabled',cloze_practice_enabled,
+        'ListeningPracticeEnabled',listening_practice_enabled,
+        'TypingPracticeEnabled',typing_practice_enabled,
+        'AdaptiveCardsEnabled',adaptive_cards_enabled
+    ) AS preferences_json
+    FROM vocab.learning_preferences
+    WHERE user_id=:'user_id'::uuid
 )
-SELECT
-    (SELECT count(*) FROM reviewed_today rt WHERE NOT EXISTS (SELECT 1 FROM remaining_today rem WHERE rem.card_id=rt.card_id)) AS completed_cards,
-    (SELECT count(*) FROM remaining_today) AS remaining_cards;
-
-\echo '=== progress_workload ==='
-EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)
-SELECT to_char(timezone('UTC',rs.due_at),'YYYY-MM-DD') AS date,count(*) AS count
-FROM vocab.review_schedules rs
-JOIN vocab.study_cards sc ON sc.id=rs.card_id AND sc.user_id=rs.user_id
-JOIN vocab.user_vocabularies uv ON uv.id=sc.user_vocabulary_id AND uv.user_id=sc.user_id
-WHERE rs.user_id=:'user_id'::uuid AND uv.status='ACTIVE' AND sc.enabled=true
-  AND rs.introduced_at IS NOT NULL
-  AND rs.due_at>=date_trunc('day',now())
-  AND rs.due_at<date_trunc('day',now())+interval '7 days'
-  AND rs.state NOT IN ('SUSPENDED','BURIED')
-GROUP BY date ORDER BY date;
+SELECT ss.*,rs.*,ws.*,ts.*,a.activity_json,w.workload_json,p.preferences_json
+FROM schedule_summary ss
+CROSS JOIN review_summary rs
+CROSS JOIN word_summary ws
+CROSS JOIN today_summary ts
+CROSS JOIN activity_summary a
+CROSS JOIN workload_summary w
+LEFT JOIN preferences p ON true;
 
 \echo '=== study_counts ==='
 EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SUMMARY)

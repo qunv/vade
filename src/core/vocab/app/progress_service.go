@@ -12,12 +12,16 @@ import (
 
 var ErrInvalidProgressRequest = errors.New("invalid progress request")
 
-type ProgressService struct {
-	progress repo.ProgressRepository
-	study    repo.StudyRepository
+type progressStudyRepository interface {
+	GetStudyTimezone(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
-func NewProgressService(progress repo.ProgressRepository, study repo.StudyRepository) *ProgressService {
+type ProgressService struct {
+	progress repo.ProgressRepository
+	study    progressStudyRepository
+}
+
+func NewProgressService(progress repo.ProgressRepository, study progressStudyRepository) *ProgressService {
 	return &ProgressService{progress: progress, study: study}
 }
 
@@ -44,21 +48,21 @@ func (s *ProgressService) Overview(ctx context.Context, userID uuid.UUID, now ti
 	todayStart := todayStartLocal.UTC()
 	sevenStart := todayStartLocal.AddDate(0, 0, -6).UTC()
 	thirtyStart := todayStartLocal.AddDate(0, 0, -29).UTC()
-	metrics, err := s.progress.GetProgressMetrics(ctx, userID, now, todayStart, sevenStart, thirtyStart)
+	todayEnd := todayStartLocal.AddDate(0, 0, 1).UTC()
+	workloadEnd := todayStartLocal.AddDate(0, 0, 7).UTC()
+	snapshot, err := s.progress.GetProgressSnapshot(ctx, userID, repo.ProgressQuery{
+		Now: now, TodayStart: todayStart, TodayEnd: todayEnd, SevenDayStart: sevenStart, ThirtyDayStart: thirtyStart,
+		ActivitySince: todayStartLocal.AddDate(0, 0, -365).UTC(), WorkloadEnd: workloadEnd, Timezone: timezone,
+	})
 	if err != nil {
 		return model.ProgressOverview{}, err
 	}
-	prefs, found, err := s.study.GetLearningPreferences(ctx, userID)
-	if err != nil {
-		return model.ProgressOverview{}, err
-	}
-	if !found {
+	metrics := snapshot.Metrics
+	prefs := snapshot.Preferences
+	if !snapshot.PreferencesFound {
 		prefs = DefaultLearningPreferences()
 	}
-	studyCounts, err := s.study.GetStudyCounts(ctx, userID, now, todayStart)
-	if err != nil {
-		return model.ProgressOverview{}, err
-	}
+	studyCounts := snapshot.StudyCounts
 	newAvailableToday := prefs.NewCardsPerDay - studyCounts.IntroducedToday
 	if newAvailableToday < 0 {
 		newAvailableToday = 0
@@ -66,20 +70,9 @@ func (s *ProgressService) Overview(ctx context.Context, userID uuid.UUID, now ti
 	if newAvailableToday > studyCounts.NewCount {
 		newAvailableToday = studyCounts.NewCount
 	}
-	activity, err := s.progress.GetReviewActivityDates(ctx, userID, todayStartLocal.AddDate(0, 0, -365).UTC(), timezone)
-	if err != nil {
-		return model.ProgressOverview{}, err
-	}
-	todayEnd := todayStartLocal.AddDate(0, 0, 1).UTC()
-	todayState, err := s.progress.GetTodayProgressState(ctx, userID, todayStart, todayEnd)
-	if err != nil {
-		return model.ProgressOverview{}, err
-	}
-	workloadEnd := todayStartLocal.AddDate(0, 0, 7).UTC()
-	workload, err := s.progress.GetProgressWorkload(ctx, userID, todayStart, workloadEnd, timezone)
-	if err != nil {
-		return model.ProgressOverview{}, err
-	}
+	activity := snapshot.Activity
+	todayState := snapshot.TodayState
+	workload := snapshot.Workload
 	workload = fillWorkload(workload, todayStartLocal)
 	if len(workload) > 0 {
 		// Today is an execution bucket: carry overdue active cards forward instead of
