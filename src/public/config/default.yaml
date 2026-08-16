@@ -23,6 +23,59 @@ app:
     timeoutMs: 6000
     cacheTtlMinutes: 15
     maxArticles: 24
+    sources:
+      - id: cnbc
+        type: cnbc
+        enabled: true
+        publisher: CNBC
+        feedUrl: "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+        allowedArticleHosts: ["cnbc.com"]
+        language: en
+        timeoutMs: 6000
+        cacheTtlMinutes: 15
+        maxItems: 24
+      - id: federal-reserve
+        type: rss
+        enabled: true
+        publisher: Federal Reserve
+        feedUrl: "https://www.federalreserve.gov/feeds/press_all.xml"
+        allowedArticleHosts: ["federalreserve.gov"]
+        language: en
+        timeoutMs: 6000
+        cacheTtlMinutes: 30
+        maxItems: 24
+      - id: sec
+        type: rss
+        enabled: true
+        publisher: U.S. SEC
+        feedUrl: "https://www.sec.gov/news/pressreleases.rss"
+        allowedArticleHosts: ["sec.gov"]
+        language: en
+        timeoutMs: 6000
+        cacheTtlMinutes: 30
+        maxItems: 24
+      # Technically compatible, but disabled until deployment-specific content-use
+      # rights are confirmed. See docs/READING_SOURCES.md.
+      - id: bbc-world
+        type: rss
+        enabled: false
+        publisher: BBC News
+        feedUrl: "https://feeds.bbci.co.uk/news/world/rss.xml"
+        allowedArticleHosts: ["bbc.co.uk", "bbc.com"]
+        language: en
+        timeoutMs: 6000
+        cacheTtlMinutes: 15
+        maxItems: 24
+      - id: aljazeera
+        type: rss
+        enabled: false
+        publisher: Al Jazeera English
+        feedUrl: "https://www.aljazeera.com/xml/rss/all.xml"
+        allowedArticleHosts: ["aljazeera.com"]
+        language: en
+        timeoutMs: 6000
+        cacheTtlMinutes: 15
+        maxItems: 24
     semantic:
       enabled: false
       mode: shadow

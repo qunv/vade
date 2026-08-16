@@ -174,13 +174,14 @@ func (e *MemoryEngine) build(day time.Time, modelVersion string, articles []mode
 	lookupCtx, cancel := context.WithTimeout(context.Background(), e.config.Timeout)
 	defer cancel()
 	since := day.AddDate(0, 0, -e.config.WindowDays)
-	identities, err := e.repository.LoadRecent(lookupCtx, modelVersion, since, day, e.config.MaxIdentities)
+	before := day.AddDate(0, 0, 1)
+	identities, err := e.repository.LoadRecent(lookupCtx, modelVersion, since, before, e.config.MaxIdentities)
 	if err != nil {
 		e.stats.loadFailures.Add(1)
 		return memoryResult{articles: cloneArticles(articles), events: cloneEvents(events), topics: cloneTopics(topics)}, false
 	}
 
-	assignments := matchTopicsToMemory(topics, identities, e.config.SimilarityThreshold)
+	assignments := matchTopicsToMemory(topics, identities, e.config.SimilarityThreshold, day)
 	writes := make([]provider.TopicMemoryWrite, 0, len(topics))
 	idMap := make(map[string]string, len(topics))
 	outTopics := cloneTopics(topics)
@@ -199,8 +200,10 @@ func (e *MemoryEngine) build(day time.Time, modelVersion string, articles []mode
 			}
 			e.stats.newTopics.Add(1)
 		}
-		identity = updateTopicMemoryIdentity(identity, outTopics[i], day, e.config.WindowDays)
-		trend := classifyTopicTrend(identity.Snapshots, topicActivityScore(outTopics[i]))
+		observedToday := hasMemorySnapshotOnDate(identity.Snapshots, day)
+		previousSnapshots := memorySnapshotsBefore(identity.Snapshots, day)
+		identity = updateTopicMemoryIdentity(identity, outTopics[i], day, e.config.WindowDays, observedToday)
+		trend := classifyTopicTrend(previousSnapshots, topicActivityScore(outTopics[i]))
 		recordTrendStats(&e.stats, trend)
 		memoryID := publicTopicMemoryID(identity.ID)
 		idMap[localID] = memoryID
@@ -208,7 +211,7 @@ func (e *MemoryEngine) build(day time.Time, modelVersion string, articles []mode
 		outTopics[i].ID = memoryID
 		outTopics[i].TrendState = trend
 		outTopics[i].TrendActivity = topicActivityScore(outTopics[i])
-		outTopics[i].SeenDays = len(uniqueMemorySnapshotDays(identity.Snapshots)) + 1
+		outTopics[i].SeenDays = memorySeenDays(identity.Snapshots, day)
 		outTopics[i].FirstSeenDate = identity.FirstSeenDate.Format("2006-01-02")
 		outTopics[i].LastSeenDate = day.Format("2006-01-02")
 		writes = append(writes, provider.TopicMemoryWrite{
@@ -253,10 +256,58 @@ func memoryInputMetadata(date string, topics []model.Topic) (time.Time, string, 
 	return day.UTC(), modelVersion, true
 }
 
-func matchTopicsToMemory(topics []model.Topic, identities []provider.TopicMemoryIdentity, threshold float64) map[int]int {
-	pairs := make([]memoryMatchPair, 0, len(topics)*min(len(identities), 16))
+func matchTopicsToMemory(topics []model.Topic, identities []provider.TopicMemoryIdentity, threshold float64, day time.Time) map[int]int {
+	out := map[int]int{}
+	assignedTopics := map[int]struct{}{}
+	assignedIdentities := map[int]struct{}{}
+
+	// Reuse the persisted same-day local topic identity before comparing vectors.
+	// This keeps a process restart idempotent even if an embedding provider returns
+	// slightly different numbers for the same daily topic snapshot.
+	exactPairs := make([]memoryMatchPair, 0)
 	for topicIndex, topic := range topics {
 		for identityIndex, identity := range identities {
+			if strings.TrimSpace(identity.ModelVersion) != strings.TrimSpace(topic.SemanticModelVersion) {
+				continue
+			}
+			for _, snapshot := range identity.Snapshots {
+				if sameMemoryDate(snapshot.Date, day) && snapshot.LocalTopicID == topic.ID {
+					exactPairs = append(exactPairs, memoryMatchPair{topicIndex: topicIndex, identityIndex: identityIndex, similarity: 2, topicID: topic.ID, identityID: identity.ID.String()})
+					break
+				}
+			}
+		}
+	}
+	sort.Slice(exactPairs, func(i, j int) bool {
+		if exactPairs[i].topicID != exactPairs[j].topicID {
+			return exactPairs[i].topicID < exactPairs[j].topicID
+		}
+		return exactPairs[i].identityID < exactPairs[j].identityID
+	})
+	for _, pair := range exactPairs {
+		if _, used := assignedTopics[pair.topicIndex]; used {
+			continue
+		}
+		if _, used := assignedIdentities[pair.identityIndex]; used {
+			continue
+		}
+		assignedTopics[pair.topicIndex] = struct{}{}
+		assignedIdentities[pair.identityIndex] = struct{}{}
+		out[pair.topicIndex] = pair.identityIndex
+	}
+
+	pairs := make([]memoryMatchPair, 0, len(topics)*min(len(identities), 16))
+	for topicIndex, topic := range topics {
+		if _, used := assignedTopics[topicIndex]; used {
+			continue
+		}
+		for identityIndex, identity := range identities {
+			if _, used := assignedIdentities[identityIndex]; used {
+				continue
+			}
+			if strings.TrimSpace(identity.ModelVersion) != strings.TrimSpace(topic.SemanticModelVersion) {
+				continue
+			}
 			if len(identity.Centroid) != len(topic.SemanticCentroid) || identity.ID == uuid.Nil {
 				continue
 			}
@@ -276,9 +327,6 @@ func matchTopicsToMemory(topics []model.Topic, identities []provider.TopicMemory
 		}
 		return pairs[i].identityID < pairs[j].identityID
 	})
-	assignedTopics := map[int]struct{}{}
-	assignedIdentities := map[int]struct{}{}
-	out := map[int]int{}
 	for _, pair := range pairs {
 		if _, used := assignedTopics[pair.topicIndex]; used {
 			continue
@@ -293,7 +341,7 @@ func matchTopicsToMemory(topics []model.Topic, identities []provider.TopicMemory
 	return out
 }
 
-func updateTopicMemoryIdentity(identity provider.TopicMemoryIdentity, topic model.Topic, day time.Time, windowDays int) provider.TopicMemoryIdentity {
+func updateTopicMemoryIdentity(identity provider.TopicMemoryIdentity, topic model.Topic, day time.Time, windowDays int, observedToday bool) provider.TopicMemoryIdentity {
 	identity.ModelVersion = strings.TrimSpace(topic.SemanticModelVersion)
 	if identity.CanonicalLabel == "" {
 		identity.CanonicalLabel = topic.Label
@@ -306,6 +354,9 @@ func updateTopicMemoryIdentity(identity provider.TopicMemoryIdentity, topic mode
 	if identity.ObservationCount <= 0 || len(identity.Centroid) != len(topic.SemanticCentroid) {
 		identity.Centroid = append([]float32(nil), topic.SemanticCentroid...)
 		identity.ObservationCount = 1
+		return identity
+	}
+	if observedToday {
 		return identity
 	}
 	weight := min(identity.ObservationCount, max(windowDays-1, 1))
@@ -389,6 +440,39 @@ func recordTrendStats(stats *memoryCounters, trend string) {
 	default:
 		stats.trendContinuing.Add(1)
 	}
+}
+
+func sameMemoryDate(left, right time.Time) bool {
+	return left.Format("2006-01-02") == right.Format("2006-01-02")
+}
+
+func hasMemorySnapshotOnDate(snapshots []provider.TopicMemorySnapshot, day time.Time) bool {
+	for _, snapshot := range snapshots {
+		if sameMemoryDate(snapshot.Date, day) {
+			return true
+		}
+	}
+	return false
+}
+
+func memorySnapshotsBefore(snapshots []provider.TopicMemorySnapshot, day time.Time) []provider.TopicMemorySnapshot {
+	out := make([]provider.TopicMemorySnapshot, 0, len(snapshots))
+	for _, snapshot := range snapshots {
+		if snapshot.Date.Before(day) {
+			out = append(out, snapshot)
+		}
+	}
+	return out
+}
+
+func memorySeenDays(snapshots []provider.TopicMemorySnapshot, day time.Time) int {
+	seen := map[string]struct{}{day.Format("2006-01-02"): {}}
+	for _, snapshot := range snapshots {
+		if !snapshot.Date.IsZero() {
+			seen[snapshot.Date.Format("2006-01-02")] = struct{}{}
+		}
+	}
+	return len(seen)
 }
 
 func uniqueMemorySnapshotDays(snapshots []provider.TopicMemorySnapshot) []string {

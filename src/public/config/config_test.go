@@ -6,8 +6,12 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"net/url"
+	"os"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func validConfigForTest() Config {
@@ -535,5 +539,55 @@ func TestReadingMemoryEnvironmentOverrides(t *testing.T) {
 	memory := cfg.App.Reading.Memory
 	if !memory.Enabled || memory.SimilarityThreshold != 0.89 || memory.WindowDays != 9 || memory.RetentionDays != 42 || memory.MaxIdentities != 300 || memory.TimeoutMS != 2500 {
 		t.Fatalf("memory env=%+v", memory)
+	}
+}
+
+func TestDefaultConfigHasRightsAwareReadingSourceCatalog(t *testing.T) {
+	data, err := os.ReadFile("default.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg Config
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	ApplyDefaults(&cfg)
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("default config invalid: %v", err)
+	}
+	sources := cfg.EffectiveReadingSources()
+	if len(sources) != 5 {
+		t.Fatalf("default reading source catalog=%+v", sources)
+	}
+	want := map[string]struct {
+		publisher string
+		feedHost  string
+		enabled   bool
+	}{
+		"cnbc":            {publisher: "CNBC", feedHost: "www.cnbc.com", enabled: true},
+		"federal-reserve": {publisher: "Federal Reserve", feedHost: "www.federalreserve.gov", enabled: true},
+		"sec":             {publisher: "U.S. SEC", feedHost: "www.sec.gov", enabled: true},
+		"bbc-world":       {publisher: "BBC News", feedHost: "feeds.bbci.co.uk", enabled: false},
+		"aljazeera":       {publisher: "Al Jazeera English", feedHost: "www.aljazeera.com", enabled: false},
+	}
+	enabledPublishers := map[string]struct{}{}
+	for _, source := range sources {
+		expected, ok := want[source.ID]
+		if !ok {
+			t.Fatalf("unexpected source=%+v", source)
+		}
+		parsed, err := url.Parse(source.FeedURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if source.Enabled != expected.enabled || source.Publisher != expected.publisher || parsed.Hostname() != expected.feedHost || source.Language != "en" || len(source.AllowedArticleHosts) == 0 {
+			t.Fatalf("source=%+v", source)
+		}
+		if source.Enabled {
+			enabledPublishers[source.Publisher] = struct{}{}
+		}
+	}
+	if len(enabledPublishers) != 3 {
+		t.Fatalf("enabled default sources lack diversity: %+v", sources)
 	}
 }

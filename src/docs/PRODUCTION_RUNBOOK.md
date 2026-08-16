@@ -83,11 +83,13 @@ Size `VADE_DB_MAX_OPEN_CONNS` as a per-process budget, not a universal throughpu
 | `VADE_ENRICH_MAX_CONCURRENT_REQUESTS` | global per-process cap for simultaneous provider HTTP requests; default 8 |
 | `VADE_ENRICH_WORKERS` | persisted enrichment-job workers per API process; default 2 |
 | `VADE_READING_ENABLED` | enable Today’s Reading; default `true` in `config/default.yaml` |
-| `VADE_READING_CNBC_FEED_URL` | CNBC RSS endpoint; HTTPS required in production |
+| `VADE_READING_CNBC_FEED_URL` | legacy CNBC RSS override; explicit `reading.sources` remains the source-neutral production configuration |
 | `VADE_READING_TIMEOUT_MS` | Today’s Reading feed timeout; default 6000 |
 | `VADE_READING_CACHE_TTL_MINUTES` | in-process RSS cache TTL; default 15 |
 | `VADE_READING_MAX_ARTICLES` | maximum stories returned per local day; default 24, max 60 |
 | `VADE_PORT` | API port, default 18081 |
+
+The example production configuration enables CNBC, Federal Reserve, and U.S. SEC. BBC World and Al Jazeera English remain explicit disabled candidates until deployment-specific content-use rights are confirmed. Each source has its own feed URL, identity, article-host allowlist, timeout, cache TTL, and item bound under `app.reading.sources`; failures degrade independently.
 
 For a published Chrome extension, include its exact origin in CORS:
 
