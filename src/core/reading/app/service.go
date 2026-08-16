@@ -214,6 +214,7 @@ func enrichArticle(raw model.RawArticle, now time.Time, capabilities SourceCapab
 	}
 	text := strings.TrimSpace(raw.Title + ". " + raw.Summary)
 	expressions := recommendExpressions(text)
+	expressions = fillLocalExpressionSuggestions(raw.Title, raw.Summary, expressions, 3)
 	difficulty := estimateDifficulty(text)
 	topics := articleTopics(raw.Categories)
 	article.Topic = topics[0]

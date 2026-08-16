@@ -408,6 +408,105 @@ func collectExpressionCandidates(articles []model.Article, maxPerArticle int) (m
 	return candidates, articleKeys
 }
 
+func fillLocalExpressionSuggestions(title, summary string, current []model.Expression, target int) []model.Expression {
+	out := append([]model.Expression(nil), current...)
+	if target <= 0 || len(out) >= target {
+		return out
+	}
+
+	seen := make(map[string]struct{}, len(out))
+	for _, expression := range out {
+		key := normalizeExpressionCandidate(expression.Text)
+		if key != "" {
+			seen[key] = struct{}{}
+		}
+	}
+
+	type localCandidate struct {
+		seed     expressionSeed
+		score    int
+		position int
+	}
+	text := strings.TrimSpace(title + ". " + summary)
+	lower := strings.ToLower(text)
+	candidates := make([]localCandidate, 0, defaultExpressionMaxArticleCandidates)
+	for _, seed := range generateArticleExpressionSeeds(model.Article{Title: title, Summary: summary}, defaultExpressionMaxArticleCandidates) {
+		key := normalizeExpressionCandidate(seed.text)
+		if key == "" || seed.curated || seed.properName {
+			continue
+		}
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		score := localExpressionSeedScore(seed)
+		if score <= 0 {
+			continue
+		}
+		position := strings.Index(lower, key)
+		if position < 0 {
+			position = len(lower)
+		}
+		candidates = append(candidates, localCandidate{seed: seed, score: score, position: position})
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].score != candidates[j].score {
+			return candidates[i].score > candidates[j].score
+		}
+		if candidates[i].position != candidates[j].position {
+			return candidates[i].position < candidates[j].position
+		}
+		return candidates[i].seed.text < candidates[j].seed.text
+	})
+
+	for _, candidate := range candidates {
+		if len(out) >= target {
+			break
+		}
+		seed := candidate.seed
+		key := normalizeExpressionCandidate(seed.text)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, model.Expression{
+			ID: expressionID(key), Text: key, Kind: seed.kind, CEFRLevel: seed.cefr, Dynamic: true,
+		})
+	}
+	return out
+}
+
+var localExpressionWeakWords = map[string]struct{}{
+	"new": {}, "latest": {}, "said": {}, "says": {}, "say": {}, "today": {}, "more": {}, "most": {}, "some": {},
+}
+
+func localExpressionSeedScore(seed expressionSeed) int {
+	score := reusableExpressionScore(seed.wordCount, seed.text)
+	switch seed.wordCount {
+	case 2:
+		score += 12
+	case 3:
+		score += 10
+	case 4:
+		score += 2
+	case 1:
+		// A standalone fallback word is useful only when it is substantial;
+		// prefer reusable multi-word language when the RSS excerpt provides it.
+		if len([]rune(seed.text)) < 7 {
+			return 0
+		}
+		score -= 2
+	}
+	if seed.properName {
+		score -= 40
+	}
+	for _, word := range wordPattern.FindAllString(strings.ToLower(seed.text), -1) {
+		if _, weak := localExpressionWeakWords[strings.Trim(word, "'-")]; weak {
+			score -= 8
+		}
+	}
+	return score
+}
+
 func generateArticleExpressionSeeds(article model.Article, maxCandidates int) []expressionSeed {
 	if maxCandidates <= 0 {
 		maxCandidates = defaultExpressionMaxArticleCandidates
