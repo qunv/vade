@@ -296,3 +296,75 @@ func TestLegacyCNBCEnvOverridesExplicitCNBCSource(t *testing.T) {
 		t.Fatalf("reading config=%+v", cfg.App.Reading)
 	}
 }
+
+func TestReadingSemanticDefaultsRemainDisabledAndUncalibrated(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	semantic := cfg.App.Reading.Semantic
+	if semantic.Enabled || semantic.Mode != "shadow" || semantic.Provider != "openai" || semantic.Model != "text-embedding-3-small" {
+		t.Fatalf("semantic defaults=%+v", semantic)
+	}
+	if semantic.ModelVersion != "" || semantic.SimilarityThreshold != 0 || semantic.OpenAIAPIKey != "" {
+		t.Fatalf("semantic defaults unexpectedly calibrated/secret-bearing=%+v", semantic)
+	}
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("disabled semantic config rejected: %v", err)
+	}
+}
+
+func TestReadingSemanticEnabledRequiresVersionThresholdAndSecret(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	cfg.App.Reading.Semantic.Enabled = true
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "modelVersion") {
+		t.Fatalf("expected modelVersion requirement, got %v", err)
+	}
+	cfg.App.Reading.Semantic.ModelVersion = "text-embedding-3-small-calibration-2026-08"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "similarityThreshold") {
+		t.Fatalf("expected threshold requirement, got %v", err)
+	}
+	cfg.App.Reading.Semantic.SimilarityThreshold = 0.91
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "API key") {
+		t.Fatalf("expected API key requirement, got %v", err)
+	}
+	cfg.App.Reading.Semantic.OpenAIAPIKey = "test-only-secret"
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("enabled semantic config rejected: %v", err)
+	}
+}
+
+func TestReadingSemanticEnvironmentOverrides(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	t.Setenv("VADE_READING_SEMANTIC_ENABLED", "true")
+	t.Setenv("VADE_READING_SEMANTIC_MODEL_VERSION", "fixture-v2")
+	t.Setenv("VADE_READING_SEMANTIC_SIMILARITY_THRESHOLD", "0.93")
+	t.Setenv("VADE_READING_SEMANTIC_OPENAI_API_KEY", "env-secret")
+	t.Setenv("VADE_READING_SEMANTIC_DIMENSIONS", "512")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	semantic := cfg.App.Reading.Semantic
+	if !semantic.Enabled || semantic.ModelVersion != "fixture-v2" || semantic.SimilarityThreshold != 0.93 || semantic.OpenAIAPIKey != "env-secret" || semantic.Dimensions != 512 {
+		t.Fatalf("semantic env=%+v", semantic)
+	}
+}
+
+func TestProductionReadingSemanticEndpointRequiresHTTPS(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	cfg.App.Environment = "production"
+	cfg.App.HTTP.AllowedOrigins = []string{"https://app.example.com"}
+	cfg.App.Auth.JWTSecret = "0123456789abcdef0123456789abcdef"
+	cfg.App.Observability.OpsToken = "ops-token-0123456789abcdef"
+	cfg.App.Datasource.Password = "production-db-password"
+	cfg.App.Datasource.SSLMode = "verify-full"
+	cfg.App.Reading.Semantic.Enabled = true
+	cfg.App.Reading.Semantic.ModelVersion = "fixture-v1"
+	cfg.App.Reading.Semantic.SimilarityThreshold = 0.91
+	cfg.App.Reading.Semantic.OpenAIAPIKey = "test-secret"
+	cfg.App.Reading.Semantic.Endpoint = "http://semantic.example.com/v1/embeddings"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "semantic endpoint must use HTTPS") {
+		t.Fatalf("expected semantic HTTPS rejection, got %v", err)
+	}
+}

@@ -21,12 +21,14 @@ import (
 	pgauth "vade.dev/adapter/pg/auth"
 	pgvocab "vade.dev/adapter/pg/vocab"
 	readingcnbc "vade.dev/adapter/reading/cnbc"
+	readingopenai "vade.dev/adapter/reading/embedding/openai"
 	readingrss "vade.dev/adapter/reading/rss"
 	fsrsadapter "vade.dev/adapter/srs/fsrs"
 	authapp "vade.dev/core/auth/app"
 	authprovider "vade.dev/core/auth/provider"
 	readingapp "vade.dev/core/reading/app"
 	readingmodel "vade.dev/core/reading/model"
+	readingprovider "vade.dev/core/reading/provider"
 	vocabapp "vade.dev/core/vocab/app"
 	appconfig "vade.dev/public/config"
 	"vade.dev/public/httpapi"
@@ -116,8 +118,24 @@ func main() {
 			sourceConfig.MaxItems = sourceCfg.MaxItems
 			sources = append(sources, sourceConfig)
 		}
-		reading = readingapp.NewServiceWithSources(sources, readingapp.Config{
+		semanticCfg := cfg.App.Reading.Semantic
+		var embedder readingprovider.Embedder
+		if semanticCfg.Enabled {
+			switch semanticCfg.Provider {
+			case "openai":
+				embedder = readingopenai.NewProvider(readingopenai.Config{
+					Endpoint: semanticCfg.Endpoint, APIKey: semanticCfg.OpenAIAPIKey, Model: semanticCfg.Model, ModelVersion: semanticCfg.ModelVersion,
+					Dimensions: semanticCfg.Dimensions, Timeout: time.Duration(semanticCfg.TimeoutMS) * time.Millisecond, MaxBatchSize: semanticCfg.MaxBatchSize,
+				})
+			}
+		}
+		reading = readingapp.NewServiceWithSourcesAndEmbedder(sources, embedder, readingapp.Config{
 			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
+			Semantic: readingapp.SemanticConfig{
+				Enabled: semanticCfg.Enabled, Mode: semanticCfg.Mode, SimilarityThreshold: semanticCfg.SimilarityThreshold,
+				EventWindow: time.Duration(semanticCfg.EventWindowMinutes) * time.Minute, StructuralWindow: time.Duration(semanticCfg.StructuralWindowMinutes) * time.Minute,
+				MaxBatchSize: semanticCfg.MaxBatchSize, EmbeddingCacheSize: semanticCfg.EmbeddingCacheEntries, Timeout: time.Duration(semanticCfg.TimeoutMS) * time.Millisecond,
+			},
 		})
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

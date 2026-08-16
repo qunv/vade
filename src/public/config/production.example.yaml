@@ -22,6 +22,20 @@ app:
     timeoutMs: 6000
     cacheTtlMinutes: 15
     maxArticles: 24
+    semantic:
+      enabled: false
+      mode: shadow
+      provider: openai
+      endpoint: "https://api.openai.com/v1/embeddings"
+      model: "text-embedding-3-small"
+      modelVersion: ""
+      dimensions: 0
+      timeoutMs: 8000
+      eventWindowMinutes: 720
+      structuralWindowMinutes: 720
+      similarityThreshold: 0
+      embeddingCacheEntries: 256
+      maxBatchSize: 32
     sources:
       - id: cnbc
         type: cnbc

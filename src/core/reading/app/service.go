@@ -27,20 +27,26 @@ const (
 type Config struct {
 	CacheTTL    time.Duration
 	MaxArticles int
+	Semantic    SemanticConfig
 }
 
 type Service struct {
 	aggregator *SourceAggregator
+	events     *EventEngine
 	config     Config
 }
 
 // NewService preserves the single-source construction path while Reading
 // internally operates on a source-neutral source set.
 func NewService(feed provider.Source, cfg Config) *Service {
-	return NewServiceWithSources([]SourceConfig{{Source: feed, CacheTTL: cfg.CacheTTL}}, cfg)
+	return NewServiceWithSourcesAndEmbedder([]SourceConfig{{Source: feed, CacheTTL: cfg.CacheTTL}}, nil, cfg)
 }
 
 func NewServiceWithSources(sources []SourceConfig, cfg Config) *Service {
+	return NewServiceWithSourcesAndEmbedder(sources, nil, cfg)
+}
+
+func NewServiceWithSourcesAndEmbedder(sources []SourceConfig, embedder provider.Embedder, cfg Config) *Service {
 	if cfg.CacheTTL <= 0 {
 		cfg.CacheTTL = 15 * time.Minute
 	}
@@ -52,7 +58,7 @@ func NewServiceWithSources(sources []SourceConfig, cfg Config) *Service {
 			sources[i].CacheTTL = cfg.CacheTTL
 		}
 	}
-	return &Service{aggregator: newSourceAggregator(sources), config: cfg}
+	return &Service{aggregator: newSourceAggregator(sources), events: newEventEngine(embedder, cfg.Semantic), config: cfg}
 }
 
 func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (model.DailyDigest, error) {
@@ -110,13 +116,17 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 			articles[i].RecommendedRank = i + 1
 		}
 	}
+	events := []model.Event(nil)
+	if s.events != nil {
+		articles, events = s.events.Build(ctx, articles)
+	}
 	publisher := "Multiple sources"
 	if len(loaded.statuses) == 1 {
 		publisher = loaded.statuses[0].Publisher
 	}
 	return model.DailyDigest{
 		Date: localDate, Timezone: timezone, Publisher: publisher, GeneratedAt: now,
-		FetchedAt: loaded.fetchedAt, Stale: loaded.stale, Sources: loaded.statuses, Articles: articles,
+		FetchedAt: loaded.fetchedAt, Stale: loaded.stale, Sources: loaded.statuses, Events: events, Articles: articles,
 	}, nil
 }
 
@@ -146,7 +156,12 @@ func (s *Service) Stats() StatsSnapshot {
 	if s == nil || s.aggregator == nil {
 		return StatsSnapshot{}
 	}
-	return s.aggregator.statsSnapshot()
+	stats := s.aggregator.statsSnapshot()
+	if s.events != nil {
+		semantic := s.events.Stats()
+		stats.Semantic = &semantic
+	}
+	return stats
 }
 
 func articleID(url string) string {

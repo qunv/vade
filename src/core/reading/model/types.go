@@ -40,8 +40,17 @@ type Expression struct {
 	CEFRLevel string `json:"cefr_level"`
 }
 
+type Event struct {
+	ID                      string     `json:"id"`
+	RepresentativeArticleID string     `json:"representative_article_id"`
+	ArticleIDs              []string   `json:"article_ids"`
+	SourceIDs               []SourceID `json:"source_ids"`
+	PublishedAt             time.Time  `json:"published_at"`
+}
+
 type Article struct {
 	ID              string       `json:"id"`
+	EventID         string       `json:"event_id,omitempty"`
 	SourceID        SourceID     `json:"source_id,omitempty"`
 	SourceArticleID string       `json:"source_article_id,omitempty"`
 	Publisher       string       `json:"publisher"`
@@ -69,5 +78,6 @@ type DailyDigest struct {
 	FetchedAt   time.Time      `json:"fetched_at"`
 	Stale       bool           `json:"stale"`
 	Sources     []SourceStatus `json:"sources,omitempty"`
+	Events      []Event        `json:"events,omitempty"`
 	Articles    []Article      `json:"articles"`
 }

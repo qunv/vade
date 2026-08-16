@@ -24,6 +24,23 @@ type ReadingSourceConfig struct {
 	MaxItems            int      `yaml:"maxItems"`
 }
 
+type ReadingSemanticConfig struct {
+	Enabled                 bool    `yaml:"enabled"`
+	Mode                    string  `yaml:"mode"`
+	Provider                string  `yaml:"provider"`
+	Endpoint                string  `yaml:"endpoint"`
+	Model                   string  `yaml:"model"`
+	ModelVersion            string  `yaml:"modelVersion"`
+	Dimensions              int     `yaml:"dimensions"`
+	TimeoutMS               int     `yaml:"timeoutMs"`
+	EventWindowMinutes      int     `yaml:"eventWindowMinutes"`
+	StructuralWindowMinutes int     `yaml:"structuralWindowMinutes"`
+	SimilarityThreshold     float64 `yaml:"similarityThreshold"`
+	EmbeddingCacheEntries   int     `yaml:"embeddingCacheEntries"`
+	MaxBatchSize            int     `yaml:"maxBatchSize"`
+	OpenAIAPIKey            string  `yaml:"-"`
+}
+
 type Config struct {
 	App struct {
 		Name        string `yaml:"name"`
@@ -53,6 +70,7 @@ type Config struct {
 			CacheTTLMinutes int                   `yaml:"cacheTtlMinutes"`
 			MaxArticles     int                   `yaml:"maxArticles"`
 			Sources         []ReadingSourceConfig `yaml:"sources"`
+			Semantic        ReadingSemanticConfig `yaml:"semantic"`
 		} `yaml:"reading"`
 		Datasource struct {
 			Host                   string `yaml:"host"`
@@ -183,6 +201,39 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if cfg.App.Reading.MaxArticles == 0 {
 		cfg.App.Reading.MaxArticles = 24
+	}
+	semantic := &cfg.App.Reading.Semantic
+	semantic.Mode = strings.ToLower(strings.TrimSpace(semantic.Mode))
+	if semantic.Mode == "" {
+		semantic.Mode = "shadow"
+	}
+	semantic.Provider = strings.ToLower(strings.TrimSpace(semantic.Provider))
+	if semantic.Provider == "" {
+		semantic.Provider = "openai"
+	}
+	semantic.Endpoint = strings.TrimSpace(semantic.Endpoint)
+	if semantic.Endpoint == "" {
+		semantic.Endpoint = "https://api.openai.com/v1/embeddings"
+	}
+	semantic.Model = strings.TrimSpace(semantic.Model)
+	if semantic.Model == "" {
+		semantic.Model = "text-embedding-3-small"
+	}
+	semantic.ModelVersion = strings.TrimSpace(semantic.ModelVersion)
+	if semantic.TimeoutMS == 0 {
+		semantic.TimeoutMS = 8000
+	}
+	if semantic.EventWindowMinutes == 0 {
+		semantic.EventWindowMinutes = 720
+	}
+	if semantic.StructuralWindowMinutes == 0 {
+		semantic.StructuralWindowMinutes = 720
+	}
+	if semantic.EmbeddingCacheEntries == 0 {
+		semantic.EmbeddingCacheEntries = 256
+	}
+	if semantic.MaxBatchSize == 0 {
+		semantic.MaxBatchSize = 32
 	}
 	for i := range cfg.App.Reading.Sources {
 		source := &cfg.App.Reading.Sources[i]
@@ -411,6 +462,47 @@ func applyEnv(cfg *Config) error {
 	if err := applyPositiveIntEnv("VADE_READING_MAX_ARTICLES", &cfg.App.Reading.MaxArticles); err != nil {
 		return err
 	}
+	semantic := &cfg.App.Reading.Semantic
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_SEMANTIC_ENABLED")); v != "" {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid VADE_READING_SEMANTIC_ENABLED: %w", err)
+		}
+		semantic.Enabled = enabled
+	}
+	for envName, target := range map[string]*string{
+		"VADE_READING_SEMANTIC_MODE":          &semantic.Mode,
+		"VADE_READING_SEMANTIC_PROVIDER":      &semantic.Provider,
+		"VADE_READING_SEMANTIC_ENDPOINT":      &semantic.Endpoint,
+		"VADE_READING_SEMANTIC_MODEL":         &semantic.Model,
+		"VADE_READING_SEMANTIC_MODEL_VERSION": &semantic.ModelVersion,
+	} {
+		if v := strings.TrimSpace(os.Getenv(envName)); v != "" {
+			*target = v
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_SEMANTIC_OPENAI_API_KEY")); v != "" {
+		semantic.OpenAIAPIKey = v
+	}
+	for envName, target := range map[string]*int{
+		"VADE_READING_SEMANTIC_TIMEOUT_MS":                &semantic.TimeoutMS,
+		"VADE_READING_SEMANTIC_EVENT_WINDOW_MINUTES":      &semantic.EventWindowMinutes,
+		"VADE_READING_SEMANTIC_STRUCTURAL_WINDOW_MINUTES": &semantic.StructuralWindowMinutes,
+		"VADE_READING_SEMANTIC_CACHE_ENTRIES":             &semantic.EmbeddingCacheEntries,
+		"VADE_READING_SEMANTIC_MAX_BATCH_SIZE":            &semantic.MaxBatchSize,
+		"VADE_READING_SEMANTIC_DIMENSIONS":                &semantic.Dimensions,
+	} {
+		if err := applyPositiveIntEnv(envName, target); err != nil {
+			return err
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_SEMANTIC_SIMILARITY_THRESHOLD")); v != "" {
+		threshold, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return fmt.Errorf("invalid VADE_READING_SEMANTIC_SIMILARITY_THRESHOLD: %w", err)
+		}
+		semantic.SimilarityThreshold = threshold
+	}
 	return nil
 }
 
@@ -552,6 +644,34 @@ func validateConfig(cfg Config) error {
 		}
 		if enabledCount == 0 {
 			return fmt.Errorf("reading requires at least one enabled source")
+		}
+		semantic := cfg.App.Reading.Semantic
+		if semantic.Enabled {
+			if semantic.Mode != "shadow" && semantic.Mode != "active" {
+				return fmt.Errorf("invalid reading semantic mode %q", semantic.Mode)
+			}
+			if semantic.Provider != "openai" {
+				return fmt.Errorf("unsupported reading semantic provider %q", semantic.Provider)
+			}
+			if strings.TrimSpace(semantic.Model) == "" || len(semantic.Model) > 120 || strings.TrimSpace(semantic.ModelVersion) == "" || len(semantic.ModelVersion) > 160 {
+				return fmt.Errorf("reading semantic model and modelVersion are required")
+			}
+			if semantic.SimilarityThreshold <= 0 || semantic.SimilarityThreshold > 1 {
+				return fmt.Errorf("reading semantic similarityThreshold must be calibrated between 0 and 1")
+			}
+			if semantic.TimeoutMS < 100 || semantic.TimeoutMS > 30000 || semantic.EventWindowMinutes < 1 || semantic.EventWindowMinutes > 2880 || semantic.StructuralWindowMinutes < 1 || semantic.StructuralWindowMinutes > 2880 || semantic.EmbeddingCacheEntries < 1 || semantic.EmbeddingCacheEntries > 4096 || semantic.MaxBatchSize < 1 || semantic.MaxBatchSize > 60 || semantic.Dimensions < 0 || semantic.Dimensions > 3072 {
+				return fmt.Errorf("invalid reading semantic limits")
+			}
+			semanticURL, err := url.Parse(semantic.Endpoint)
+			if err != nil || semanticURL.Host == "" || semanticURL.User != nil || (semanticURL.Scheme != "http" && semanticURL.Scheme != "https") {
+				return fmt.Errorf("invalid reading semantic endpoint %q", semantic.Endpoint)
+			}
+			if cfg.App.Environment == "production" && semanticURL.Scheme != "https" {
+				return fmt.Errorf("production reading semantic endpoint must use HTTPS: %q", semantic.Endpoint)
+			}
+			if semantic.Provider == "openai" && strings.TrimSpace(semantic.OpenAIAPIKey) == "" {
+				return fmt.Errorf("reading semantic OpenAI API key is required when enabled")
+			}
 		}
 	}
 	for _, endpoint := range []string{cfg.App.Enrichment.DictionaryBaseURL, cfg.App.Enrichment.TranslationBaseURL} {
