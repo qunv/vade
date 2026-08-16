@@ -1,5 +1,6 @@
 import { MENU_CAPTURE_SELECTION, STORAGE } from "./lib/constants.js";
 import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizeSelectedText } from "./lib/capture.js";
+import { prepareReadingExpressionCapture } from "./lib/reading-capture.js";
 import {
   authStatus,
   changePassword,
@@ -265,14 +266,19 @@ async function queueReadingCaptures(article, expressions) {
   }, settings);
   let requested = 0;
   for (const expression of selected) {
-    const text = normalizeSelectedText(expression?.text);
-    if (!text) continue;
+    const prepared = await prepareReadingExpressionCapture(expression, {
+      sourceLanguage: settings.sourceLanguage,
+      translationLanguage: settings.translationLanguage,
+      contextSentence: retained.contextSentence,
+      previewVocabularySenses
+    });
+    if (!prepared) continue;
     const payload = buildCapturePayload({
-      text,
+      text: prepared.text,
       sourceLanguage: settings.sourceLanguage,
       translationLanguage: settings.translationLanguage,
       sourceType: "WEB",
-      itemType: expression?.kind === "COLLOCATION" ? "COLLOCATION" : expression?.kind,
+      itemType: prepared.itemType,
       installationId: installation[STORAGE.INSTALLATION_ID] || null,
       pageUrl: retained.pageUrl,
       pageTitle: retained.pageTitle,
@@ -280,6 +286,7 @@ async function queueReadingCaptures(article, expressions) {
       contextBefore: retained.contextBefore,
       contextAfter: retained.contextAfter,
       anchorData: retained.anchorData,
+      preferredSense: prepared.preferredSense,
       metadata: {
         extension_version: chrome.runtime.getManifest().version,
         capture_surface: "todays_reading",
@@ -288,7 +295,8 @@ async function queueReadingCaptures(article, expressions) {
         reading_publisher: String(article.publisher || "CNBC"),
         reading_topic: String(article.topic || ""),
         reading_english_score: Number(article.english_score || 0),
-        reading_news_score: Number(article.news_score || 0)
+        reading_news_score: Number(article.news_score || 0),
+        reading_lexical_preview: prepared.enrichmentReady ? "READY" : "DEFERRED"
       }
     });
     await enqueueCapture(payload);

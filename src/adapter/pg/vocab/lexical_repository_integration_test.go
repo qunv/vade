@@ -168,6 +168,13 @@ func TestPreviewCachePersistsBeforeUserSaveIntegration(t *testing.T) {
 	if saved.VocabularyItemID != item.ID {
 		t.Fatalf("save did not reuse preview-cached vocabulary item cached=%s saved=%s", item.ID, saved.VocabularyItemID)
 	}
+	page, err := repository.ListUserVocabulary(ctx, userID, 10, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].PrimaryMeaning == nil || *page.Items[0].PrimaryMeaning != "nghĩa đã cache" {
+		t.Fatalf("preview-cached meaning was not visible immediately after save: %+v", page.Items)
+	}
 	var totalJobs, actionableJobs int64
 	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL'`, item.ID).Scan(&totalJobs).Error; err != nil {
 		t.Fatal(err)
