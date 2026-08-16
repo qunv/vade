@@ -21,6 +21,7 @@ type ReadingSourceConfig struct {
 	Language            string   `yaml:"language"`
 	RightsStatus        string   `yaml:"rightsStatus"`
 	RightsReference     string   `yaml:"rightsReference"`
+	Capabilities        []string `yaml:"capabilities"`
 	TimeoutMS           int      `yaml:"timeoutMs"`
 	CacheTTLMinutes     int      `yaml:"cacheTtlMinutes"`
 	MaxItems            int      `yaml:"maxItems"`
@@ -32,6 +33,10 @@ const (
 	readingRightsPermissionGranted = "permission-granted"
 	readingRightsRestricted        = "restricted"
 	readingRightsUnverified        = "unverified"
+
+	readingCapabilityDisplayExcerpt   = "display-excerpt"
+	readingCapabilityLocalLearning    = "local-learning-analysis"
+	readingCapabilityExternalSemantic = "external-semantic-analysis"
 )
 
 type ReadingSemanticConfig struct {
@@ -337,6 +342,10 @@ func ApplyDefaults(cfg *Config) {
 		source.Language = strings.ToLower(strings.TrimSpace(source.Language))
 		source.RightsStatus = strings.ToLower(strings.TrimSpace(source.RightsStatus))
 		source.RightsReference = strings.TrimSpace(source.RightsReference)
+		source.Capabilities = normalizedReadingCapabilities(source.Capabilities)
+		if len(source.Capabilities) == 0 {
+			source.Capabilities = defaultReadingCapabilities(source.RightsStatus)
+		}
 		if source.Language == "" {
 			source.Language = "en"
 		}
@@ -764,6 +773,10 @@ func validateConfig(cfg Config) error {
 					return fmt.Errorf("invalid reading rights reference %q for source %q", source.RightsReference, source.ID)
 				}
 			}
+			capabilities, err := validateReadingCapabilities(source)
+			if err != nil {
+				return err
+			}
 			if !source.Enabled {
 				continue
 			}
@@ -771,8 +784,17 @@ func validateConfig(cfg Config) error {
 			if enabledCount > 8 {
 				return fmt.Errorf("reading supports at most 8 enabled sources")
 			}
-			if !readingRightsAllowUse(source.RightsStatus) || source.RightsReference == "" {
-				return fmt.Errorf("reading source %q cannot be enabled without approved rights and an HTTPS rights reference", source.ID)
+			if source.RightsReference == "" {
+				return fmt.Errorf("reading source %q cannot be enabled without an HTTPS rights reference", source.ID)
+			}
+			if capabilities[readingCapabilityLocalLearning] && !readingRightsAllowUse(source.RightsStatus) {
+				return fmt.Errorf("reading source %q cannot enable local learning analysis without approved content-use rights", source.ID)
+			}
+			if capabilities[readingCapabilityExternalSemantic] && !readingRightsAllowUse(source.RightsStatus) {
+				return fmt.Errorf("reading source %q cannot enable external semantic analysis without approved content-use rights", source.ID)
+			}
+			if capabilities[readingCapabilityExternalSemantic] && !capabilities[readingCapabilityLocalLearning] {
+				return fmt.Errorf("reading source %q external semantic analysis requires local learning analysis", source.ID)
 			}
 			if source.Type != "rss" && source.Type != "cnbc" {
 				return fmt.Errorf("unsupported reading source type %q", source.Type)
@@ -1033,6 +1055,7 @@ func (c Config) EffectiveReadingSources() []ReadingSourceConfig {
 		copy(out, c.App.Reading.Sources)
 		for i := range out {
 			out[i].AllowedArticleHosts = append([]string(nil), out[i].AllowedArticleHosts...)
+			out[i].Capabilities = append([]string(nil), effectiveReadingCapabilities(out[i])...)
 		}
 		return out
 	}
@@ -1046,13 +1069,15 @@ func (c Config) EffectiveReadingSources() []ReadingSourceConfig {
 			ID: "federal-reserve", Type: "rss", Enabled: true, Publisher: "Board of Governors of the Federal Reserve System",
 			FeedURL: "https://www.federalreserve.gov/feeds/press_all.xml", AllowedArticleHosts: []string{"federalreserve.gov"}, Language: "en",
 			RightsStatus: readingRightsPublicDomain, RightsReference: "https://www.federalreserve.gov/disclaimer.htm",
-			TimeoutMS: c.App.Reading.TimeoutMS, CacheTTLMinutes: c.App.Reading.CacheTTLMinutes, MaxItems: c.App.Reading.MaxArticles,
+			Capabilities: defaultReadingCapabilities(readingRightsPublicDomain),
+			TimeoutMS:    c.App.Reading.TimeoutMS, CacheTTLMinutes: c.App.Reading.CacheTTLMinutes, MaxItems: c.App.Reading.MaxArticles,
 		},
 		{
 			ID: "sec", Type: "rss", Enabled: true, Publisher: "U.S. SEC",
 			FeedURL: "https://www.sec.gov/news/pressreleases.rss", AllowedArticleHosts: []string{"sec.gov"}, Language: "en",
 			RightsStatus: readingRightsPublicDomain, RightsReference: "https://www.sec.gov/about/webmaster-frequently-asked-questions",
-			TimeoutMS: c.App.Reading.TimeoutMS, CacheTTLMinutes: c.App.Reading.CacheTTLMinutes, MaxItems: c.App.Reading.MaxArticles,
+			Capabilities: defaultReadingCapabilities(readingRightsPublicDomain),
+			TimeoutMS:    c.App.Reading.TimeoutMS, CacheTTLMinutes: c.App.Reading.CacheTTLMinutes, MaxItems: c.App.Reading.MaxArticles,
 		},
 	}
 }
@@ -1073,6 +1098,62 @@ func readingRightsAllowUse(value string) bool {
 	default:
 		return false
 	}
+}
+
+func defaultReadingCapabilities(rightsStatus string) []string {
+	if readingRightsAllowUse(rightsStatus) {
+		return []string{readingCapabilityDisplayExcerpt, readingCapabilityLocalLearning, readingCapabilityExternalSemantic}
+	}
+	return []string{readingCapabilityDisplayExcerpt}
+}
+
+func effectiveReadingCapabilities(source ReadingSourceConfig) []string {
+	capabilities := normalizedReadingCapabilities(source.Capabilities)
+	if len(capabilities) == 0 {
+		capabilities = defaultReadingCapabilities(source.RightsStatus)
+	}
+	return capabilities
+}
+
+func (s ReadingSourceConfig) HasCapability(capability string) bool {
+	capability = strings.ToLower(strings.TrimSpace(capability))
+	for _, value := range effectiveReadingCapabilities(s) {
+		if value == capability {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizedReadingCapabilities(values []string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(values))
+	for _, raw := range values {
+		value := strings.ToLower(strings.TrimSpace(raw))
+		if value == "" {
+			continue
+		}
+		if _, exists := seen[value]; exists {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out
+}
+
+func validateReadingCapabilities(source ReadingSourceConfig) (map[string]bool, error) {
+	values := effectiveReadingCapabilities(source)
+	out := make(map[string]bool, len(values))
+	for _, capability := range values {
+		switch capability {
+		case readingCapabilityDisplayExcerpt, readingCapabilityLocalLearning, readingCapabilityExternalSemantic:
+			out[capability] = true
+		default:
+			return nil, fmt.Errorf("invalid reading capability %q for source %q", capability, source.ID)
+		}
+	}
+	return out, nil
 }
 
 func validReadingSourceID(value string) bool {

@@ -80,6 +80,47 @@ func TestTodayAggregatesSourcesAndPreservesPublisherProvenance(t *testing.T) {
 	}
 }
 
+func TestTodayReaderOnlySourceDisplaysRSSWithoutLearningOrSemanticAnalysis(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	publisher := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "publisher", Type: "rss", Publisher: "Publisher"}, items: []model.RawArticle{{
+		CanonicalURL: "https://news.example.com/story", Title: "Publisher headline", Summary: "A bounded RSS description for the reader.",
+		Categories: []string{"Markets"}, PublishedAt: now.Add(-time.Hour),
+	}}}
+	embedder := &fixtureEmbedder{}
+	service := NewServiceWithSourcesAndEmbedder([]SourceConfig{{
+		Source:       publisher,
+		Capabilities: SourceCapabilities{DisplayExcerpt: true},
+	}}, embedder, Config{
+		MaxArticles: 10,
+		Semantic:    SemanticConfig{Enabled: true, Mode: "active", SimilarityThreshold: 0.8, TopicSimilarityThreshold: 0.8, Timeout: time.Second},
+		Expressions: ExpressionConfig{Enabled: true, Mode: "active"},
+	})
+
+	digest, err := service.Today(context.Background(), "UTC", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(digest.Articles) != 1 || len(digest.Events) != 0 || len(digest.Topics) != 0 {
+		t.Fatalf("reader-only digest=%+v", digest)
+	}
+	article := digest.Articles[0]
+	if article.Title != "Publisher headline" || article.Summary != "A bounded RSS description for the reader." || article.URL != "https://news.example.com/story" || article.Publisher != "Publisher" {
+		t.Fatalf("reader article=%+v", article)
+	}
+	if article.EnglishScore != 0 || article.NewsScore != 0 || article.Difficulty != "" || article.ReadingMinutes != 0 || len(article.Expressions) != 0 || article.Topic != "Latest" {
+		t.Fatalf("reader-only article received learning metadata=%+v", article)
+	}
+	if len(article.Capabilities) != 1 || article.Capabilities[0] != SourceCapabilityDisplayExcerpt {
+		t.Fatalf("article capabilities=%v", article.Capabilities)
+	}
+	if len(digest.Sources) != 1 || len(digest.Sources[0].Capabilities) != 1 || digest.Sources[0].Capabilities[0] != SourceCapabilityDisplayExcerpt {
+		t.Fatalf("source status=%+v", digest.Sources)
+	}
+	if calls, inputs := embedder.snapshot(); calls != 0 || inputs != 0 {
+		t.Fatalf("reader-only source leaked text to semantic provider calls=%d inputs=%d", calls, inputs)
+	}
+}
+
 func TestTodayPartialSourceFailureReturnsUsableDigest(t *testing.T) {
 	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
 	good := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "good", Type: "rss", Publisher: "Good"}, items: []model.RawArticle{testRawArticle("https://good.example/story", "Good story", now.Add(-time.Hour))}}

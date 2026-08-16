@@ -61,13 +61,14 @@ app:
     sources:
       - id: cnbc
         type: cnbc
-        enabled: false
+        enabled: true
         publisher: CNBC
         feedUrl: "https://www.cnbc.com/id/100003114/device/rss/rss.html"
         allowedArticleHosts: ["cnbc.com"]
         language: en
         rightsStatus: restricted
         rightsReference: "https://www.nbcuniversal.com/terms"
+        capabilities: ["display-excerpt"]
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24
@@ -80,6 +81,7 @@ app:
         language: en
         rightsStatus: public-domain
         rightsReference: "https://www.federalreserve.gov/disclaimer.htm"
+        capabilities: ["display-excerpt", "local-learning-analysis", "external-semantic-analysis"]
         timeoutMs: 6000
         cacheTtlMinutes: 30
         maxItems: 24
@@ -92,32 +94,35 @@ app:
         language: en
         rightsStatus: public-domain
         rightsReference: "https://www.sec.gov/about/webmaster-frequently-asked-questions"
+        capabilities: ["display-excerpt", "local-learning-analysis", "external-semantic-analysis"]
         timeoutMs: 6000
         cacheTtlMinutes: 30
         maxItems: 24
-      # Technically compatible, but disabled until deployment-specific content-use
-      # rights are confirmed. See docs/READING_SOURCES.md.
+      # Reader-only publishers are enabled for bounded RSS excerpt display +
+      # attribution/link-out, while learning/semantic analysis stays disabled.
       - id: bbc-world
         type: rss
-        enabled: false
+        enabled: true
         publisher: BBC News
         feedUrl: "https://feeds.bbci.co.uk/news/world/rss.xml"
         allowedArticleHosts: ["bbc.co.uk", "bbc.com"]
         language: en
         rightsStatus: unverified
         rightsReference: "https://support.bbc.co.uk/platform/feeds/NewsFeeds.htm"
+        capabilities: ["display-excerpt"]
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24
       - id: aljazeera
         type: rss
-        enabled: false
+        enabled: true
         publisher: Al Jazeera English
         feedUrl: "https://www.aljazeera.com/xml/rss/all.xml"
         allowedArticleHosts: ["aljazeera.com"]
         language: en
         rightsStatus: restricted
         rightsReference: "https://www.aljazeera.com/terms-and-conditions/"
+        capabilities: ["display-excerpt"]
         timeoutMs: 6000
         cacheTtlMinutes: 15
         maxItems: 24

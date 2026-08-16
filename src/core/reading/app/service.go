@@ -116,16 +116,17 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 			continue
 		}
 		seen[url] = struct{}{}
-		article := enrichArticle(item, now)
+		capabilities := s.aggregator.sourceCapabilities(item.SourceID)
+		article := enrichArticle(item, now, capabilities)
 		articles = append(articles, article)
 	}
 	sort.SliceStable(articles, func(i, j int) bool {
-		left := articles[i].EnglishScore*6 + articles[i].NewsScore*4
-		right := articles[j].EnglishScore*6 + articles[j].NewsScore*4
-		if left == right {
-			return articles[i].PublishedAt.After(articles[j].PublishedAt)
+		left := readingArticleSortScore(articles[i], now)
+		right := readingArticleSortScore(articles[j], now)
+		if left != right {
+			return left > right
 		}
-		return left > right
+		return articles[i].PublishedAt.After(articles[j].PublishedAt)
 	})
 	if len(articles) > s.config.MaxArticles {
 		articles = articles[:s.config.MaxArticles]
@@ -135,19 +136,34 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 			articles[i].RecommendedRank = i + 1
 		}
 	}
+	analysisArticles := make([]model.Article, 0, len(articles))
+	for _, article := range articles {
+		if !articleHasCapability(article, SourceCapabilityLocalLearning) {
+			continue
+		}
+		if s.config.Semantic.Enabled && !articleHasCapability(article, SourceCapabilityExternalSemantic) {
+			// Keep local-only learning metadata on the article, but never pass its
+			// publisher text to an external semantic provider.
+			continue
+		}
+		analysisArticles = append(analysisArticles, article)
+	}
 	events := []model.Event(nil)
-	if s.events != nil {
-		articles, events = s.events.Build(ctx, articles)
-	}
 	topics := []model.Topic(nil)
-	if s.topics != nil {
-		articles, events, topics = s.topics.Build(ctx, articles, events, now)
-	}
-	if s.expressions != nil {
-		articles, topics = s.expressions.Build(ctx, articles, events, topics)
-	}
-	if s.memory != nil {
-		articles, events, topics = s.memory.Build(ctx, localDate, articles, events, topics)
+	if len(analysisArticles) > 0 {
+		if s.events != nil {
+			analysisArticles, events = s.events.Build(ctx, analysisArticles)
+		}
+		if s.topics != nil {
+			analysisArticles, events, topics = s.topics.Build(ctx, analysisArticles, events, now)
+		}
+		if s.expressions != nil {
+			analysisArticles, topics = s.expressions.Build(ctx, analysisArticles, events, topics)
+		}
+		if s.memory != nil {
+			analysisArticles, events, topics = s.memory.Build(ctx, localDate, analysisArticles, events, topics)
+		}
+		articles = mergeAnalyzedArticles(articles, analysisArticles)
 	}
 	publisher := "Multiple sources"
 	if len(loaded.statuses) == 1 {
@@ -184,18 +200,73 @@ func cloneRawArticles(items []model.RawArticle) []model.RawArticle {
 	return out
 }
 
-func enrichArticle(raw model.RawArticle, now time.Time) model.Article {
+func enrichArticle(raw model.RawArticle, now time.Time, capabilities SourceCapabilities) model.Article {
+	article := model.Article{
+		ID: articleID(raw.CanonicalURL), SourceID: raw.SourceID, SourceArticleID: strings.TrimSpace(raw.SourceArticleID),
+		Publisher: strings.TrimSpace(raw.Publisher), Language: strings.TrimSpace(raw.Language), Title: strings.TrimSpace(raw.Title), URL: strings.TrimSpace(raw.CanonicalURL),
+		Author: strings.TrimSpace(raw.Author), PublishedAt: raw.PublishedAt.UTC(), Topic: "Latest", Capabilities: capabilities.Labels(), Expressions: []model.Expression{},
+	}
+	if capabilities.DisplayExcerpt {
+		article.Summary = strings.TrimSpace(raw.Summary)
+	}
+	if !capabilities.LocalLearning {
+		return article
+	}
 	text := strings.TrimSpace(raw.Title + ". " + raw.Summary)
 	expressions := recommendExpressions(text)
 	difficulty := estimateDifficulty(text)
 	topics := articleTopics(raw.Categories)
-	return model.Article{
-		ID: articleID(raw.CanonicalURL), SourceID: raw.SourceID, SourceArticleID: strings.TrimSpace(raw.SourceArticleID),
-		Publisher: strings.TrimSpace(raw.Publisher), Language: strings.TrimSpace(raw.Language), Title: strings.TrimSpace(raw.Title), URL: strings.TrimSpace(raw.CanonicalURL),
-		Summary: strings.TrimSpace(raw.Summary), Author: strings.TrimSpace(raw.Author), PublishedAt: raw.PublishedAt.UTC(),
-		Topic: topics[0], Topics: topics, EnglishScore: scoreEnglish(text, len(expressions)), NewsScore: scoreNews(text, raw.PublishedAt, now),
-		Difficulty: difficulty, ReadingMinutes: estimateReadingMinutes(text, difficulty), Expressions: expressions,
+	article.Topic = topics[0]
+	article.Topics = topics
+	article.EnglishScore = scoreEnglish(text, len(expressions))
+	article.NewsScore = scoreNews(text, raw.PublishedAt, now)
+	article.Difficulty = difficulty
+	article.ReadingMinutes = estimateReadingMinutes(text, difficulty)
+	article.Expressions = expressions
+	return article
+}
+
+func articleHasCapability(article model.Article, capability string) bool {
+	for _, value := range article.Capabilities {
+		if value == capability {
+			return true
+		}
 	}
+	return false
+}
+
+func readingArticleSortScore(article model.Article, now time.Time) int {
+	if articleHasCapability(article, SourceCapabilityLocalLearning) {
+		return article.EnglishScore*6 + article.NewsScore*4
+	}
+	// Reader-only sources are ranked from publication metadata only. This keeps
+	// fresh publisher stories visible without deriving a learning/news score
+	// from their text.
+	score := 70
+	age := now.Sub(article.PublishedAt)
+	switch {
+	case age >= 0 && age <= 2*time.Hour:
+		score += 8
+	case age >= 0 && age <= 6*time.Hour:
+		score += 5
+	case age >= 0 && age <= 12*time.Hour:
+		score += 2
+	}
+	return score
+}
+
+func mergeAnalyzedArticles(all, analyzed []model.Article) []model.Article {
+	byID := make(map[string]model.Article, len(analyzed))
+	for _, article := range analyzed {
+		byID[article.ID] = article
+	}
+	out := cloneArticles(all)
+	for i := range out {
+		if article, ok := byID[out[i].ID]; ok {
+			out[i] = article
+		}
+	}
+	return out
 }
 
 func (s *Service) Stats() StatsSnapshot {

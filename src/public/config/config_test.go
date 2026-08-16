@@ -547,7 +547,7 @@ func TestReadingMemoryEnvironmentOverrides(t *testing.T) {
 	}
 }
 
-func TestDefaultConfigHasRightsAwareReadingSourceCatalog(t *testing.T) {
+func TestDefaultConfigHasCapabilityAwareReadingSourceCatalog(t *testing.T) {
 	data, err := os.ReadFile("default.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -568,12 +568,13 @@ func TestDefaultConfigHasRightsAwareReadingSourceCatalog(t *testing.T) {
 		publisher string
 		feedHost  string
 		enabled   bool
+		learning  bool
 	}{
-		"cnbc":            {publisher: "CNBC", feedHost: "www.cnbc.com", enabled: false},
-		"federal-reserve": {publisher: "Board of Governors of the Federal Reserve System", feedHost: "www.federalreserve.gov", enabled: true},
-		"sec":             {publisher: "U.S. SEC", feedHost: "www.sec.gov", enabled: true},
-		"bbc-world":       {publisher: "BBC News", feedHost: "feeds.bbci.co.uk", enabled: false},
-		"aljazeera":       {publisher: "Al Jazeera English", feedHost: "www.aljazeera.com", enabled: false},
+		"cnbc":            {publisher: "CNBC", feedHost: "www.cnbc.com", enabled: true, learning: false},
+		"federal-reserve": {publisher: "Board of Governors of the Federal Reserve System", feedHost: "www.federalreserve.gov", enabled: true, learning: true},
+		"sec":             {publisher: "U.S. SEC", feedHost: "www.sec.gov", enabled: true, learning: true},
+		"bbc-world":       {publisher: "BBC News", feedHost: "feeds.bbci.co.uk", enabled: true, learning: false},
+		"aljazeera":       {publisher: "Al Jazeera English", feedHost: "www.aljazeera.com", enabled: true, learning: false},
 	}
 	enabledPublishers := map[string]struct{}{}
 	for _, source := range sources {
@@ -588,25 +589,57 @@ func TestDefaultConfigHasRightsAwareReadingSourceCatalog(t *testing.T) {
 		if source.Enabled != expected.enabled || source.Publisher != expected.publisher || parsed.Hostname() != expected.feedHost || source.Language != "en" || len(source.AllowedArticleHosts) == 0 {
 			t.Fatalf("source=%+v", source)
 		}
+		if !source.HasCapability(readingCapabilityDisplayExcerpt) || source.HasCapability(readingCapabilityLocalLearning) != expected.learning {
+			t.Fatalf("source capabilities=%+v", source)
+		}
+		if !expected.learning && source.HasCapability(readingCapabilityExternalSemantic) {
+			t.Fatalf("reader-only source unexpectedly allows external semantic analysis: %+v", source)
+		}
 		if source.Enabled {
 			enabledPublishers[source.Publisher] = struct{}{}
 		}
 	}
-	if len(enabledPublishers) != 2 {
-		t.Fatalf("enabled default sources must be rights-approved only: %+v", sources)
+	if len(enabledPublishers) != 5 {
+		t.Fatalf("all configured reader sources should be enabled: %+v", sources)
 	}
 }
 
-func TestReadingConfigRejectsEnabledRestrictedOrUnverifiedSource(t *testing.T) {
-	for _, status := range []string{readingRightsRestricted, readingRightsUnverified, ""} {
+func TestReadingConfigAllowsReaderOnlyRestrictedOrUnverifiedSources(t *testing.T) {
+	for _, status := range []string{readingRightsRestricted, readingRightsUnverified} {
 		cfg := validConfigForTest()
 		cfg.App.Reading.Sources = []ReadingSourceConfig{{
 			ID: "publisher", Type: "rss", Enabled: true, Publisher: "Publisher",
 			FeedURL: "https://feeds.example.com/rss.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en",
-			RightsStatus: status, RightsReference: "https://example.com/terms", TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24,
+			RightsStatus: status, RightsReference: "https://example.com/terms", Capabilities: []string{readingCapabilityDisplayExcerpt}, TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24,
 		}}
-		if err := validateConfig(cfg); err == nil {
-			t.Fatalf("enabled source with rights status %q was accepted", status)
+		if err := validateConfig(cfg); err != nil {
+			t.Fatalf("reader-only source with rights status %q rejected: %v", status, err)
 		}
+	}
+}
+
+func TestReadingConfigRejectsAnalysisForRestrictedOrUnverifiedSources(t *testing.T) {
+	for _, status := range []string{readingRightsRestricted, readingRightsUnverified} {
+		cfg := validConfigForTest()
+		cfg.App.Reading.Sources = []ReadingSourceConfig{{
+			ID: "publisher", Type: "rss", Enabled: true, Publisher: "Publisher",
+			FeedURL: "https://feeds.example.com/rss.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en",
+			RightsStatus: status, RightsReference: "https://example.com/terms", Capabilities: []string{readingCapabilityDisplayExcerpt, readingCapabilityLocalLearning}, TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24,
+		}}
+		if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "local learning analysis") {
+			t.Fatalf("analysis source with rights status %q err=%v", status, err)
+		}
+	}
+}
+
+func TestReadingConfigRejectsUnknownCapability(t *testing.T) {
+	cfg := validConfigForTest()
+	cfg.App.Reading.Sources = []ReadingSourceConfig{{
+		ID: "publisher", Type: "rss", Enabled: true, Publisher: "Publisher",
+		FeedURL: "https://feeds.example.com/rss.xml", AllowedArticleHosts: []string{"example.com"}, Language: "en",
+		RightsStatus: readingRightsPublicDomain, RightsReference: "https://example.com/terms", Capabilities: []string{"magic-analysis"}, TimeoutMS: 6000, CacheTTLMinutes: 15, MaxItems: 24,
+	}}
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "invalid reading capability") {
+		t.Fatalf("unknown capability err=%v", err)
 	}
 }

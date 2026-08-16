@@ -20,10 +20,37 @@ const (
 	backgroundRefreshTimeout = 30 * time.Second
 )
 
+const (
+	SourceCapabilityDisplayExcerpt   = "display-excerpt"
+	SourceCapabilityLocalLearning    = "local-learning-analysis"
+	SourceCapabilityExternalSemantic = "external-semantic-analysis"
+)
+
+type SourceCapabilities struct {
+	DisplayExcerpt   bool
+	LocalLearning    bool
+	ExternalSemantic bool
+}
+
+func (c SourceCapabilities) Labels() []string {
+	out := make([]string, 0, 3)
+	if c.DisplayExcerpt {
+		out = append(out, SourceCapabilityDisplayExcerpt)
+	}
+	if c.LocalLearning {
+		out = append(out, SourceCapabilityLocalLearning)
+	}
+	if c.ExternalSemantic {
+		out = append(out, SourceCapabilityExternalSemantic)
+	}
+	return out
+}
+
 type SourceConfig struct {
-	Source   provider.Source
-	CacheTTL time.Duration
-	MaxItems int
+	Source       provider.Source
+	CacheTTL     time.Duration
+	MaxItems     int
+	Capabilities SourceCapabilities
 }
 
 type SourceStats struct {
@@ -71,10 +98,11 @@ type sourceRefresh struct {
 }
 
 type sourceState struct {
-	source     provider.Source
-	descriptor model.SourceDescriptor
-	cacheTTL   time.Duration
-	maxItems   int
+	source       provider.Source
+	descriptor   model.SourceDescriptor
+	cacheTTL     time.Duration
+	maxItems     int
+	capabilities SourceCapabilities
 
 	mu      sync.Mutex
 	cache   []model.RawArticle
@@ -84,7 +112,8 @@ type sourceState struct {
 }
 
 type SourceAggregator struct {
-	sources []*sourceState
+	sources      []*sourceState
+	capabilities map[model.SourceID]SourceCapabilities
 }
 
 type aggregateLoad struct {
@@ -101,6 +130,7 @@ type sourceLoad struct {
 
 func newSourceAggregator(configs []SourceConfig) *SourceAggregator {
 	sources := make([]*sourceState, 0, len(configs))
+	capabilities := make(map[model.SourceID]SourceCapabilities, len(configs))
 	for _, cfg := range configs {
 		if cfg.Source == nil {
 			continue
@@ -121,9 +151,24 @@ func newSourceAggregator(configs []SourceConfig) *SourceAggregator {
 		if maxItems > maxSourceMaxItems {
 			maxItems = maxSourceMaxItems
 		}
-		sources = append(sources, &sourceState{source: cfg.Source, descriptor: descriptor, cacheTTL: cacheTTL, maxItems: maxItems})
+		resolvedCapabilities := cfg.Capabilities
+		if !resolvedCapabilities.DisplayExcerpt && !resolvedCapabilities.LocalLearning && !resolvedCapabilities.ExternalSemantic {
+			// Preserve the legacy construction path: callers that predate source
+			// policies keep the full Reading behavior until they opt into an
+			// explicit capability set.
+			resolvedCapabilities = SourceCapabilities{DisplayExcerpt: true, LocalLearning: true, ExternalSemantic: true}
+		}
+		capabilities[descriptor.ID] = resolvedCapabilities
+		sources = append(sources, &sourceState{source: cfg.Source, descriptor: descriptor, cacheTTL: cacheTTL, maxItems: maxItems, capabilities: resolvedCapabilities})
 	}
-	return &SourceAggregator{sources: sources}
+	return &SourceAggregator{sources: sources, capabilities: capabilities}
+}
+
+func (a *SourceAggregator) sourceCapabilities(sourceID model.SourceID) SourceCapabilities {
+	if a == nil {
+		return SourceCapabilities{}
+	}
+	return a.capabilities[sourceID]
 }
 
 func (a *SourceAggregator) load(ctx context.Context, now time.Time) (aggregateLoad, error) {
@@ -341,11 +386,11 @@ func (s *sourceState) normalizeItems(items []model.RawArticle) ([]model.RawArtic
 }
 
 func (s *sourceState) statusLocked(stale, available bool, count int) model.SourceStatus {
-	return model.SourceStatus{SourceID: s.descriptor.ID, Publisher: s.descriptor.Publisher, FetchedAt: s.fetched, Stale: stale, Available: available, ItemCount: count}
+	return model.SourceStatus{SourceID: s.descriptor.ID, Publisher: s.descriptor.Publisher, FetchedAt: s.fetched, Stale: stale, Available: available, ItemCount: count, Capabilities: s.capabilities.Labels()}
 }
 
 func (s *sourceState) status(stale, available bool, count int, fetched time.Time) model.SourceStatus {
-	return model.SourceStatus{SourceID: s.descriptor.ID, Publisher: s.descriptor.Publisher, FetchedAt: fetched, Stale: stale, Available: available, ItemCount: count}
+	return model.SourceStatus{SourceID: s.descriptor.ID, Publisher: s.descriptor.Publisher, FetchedAt: fetched, Stale: stale, Available: available, ItemCount: count, Capabilities: s.capabilities.Labels()}
 }
 
 func (s *sourceState) unavailableStatus() model.SourceStatus {

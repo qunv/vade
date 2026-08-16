@@ -250,7 +250,14 @@ function readingSourceMetaHTML(article, includeTopic) {
 }
 
 function readingMetricsHTML(article, includeNews) {
+  if (!readingArticleHasCapability(article, "local-learning-analysis")) return "";
   return `<div class="reading-metrics" aria-label="${escapeText(t("reading.englishValue", { score: article?.english_score || 0 }))}"><span class="reading-metric primary-metric">${escapeText(t("reading.englishValue", { score: article?.english_score || 0 }))}</span><span class="reading-metric-text">${escapeText(article?.difficulty || "B2")} · ${escapeText(t("reading.readingTime", { minutes: article?.reading_minutes || 0 }))}</span>${includeNews ? `<span class="reading-metric-text subdued">${escapeText(t("reading.newsValue", { score: article?.news_score || 0 }))}</span>` : ""}</div>`;
+}
+
+function readingArticleHasCapability(article, capability) {
+  const capabilities = article?.capabilities;
+  if (!Array.isArray(capabilities)) return true;
+  return capabilities.includes(capability);
 }
 
 function readingStatusHTML(article) {

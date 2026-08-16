@@ -118,6 +118,11 @@ func main() {
 			}
 			sourceConfig.CacheTTL = time.Duration(sourceCfg.CacheTTLMinutes) * time.Minute
 			sourceConfig.MaxItems = sourceCfg.MaxItems
+			sourceConfig.Capabilities = readingapp.SourceCapabilities{
+				DisplayExcerpt:   sourceCfg.HasCapability(readingapp.SourceCapabilityDisplayExcerpt),
+				LocalLearning:    sourceCfg.HasCapability(readingapp.SourceCapabilityLocalLearning),
+				ExternalSemantic: sourceCfg.HasCapability(readingapp.SourceCapabilityExternalSemantic),
+			}
 			sources = append(sources, sourceConfig)
 		}
 		semanticCfg := cfg.App.Reading.Semantic

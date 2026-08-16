@@ -16,7 +16,7 @@ Production ZIPs are created by `scripts/build-release.py`: the requested HTTPS A
 
 ## Today’s Reading
 
-**Today’s Reading** is the product's discovery surface, not a second review queue. The server aggregates multiple configured RSS sources (default enabled: Federal Reserve and U.S. SEC; proprietary publishers require explicit rights approval), filters stories to the learner's local date, preserves bounded source provenance/editorial signals, and produces deterministic learning estimates for English value, news value, difficulty, reading time and useful vocabulary/collocations. Server-owned event/topic intelligence prevents the browser from independently treating repeated coverage as separate developments. Library stays focused on vocabulary the learner already saved. The client only shows bounded RSS headline/description content; opening an article goes to its original publisher/source. Expressions selected from a story use the normal capture outbox and enter the Library as **New**, so they do not affect FSRS until the learner explicitly studies them.
+**Today’s Reading** is the product's discovery surface, not a second review queue. The server aggregates multiple configured RSS sources with per-source capability policies. CNBC, BBC World and Al Jazeera English can be shown in reader-only mode using bounded RSS excerpts, clear publisher attribution and direct link-out, while learning metadata/topic/expression analysis is reserved for sources whose configured rights policy allows it. Federal Reserve and U.S. SEC currently use the full learning-analysis capability set. Library stays focused on vocabulary the learner already saved, and Vade never fetches or stores full article bodies.
 
 ## Save, enrich, then learn
 

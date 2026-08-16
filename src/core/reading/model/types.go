@@ -25,12 +25,13 @@ type RawArticle struct {
 }
 
 type SourceStatus struct {
-	SourceID  SourceID  `json:"source_id"`
-	Publisher string    `json:"publisher"`
-	FetchedAt time.Time `json:"fetched_at"`
-	Stale     bool      `json:"stale"`
-	Available bool      `json:"available"`
-	ItemCount int       `json:"item_count"`
+	SourceID     SourceID  `json:"source_id"`
+	Publisher    string    `json:"publisher"`
+	FetchedAt    time.Time `json:"fetched_at"`
+	Stale        bool      `json:"stale"`
+	Available    bool      `json:"available"`
+	ItemCount    int       `json:"item_count"`
+	Capabilities []string  `json:"capabilities,omitempty"`
 }
 
 type Expression struct {
@@ -101,6 +102,7 @@ type Article struct {
 	Difficulty      string       `json:"difficulty"`
 	ReadingMinutes  int          `json:"reading_minutes"`
 	RecommendedRank int          `json:"recommended_rank,omitempty"`
+	Capabilities    []string     `json:"capabilities,omitempty"`
 	Expressions     []Expression `json:"expressions"`
 }
 

@@ -548,6 +548,7 @@ func cloneArticles(items []model.Article) []model.Article {
 	for i := range out {
 		out[i].Topics = append([]string(nil), out[i].Topics...)
 		out[i].TopicIDs = append([]string(nil), out[i].TopicIDs...)
+		out[i].Capabilities = append([]string(nil), out[i].Capabilities...)
 		out[i].Expressions = append([]model.Expression(nil), out[i].Expressions...)
 	}
 	return out
