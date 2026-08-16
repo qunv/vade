@@ -368,3 +368,32 @@ func TestProductionReadingSemanticEndpointRequiresHTTPS(t *testing.T) {
 		t.Fatalf("expected semantic HTTPS rejection, got %v", err)
 	}
 }
+
+func TestReadingSemanticActiveRequiresCalibratedTopicThreshold(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	cfg.App.Reading.Semantic.Enabled = true
+	cfg.App.Reading.Semantic.Mode = "active"
+	cfg.App.Reading.Semantic.ModelVersion = "fixture-v1"
+	cfg.App.Reading.Semantic.SimilarityThreshold = 0.91
+	cfg.App.Reading.Semantic.OpenAIAPIKey = "test-secret"
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "topicSimilarityThreshold") {
+		t.Fatalf("expected active topic threshold requirement, got %v", err)
+	}
+	cfg.App.Reading.Semantic.TopicSimilarityThreshold = 0.84
+	if err := validateConfig(cfg); err != nil {
+		t.Fatalf("calibrated active semantic config rejected: %v", err)
+	}
+}
+
+func TestReadingTopicThresholdEnvironmentOverride(t *testing.T) {
+	cfg := validConfigForTest()
+	ApplyDefaults(&cfg)
+	t.Setenv("VADE_READING_TOPIC_SIMILARITY_THRESHOLD", "0.87")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.Reading.Semantic.TopicSimilarityThreshold != 0.87 {
+		t.Fatalf("topic threshold=%v", cfg.App.Reading.Semantic.TopicSimilarityThreshold)
+	}
+}

@@ -24,3 +24,39 @@ test("Today’s Reading expression selection returns only explicit choices", () 
   const expressions = [{ id: "a", text: "under pressure" }, { id: "b", text: "outlook" }];
   assert.deepEqual(articleExpressionSelection(expressions, new Set(["b"])), [expressions[1]]);
 });
+
+
+test("Today’s Reading prefers canonical server topic IDs and avoids duplicate All-view articles", () => {
+  const articles = [
+    { id: "a", topic: "Technology", topics: ["Technology"], topic_ids: ["topic-ai", "topic-policy"], title: "AI chips rise", expressions: [{ text: "ramp up" }] },
+    { id: "b", topic: "Policy", topics: ["Policy"], topic_ids: ["topic-policy"], title: "Policy vote", expressions: [{ text: "under pressure" }] },
+    { id: "c", topic: "Energy", topics: ["Energy"], topic_ids: ["topic-energy"], title: "Oil falls", expressions: [] }
+  ];
+  const serverTopics = [
+    { id: "topic-ai", label: "AI & Chips", article_ids: ["a"], event_ids: ["e1"], source_ids: ["cnbc", "wire"], article_count: 1, event_count: 1, source_count: 2, expression_count: 1, rank: 1 },
+    { id: "topic-policy", label: "Policy", article_ids: ["a", "b"], event_ids: ["e1", "e2"], source_ids: ["cnbc", "bbc"], article_count: 2, event_count: 2, source_count: 2, expression_count: 2, rank: 2 },
+    { id: "topic-energy", label: "Energy", article_ids: ["c"], event_ids: ["e3"], source_ids: ["reuters"], article_count: 1, event_count: 1, source_count: 1, expression_count: 0, rank: 3 }
+  ];
+
+  assert.deepEqual(readingTopics(articles, serverTopics), ["topic-ai", "topic-policy", "topic-energy"]);
+  assert.deepEqual(readingTopicSummaries(articles, serverTopics).map(({ key, topic, eventCount, sourceCount, articleCount }) => ({ key, topic, eventCount, sourceCount, articleCount })), [
+    { key: "topic-ai", topic: "AI & Chips", eventCount: 1, sourceCount: 2, articleCount: 1 },
+    { key: "topic-policy", topic: "Policy", eventCount: 2, sourceCount: 2, articleCount: 2 },
+    { key: "topic-energy", topic: "Energy", eventCount: 1, sourceCount: 1, articleCount: 1 }
+  ]);
+
+  const allGroups = groupedReadingArticles(articles, "all", serverTopics);
+  assert.deepEqual(allGroups.map((group) => ({ topic: group.topic, label: group.label, ids: group.articles.map((article) => article.id) })), [
+    { topic: "topic-ai", label: "AI & Chips", ids: ["a"] },
+    { topic: "topic-policy", label: "Policy", ids: ["b"] },
+    { topic: "topic-energy", label: "Energy", ids: ["c"] }
+  ]);
+  assert.deepEqual(groupedReadingArticles(articles, "topic-policy", serverTopics)[0].articles.map((article) => article.id), ["a", "b"]);
+});
+
+test("Today’s Reading falls back to article categories when server topics are absent or invalid", () => {
+  const articles = [{ id: "a", topic: "Climate", topics: ["Climate"], title: "Grid story", expressions: [] }];
+  assert.deepEqual(readingTopics(articles, []), ["Climate"]);
+  assert.deepEqual(readingTopics(articles, [{ id: "", label: "Broken" }]), ["Climate"]);
+  assert.deepEqual(groupedReadingArticles(articles, "Climate", [])[0].articles.map((article) => article.id), ["a"]);
+});

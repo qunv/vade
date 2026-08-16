@@ -146,22 +146,22 @@ async function renderReading() {
     readingState.savedExpressions.clear();
   }
   readingState.digest = digest;
-  const availableTopics = readingTopics(digest?.articles || []);
+  const availableTopics = readingTopics(digest?.articles || [], digest?.topics || []);
   if (readingState.topic !== "all" && !availableTopics.includes(readingState.topic)) readingState.topic = "all";
   renderReadingDigest(digest);
 }
 
 function renderReadingDigest(digest) {
   const articles = Array.isArray(digest?.articles) ? digest.articles : [];
-  const topicSummaries = readingTopicSummaries(articles);
-  const topics = topicSummaries.map((summary) => summary.topic);
+  const topicSummaries = readingTopicSummaries(articles, digest?.topics || []);
   const selectedTopic = readingState.topic || "all";
+  const selectedTopicLabel = topicSummaries.find((summary) => summary.key === selectedTopic)?.topic || selectedTopic;
   const topPicks = selectedTopic === "all" ? readingTopPicks(articles) : [];
   const primaryPick = topPicks[0] || null;
   const secondaryPicks = topPicks.slice(1, 3);
   const topIDs = new Set(topPicks.map((article) => String(article?.id || "")));
   const remaining = selectedTopic === "all" ? articles.filter((article) => !topIDs.has(String(article?.id || ""))) : articles;
-  const groups = groupedReadingArticles(remaining, selectedTopic);
+  const groups = groupedReadingArticles(remaining, selectedTopic, digest?.topics || []);
   view.innerHTML = `
     <header class="reading-head"><span class="eyebrow">${t("reading.eyebrow")}</span><h1>${t("reading.title")}</h1><p class="muted">${t("reading.description")}</p><div class="reading-head-context"><span>${escapeText(formatReadingDate(digest?.date))}</span><span aria-hidden="true">·</span><span>${escapeText(tp("reading.storyCount", articles.length, { count: articles.length }))}</span></div></header>
     <section class="reading-principle" aria-label="${escapeText(t("reading.principleTitle"))}">${iconMarkup("info", "sm")}<div><strong>${t("reading.principleTitle")}</strong><span>${t("reading.principleCopy")}</span></div></section>
@@ -169,11 +169,11 @@ function renderReadingDigest(digest) {
     ${topicSummaries.length ? `<section class="reading-live-topics" aria-labelledby="reading-live-topics-title"><div class="reading-live-topics-head"><div><span class="eyebrow">${t("reading.liveTopics")}</span><h2 id="reading-live-topics-title">${t("reading.liveTopicsTitle")}</h2></div><p>${t("reading.liveTopicsCopy")}</p></div><div class="reading-live-topic-grid">${topicSummaries.slice(0, 6).map((summary) => readingLiveTopicHTML(summary, selectedTopic)).join("")}</div></section>` : ""}
     <div class="reading-topic-filter filter-chips" role="group" aria-label="${escapeText(t("reading.filterA11y"))}">
       <button type="button" class="filter-chip${selectedTopic === "all" ? " active" : ""}" data-reading-topic="all" aria-pressed="${selectedTopic === "all"}"><span>${t("reading.allTopics")}</span><span class="reading-filter-count">${getI18n().formatNumber(articles.length)}</span></button>
-      ${topicSummaries.map((summary) => `<button type="button" class="filter-chip${selectedTopic === summary.topic ? " active" : ""}" data-reading-topic="${escapeText(summary.topic)}" aria-pressed="${selectedTopic === summary.topic}"><span>${escapeText(readingTopicLabel(summary.topic))}</span><span class="reading-filter-count">${getI18n().formatNumber(summary.articleCount)}</span></button>`).join("")}
+      ${topicSummaries.map((summary) => `<button type="button" class="filter-chip${selectedTopic === summary.key ? " active" : ""}" data-reading-topic="${escapeText(summary.key)}" aria-pressed="${selectedTopic === summary.key}"><span>${escapeText(readingTopicLabel(summary.topic))}</span><span class="reading-filter-count">${getI18n().formatNumber(summary.articleCount)}</span></button>`).join("")}
     </div>
     ${articles.length ? `
       ${primaryPick ? `<section class="reading-section reading-start"><div class="reading-start-grid${secondaryPicks.length ? "" : " single"}"><div class="reading-start-primary-head"><span class="eyebrow">${t("reading.bestPicks")}</span><h2>${t("reading.bestPicksCopy")}</h2></div>${secondaryPicks.length ? `<div class="reading-secondary-heading"><strong>${t("reading.twoMore")}</strong></div>` : ""}${readingFeatureArticleHTML(primaryPick)}${secondaryPicks.length ? `<aside class="reading-secondary-picks" aria-label="${escapeText(t("reading.twoMore"))}">${secondaryPicks.map(readingSecondaryPickHTML).join("")}</aside>` : ""}</div></section>` : ""}
-      ${groups.length ? `<section class="reading-section"><div class="reading-section-head"><div><span class="eyebrow">${t("reading.moreStories")}</span><h2>${selectedTopic === "all" ? t("reading.allTopics") : escapeText(readingTopicLabel(selectedTopic))}</h2></div></div><div class="reading-groups">${groups.map((group) => `<section class="reading-topic-group"><div class="reading-topic-heading"><h3>${escapeText(readingTopicLabel(group.topic))}</h3><span>${getI18n().formatNumber(group.articles.length)}</span></div><div class="card reading-list">${group.articles.map(readingArticleRowHTML).join("")}</div></section>`).join("")}</div></section>` : ""}` : `
+      ${groups.length ? `<section class="reading-section"><div class="reading-section-head"><div><span class="eyebrow">${t("reading.moreStories")}</span><h2>${selectedTopic === "all" ? t("reading.allTopics") : escapeText(readingTopicLabel(selectedTopicLabel))}</h2></div></div><div class="reading-groups">${groups.map((group) => `<section class="reading-topic-group"><div class="reading-topic-heading"><h3>${escapeText(readingTopicLabel(group.label || group.topic))}</h3><span>${getI18n().formatNumber(group.articles.length)}</span></div><div class="card reading-list">${group.articles.map(readingArticleRowHTML).join("")}</div></section>`).join("")}</div></section>` : ""}` : `
       <section class="card empty reading-empty"><div class="empty-icon">Aa</div><strong>${t("reading.emptyTitle")}</strong><span class="muted">${t("reading.emptyCopy")}</span></section>`}
     <details class="topic-evidence reading-method"><summary>${iconMarkup("info", "sm")}<span>${t("reading.methodTitle")}</span></summary><div class="topic-evidence-body"><p>${t("reading.methodCopy")}</p></div></details>
     ${readingExpressionDrawerHTML()}`;
@@ -196,11 +196,12 @@ function renderReadingDigest(digest) {
 
 function readingLiveTopicHTML(summary, selectedTopic) {
   const topic = String(summary?.topic || "Latest");
-  const active = topic === selectedTopic;
+  const key = String(summary?.key || topic);
+  const active = key === selectedTopic;
   const articleCount = Number(summary?.articleCount || 0);
   const expressionCount = Number(summary?.expressionCount || 0);
   const stats = `${tp("reading.storyCount", articleCount, { count: articleCount })} · ${tp("reading.usefulExpressions", expressionCount, { count: expressionCount })}`;
-  return `<button type="button" class="reading-live-topic-card${active ? " active" : ""}" data-reading-live-topic="${escapeText(topic)}" aria-pressed="${active}"><span class="reading-live-topic-name">${escapeText(readingTopicLabel(topic))}</span><span class="reading-live-topic-stats">${escapeText(stats)}</span>${summary?.leadTitle ? `<small>${escapeText(t("reading.topicLead", { title: summary.leadTitle }))}</small>` : ""}</button>`;
+  return `<button type="button" class="reading-live-topic-card${active ? " active" : ""}" data-reading-live-topic="${escapeText(key)}" aria-pressed="${active}"><span class="reading-live-topic-name">${escapeText(readingTopicLabel(topic))}</span><span class="reading-live-topic-stats">${escapeText(stats)}</span>${summary?.leadTitle ? `<small>${escapeText(t("reading.topicLead", { title: summary.leadTitle }))}</small>` : ""}</button>`;
 }
 
 function readingFeatureArticleHTML(article) {

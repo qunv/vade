@@ -43,6 +43,7 @@ type SourceStats struct {
 type StatsSnapshot struct {
 	Sources  []SourceStats  `json:"sources"`
 	Semantic *SemanticStats `json:"semantic,omitempty"`
+	Topics   *TopicStats    `json:"topics,omitempty"`
 }
 
 type sourceCounters struct {

@@ -25,14 +25,16 @@ const (
 )
 
 type Config struct {
-	CacheTTL    time.Duration
-	MaxArticles int
-	Semantic    SemanticConfig
+	CacheTTL     time.Duration
+	MaxArticles  int
+	Semantic     SemanticConfig
+	TopicRanking TopicRankingConfig
 }
 
 type Service struct {
 	aggregator *SourceAggregator
 	events     *EventEngine
+	topics     *TopicEngine
 	config     Config
 }
 
@@ -58,7 +60,8 @@ func NewServiceWithSourcesAndEmbedder(sources []SourceConfig, embedder provider.
 			sources[i].CacheTTL = cfg.CacheTTL
 		}
 	}
-	return &Service{aggregator: newSourceAggregator(sources), events: newEventEngine(embedder, cfg.Semantic), config: cfg}
+	events := newEventEngine(embedder, cfg.Semantic)
+	return &Service{aggregator: newSourceAggregator(sources), events: events, topics: newTopicEngine(events, cfg.Semantic, cfg.TopicRanking), config: cfg}
 }
 
 func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (model.DailyDigest, error) {
@@ -120,13 +123,17 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 	if s.events != nil {
 		articles, events = s.events.Build(ctx, articles)
 	}
+	topics := []model.Topic(nil)
+	if s.topics != nil {
+		articles, events, topics = s.topics.Build(ctx, articles, events, now)
+	}
 	publisher := "Multiple sources"
 	if len(loaded.statuses) == 1 {
 		publisher = loaded.statuses[0].Publisher
 	}
 	return model.DailyDigest{
 		Date: localDate, Timezone: timezone, Publisher: publisher, GeneratedAt: now,
-		FetchedAt: loaded.fetchedAt, Stale: loaded.stale, Sources: loaded.statuses, Events: events, Articles: articles,
+		FetchedAt: loaded.fetchedAt, Stale: loaded.stale, Sources: loaded.statuses, Events: events, Topics: topics, Articles: articles,
 	}, nil
 }
 
@@ -160,6 +167,10 @@ func (s *Service) Stats() StatsSnapshot {
 	if s.events != nil {
 		semantic := s.events.Stats()
 		stats.Semantic = &semantic
+	}
+	if s.topics != nil {
+		topics := s.topics.Stats()
+		stats.Topics = &topics
 	}
 	return stats
 }

@@ -34,8 +34,16 @@ app:
       eventWindowMinutes: 720
       structuralWindowMinutes: 720
       similarityThreshold: 0
+      topicSimilarityThreshold: 0
       embeddingCacheEntries: 256
       maxBatchSize: 32
+    topicRanking:
+      eventWeight: 20
+      sourceWeight: 12
+      freshnessWeight: 4
+      newsWeight: 4
+      englishWeight: 4
+      expressionWeight: 2
     sources:
       - id: cnbc
         type: cnbc

@@ -25,20 +25,30 @@ type ReadingSourceConfig struct {
 }
 
 type ReadingSemanticConfig struct {
-	Enabled                 bool    `yaml:"enabled"`
-	Mode                    string  `yaml:"mode"`
-	Provider                string  `yaml:"provider"`
-	Endpoint                string  `yaml:"endpoint"`
-	Model                   string  `yaml:"model"`
-	ModelVersion            string  `yaml:"modelVersion"`
-	Dimensions              int     `yaml:"dimensions"`
-	TimeoutMS               int     `yaml:"timeoutMs"`
-	EventWindowMinutes      int     `yaml:"eventWindowMinutes"`
-	StructuralWindowMinutes int     `yaml:"structuralWindowMinutes"`
-	SimilarityThreshold     float64 `yaml:"similarityThreshold"`
-	EmbeddingCacheEntries   int     `yaml:"embeddingCacheEntries"`
-	MaxBatchSize            int     `yaml:"maxBatchSize"`
-	OpenAIAPIKey            string  `yaml:"-"`
+	Enabled                  bool    `yaml:"enabled"`
+	Mode                     string  `yaml:"mode"`
+	Provider                 string  `yaml:"provider"`
+	Endpoint                 string  `yaml:"endpoint"`
+	Model                    string  `yaml:"model"`
+	ModelVersion             string  `yaml:"modelVersion"`
+	Dimensions               int     `yaml:"dimensions"`
+	TimeoutMS                int     `yaml:"timeoutMs"`
+	EventWindowMinutes       int     `yaml:"eventWindowMinutes"`
+	StructuralWindowMinutes  int     `yaml:"structuralWindowMinutes"`
+	SimilarityThreshold      float64 `yaml:"similarityThreshold"`
+	TopicSimilarityThreshold float64 `yaml:"topicSimilarityThreshold"`
+	EmbeddingCacheEntries    int     `yaml:"embeddingCacheEntries"`
+	MaxBatchSize             int     `yaml:"maxBatchSize"`
+	OpenAIAPIKey             string  `yaml:"-"`
+}
+
+type ReadingTopicRankingConfig struct {
+	EventWeight      int `yaml:"eventWeight"`
+	SourceWeight     int `yaml:"sourceWeight"`
+	FreshnessWeight  int `yaml:"freshnessWeight"`
+	NewsWeight       int `yaml:"newsWeight"`
+	EnglishWeight    int `yaml:"englishWeight"`
+	ExpressionWeight int `yaml:"expressionWeight"`
 }
 
 type Config struct {
@@ -64,13 +74,14 @@ type Config struct {
 			Workers               int    `yaml:"workers"`
 		} `yaml:"enrichment"`
 		Reading struct {
-			Enabled         bool                  `yaml:"enabled"`
-			CNBCFeedURL     string                `yaml:"cnbcFeedUrl"`
-			TimeoutMS       int                   `yaml:"timeoutMs"`
-			CacheTTLMinutes int                   `yaml:"cacheTtlMinutes"`
-			MaxArticles     int                   `yaml:"maxArticles"`
-			Sources         []ReadingSourceConfig `yaml:"sources"`
-			Semantic        ReadingSemanticConfig `yaml:"semantic"`
+			Enabled         bool                      `yaml:"enabled"`
+			CNBCFeedURL     string                    `yaml:"cnbcFeedUrl"`
+			TimeoutMS       int                       `yaml:"timeoutMs"`
+			CacheTTLMinutes int                       `yaml:"cacheTtlMinutes"`
+			MaxArticles     int                       `yaml:"maxArticles"`
+			Sources         []ReadingSourceConfig     `yaml:"sources"`
+			Semantic        ReadingSemanticConfig     `yaml:"semantic"`
+			TopicRanking    ReadingTopicRankingConfig `yaml:"topicRanking"`
 		} `yaml:"reading"`
 		Datasource struct {
 			Host                   string `yaml:"host"`
@@ -234,6 +245,25 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if semantic.MaxBatchSize == 0 {
 		semantic.MaxBatchSize = 32
+	}
+	topicRanking := &cfg.App.Reading.TopicRanking
+	if topicRanking.EventWeight == 0 {
+		topicRanking.EventWeight = 20
+	}
+	if topicRanking.SourceWeight == 0 {
+		topicRanking.SourceWeight = 12
+	}
+	if topicRanking.FreshnessWeight == 0 {
+		topicRanking.FreshnessWeight = 4
+	}
+	if topicRanking.NewsWeight == 0 {
+		topicRanking.NewsWeight = 4
+	}
+	if topicRanking.EnglishWeight == 0 {
+		topicRanking.EnglishWeight = 4
+	}
+	if topicRanking.ExpressionWeight == 0 {
+		topicRanking.ExpressionWeight = 2
 	}
 	for i := range cfg.App.Reading.Sources {
 		source := &cfg.App.Reading.Sources[i]
@@ -503,6 +533,13 @@ func applyEnv(cfg *Config) error {
 		}
 		semantic.SimilarityThreshold = threshold
 	}
+	if v := strings.TrimSpace(os.Getenv("VADE_READING_TOPIC_SIMILARITY_THRESHOLD")); v != "" {
+		threshold, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return fmt.Errorf("invalid VADE_READING_TOPIC_SIMILARITY_THRESHOLD: %w", err)
+		}
+		semantic.TopicSimilarityThreshold = threshold
+	}
 	return nil
 }
 
@@ -659,6 +696,9 @@ func validateConfig(cfg Config) error {
 			if semantic.SimilarityThreshold <= 0 || semantic.SimilarityThreshold > 1 {
 				return fmt.Errorf("reading semantic similarityThreshold must be calibrated between 0 and 1")
 			}
+			if semantic.Mode == "active" && (semantic.TopicSimilarityThreshold <= 0 || semantic.TopicSimilarityThreshold > 1) {
+				return fmt.Errorf("reading semantic topicSimilarityThreshold must be calibrated between 0 and 1 in active mode")
+			}
 			if semantic.TimeoutMS < 100 || semantic.TimeoutMS > 30000 || semantic.EventWindowMinutes < 1 || semantic.EventWindowMinutes > 2880 || semantic.StructuralWindowMinutes < 1 || semantic.StructuralWindowMinutes > 2880 || semantic.EmbeddingCacheEntries < 1 || semantic.EmbeddingCacheEntries > 4096 || semantic.MaxBatchSize < 1 || semantic.MaxBatchSize > 60 || semantic.Dimensions < 0 || semantic.Dimensions > 3072 {
 				return fmt.Errorf("invalid reading semantic limits")
 			}
@@ -672,6 +712,11 @@ func validateConfig(cfg Config) error {
 			if semantic.Provider == "openai" && strings.TrimSpace(semantic.OpenAIAPIKey) == "" {
 				return fmt.Errorf("reading semantic OpenAI API key is required when enabled")
 			}
+		}
+	}
+	for _, weight := range []int{cfg.App.Reading.TopicRanking.EventWeight, cfg.App.Reading.TopicRanking.SourceWeight, cfg.App.Reading.TopicRanking.FreshnessWeight, cfg.App.Reading.TopicRanking.NewsWeight, cfg.App.Reading.TopicRanking.EnglishWeight, cfg.App.Reading.TopicRanking.ExpressionWeight} {
+		if weight < 0 || weight > 100 {
+			return fmt.Errorf("invalid reading topic ranking weight")
 		}
 	}
 	for _, endpoint := range []string{cfg.App.Enrichment.DictionaryBaseURL, cfg.App.Enrichment.TranslationBaseURL} {

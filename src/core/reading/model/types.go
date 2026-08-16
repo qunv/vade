@@ -45,12 +45,30 @@ type Event struct {
 	RepresentativeArticleID string     `json:"representative_article_id"`
 	ArticleIDs              []string   `json:"article_ids"`
 	SourceIDs               []SourceID `json:"source_ids"`
+	TopicIDs                []string   `json:"topic_ids,omitempty"`
 	PublishedAt             time.Time  `json:"published_at"`
+}
+
+type Topic struct {
+	ID              string     `json:"id"`
+	Label           string     `json:"label"`
+	Aliases         []string   `json:"aliases,omitempty"`
+	EventIDs        []string   `json:"event_ids"`
+	ArticleIDs      []string   `json:"article_ids"`
+	SourceIDs       []SourceID `json:"source_ids"`
+	EventCount      int        `json:"event_count"`
+	ArticleCount    int        `json:"article_count"`
+	SourceCount     int        `json:"source_count"`
+	ExpressionCount int        `json:"expression_count"`
+	Score           int        `json:"score"`
+	Rank            int        `json:"rank"`
 }
 
 type Article struct {
 	ID              string       `json:"id"`
 	EventID         string       `json:"event_id,omitempty"`
+	TopicIDs        []string     `json:"topic_ids,omitempty"`
+	TopicLabel      string       `json:"topic_label,omitempty"`
 	SourceID        SourceID     `json:"source_id,omitempty"`
 	SourceArticleID string       `json:"source_article_id,omitempty"`
 	Publisher       string       `json:"publisher"`
@@ -79,5 +97,6 @@ type DailyDigest struct {
 	Stale       bool           `json:"stale"`
 	Sources     []SourceStatus `json:"sources,omitempty"`
 	Events      []Event        `json:"events,omitempty"`
+	Topics      []Topic        `json:"topics,omitempty"`
 	Articles    []Article      `json:"articles"`
 }

@@ -132,9 +132,13 @@ func main() {
 		reading = readingapp.NewServiceWithSourcesAndEmbedder(sources, embedder, readingapp.Config{
 			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
 			Semantic: readingapp.SemanticConfig{
-				Enabled: semanticCfg.Enabled, Mode: semanticCfg.Mode, SimilarityThreshold: semanticCfg.SimilarityThreshold,
+				Enabled: semanticCfg.Enabled, Mode: semanticCfg.Mode, SimilarityThreshold: semanticCfg.SimilarityThreshold, TopicSimilarityThreshold: semanticCfg.TopicSimilarityThreshold,
 				EventWindow: time.Duration(semanticCfg.EventWindowMinutes) * time.Minute, StructuralWindow: time.Duration(semanticCfg.StructuralWindowMinutes) * time.Minute,
 				MaxBatchSize: semanticCfg.MaxBatchSize, EmbeddingCacheSize: semanticCfg.EmbeddingCacheEntries, Timeout: time.Duration(semanticCfg.TimeoutMS) * time.Millisecond,
+			},
+			TopicRanking: readingapp.TopicRankingConfig{
+				EventWeight: cfg.App.Reading.TopicRanking.EventWeight, SourceWeight: cfg.App.Reading.TopicRanking.SourceWeight, FreshnessWeight: cfg.App.Reading.TopicRanking.FreshnessWeight,
+				NewsWeight: cfg.App.Reading.TopicRanking.NewsWeight, EnglishWeight: cfg.App.Reading.TopicRanking.EnglishWeight, ExpressionWeight: cfg.App.Reading.TopicRanking.ExpressionWeight,
 			},
 		})
 	}

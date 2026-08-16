@@ -27,14 +27,15 @@ const (
 )
 
 type SemanticConfig struct {
-	Enabled             bool
-	Mode                string
-	SimilarityThreshold float64
-	EventWindow         time.Duration
-	StructuralWindow    time.Duration
-	MaxBatchSize        int
-	EmbeddingCacheSize  int
-	Timeout             time.Duration
+	Enabled                  bool
+	Mode                     string
+	SimilarityThreshold      float64
+	TopicSimilarityThreshold float64
+	EventWindow              time.Duration
+	StructuralWindow         time.Duration
+	MaxBatchSize             int
+	EmbeddingCacheSize       int
+	Timeout                  time.Duration
 }
 
 type SemanticStats struct {
@@ -411,13 +412,18 @@ func representativeArticle(articles []model.Article, group []int) model.Article 
 
 func semanticArticleText(article model.Article) string {
 	text := strings.Join(strings.Fields(strings.TrimSpace(article.Title+". "+article.Summary)), " ")
-	if len(text) <= maxSemanticTextBytes {
+	return boundedSemanticText(text, maxSemanticTextBytes)
+}
+
+func boundedSemanticText(text string, maxBytes int) string {
+	text = strings.TrimSpace(text)
+	if maxBytes <= 0 || len(text) <= maxBytes {
 		return text
 	}
-	text = text[:maxSemanticTextBytes]
+	text = text[:maxBytes]
 	for len(text) > 0 && !utf8.ValidString(text) {
 		_, size := utf8.DecodeLastRuneInString(text)
-		if size <= 0 {
+		if size <= 0 || size > len(text) {
 			text = text[:len(text)-1]
 			continue
 		}
@@ -541,6 +547,7 @@ func cloneArticles(items []model.Article) []model.Article {
 	out := append([]model.Article(nil), items...)
 	for i := range out {
 		out[i].Topics = append([]string(nil), out[i].Topics...)
+		out[i].TopicIDs = append([]string(nil), out[i].TopicIDs...)
 		out[i].Expressions = append([]model.Expression(nil), out[i].Expressions...)
 	}
 	return out
@@ -551,6 +558,7 @@ func cloneEvents(items []model.Event) []model.Event {
 	for i := range out {
 		out[i].ArticleIDs = append([]string(nil), out[i].ArticleIDs...)
 		out[i].SourceIDs = append([]model.SourceID(nil), out[i].SourceIDs...)
+		out[i].TopicIDs = append([]string(nil), out[i].TopicIDs...)
 	}
 	return out
 }
