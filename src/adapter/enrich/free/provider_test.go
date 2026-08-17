@@ -118,6 +118,92 @@ func TestProviderNormalizesTranslationMarkupArtifacts(t *testing.T) {
 	}
 }
 
+func TestProviderSelectsPlausibleMyMemoryAlternative(t *testing.T) {
+	tests := []struct {
+		term        string
+		primary     string
+		alternative string
+	}{
+		{term: "amid", primary: "Diyarbakır", alternative: "giữa"},
+		{term: "regulatory", primary: "regulatory", alternative: "Quy định"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.term, func(t *testing.T) {
+			translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + tt.primary + `"},"matches":[{"translation":"` + tt.primary + `"},{"translation":"` + tt.alternative + `"}]}`))
+			}))
+			defer translator.Close()
+
+			provider := NewProviderWithClient(http.DefaultClient, "http://127.0.0.1:1", translator.URL)
+			translated, err := provider.translate(context.Background(), tt.term)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if translated != tt.alternative {
+				t.Fatalf("translated=%q, want alternative %q", translated, tt.alternative)
+			}
+		})
+	}
+}
+
+func TestProviderFallsBackToDefinitionForImplausiblePrimaryGloss(t *testing.T) {
+	tests := []struct {
+		name                 string
+		term                 string
+		primaryGloss         string
+		definition           string
+		translatedDefinition string
+	}{
+		{
+			name:                 "unchanged English gloss",
+			term:                 "regulatory",
+			primaryGloss:         "regulatory",
+			definition:           "Of or pertaining to regulation.",
+			translatedDefinition: "Của hoặc liên quan đến quy định.",
+		},
+		{
+			name:                 "unexpected non Vietnamese gloss",
+			term:                 "amid",
+			primaryGloss:         "Diyarbakır",
+			definition:           "In the middle of; in the center of; surrounded by.",
+			translatedDefinition: "Ở giữa; tại trung tâm của; được bao quanh bởi.",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`[{"word":"` + tt.term + `","meanings":[{"partOfSpeech":"adjective","definitions":[{"definition":"` + tt.definition + `"}]}]}]`))
+			}))
+			defer dictionary.Close()
+			translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				translated := tt.translatedDefinition
+				if r.URL.Query().Get("q") == tt.term {
+					translated = tt.primaryGloss
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + translated + `"}}`))
+			}))
+			defer translator.Close()
+
+			provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+			result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: tt.term, SourceLanguage: "en", TranslationLanguage: "vi"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Meanings) != 1 || result.Meanings[0].MeaningText != tt.translatedDefinition {
+				t.Fatalf("meanings=%+v, want fallback %q", result.Meanings, tt.translatedDefinition)
+			}
+			if !result.Partial {
+				t.Fatal("fallback result should be marked partial")
+			}
+		})
+	}
+}
+
 func TestProviderCachesSuccessfulExternalLookups(t *testing.T) {
 	var dictionaryCalls, translationCalls atomic.Int64
 	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

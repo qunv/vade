@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"golang.org/x/sync/singleflight"
 	"vade.dev/core/vocab/enrich"
@@ -197,16 +198,18 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 	}()
 
 	glossResult := <-glossCh
-	if glossResult.err != nil {
-		cancelInitial()
-		<-dictionaryCh
-		return model.EnrichmentResult{}, glossResult.err
-	}
 	dictionaryResult := <-dictionaryCh
 	cancelInitial()
-	gloss := glossResult.value
+	gloss := strings.TrimSpace(glossResult.value)
+	if glossResult.err == nil && !isPlausibleVietnameseTranslation(term, gloss) {
+		glossResult.err = fmt.Errorf("%w: implausible primary translation", enrich.ErrUnavailable)
+		gloss = ""
+	}
 	entry, dictionaryErr := dictionaryResult.value, dictionaryResult.err
-	result = model.EnrichmentResult{Provider: p.Name(), Partial: dictionaryErr != nil}
+	if glossResult.err != nil && (dictionaryErr != nil || len(entry.Senses) == 0) {
+		return model.EnrichmentResult{}, glossResult.err
+	}
+	result = model.EnrichmentResult{Provider: p.Name(), Partial: dictionaryErr != nil || glossResult.err != nil}
 	lemma := strings.ToLower(strings.TrimSpace(entry.Word))
 	if lemma == "" {
 		lemma = strings.ToLower(term)
@@ -261,13 +264,19 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		if translated.partial {
 			result.Partial = true
 		}
-		meaningText := gloss
-		if index > 0 && translated.definition != nil {
-			meaningText = *translated.definition
+		meaningText := ""
+		if index == 0 && gloss != "" {
+			meaningText = gloss
+		} else if translated.definition != nil {
+			meaningText = strings.TrimSpace(*translated.definition)
+		}
+		if meaningText == "" {
+			result.Partial = true
+			continue
 		}
 		metadata, _ := json.Marshal(map[string]string{"definition_en": sense.Definition, "example_en": sense.Example})
 		meaning := model.EnrichedMeaning{
-			MeaningText: meaningText, DefinitionText: translated.definition, Position: index + 1,
+			MeaningText: meaningText, DefinitionText: translated.definition, Position: len(result.Meanings) + 1,
 			IsVerified: false, SourceName: stringPtr(p.Name()), Metadata: metadata, Synonyms: append([]string(nil), sense.Synonyms...),
 		}
 		if sense.PartOfSpeech != "" {
@@ -278,6 +287,9 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 			meaning.ExampleTranslation = translated.example
 		}
 		result.Meanings = append(result.Meanings, meaning)
+	}
+	if len(result.Meanings) == 0 {
+		return model.EnrichmentResult{}, fmt.Errorf("%w: no trustworthy translated meaning", enrich.ErrUnavailable)
 	}
 	return result, nil
 }
@@ -426,6 +438,26 @@ func normalizeTranslationText(value string) string {
 	return value
 }
 
+func isPlausibleVietnameseTranslation(source, translated string) bool {
+	source = strings.ToLower(strings.Join(strings.Fields(source), " "))
+	translated = strings.ToLower(strings.Join(strings.Fields(translated), " "))
+	if translated == "" || translated == source {
+		return false
+	}
+	if len(strings.Fields(translated)) != 1 {
+		return true
+	}
+	for _, r := range translated {
+		if !unicode.IsLetter(r) || r <= unicode.MaxASCII {
+			continue
+		}
+		if !strings.ContainsRune("àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ", r) {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 	cacheKey := strings.TrimSpace(text)
 	if cached, ok := p.getTranslation(cacheKey); ok {
@@ -469,16 +501,27 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 			ResponseData struct {
 				TranslatedText string `json:"translatedText"`
 			} `json:"responseData"`
+			Matches []struct {
+				Translation string `json:"translation"`
+			} `json:"matches"`
 		}
 		if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil {
 			return nil, fmt.Errorf("%w: invalid translation response", enrich.ErrUnavailable)
 		}
-		translated := normalizeTranslationText(payload.ResponseData.TranslatedText)
-		if translated == "" {
-			return nil, fmt.Errorf("%w: empty translation", enrich.ErrUnavailable)
+		candidates := make([]string, 0, len(payload.Matches)+1)
+		candidates = append(candidates, payload.ResponseData.TranslatedText)
+		for _, match := range payload.Matches {
+			candidates = append(candidates, match.Translation)
 		}
-		p.putTranslation(cacheKey, translated)
-		return translated, nil
+		for _, candidate := range candidates {
+			translated := normalizeTranslationText(candidate)
+			if !isPlausibleVietnameseTranslation(text, translated) {
+				continue
+			}
+			p.putTranslation(cacheKey, translated)
+			return translated, nil
+		}
+		return nil, fmt.Errorf("%w: no plausible translation candidate", enrich.ErrUnavailable)
 	})
 	if err != nil {
 		return "", err
