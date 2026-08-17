@@ -17,7 +17,7 @@ import (
 
 const (
 	requiredAuthMigration  = "000003"
-	requiredVocabMigration = "000014"
+	requiredVocabMigration = "000015"
 )
 
 var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)

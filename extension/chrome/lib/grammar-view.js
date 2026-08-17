@@ -1,10 +1,16 @@
 import { getI18n } from "./i18n.js";
 import { GRAMMAR_GROUPS, GRAMMAR_TOPICS, filterGrammarTopics, grammarGroupTopics } from "./grammar-map.js";
 import { grammarGroupGuide, grammarLesson, localizeGrammarValue } from "./grammar-lessons.js";
+import { localizeGrammarPractice, rankedGrammarPractice } from "./grammar-practice.js";
+import { practiceEvent } from "./learning-signals.js";
 
-let grammarState = { query: "", groupId: "", topicId: "" };
+let grammarState = { query: "", groupId: "", topicId: "", section: "learn", practiceIndex: 0, practiceAnswered: false, practiceSelected: "", practiceCorrect: 0, practiceTotal: 0 };
+let grammarSend = null;
+let grammarMistakes = [];
 
-export function renderGrammarView({ view }) {
+export async function renderGrammarView({ view, send }) {
+  grammarSend = send;
+  grammarMistakes = (await send?.("practice.mistakes", { query: { domain: "GRAMMAR", limit: 50 } }).catch(() => ({ items: [] })))?.items || [];
   const t = (key, params = {}) => getI18n().t(key, params);
   view.innerHTML = `
     <main class="grammar-page">
@@ -15,7 +21,11 @@ export function renderGrammarView({ view }) {
           <p class="muted">${t("grammar.description")}</p>
         </div>
       </header>
-      <label class="grammar-search-field">
+      <div class="grammar-mode-tabs" role="tablist" aria-label="${escapeText(t("grammar.modeA11y"))}">
+        <button type="button" role="tab" class="grammar-mode-tab ${grammarState.section === "learn" ? "active" : ""}" data-grammar-section="learn" aria-selected="${grammarState.section === "learn"}">${t("grammar.learn")}</button>
+        <button type="button" role="tab" class="grammar-mode-tab ${grammarState.section === "practice" ? "active" : ""}" data-grammar-section="practice" aria-selected="${grammarState.section === "practice"}">${t("grammar.practice")}</button>
+      </div>
+      <label class="grammar-search-field" ${grammarState.section === "practice" ? "hidden" : ""}>
         <span class="sr-only">${t("grammar.searchA11y")}</span>
         <svg class="ui-icon" aria-hidden="true"><use href="icons.svg#search"></use></svg>
         <input id="grammar-search" type="search" value="${escapeText(grammarState.query)}" placeholder="${escapeText(t("grammar.searchPlaceholder"))}" autocomplete="off" spellcheck="false">
@@ -24,6 +34,14 @@ export function renderGrammarView({ view }) {
       <div id="grammar-content"></div>
     </main>`;
 
+  for (const button of document.querySelectorAll("[data-grammar-section]")) {
+    button.addEventListener("click", () => {
+      grammarState.section = button.dataset.grammarSection || "learn";
+      grammarState.practiceAnswered = false;
+      grammarState.practiceSelected = "";
+      renderGrammarView({ view, send });
+    });
+  }
   const search = document.getElementById("grammar-search");
   search?.addEventListener("input", () => {
     grammarState.query = search.value;
@@ -44,6 +62,7 @@ export function renderGrammarView({ view }) {
 function renderGrammarContent(t) {
   const content = document.getElementById("grammar-content");
   if (!content) return;
+  if (grammarState.section === "practice") return renderGrammarPractice(content, t);
   if (grammarState.query.trim()) return renderSearchResults(content, t);
   if (grammarState.topicId) return renderTopicLesson(content, t);
   if (grammarState.groupId) return renderGroupDetail(content, t);
@@ -202,6 +221,61 @@ function mistakeHTML(entry, locale, t) {
 
 function quickCheckHTML(item, locale, t) {
   return `<section class="grammar-quick-check"><span class="eyebrow">${t("grammar.quickCheck")}</span><h3>${escapeText(localizeGrammarValue(item.prompt, locale))}</h3><details><summary>${t("grammar.showAnswer")}<svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div><strong>${escapeText(item.answer)}</strong><p>${escapeText(localizeGrammarValue(item.why, locale))}</p></div></details></section>`;
+}
+
+function renderGrammarPractice(content, t) {
+  const locale = getI18n().locale;
+  const deck = rankedGrammarPractice(grammarMistakes);
+  if (!deck.length) return;
+  if (grammarState.practiceIndex >= deck.length) grammarState.practiceIndex = 0;
+  const item = deck[grammarState.practiceIndex];
+  const topic = GRAMMAR_TOPICS.find((entry) => entry.id === item.topicId);
+  content.innerHTML = `
+    <section class="grammar-practice" aria-labelledby="grammar-practice-title">
+      <header class="grammar-practice-head"><div><span class="eyebrow">${t("grammar.practiceEyebrow")}</span><h2 id="grammar-practice-title">${t("grammar.practiceTitle")}</h2><p>${t("grammar.practiceCopy")}</p></div><a class="ghost" href="#/mistakes">${t("grammar.openMistakes")}</a></header>
+      <div class="grammar-practice-session"><span>${t("grammar.practiceQuestion", { current: grammarState.practiceIndex + 1, total: deck.length })}</span><span>${t("grammar.practiceScore", { correct: grammarState.practiceCorrect, answered: grammarState.practiceTotal })}</span></div>
+      <article class="grammar-practice-card">
+        <div class="grammar-practice-context"><span>${escapeText(topic?.title || item.topicId)}</span>${item.contrastKey ? `<small>${t("grammar.practiceContrast")}</small>` : ""}</div>
+        <h3>${escapeText(localizeGrammarPractice(item.prompt, locale))}</h3>
+        <div class="grammar-practice-choices">${item.choices.map((choice) => {
+          const selected = grammarState.practiceSelected === choice;
+          const correct = grammarState.practiceAnswered && choice === item.answer;
+          const wrong = grammarState.practiceAnswered && selected && choice !== item.answer;
+          return `<button type="button" class="grammar-practice-choice${correct ? " correct" : wrong ? " incorrect" : grammarState.practiceAnswered ? " dimmed" : ""}" data-grammar-practice-answer="${escapeText(choice)}" ${grammarState.practiceAnswered ? "disabled" : ""}>${escapeText(choice)}</button>`;
+        }).join("")}</div>
+        ${grammarState.practiceAnswered ? `<div class="grammar-practice-feedback ${grammarState.practiceSelected === item.answer ? "correct" : "incorrect"}" role="status"><span>${grammarState.practiceSelected === item.answer ? t("grammar.correct") : t("grammar.incorrect")}</span><strong>${escapeText(item.answer)}</strong><p>${escapeText(localizeGrammarPractice(item.explanation, locale))}</p><div><a class="secondary" href="#/grammar" data-grammar-open-topic="${escapeText(item.topicId)}">${t("grammar.reviewLesson")}</a><button type="button" class="primary" id="grammar-practice-next">${t("grammar.nextQuestion")} <span aria-hidden="true">→</span></button></div></div>` : ""}
+      </article>
+    </section>`;
+  bindGrammarPractice(item, deck, t);
+}
+
+function bindGrammarPractice(item, deck, t) {
+  for (const button of document.querySelectorAll("[data-grammar-practice-answer]")) {
+    button.addEventListener("click", () => {
+      if (grammarState.practiceAnswered) return;
+      const selected = button.dataset.grammarPracticeAnswer || "";
+      const correct = selected === item.answer;
+      grammarState.practiceSelected = selected;
+      grammarState.practiceAnswered = true;
+      grammarState.practiceTotal += 1;
+      if (correct) grammarState.practiceCorrect += 1;
+      void grammarSend?.("practice.event.record", { event: practiceEvent({ domain: "GRAMMAR", activity: "MULTIPLE_CHOICE", targetKey: item.topicId, contrastKey: item.contrastKey, correct, metadata: { exercise_id: item.id } }) }).catch(() => {});
+      renderGrammarContent(t);
+    });
+  }
+  document.getElementById("grammar-practice-next")?.addEventListener("click", () => {
+    grammarState.practiceIndex = (grammarState.practiceIndex + 1) % deck.length;
+    grammarState.practiceAnswered = false;
+    grammarState.practiceSelected = "";
+    renderGrammarContent(t);
+  });
+  document.querySelector("[data-grammar-open-topic]")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    grammarState.section = "learn";
+    grammarState.topicId = event.currentTarget.dataset.grammarOpenTopic || "";
+    grammarState.groupId = groupForTopic(grammarState.topicId)?.id || "";
+    renderGrammarView({ view: document.getElementById("view"), send: grammarSend });
+  });
 }
 
 function renderSearchResults(content, t) {

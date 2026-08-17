@@ -96,6 +96,7 @@ func main() {
 	library := vocabapp.NewLibraryService(repository)
 	topics := vocabapp.NewTopicService(repository, vocabulary)
 	progress := vocabapp.NewProgressService(repository, repository)
+	practice := vocabapp.NewPracticeService(repository)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var reading *readingapp.Service
@@ -179,6 +180,7 @@ func main() {
 		Reviews:         vocabapp.NewReviewService(repository, fsrsadapter.NewScheduler()),
 		Study:           study,
 		Progress:        progress,
+		Practice:        practice,
 		Reminders:       vocabapp.NewReminderService(repository),
 		Reading:         reading,
 		EnrichmentStats: enrichmentProvider.Stats,

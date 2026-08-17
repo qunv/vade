@@ -7,6 +7,7 @@ import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
 import { renderGrammarView } from "./lib/grammar-view.js";
 import { renderIPAView } from "./lib/ipa-view.js";
+import { mistakeTargetLabel, renderMistakeBankView } from "./lib/mistake-view.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
 
@@ -50,8 +51,9 @@ async function render() {
       location.href = chrome.runtime.getURL("review.html");
       return;
     }
-    if (route.name === "grammar") return renderGrammarView({ view });
+    if (route.name === "grammar") return await renderGrammarView({ view, send });
     if (route.name === "ipa") return await renderIPAView({ view, send });
+    if (route.name === "mistakes") return await renderMistakeBankView({ view, send });
     if (route.name === "progress") return await renderProgressView({ view, send });
     if (route.name === "settings") return await renderSettingsView({ view, send, showToast });
     return await renderHome(epoch);
@@ -68,6 +70,7 @@ function renderRouteLoading(routeName) {
     detail: [t("route.detail.eyebrow"), t("route.detail.loading")],
     grammar: [t("nav.grammar"), t("route.grammar.loading")],
     ipa: [t("nav.ipa"), t("route.ipa.loading")],
+    mistakes: [t("mistakes.eyebrow"), t("route.mistakes.loading")],
     progress: [t("nav.progress"), t("route.progress.loading")],
     settings: [t("nav.settings"), t("route.settings.loading")]
   };
@@ -119,8 +122,12 @@ async function renderSignIn() {
 }
 
 async function renderHome(epoch) {
-  const home = await send("home.get");
+  const [home, mistakeResponse] = await Promise.all([
+    send("home.get"),
+    send("practice.mistakes", { query: { limit: 3 } }).catch(() => ({ items: [] }))
+  ]);
   if (epoch !== renderEpoch) return;
+  const mistakes = Array.isArray(mistakeResponse?.items) ? mistakeResponse.items.slice(0, 3) : [];
   const recent = Array.isArray(home?.recent) ? home.recent.slice(0, 4) : [];
   const due = Number(home?.due_count || 0);
   const newAvailable = Number(home?.new_available || 0);
@@ -144,6 +151,7 @@ async function renderHome(epoch) {
       <div class="today-numbers" aria-label="${escapeText(t("home.availabilityA11y"))}"><span><strong>${due}</strong><small>${t("home.dueNow")}</small></span><span><strong>${newAvailable}</strong><small>${t("home.newAvailable")}</small></span><span><strong>${introducedToday}/${dailyLimit}</strong><small>${t("home.newStudiedToday")}</small></span></div>
       <div class="hero-actions">${hasStudy ? `<a class="primary" href="#/review">${t("study.now")}</a>` : `<a class="primary" href="#/library">${t("library.open")}</a>`}<a class="secondary" href="#/library">${t("library.findWord")}</a></div>
     </section>
+    ${mistakes.length ? `<section class="today-mistakes"><div class="page-head compact-head"><div><span class="eyebrow">${t("home.mistakesEyebrow")}</span><h2>${t("home.mistakesTitle")}</h2><p class="muted">${t("home.mistakesCopy")}</p></div><a class="ghost" href="#/mistakes">${t("home.openMistakes")}</a></div><div class="today-mistake-list">${mistakes.map((item) => `<a class="today-mistake-item" href="${item.domain === "GRAMMAR" ? "#/grammar" : item.domain === "PRONUNCIATION" ? "#/ipa" : "#/mistakes"}"><span>${escapeText(item.domain === "GRAMMAR" ? t("mistakes.domain.grammar") : item.domain === "PRONUNCIATION" ? t("mistakes.domain.pronunciation") : t(`mistakes.domain.${String(item.domain || "").toLowerCase()}`))}</span><strong>${escapeText(mistakeTargetLabel(item))}</strong><small>${t("home.mistakeMisses", { count: Number(item.mistakes || 0) })}</small></a>`).join("")}</div></section>` : ""}
     <section class="recent-section"><div class="page-head compact-head"><div><span class="eyebrow">${t("library.title")}</span><h2>${t("library.recentlySaved")}</h2></div><a class="ghost" href="#/library">${t("common.seeAll")}</a></div><div id="home-recent" class="word-list compact-word-list"></div></section>`;
   const target = document.getElementById("home-recent");
   if (recent.length) target.replaceChildren(...recent.map(buildWordRow));

@@ -36,6 +36,7 @@ const API_ERROR_KEYS = Object.freeze({
   VOCAB_INVALID_TOPIC_REQUEST: "errors.vocabInvalidTopic",
   VOCAB_TOPIC_NOT_FOUND: "errors.vocabTopicNotFound",
   VOCAB_INVALID_LEARNING_PREFERENCES: "errors.vocabInvalidLearning",
+  VOCAB_INVALID_PRACTICE_EVENT: "errors.vocabInvalidPractice",
   VOCAB_INVALID_REMINDER_PREFERENCES: "errors.vocabInvalidReminder",
   VOCAB_INVALID_LEXICAL_REQUEST: "errors.vocabInvalidLexical",
   VOCAB_SENSE_PREVIEW_UNAVAILABLE: "errors.vocabSensePreviewUnavailable",
@@ -326,6 +327,17 @@ export async function selectVocabularyMeanings(id, meanings) {
 
 export async function getProgressOverview() {
   return apiFetch("/v1/progress/overview");
+}
+
+export async function recordPracticeEvent(event) {
+  return apiFetch("/v1/practice/events", { method: "POST", body: JSON.stringify(event || {}) });
+}
+
+export async function getPracticeMistakes({ domain = "", limit = 20 } = {}) {
+  const params = new URLSearchParams({ limit: String(Math.max(1, Math.min(100, Number(limit) || 20))) });
+  if (domain) params.set("domain", domain);
+  const result = await apiFetch(`/v1/practice/mistakes?${params.toString()}`);
+  return { items: Array.isArray(result?.items) ? result.items : [] };
 }
 
 export async function getTodaysReading() {

@@ -336,9 +336,49 @@ try {
   }));
   assert(!grammarMobileLesson.overflow && grammarMobileLesson.formColumns === 1 && grammarMobileLesson.bodySizes.length >= 4 && grammarMobileLesson.bodySizes.every((size) => size >= 16), `grammar mobile lesson readability failed: ${JSON.stringify(grammarMobileLesson)}`);
   assert(grammarMobileLesson.backHeight >= 44, `grammar mobile lesson back target below 44px: ${JSON.stringify(grammarMobileLesson)}`);
-  console.log(`grammar_map_ui=PASS ${JSON.stringify({ groups: grammarDesktop.groups, tenseSubgroups: tenseHierarchy.length, conditionalSubgroups: conditionalHierarchy.length, formerlyShallowLesson: fewLittleLesson.title })}`);
+  const seededMistakes = await popup.evaluate(async () => {
+    const send = (type, payload = {}) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
+      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+      if (!response?.ok) return reject(new Error(response?.error || "extension message failed"));
+      resolve(response.data);
+    }));
+    await send("practice.event.record", { event: { domain: "GRAMMAR", activity: "MULTIPLE_CHOICE", target_key: "present-perfect", contrast_key: "past-simple", correct: false, occurred_at: new Date().toISOString(), metadata: { exercise_id: "runtime-seed" } } });
+    await send("practice.event.record", { event: { domain: "PRONUNCIATION", activity: "LISTEN_CHOOSE", target_key: "theta", contrast_key: "s", correct: false, occurred_at: new Date().toISOString(), metadata: { word: "thin" } } });
+    return send("practice.mistakes", { query: { limit: 10 } });
+  });
+  assert(seededMistakes.items.some((item) => item.domain === "GRAMMAR" && item.target_key === "present-perfect") && seededMistakes.items.some((item) => item.domain === "PRONUNCIATION" && item.target_key === "theta"), `practice signals were not persisted: ${JSON.stringify(seededMistakes)}`);
 
   await appPage.setViewport({ width: 1024, height: 768 });
+  await appPage.evaluate(() => { location.hash = "#/home"; });
+  await appPage.waitForSelector(".today-focus");
+  await appPage.evaluate(() => { location.hash = "#/grammar"; });
+  await appPage.waitForSelector(".grammar-page");
+  await appPage.click('[data-grammar-section="practice"]');
+  await appPage.waitForSelector(".grammar-practice-card");
+  const adaptiveGrammar = await appPage.evaluate(() => ({
+    topic: document.querySelector(".grammar-practice-context > span")?.textContent || "",
+    prompt: document.querySelector(".grammar-practice-card > h3")?.textContent || "",
+    choices: [...document.querySelectorAll("[data-grammar-practice-answer]")].map((el) => el.textContent || ""),
+    targetHeights: [...document.querySelectorAll("[data-grammar-practice-answer]")].map((el) => Math.round(el.getBoundingClientRect().height))
+  }));
+  assert(adaptiveGrammar.topic === "Present perfect" && /yesterday/i.test(adaptiveGrammar.prompt) && adaptiveGrammar.choices.includes("saw") && adaptiveGrammar.targetHeights.every((height) => height >= 44), `adaptive grammar practice did not prioritize the weak contrast: ${JSON.stringify(adaptiveGrammar)}`);
+  await appPage.click('[data-grammar-practice-answer="have seen"]');
+  await appPage.waitForSelector(".grammar-practice-feedback.incorrect");
+  const grammarFeedback = await appPage.evaluate(() => document.querySelector(".grammar-practice-feedback")?.textContent || "");
+  assert(/finished past time/i.test(grammarFeedback) && /saw/i.test(grammarFeedback), `grammar recovery feedback is incomplete: ${grammarFeedback}`);
+
+  await appPage.evaluate(() => { location.hash = "#/mistakes"; });
+  await appPage.waitForSelector(".mistake-page");
+  const mistakeBank = await appPage.evaluate(() => ({
+    text: document.querySelector(".mistake-page")?.textContent || "",
+    cards: document.querySelectorAll(".mistake-card").length,
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    primaryNavActive: [...document.querySelectorAll(".nav a")].some((el) => el.classList.contains("active"))
+  }));
+  assert(!mistakeBank.overflow && mistakeBank.cards >= 2 && /Present perfect/i.test(mistakeBank.text) && /\/θ\//.test(mistakeBank.text), `Mistake Bank did not surface actionable learner signals: ${JSON.stringify(mistakeBank)}`);
+  assert(mistakeBank.primaryNavActive === false, `Mistake Bank should remain a recovery surface, not a primary destination: ${JSON.stringify(mistakeBank)}`);
+  console.log(`grammar_map_ui=PASS ${JSON.stringify({ groups: grammarDesktop.groups, tenseSubgroups: tenseHierarchy.length, conditionalSubgroups: conditionalHierarchy.length, formerlyShallowLesson: fewLittleLesson.title, adaptivePractice: true })}`);
+
   await appPage.evaluate(() => { location.hash = "#/ipa"; });
   await appPage.waitForSelector(".ipa-page");
   await appPage.waitForFunction(() => document.querySelectorAll(".ipa-sound-card").length === 44);
@@ -381,14 +421,14 @@ try {
     playHeight: Math.round(document.querySelector(".ipa-play-button")?.getBoundingClientRect().height || 0),
     prompt: document.querySelector(".ipa-challenge-prompt h3")?.textContent || ""
   }));
-  assert(listenChallenge.choices.includes("/ɪ/") && listenChallenge.choices.includes("/iː/") && listenChallenge.choices.length === 4 && listenChallenge.playHeight >= 44, `IPA listen challenge failed: ${JSON.stringify(listenChallenge)}`);
-  await appPage.click('[data-ipa-answer="i-short"]');
+  assert(listenChallenge.choices.includes("/θ/") && listenChallenge.choices.includes("/s/") && listenChallenge.choices.length === 4 && listenChallenge.playHeight >= 44, `IPA adaptive listen challenge failed: ${JSON.stringify(listenChallenge)}`);
+  await appPage.click('[data-ipa-answer="theta"]');
   await appPage.waitForSelector(".ipa-practice-result.correct");
   const listenResult = await appPage.evaluate(() => ({
     result: document.querySelector(".ipa-practice-result")?.textContent || "",
     score: document.querySelector(".ipa-session-score")?.textContent || ""
   }));
-  assert(/ship \/ʃɪp\//i.test(listenResult.result) && /1\/1 correct/i.test(listenResult.score), `IPA listen feedback failed: ${JSON.stringify(listenResult)}`);
+  assert(/thin \/θɪn\//i.test(listenResult.result) && /1\/1 correct/i.test(listenResult.score), `IPA listen feedback failed: ${JSON.stringify(listenResult)}`);
 
   await appPage.click('[data-ipa-practice-mode="read"]');
   await appPage.waitForFunction(() => document.querySelector(".ipa-read-prompt code")?.textContent === "/ʃɪp/");

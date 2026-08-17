@@ -146,6 +146,16 @@ request home "$VADE_RUNTIME_BASE_URL/v1/home" -H "Authorization: Bearer $access"
 [[ "$(jq -r '.data.due_count' "$VADE_RUNTIME_DIR/home.json")" == "0" ]]
 [[ "$(jq -r '.data.new_available' "$VADE_RUNTIME_DIR/home.json")" == "1" ]]
 
+practice_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+request practice_event -X POST "$VADE_RUNTIME_BASE_URL/v1/practice/events" \
+  -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+  --data "$(jq -nc --arg occurred_at "$practice_at" '{domain:"GRAMMAR",activity:"MULTIPLE_CHOICE",target_key:"present-perfect",contrast_key:"past-simple",correct:false,duration_ms:700,occurred_at:$occurred_at,metadata:{exercise_id:"runtime-grammar"}}')"
+[[ "$(jq -r '.data.recorded' "$VADE_RUNTIME_DIR/practice_event.json")" == "true" ]]
+request practice_mistakes "$VADE_RUNTIME_BASE_URL/v1/practice/mistakes?domain=GRAMMAR&limit=10" -H "Authorization: Bearer $access"
+[[ "$(jq -r '.data.items[0].target_key' "$VADE_RUNTIME_DIR/practice_mistakes.json")" == "present-perfect" ]]
+[[ "$(jq -r '.data.items[0].mistakes' "$VADE_RUNTIME_DIR/practice_mistakes.json")" == "1" ]]
+[[ "$(jq -r '.data.items[0].accuracy' "$VADE_RUNTIME_DIR/practice_mistakes.json")" == "0" ]]
+
 request learning_preferences "$VADE_RUNTIME_BASE_URL/v1/learning-preferences" -H "Authorization: Bearer $access"
 [[ "$(jq -r '.data.productive_recall_enabled' "$VADE_RUNTIME_DIR/learning_preferences.json")" == "true" ]]
 [[ "$(jq -r '.data.typing_practice_enabled' "$VADE_RUNTIME_DIR/learning_preferences.json")" == "false" ]]

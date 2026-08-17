@@ -81,16 +81,16 @@ export const IPA_SOUNDS = Object.freeze([
 export const IPA_FILTERS = Object.freeze(["all", "vowels", "diphthongs", "consonants"]);
 
 export const IPA_LISTEN_PRACTICE = Object.freeze([
-  { word: "ship", ipa: "/ʃɪp/", answerId: "i-short", choices: ["i-short", "i-long", "e", "ae"] },
-  { word: "sheep", ipa: "/ʃiːp/", answerId: "i-long", choices: ["i-short", "i-long", "u-short", "u-long"] },
-  { word: "fan", ipa: "/fæn/", answerId: "f", choices: ["f", "v", "theta", "s"] },
-  { word: "van", ipa: "/væn/", answerId: "v", choices: ["f", "v", "w", "b"] },
-  { word: "thin", ipa: "/θɪn/", answerId: "theta", choices: ["theta", "s", "f", "eth"] },
-  { word: "then", ipa: "/ðen/", answerId: "eth", choices: ["theta", "eth", "z", "d"] },
-  { word: "cheap", ipa: "/tʃiːp/", answerId: "ch", choices: ["ch", "j", "sh", "zh"] },
-  { word: "jeep", ipa: "/dʒiːp/", answerId: "j", choices: ["ch", "j", "sh", "z"] },
-  { word: "full", ipa: "/fʊl/", answerId: "u-short", choices: ["u-short", "u-long", "uh", "o-short"] },
-  { word: "fool", ipa: "/fuːl/", answerId: "u-long", choices: ["u-short", "u-long", "i-long", "aw-long"] }
+  { word: "ship", ipa: "/ʃɪp/", answerId: "i-short", contrastId: "i-long", choices: ["i-short", "i-long", "e", "ae"] },
+  { word: "sheep", ipa: "/ʃiːp/", answerId: "i-long", contrastId: "i-short", choices: ["i-short", "i-long", "u-short", "u-long"] },
+  { word: "fan", ipa: "/fæn/", answerId: "f", contrastId: "v", choices: ["f", "v", "theta", "s"] },
+  { word: "van", ipa: "/væn/", answerId: "v", contrastId: "f", choices: ["f", "v", "w", "b"] },
+  { word: "thin", ipa: "/θɪn/", answerId: "theta", contrastId: "s", choices: ["theta", "s", "f", "eth"] },
+  { word: "then", ipa: "/ðen/", answerId: "eth", contrastId: "theta", choices: ["theta", "eth", "z", "d"] },
+  { word: "cheap", ipa: "/tʃiːp/", answerId: "ch", contrastId: "j", choices: ["ch", "j", "sh", "zh"] },
+  { word: "jeep", ipa: "/dʒiːp/", answerId: "j", contrastId: "ch", choices: ["ch", "j", "sh", "z"] },
+  { word: "full", ipa: "/fʊl/", answerId: "u-short", contrastId: "u-long", choices: ["u-short", "u-long", "uh", "o-short"] },
+  { word: "fool", ipa: "/fuːl/", answerId: "u-long", contrastId: "u-short", choices: ["u-short", "u-long", "i-long", "aw-long"] }
 ]);
 
 export const IPA_READ_PRACTICE = Object.freeze([

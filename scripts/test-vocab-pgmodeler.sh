@@ -14,7 +14,7 @@ pgmodeler-cli --export-to-file --input "$ROOT_DIR/src/docs/vade_vocab.dbm" --out
 
 vocab_table_count="$(grep -c '^CREATE TABLE vocab\.' "$VOCAB_SQL")"
 auth_table_count="$(grep -c '^CREATE TABLE auth\.' "$VOCAB_SQL")"
-[[ "$vocab_table_count" == "24" ]] || { echo "expected 24 vocab tables in pgModeler export, got $vocab_table_count" >&2; exit 1; }
+[[ "$vocab_table_count" == "25" ]] || { echo "expected 25 vocab tables in pgModeler export, got $vocab_table_count" >&2; exit 1; }
 [[ "$auth_table_count" == "8" ]] || { echo "expected 8 auth tables in pgModeler export, got $auth_table_count" >&2; exit 1; }
 ! grep -q '^CREATE TABLE public\.vade_schema_migrations' "$VOCAB_SQL"
 grep -q '^CREATE TABLE auth\.google_connect' "$VOCAB_SQL"
@@ -30,6 +30,9 @@ grep -q 'pg_trgm' "$VOCAB_SQL"
 grep -q '^CREATE TABLE vocab\.vocabulary_lexical_relations' "$VOCAB_SQL"
 grep -q 'study_cards_sense_identity_uq' "$VOCAB_SQL"
 grep -q 'vocabulary_sources_study_card_idx' "$VOCAB_SQL"
+grep -q '^CREATE TABLE vocab\.practice_events' "$VOCAB_SQL"
+grep -q 'practice_events_user_mistake_time_idx' "$VOCAB_SQL"
+grep -q 'practice_events_user_id_fkey' "$VOCAB_SQL"
 for fk in \
   user_vocabularies_user_id_fkey \
   client_installations_user_id_fkey \

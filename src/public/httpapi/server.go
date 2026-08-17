@@ -28,6 +28,7 @@ type apiServer struct {
 	reviews         *vocabapp.ReviewService
 	study           *vocabapp.StudyService
 	progress        *vocabapp.ProgressService
+	practice        *vocabapp.PracticeService
 	reminders       *vocabapp.ReminderService
 	reading         *readingapp.Service
 	metrics         *httpMetrics
@@ -48,6 +49,7 @@ type Dependencies struct {
 	Reviews         *vocabapp.ReviewService
 	Study           *vocabapp.StudyService
 	Progress        *vocabapp.ProgressService
+	Practice        *vocabapp.PracticeService
 	Reminders       *vocabapp.ReminderService
 	Reading         *readingapp.Service
 	EnrichmentStats func() enrich.ProviderStats
@@ -66,6 +68,7 @@ func NewRouter(deps Dependencies, cfg appconfig.Config) (*gin.Engine, error) {
 		reviews:         deps.Reviews,
 		study:           deps.Study,
 		progress:        deps.Progress,
+		practice:        deps.Practice,
 		reminders:       deps.Reminders,
 		reading:         deps.Reading,
 		enrichmentStats: deps.EnrichmentStats,
@@ -133,6 +136,8 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	protected.GET("/reviews/next-due", server.nextDue)
 	protected.GET("/home", server.home)
 	protected.GET("/progress/overview", server.progressOverview)
+	protected.POST("/practice/events", limitBody(), server.recordPracticeEvent)
+	protected.GET("/practice/mistakes", server.practiceMistakes)
 	protected.GET("/reading/today", server.todaysReading)
 	protected.GET("/study/queue", server.studyQueue)
 	protected.GET("/learning-preferences", server.getLearningPreferences)

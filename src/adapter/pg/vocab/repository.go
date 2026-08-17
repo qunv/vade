@@ -25,5 +25,6 @@ func NewClientRepository(db *gorm.DB) vocabrepo.ClientRepository {
 var _ vocabrepo.VocabularyRepository = (*Repository)(nil)
 var _ vocabrepo.ClientRepository = (*Repository)(nil)
 var _ vocabrepo.TopicRepository = (*Repository)(nil)
+var _ vocabrepo.PracticeRepository = (*Repository)(nil)
 
 var _ readingprovider.LearnerVocabularyReader = (*Repository)(nil)

@@ -1679,6 +1679,40 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
+<table name="practice_events" layers="0" collapse-mode="1" max-obj-count="14" z-value="0">
+	<schema name="vocab"/>
+	<comment> <![CDATA[Unscored learner-practice signals for mistake-driven/adaptive practice; these events never mutate FSRS schedules]]> </comment>
+	<position x="4700" y="650"/>
+	<column name="id" not-null="true" default-value="uuid_generate_v4()"><type name="uuid" length="0"/></column>
+	<column name="user_id" not-null="true"><type name="uuid" length="0"/></column>
+	<column name="domain" not-null="true"><type name="character varying" length="32"/></column>
+	<column name="activity" not-null="true"><type name="character varying" length="64"/></column>
+	<column name="target_key" not-null="true"><type name="character varying" length="160"/></column>
+	<column name="contrast_key"><type name="character varying" length="160"/></column>
+	<column name="correct" not-null="true"><type name="boolean" length="0"/></column>
+	<column name="duration_ms"><type name="integer" length="0"/></column>
+	<column name="occurred_at" not-null="true" default-value="now()"><type name="timestamp with time zone" length="0" with-timezone="true"/></column>
+	<column name="metadata" not-null="true" default-value="'{}'"><type name="jsonb" length="0"/><comment> <![CDATA[Bounded product metadata only; no free-form learner writing or captured page text]]> </comment></column>
+	<column name="created_at" not-null="true" default-value="now()"><type name="timestamp with time zone" length="0" with-timezone="true"/></column>
+	<constraint name="practice_events_pkey" type="pk-constr" table="vocab.practice_events"><columns names="id" ref-type="src-columns"/></constraint>
+	<constraint name="practice_events_domain_check" type="ck-constr" table="vocab.practice_events"><expression> <![CDATA[((domain)::text = ANY ((ARRAY['GRAMMAR'::character varying,'PRONUNCIATION'::character varying,'LISTENING'::character varying,'VOCABULARY'::character varying,'WRITING'::character varying,'SPEAKING'::character varying])::text[]))]]> </expression></constraint>
+	<constraint name="practice_events_activity_not_blank" type="ck-constr" table="vocab.practice_events"><expression> <![CDATA[((length(TRIM(BOTH FROM activity)) >= 1) AND (length(TRIM(BOTH FROM activity)) <= 64))]]> </expression></constraint>
+	<constraint name="practice_events_target_not_blank" type="ck-constr" table="vocab.practice_events"><expression> <![CDATA[((length(TRIM(BOTH FROM target_key)) >= 1) AND (length(TRIM(BOTH FROM target_key)) <= 160))]]> </expression></constraint>
+	<constraint name="practice_events_contrast_length" type="ck-constr" table="vocab.practice_events"><expression> <![CDATA[((contrast_key IS NULL) OR ((length(TRIM(BOTH FROM contrast_key)) >= 1) AND (length(TRIM(BOTH FROM contrast_key)) <= 160)))]]> </expression></constraint>
+	<constraint name="practice_events_duration_check" type="ck-constr" table="vocab.practice_events"><expression> <![CDATA[((duration_ms IS NULL) OR ((duration_ms >= 0) AND (duration_ms <= 3600000)))]]> </expression></constraint>
+	<constraint name="practice_events_metadata_object" type="ck-constr" table="vocab.practice_events"><expression> <![CDATA[(jsonb_typeof(metadata) = 'object'::text)]]> </expression></constraint>
+</table>
+
+<index name="practice_events_user_time_idx" table="vocab.practice_events" concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false" index-type="btree" factor="90">
+	<idxelement use-sorting="false"><column name="user_id"/></idxelement><idxelement use-sorting="true" asc-order="false"><column name="occurred_at"/></idxelement><idxelement use-sorting="true" asc-order="false"><column name="id"/></idxelement>
+</index>
+<index name="practice_events_user_target_time_idx" table="vocab.practice_events" concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false" index-type="btree" factor="90">
+	<idxelement use-sorting="false"><column name="user_id"/></idxelement><idxelement use-sorting="false"><column name="domain"/></idxelement><idxelement use-sorting="false"><column name="target_key"/></idxelement><idxelement use-sorting="true" asc-order="false"><column name="occurred_at"/></idxelement>
+</index>
+<index name="practice_events_user_mistake_time_idx" table="vocab.practice_events" concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false" index-type="btree" factor="90">
+	<idxelement use-sorting="false"><column name="user_id"/></idxelement><idxelement use-sorting="true" asc-order="false"><column name="occurred_at"/></idxelement><predicate> <![CDATA[correct = false]]> </predicate>
+</index>
+
 <table name="vocabulary_lexical_relations" layers="0" collapse-mode="1" max-obj-count="13" z-value="0">
 	<schema name="vocab"/>
 	<comment> <![CDATA[Canonical lexical relationships scoped to one vocabulary sense; synonym/antonym semantics must not leak across unrelated senses of the same surface word]]> </comment>
@@ -1930,6 +1964,12 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <constraint name="srs_profiles_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
 	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.srs_profiles">
+	<columns names="user_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="practice_events_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.practice_events">
 	<columns names="user_id" ref-type="src-columns"/>
 	<columns names="id" ref-type="dst-columns"/>
 </constraint>
@@ -2421,5 +2461,11 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	 src-table="vocab.vocabulary_lexical_relations"
 	 dst-table="vocab.vocabulary_items" reference-fk="vocabulary_lexical_relations_target_vocabulary_item_id_fkey"
 	 src-required="false" dst-required="false"/>
+
+<relationship name="rel_practice_events_users" type="relfk" layers="0"
+	 custom-color="#9941e4"
+	 src-table="vocab.practice_events"
+	 dst-table="auth.users" reference-fk="practice_events_user_id_fkey"
+	 src-required="false" dst-required="true"/>
 
 </dbmodel>

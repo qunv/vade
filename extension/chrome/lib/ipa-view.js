@@ -10,6 +10,7 @@ import {
   localizeIPAValue
 } from "./ipa-map.js";
 import { speakText } from "./pronunciation.js";
+import { practiceEvent, rankByMistakes } from "./learning-signals.js";
 
 let ipaState = {
   section: "explore",
@@ -23,9 +24,16 @@ let ipaState = {
   answeredCount: 0
 };
 let preferredLocale = "en-US";
+let ipaSend = null;
+let ipaMistakes = [];
 
 export async function renderIPAView({ view, send }) {
-  const learning = await send("learning.preferences.get").catch(() => ({}));
+  ipaSend = send;
+  const [learning, mistakes] = await Promise.all([
+    send("learning.preferences.get").catch(() => ({})),
+    send("practice.mistakes", { query: { domain: "PRONUNCIATION", limit: 50 } }).catch(() => ({ items: [] }))
+  ]);
+  ipaMistakes = Array.isArray(mistakes?.items) ? mistakes.items : [];
   preferredLocale = learning?.preferred_pronunciation_locale || "en-US";
   const t = (key, params = {}) => getI18n().t(key, params);
   view.innerHTML = `
@@ -136,7 +144,7 @@ function bindExplorer(t) {
 
 function renderPractice(content, t) {
   const listenMode = ipaState.practiceMode === "listen";
-  const deck = listenMode ? IPA_LISTEN_PRACTICE : IPA_READ_PRACTICE;
+  const deck = listenMode ? adaptiveListenDeck() : IPA_READ_PRACTICE;
   if (ipaState.challengeIndex >= deck.length) ipaState.challengeIndex = 0;
   const challenge = deck[ipaState.challengeIndex];
   content.innerHTML = `
@@ -212,17 +220,28 @@ function bindPractice(t) {
     button.addEventListener("click", () => {
       if (ipaState.answered) return;
       const selected = button.dataset.ipaAnswer || "";
-      const challenge = ipaState.practiceMode === "listen" ? IPA_LISTEN_PRACTICE[ipaState.challengeIndex] : IPA_READ_PRACTICE[ipaState.challengeIndex];
+      const challenge = ipaState.practiceMode === "listen" ? adaptiveListenDeck()[ipaState.challengeIndex] : IPA_READ_PRACTICE[ipaState.challengeIndex];
       const answer = ipaState.practiceMode === "listen" ? challenge.answerId : challenge.answer;
       ipaState.selected = selected;
       ipaState.answered = true;
       ipaState.answeredCount += 1;
-      if (selected === answer) ipaState.correctCount += 1;
+      const correct = selected === answer;
+      if (correct) ipaState.correctCount += 1;
+      if (ipaState.practiceMode === "listen") {
+        void ipaSend?.("practice.event.record", { event: practiceEvent({
+          domain: "PRONUNCIATION",
+          activity: "LISTEN_CHOOSE",
+          targetKey: challenge.answerId,
+          contrastKey: challenge.contrastId || "",
+          correct,
+          metadata: { word: challenge.word }
+        }) }).catch(() => {});
+      }
       renderIPAContent(t);
     });
   }
   document.getElementById("ipa-next-question")?.addEventListener("click", () => {
-    const deck = ipaState.practiceMode === "listen" ? IPA_LISTEN_PRACTICE : IPA_READ_PRACTICE;
+    const deck = ipaState.practiceMode === "listen" ? adaptiveListenDeck() : IPA_READ_PRACTICE;
     ipaState.challengeIndex = (ipaState.challengeIndex + 1) % deck.length;
     ipaState.answered = false;
     ipaState.selected = "";
@@ -243,6 +262,10 @@ function bindSectionTabs(t) {
       renderIPAContent(t);
     });
   }
+}
+
+function adaptiveListenDeck() {
+  return rankByMistakes(IPA_LISTEN_PRACTICE, ipaMistakes, (item) => item.answerId);
 }
 
 function bindAudioButtons(t) {

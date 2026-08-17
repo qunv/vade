@@ -10,6 +10,7 @@ import {
   getLearningPreferences,
   getNextDue,
   getProgressOverview,
+  getPracticeMistakes,
   getPasswordStatus,
   getReminderPreferences,
   getReviewPreviews,
@@ -23,6 +24,7 @@ import {
   previewVocabularySenses,
   registerClient,
   retryVocabularyEnrichment,
+  recordPracticeEvent,
   saveVocabularyTopicEntries,
   searchLibrary,
   selectVocabularyMeanings,
@@ -180,6 +182,10 @@ async function handleMessage(message) {
       return getHome();
     case "progress.overview":
       return getProgressOverview();
+    case "practice.event.record":
+      return recordPracticeEvent(message.event || {});
+    case "practice.mistakes":
+      return getPracticeMistakes(message.query || {});
     case "reading.today":
       return getTodaysReading();
     case "reading.capture":
