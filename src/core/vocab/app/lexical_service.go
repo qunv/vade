@@ -141,7 +141,7 @@ func RecommendMeaningPositionForTerm(term string, result model.EnrichmentResult,
 	if contextSentence != nil {
 		contextValue = strings.TrimSpace(*contextSentence)
 	}
-	if best, confident := lexicalrank.BestContextMatch(contextValue, candidates); confident {
+	if best, confident := lexicalrank.BestContextMatchForTerm(term, contextValue, candidates); confident {
 		return best.Position, true
 	}
 	return defaultMatch.Position, false

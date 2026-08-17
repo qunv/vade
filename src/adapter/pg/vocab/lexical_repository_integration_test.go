@@ -500,6 +500,35 @@ func TestEnrichmentVersionIgnoresAndCannotCompleteStaleJobs(t *testing.T) {
 	if meaning != "fresh meaning" {
 		t.Fatalf("fresh v2 result not persisted: %q", meaning)
 	}
+
+	var verified struct{ ID uuid.UUID }
+	if err := db.Raw(`UPDATE vocab.vocabulary_meanings SET meaning_text='curated meaning',is_verified=true WHERE vocabulary_item_id=? AND meaning_language_code='vi' AND position=1 RETURNING id`, item.ID).Scan(&verified).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO vocab.vocabulary_lexical_relations(source_meaning_id,relation_type,target_text,normalized_target_text,position,source_name) VALUES (?,'SYNONYM','curated synonym','curated synonym',1,'curated')`, verified.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	providerOverwrite := model.EnrichmentResult{Provider: "provider", Meanings: []model.EnrichedMeaning{{MeaningText: "provider overwrite", Position: 1, Synonyms: []string{"provider synonym"}}}}
+	if err := repository.CompleteEnrichment(ctx, claimed, providerOverwrite, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	var protected struct {
+		MeaningText string
+		IsVerified  bool
+	}
+	if err := db.Raw(`SELECT meaning_text,is_verified FROM vocab.vocabulary_meanings WHERE id=?`, verified.ID).Scan(&protected).Error; err != nil {
+		t.Fatal(err)
+	}
+	if protected.MeaningText != "curated meaning" || !protected.IsVerified {
+		t.Fatalf("verified canonical meaning was overwritten: %+v", protected)
+	}
+	var relations []string
+	if err := db.Raw(`SELECT target_text FROM vocab.vocabulary_lexical_relations WHERE source_meaning_id=? ORDER BY position,id`, verified.ID).Scan(&relations).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(relations) != 1 || relations[0] != "curated synonym" {
+		t.Fatalf("verified lexical relations were overwritten: %v", relations)
+	}
 }
 
 func TestEnrichmentClaimLeaseRecoversStaleRunningJob(t *testing.T) {

@@ -169,7 +169,8 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 			WHERE rel.source_meaning_id=vm.id
 			  AND rel.relation_type='SYNONYM'
 			  AND vm.vocabulary_item_id=?
-			  AND vm.meaning_language_code=?`, job.VocabularyItemID, job.TranslationLanguage).Error; err != nil {
+			  AND vm.meaning_language_code=?
+			  AND vm.is_verified=false`, job.VocabularyItemID, job.TranslationLanguage).Error; err != nil {
 			return err
 		}
 		for _, m := range result.Meanings {
@@ -177,9 +178,15 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 			if len(m.Metadata) > 0 {
 				metadata = string(m.Metadata)
 			}
-			var stored struct{ ID uuid.UUID }
-			if err := tx.Raw(`INSERT INTO vocab.vocabulary_meanings (vocabulary_item_id,meaning_language_code,part_of_speech,meaning_text,definition_text,example_sentence,example_translation,source_name,source_reference,position,is_verified,metadata) VALUES (?,?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb)) ON CONFLICT (vocabulary_item_id,meaning_language_code,position) DO UPDATE SET part_of_speech=EXCLUDED.part_of_speech,meaning_text=EXCLUDED.meaning_text,definition_text=EXCLUDED.definition_text,example_sentence=EXCLUDED.example_sentence,example_translation=EXCLUDED.example_translation,source_name=EXCLUDED.source_name,source_reference=EXCLUDED.source_reference,is_verified=EXCLUDED.is_verified,metadata=EXCLUDED.metadata,updated_at=now() RETURNING id`, job.VocabularyItemID, job.TranslationLanguage, m.PartOfSpeech, m.MeaningText, m.DefinitionText, m.ExampleSentence, m.ExampleTranslation, m.SourceName, m.SourceReference, m.Position, m.IsVerified, metadata).Scan(&stored).Error; err != nil {
+			var stored struct {
+				ID         uuid.UUID
+				IsVerified bool
+			}
+			if err := tx.Raw(`INSERT INTO vocab.vocabulary_meanings (vocabulary_item_id,meaning_language_code,part_of_speech,meaning_text,definition_text,example_sentence,example_translation,source_name,source_reference,position,is_verified,metadata) VALUES (?,?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb)) ON CONFLICT (vocabulary_item_id,meaning_language_code,position) DO UPDATE SET part_of_speech=CASE WHEN vocab.vocabulary_meanings.is_verified THEN vocab.vocabulary_meanings.part_of_speech ELSE EXCLUDED.part_of_speech END,meaning_text=CASE WHEN vocab.vocabulary_meanings.is_verified THEN vocab.vocabulary_meanings.meaning_text ELSE EXCLUDED.meaning_text END,definition_text=CASE WHEN vocab.vocabulary_meanings.is_verified THEN vocab.vocabulary_meanings.definition_text ELSE EXCLUDED.definition_text END,example_sentence=CASE WHEN vocab.vocabulary_meanings.is_verified THEN vocab.vocabulary_meanings.example_sentence ELSE EXCLUDED.example_sentence END,example_translation=CASE WHEN vocab.vocabulary_meanings.is_verified THEN vocab.vocabulary_meanings.example_translation ELSE EXCLUDED.example_translation END,source_name=CASE WHEN vocab.vocabulary_meanings.is_verified THEN vocab.vocabulary_meanings.source_name ELSE EXCLUDED.source_name END,source_reference=CASE WHEN vocab.vocabulary_meanings.is_verified THEN vocab.vocabulary_meanings.source_reference ELSE EXCLUDED.source_reference END,is_verified=vocab.vocabulary_meanings.is_verified OR EXCLUDED.is_verified,metadata=CASE WHEN vocab.vocabulary_meanings.is_verified THEN vocab.vocabulary_meanings.metadata ELSE EXCLUDED.metadata END,updated_at=now() RETURNING id,is_verified`, job.VocabularyItemID, job.TranslationLanguage, m.PartOfSpeech, m.MeaningText, m.DefinitionText, m.ExampleSentence, m.ExampleTranslation, m.SourceName, m.SourceReference, m.Position, m.IsVerified, metadata).Scan(&stored).Error; err != nil {
 				return err
+			}
+			if stored.IsVerified && !m.IsVerified {
+				continue
 			}
 			seenSynonyms := make(map[string]struct{}, len(m.Synonyms))
 			position := 0

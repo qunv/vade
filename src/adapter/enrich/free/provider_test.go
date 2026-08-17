@@ -88,6 +88,49 @@ func TestProviderPreservesCanonicalSourceOrderAndUsesSenseSpecificGlosses(t *tes
 	}
 }
 
+func TestCanonicalSenseSelectionAddsLaterPreferredPartOfSpeechWithoutRenumbering(t *testing.T) {
+	senses := []dictionarySense{
+		{PartOfSpeech: "noun", Definition: "noun one", SourcePosition: 1},
+		{PartOfSpeech: "noun", Definition: "noun two", SourcePosition: 2},
+		{PartOfSpeech: "noun", Definition: "noun three", SourcePosition: 3},
+		{PartOfSpeech: "noun", Definition: "noun four", SourcePosition: 4},
+		{PartOfSpeech: "adverb", Definition: "adverb", SourcePosition: 7},
+		{PartOfSpeech: "preposition", Definition: "higher than", SourcePosition: 16},
+	}
+	selected := selectCanonicalDictionarySenses("above", senses, 4)
+	if len(selected) != 4 || selected[0].SourcePosition != 1 || selected[1].SourcePosition != 2 || selected[2].SourcePosition != 3 || selected[3].SourcePosition != 16 {
+		t.Fatalf("selected=%+v", selected)
+	}
+}
+
+func TestProviderKeepsUnknownProperNameInsteadOfMachineTranslatingIt(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer dictionary.Close()
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer translator.Close()
+	provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "Gaza", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Partial || len(result.Meanings) != 1 || result.Meanings[0].MeaningText != "Gaza" || !strings.Contains(string(result.Meanings[0].Metadata), `"proper_name":"true"`) {
+		t.Fatalf("proper name result=%+v", result)
+	}
+}
+
+func TestNormalizeDomainTranslationUsesAIWeightTerminology(t *testing.T) {
+	if got := normalizeDomainTranslation("open-weight AI models", "mô hình AI trọng lượng mở"); got != "mô hình AI trọng số mở" {
+		t.Fatalf("translation=%q", got)
+	}
+	if got := normalizeDomainTranslation("body weight", "trọng lượng cơ thể"); got != "trọng lượng cơ thể" {
+		t.Fatalf("unrelated weight translation changed=%q", got)
+	}
+}
+
 func TestProviderPreservesDictionaryPositionsAcrossPartialSenseTranslation(t *testing.T) {
 	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

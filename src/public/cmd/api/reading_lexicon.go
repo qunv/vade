@@ -250,7 +250,7 @@ func selectReadingMeaning(request readingprovider.LexicalExpressionRequest, mean
 	if contextValue == "" || len(meanings) == 1 {
 		return defaultMeaning, defaultMeaning != ""
 	}
-	if best, confident := lexicalrank.BestContextMatch(contextValue, candidates); confident {
+	if best, confident := lexicalrank.BestContextMatchForTerm(request.NormalizedText, contextValue, candidates); confident {
 		for _, meaning := range meanings {
 			if meaning.Position == best.Position && strings.TrimSpace(meaning.Meaning) != "" {
 				return strings.TrimSpace(meaning.Meaning), true

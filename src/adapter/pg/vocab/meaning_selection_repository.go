@@ -125,14 +125,14 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 			PartOfSpeech: partOfSpeech, Position: meaning.Position,
 		})
 	}
-	scores := lexicalrank.RankContext(contextSource.ContextSentence, candidates)
+	scores := lexicalrank.RankContextForTerm(item.NormalizedText, contextSource.ContextSentence, candidates)
 	if len(scores) == 0 {
 		return nil
 	}
 	selectionSource := model.MeaningSelectionAutoDefault
 	defaultMatch, _ := lexicalrank.DefaultMatch(item.NormalizedText, candidates)
 	selectedMeaningID := defaultMatch.MeaningID
-	if best, confident := lexicalrank.BestContextMatch(contextSource.ContextSentence, candidates); confident {
+	if best, confident := lexicalrank.BestContextMatchForTerm(item.NormalizedText, contextSource.ContextSentence, candidates); confident {
 		selectionSource = model.MeaningSelectionContext
 		selectedMeaningID = best.MeaningID
 	}

@@ -31,11 +31,23 @@ const (
 // RankContext deterministically ranks canonical senses against private user
 // context. It performs no network calls and returns scores in [0,1].
 func RankContext(context string, candidates []Candidate) []Score {
+	return RankContextForTerm("", context, candidates)
+}
+
+func RankContextForTerm(term, context string, candidates []Candidate) []Score {
 	contextTokens := tokenSet(context)
+	termTokens := tokenSet(term)
+	for token := range termTokens {
+		delete(contextTokens, token)
+	}
 	result := make([]Score, 0, len(candidates))
 	for _, candidate := range candidates {
 		definition := tokenSet(candidate.Definition)
 		example := tokenSet(candidate.Example)
+		for token := range termTokens {
+			delete(definition, token)
+			delete(example, token)
+		}
 		definitionScore := evidenceOverlap(contextTokens, definition)
 		exampleScore := evidenceOverlap(contextTokens, example)
 		value := math.Min(1, definitionScore*0.6+exampleScore*0.4)
@@ -73,6 +85,9 @@ func PreferredPartOfSpeech(term string) string {
 	if strings.Contains(term, " ") || term == "" {
 		return ""
 	}
+	if commonPrepositions[term] {
+		return "preposition"
+	}
 	for _, suffix := range []string{"tion", "sion", "ness", "ment", "ity", "ance", "ence", "ship", "hood"} {
 		if strings.HasSuffix(term, suffix) && len(term) > len(suffix)+2 {
 			return "noun"
@@ -95,7 +110,11 @@ func PreferredPartOfSpeech(term string) string {
 }
 
 func BestContextMatch(context string, candidates []Candidate) (Score, bool) {
-	scores := RankContext(context, candidates)
+	return BestContextMatchForTerm("", context, candidates)
+}
+
+func BestContextMatchForTerm(term, context string, candidates []Candidate) (Score, bool) {
+	scores := RankContextForTerm(term, context, candidates)
 	if len(scores) == 0 || strings.TrimSpace(context) == "" || scores[0].Value < MinContextConfidence {
 		return Score{}, false
 	}
@@ -149,4 +168,13 @@ var stopWords = map[string]bool{
 	"the": true, "and": true, "for": true, "that": true, "this": true, "with": true, "from": true,
 	"was": true, "were": true, "are": true, "but": true, "not": true, "into": true, "have": true, "has": true,
 	"had": true, "its": true, "their": true, "they": true, "you": true, "your": true, "when": true, "where": true,
+	"condition": true, "status": true, "something": true, "thing": true, "person": true, "instance": true,
+}
+
+var commonPrepositions = map[string]bool{
+	"above": true, "amid": true, "among": true, "around": true, "before": true, "behind": true, "below": true,
+	"beneath": true, "beside": true, "between": true, "beyond": true, "despite": true, "during": true, "except": true,
+	"inside": true, "near": true, "off": true, "onto": true, "outside": true, "over": true, "past": true, "since": true,
+	"through": true, "throughout": true, "toward": true, "towards": true, "under": true, "underneath": true, "unlike": true,
+	"until": true, "upon": true, "via": true, "within": true, "without": true,
 }

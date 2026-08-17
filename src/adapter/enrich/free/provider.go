@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 	"vade.dev/core/vocab/enrich"
+	lexicalrank "vade.dev/core/vocab/lexical"
 	"vade.dev/core/vocab/model"
 )
 
@@ -29,7 +30,7 @@ const (
 	defaultCacheTTL         = 6 * time.Hour
 	maxProviderResponse     = 1 << 20
 	maxProviderCacheEntries = 2048
-	maxDictionaryRawSenses  = 8
+	maxDictionaryRawSenses  = 24
 	maxCanonicalSenses      = 4
 	maxSynonymsPerSense     = 8
 )
@@ -208,7 +209,8 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		gloss = ""
 	}
 	entry, dictionaryErr := dictionaryResult.value, dictionaryResult.err
-	if glossResult.err != nil && (dictionaryErr != nil || len(entry.Senses) == 0) {
+	properNameFallback := (dictionaryErr != nil || len(entry.Senses) == 0) && likelyProperNameTerm(term)
+	if glossResult.err != nil && (dictionaryErr != nil || len(entry.Senses) == 0) && !properNameFallback {
 		return model.EnrichmentResult{}, glossResult.err
 	}
 	result = model.EnrichmentResult{Provider: p.Name(), Partial: dictionaryErr != nil || glossResult.err != nil}
@@ -226,6 +228,12 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		})
 	}
 	if dictionaryErr != nil || len(entry.Senses) == 0 {
+		if properNameFallback {
+			metadata, _ := json.Marshal(map[string]string{"proper_name": "true"})
+			result.Meanings = []model.EnrichedMeaning{{MeaningText: term, Position: 1, IsVerified: false, SourceName: stringPtr(p.Name()), Metadata: metadata}}
+			result.Partial = true
+			return result, nil
+		}
 		result.Meanings = []model.EnrichedMeaning{{MeaningText: gloss, Position: 1, IsVerified: false, SourceName: stringPtr(p.Name())}}
 		return result, nil
 	}
@@ -412,17 +420,57 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 	return entry, nil
 }
 
-func selectCanonicalDictionarySenses(_ string, senses []dictionarySense, limit int) []dictionarySense {
+func selectCanonicalDictionarySenses(term string, senses []dictionarySense, limit int) []dictionarySense {
 	if len(senses) == 0 || limit <= 0 {
 		return nil
 	}
 	if len(senses) < limit {
 		limit = len(senses)
 	}
-	// Canonical sense order follows source dictionary order so a re-enrichment
-	// cannot silently change the semantic identity of position-bound study cards
-	// or manual selections. User/article context chooses among these senses later.
-	return append([]dictionarySense(nil), senses[:limit]...)
+	// Keep the earliest source positions stable so existing sense UUIDs retain
+	// their semantic identity. If morphology/grammar strongly suggests a POS that
+	// DictionaryAPI places later (for example above -> preposition), replace only
+	// the last candidate with that later source position instead of renumbering.
+	selected := append([]dictionarySense(nil), senses[:limit]...)
+	preferred := lexicalrank.PreferredPartOfSpeech(term)
+	if preferred == "" {
+		return selected
+	}
+	for _, sense := range selected {
+		if strings.EqualFold(strings.TrimSpace(sense.PartOfSpeech), preferred) {
+			return selected
+		}
+	}
+	for _, sense := range senses[limit:] {
+		if strings.EqualFold(strings.TrimSpace(sense.PartOfSpeech), preferred) {
+			selected[len(selected)-1] = sense
+			break
+		}
+	}
+	return selected
+}
+
+func likelyProperNameTerm(term string) bool {
+	fields := strings.Fields(strings.TrimSpace(term))
+	if len(fields) == 0 || len(fields) > 4 {
+		return false
+	}
+	for _, field := range fields {
+		runes := []rune(strings.Trim(field, "'-"))
+		if len(runes) == 0 || !unicode.IsUpper(runes[0]) {
+			return false
+		}
+	}
+	return true
+}
+
+func normalizeDomainTranslation(source, translated string) string {
+	lowerSource := strings.ToLower(source)
+	if strings.Contains(lowerSource, "weight") && (strings.Contains(lowerSource, "model") || strings.Contains(lowerSource, " ai ") || strings.HasPrefix(lowerSource, "ai ")) {
+		translated = strings.ReplaceAll(translated, "trọng lượng", "trọng số")
+		translated = strings.ReplaceAll(translated, "Trọng lượng", "Trọng số")
+	}
+	return translated
 }
 
 func normalizedSynonyms(groups ...[]string) []string {
@@ -657,6 +705,7 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: no plausible translation candidate", enrich.ErrUnavailable)
 		}
+		translated = normalizeDomainTranslation(text, translated)
 		p.putTranslation(cacheKey, translated)
 		return translated, nil
 	})

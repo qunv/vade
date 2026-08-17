@@ -29,6 +29,31 @@ func TestDefaultMatchUsesMorphologyWithoutReorderingCanonicalSenses(t *testing.T
 	}
 }
 
+func TestTermAwareContextRankingIgnoresTargetAndGenericEvidence(t *testing.T) {
+	_, ok := BestContextMatchForTerm("strike", "The George Washington strike group departed Vietnam, the Navy said in a statement.", []Candidate{
+		{Definition: "A status resulting from a batter missing a pitch in the strike zone.", Position: 1},
+		{Definition: "A work stoppage as a form of protest.", Position: 2},
+	})
+	if ok {
+		t.Fatal("target-word overlap must not manufacture a strike sense match")
+	}
+
+	_, ok = BestContextMatchForTerm("above", "Prices held well above target despite changing conditions.", []Candidate{
+		{Definition: "Betterment, raised status or condition.", Position: 4},
+		{Definition: "In or to a higher place; higher than; on or over the upper surface.", PartOfSpeech: "preposition", Position: 16},
+	})
+	if ok {
+		t.Fatal("generic condition/status evidence must not override the grammatical default")
+	}
+	match, ok := DefaultMatch("above", []Candidate{
+		{PartOfSpeech: "noun", Position: 1},
+		{PartOfSpeech: "preposition", Position: 16},
+	})
+	if !ok || match.Position != 16 {
+		t.Fatalf("above default=%+v ok=%v", match, ok)
+	}
+}
+
 func TestBestContextMatchRequiresConfidenceAndSeparation(t *testing.T) {
 	inflationPrice := uuid.New()
 	inflationExpansion := uuid.New()
