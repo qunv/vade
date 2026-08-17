@@ -550,6 +550,29 @@ try {
   console.log(`ipa_practice_ui=PASS ${JSON.stringify({ sounds: ipaDesktop.sounds, groups: ipaDesktop.groups, theta: thetaFocus.symbol, mobileColumns: ipaMobile.soundColumns, listeningLab: true })}`);
 
   await appPage.setViewport({ width: 1024, height: 768 });
+  await appPage.evaluate(() => { location.hash = "#/home"; });
+  await appPage.waitForSelector(".today-focus");
+  await appPage.waitForFunction(() => !document.querySelector("#daily-coach")?.hidden && document.querySelectorAll(".daily-coach-card").length >= 2);
+  const dailyCoach = await appPage.evaluate(() => ({
+    cards: [...document.querySelectorAll(".daily-coach-card")].map((el) => el.textContent || ""),
+    steps: [...document.querySelectorAll(".daily-coach-step")].map((el) => el.textContent || ""),
+    text: document.querySelector("#daily-coach")?.textContent || "",
+    targetHeights: [...document.querySelectorAll(".daily-coach-card")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+  }));
+  assert(!dailyCoach.overflow && dailyCoach.cards.length >= 2 && dailyCoach.cards.length <= 3 && dailyCoach.steps[0] === "Step 2" && dailyCoach.targetHeights.every((height) => height >= 44), `Daily Coach hierarchy failed: ${JSON.stringify(dailyCoach)}`);
+  assert(/Present perfect/i.test(dailyCoach.text) && /(Listening|Pronunciation|Shadowing|\/θ\/)/i.test(dailyCoach.text) && /Recent misses:/i.test(dailyCoach.text), `Daily Coach did not explain evidence-based focus: ${JSON.stringify(dailyCoach)}`);
+  assert(!/%/.test(dailyCoach.text) && !/mastery|level score/i.test(dailyCoach.text), `Daily Coach invented learner scoring: ${dailyCoach.text}`);
+  await appPage.setViewport({ width: 375, height: 812 });
+  const coachMobile = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    bodySizes: [...document.querySelectorAll(".daily-coach-card p")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+    cards: document.querySelectorAll(".daily-coach-card").length
+  }));
+  assert(!coachMobile.overflow && coachMobile.cards >= 2 && coachMobile.bodySizes.every((size) => size >= 16), `Daily Coach mobile readability failed: ${JSON.stringify(coachMobile)}`);
+  console.log(`daily_coach_ui=PASS ${JSON.stringify({ cards: dailyCoach.cards.length, firstStep: dailyCoach.steps[0] })}`);
+
+  await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.evaluate(() => { location.hash = "#/settings"; });
   await appPage.waitForSelector("#full-settings");
   await appPage.setViewport({ width: 1024, height: 768 });

@@ -8,6 +8,7 @@ import { renderProgressView, renderSettingsView } from "./lib/app-secondary-view
 import { renderGrammarView } from "./lib/grammar-view.js";
 import { renderIPAView } from "./lib/ipa-view.js";
 import { mistakeTargetLabel, renderMistakeBankView } from "./lib/mistake-view.js";
+import { buildDailyFocus, selectCoachReadingPick, visibleCoachCards } from "./lib/daily-coach.js";
 import { practiceEvent } from "./lib/learning-signals.js";
 import { sentenceUseEvidence } from "./lib/production-practice.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
@@ -126,10 +127,11 @@ async function renderSignIn() {
 async function renderHome(epoch) {
   const [home, mistakeResponse] = await Promise.all([
     send("home.get"),
-    send("practice.mistakes", { query: { limit: 3 } }).catch(() => ({ items: [] }))
+    send("practice.mistakes", { query: { limit: 20 } }).catch(() => ({ items: [] }))
   ]);
   if (epoch !== renderEpoch) return;
-  const mistakes = Array.isArray(mistakeResponse?.items) ? mistakeResponse.items.slice(0, 3) : [];
+  const mistakes = Array.isArray(mistakeResponse?.items) ? mistakeResponse.items : [];
+  const basePlan = buildDailyFocus({ home, mistakes, labelForMistake: mistakeTargetLabel });
   const recent = Array.isArray(home?.recent) ? home.recent.slice(0, 4) : [];
   const due = Number(home?.due_count || 0);
   const newAvailable = Number(home?.new_available || 0);
@@ -153,11 +155,45 @@ async function renderHome(epoch) {
       <div class="today-numbers" aria-label="${escapeText(t("home.availabilityA11y"))}"><span><strong>${due}</strong><small>${t("home.dueNow")}</small></span><span><strong>${newAvailable}</strong><small>${t("home.newAvailable")}</small></span><span><strong>${introducedToday}/${dailyLimit}</strong><small>${t("home.newStudiedToday")}</small></span></div>
       <div class="hero-actions">${hasStudy ? `<a class="primary" href="#/review">${t("study.now")}</a>` : `<a class="primary" href="#/library">${t("library.open")}</a>`}<a class="secondary" href="#/library">${t("library.findWord")}</a></div>
     </section>
-    ${mistakes.length ? `<section class="today-mistakes"><div class="page-head compact-head"><div><span class="eyebrow">${t("home.mistakesEyebrow")}</span><h2>${t("home.mistakesTitle")}</h2><p class="muted">${t("home.mistakesCopy")}</p></div><a class="ghost" href="#/mistakes">${t("home.openMistakes")}</a></div><div class="today-mistake-list">${mistakes.map((item) => `<a class="today-mistake-item" href="${item.domain === "GRAMMAR" ? "#/grammar" : item.domain === "PRONUNCIATION" ? "#/ipa" : "#/mistakes"}"><span>${escapeText(item.domain === "GRAMMAR" ? t("mistakes.domain.grammar") : item.domain === "PRONUNCIATION" ? t("mistakes.domain.pronunciation") : t(`mistakes.domain.${String(item.domain || "").toLowerCase()}`))}</span><strong>${escapeText(mistakeTargetLabel(item))}</strong><small>${t("home.mistakeMisses", { count: Number(item.mistakes || 0) })}</small></a>`).join("")}</div></section>` : ""}
+    <section id="daily-coach" class="daily-coach" hidden></section>
     <section class="recent-section"><div class="page-head compact-head"><div><span class="eyebrow">${t("library.title")}</span><h2>${t("library.recentlySaved")}</h2></div><a class="ghost" href="#/library">${t("common.seeAll")}</a></div><div id="home-recent" class="word-list compact-word-list"></div></section>`;
   const target = document.getElementById("home-recent");
   if (recent.length) target.replaceChildren(...recent.map(buildWordRow));
   else target.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>${t("home.emptyTitle")}</strong><span class="muted">${t("home.emptyCopy")}</span></section>`;
+  renderDailyCoach(basePlan, hasStudy);
+  void send("reading.today").then((digest) => {
+    if (epoch !== renderEpoch || parseRoute(location.hash).name !== "home") return;
+    const readingPick = selectCoachReadingPick(digest);
+    if (!readingPick) return;
+    const plan = buildDailyFocus({ home, mistakes, readingPick, labelForMistake: mistakeTargetLabel });
+    renderDailyCoach(plan, hasStudy);
+  }).catch(() => {});
+}
+
+function renderDailyCoach(plan, hasStudy) {
+  const root = document.getElementById("daily-coach");
+  if (!root) return;
+  const cards = visibleCoachCards(plan);
+  if (!cards.length) {
+    root.hidden = true;
+    root.replaceChildren();
+    return;
+  }
+  root.hidden = false;
+  root.innerHTML = `
+    <div class="page-head compact-head daily-coach-head"><div><span class="eyebrow">${t("coach.eyebrow")}</span><h2>${hasStudy ? t("coach.afterStudyTitle") : t("coach.title")}</h2><p class="muted">${hasStudy ? t("coach.afterStudyCopy") : t("coach.copy")}</p></div><a class="ghost" href="#/mistakes">${t("coach.openSignals")}</a></div>
+    <ol class="daily-coach-list">${cards.map((card, index) => dailyCoachCard(card, index + (hasStudy ? 2 : 1))).join("")}</ol>`;
+}
+
+function dailyCoachCard(card, step) {
+  if (card.kind === "reading") {
+    return `<li><a class="daily-coach-card reading" href="${card.href}"><span class="daily-coach-step">${t("coach.step", { step })}</span><div><span class="eyebrow">${t("coach.input")}</span><strong>${escapeText(card.title)}</strong><p>${t("coach.readingReason")}</p>${card.source ? `<small>${escapeText(card.source)}</small>` : ""}</div><span class="daily-coach-action">${t("coach.read")}</span></a></li>`;
+  }
+  const labelKey = `coach.skill.${card.bucket}`;
+  const reason = card.recentWrong > 0
+    ? t("coach.reasonRecent", { count: card.recentWrong })
+    : t("coach.reasonHistory", { mistakes: card.mistakes, attempts: card.attempts });
+  return `<li><a class="daily-coach-card recovery" href="${card.href}"><span class="daily-coach-step">${t("coach.step", { step })}</span><div><span class="eyebrow">${t(labelKey)}</span><strong>${escapeText(card.label)}</strong><p>${escapeText(reason)}</p></div><span class="daily-coach-action">${t("coach.practice")}</span></a></li>`;
 }
 
 async function renderReading(epoch) {

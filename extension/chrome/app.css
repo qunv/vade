@@ -1145,18 +1145,26 @@ body { font-size:15px; }
 .mistake-empty { min-height:300px; display:grid; justify-items:center; align-content:center; gap:8px; padding:40px 24px; text-align:center; }
 .mistake-empty p { max-width:600px; margin:0; color:var(--muted); line-height:1.6; }
 .mistake-empty-actions { display:flex; gap:8px; margin-top:10px; }
-.today-mistakes { margin-top:28px; }
-.today-mistakes .compact-head { align-items:flex-end; }
-.today-mistakes .compact-head p { margin:4px 0 0; max-width:620px; }
-.today-mistake-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
-.today-mistake-item { min-width:0; display:grid; gap:3px; min-height:94px; padding:14px; border:1px solid var(--border); border-radius:14px; color:var(--text); background:var(--surface); text-decoration:none; box-shadow:var(--shadow-sm); }
-.today-mistake-item:hover { border-color:color-mix(in srgb,var(--primary) 28%,var(--border)); background:color-mix(in srgb,var(--primary-soft) 28%,var(--surface)); }
-.today-mistake-item > span { color:var(--primary); font-size:9.5px; font-weight:850; text-transform:uppercase; letter-spacing:.05em; }
-.today-mistake-item strong { overflow:hidden; font-size:14px; text-overflow:ellipsis; white-space:nowrap; }
-.today-mistake-item small { color:var(--muted); font-size:11px; }
+.daily-coach { margin-top:30px; }
+.daily-coach[hidden] { display:none; }
+.daily-coach-head { align-items:flex-end; margin-bottom:12px; }
+.daily-coach-head p { margin:4px 0 0; max-width:680px; }
+.daily-coach-list { display:grid; gap:9px; margin:0; padding:0; list-style:none; }
+.daily-coach-card { min-width:0; min-height:96px; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:14px; padding:15px 16px; border:1px solid var(--border); border-radius:15px; color:var(--text); background:var(--surface); text-decoration:none; box-shadow:var(--shadow-sm); transition:border-color var(--motion-fast) ease,background-color var(--motion-fast) ease,transform var(--motion-fast) ease; }
+.daily-coach-card:hover { border-color:color-mix(in srgb,var(--primary) 30%,var(--border)); background:color-mix(in srgb,var(--primary-soft) 28%,var(--surface)); transform:translateY(-1px); }
+.daily-coach-step { min-width:58px; min-height:30px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; color:var(--primary); background:var(--primary-soft); font-size:10px; font-weight:850; }
+.daily-coach-card > div { min-width:0; display:grid; gap:3px; }
+.daily-coach-card .eyebrow { margin:0; }
+.daily-coach-card strong { overflow:hidden; font-size:15px; text-overflow:ellipsis; white-space:nowrap; }
+.daily-coach-card p { margin:0; max-width:72ch; color:var(--muted); font-size:12px; line-height:1.55; }
+.daily-coach-card small { color:var(--subtle); font-size:10.5px; }
+.daily-coach-action { flex:0 0 auto; color:var(--primary); font-size:11px; font-weight:800; white-space:nowrap; }
+.daily-coach-card.reading { background:linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--primary-soft) 26%,var(--surface))); }
 @media (max-width:760px) {
   .grammar-practice-head,.mistake-group > header { align-items:flex-start; flex-direction:column; }
-  .today-mistake-list { grid-template-columns:1fr; }
+  .daily-coach-head { align-items:flex-start; flex-direction:column; }
+  .daily-coach-card { grid-template-columns:auto minmax(0,1fr); }
+  .daily-coach-action { grid-column:2; justify-self:start; }
   .mistake-card { grid-template-columns:minmax(0,1fr) auto; }
   .mistake-card > .secondary { grid-column:1/-1; justify-self:start; }
 }
@@ -1174,6 +1182,11 @@ body { font-size:15px; }
   .grammar-production-prompt blockquote { font-size:18px; }
   .grammar-production-form label { font-size:14px; }
   .grammar-production-form textarea { min-height:110px; font-size:16px; }
+  .daily-coach-card { grid-template-columns:1fr; align-items:start; padding:14px; }
+  .daily-coach-step { justify-self:start; }
+  .daily-coach-card strong { white-space:normal; }
+  .daily-coach-card p { font-size:16px; }
+  .daily-coach-action { grid-column:1; justify-self:start; font-size:14px; }
   .mistake-card { grid-template-columns:1fr; gap:10px; }
   .mistake-card-stats { width:100%; }
   .mistake-card-stats > span { flex:1; }
