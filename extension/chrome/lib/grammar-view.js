@@ -10,8 +10,9 @@ let grammarSend = null;
 let grammarMistakes = [];
 let grammarWritingMistakes = [];
 
-export async function renderGrammarView({ view, send }) {
+export async function renderGrammarView({ view, send, initialSection = "" }) {
   grammarSend = send;
+  if (["learn", "practice", "produce"].includes(initialSection)) grammarState.section = initialSection;
   const [grammarResponse, writingResponse] = await Promise.all([
     send?.("practice.mistakes", { query: { domain: "GRAMMAR", limit: 50 } }).catch(() => ({ items: [] })),
     send?.("practice.mistakes", { query: { domain: "WRITING", limit: 50 } }).catch(() => ({ items: [] }))

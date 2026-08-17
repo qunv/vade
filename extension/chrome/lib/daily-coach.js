@@ -72,9 +72,9 @@ export function focusBucket(item = {}) {
 
 export function focusRoute(item = {}) {
   const bucket = focusBucket(item);
-  if (bucket === "structure") return "#/grammar";
-  if (bucket === "listening") return "#/ipa";
+  if (bucket === "structure") return String(item.domain || "") === "WRITING" ? "#/grammar?tab=produce" : "#/grammar?tab=practice";
+  if (bucket === "listening") return String(item.domain || "") === "PRONUNCIATION" ? "#/ipa?tab=practice" : "#/ipa?tab=listening";
   if (bucket === "production") return "#/library";
-  if (bucket === "speaking") return "#/ipa";
+  if (bucket === "speaking") return "#/ipa?tab=speaking";
   return "#/mistakes";
 }

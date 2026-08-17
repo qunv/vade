@@ -547,7 +547,83 @@ try {
     bodySizes: [...document.querySelectorAll(".listening-prompt > p, .listening-feedback > p")].filter((el) => el.getClientRects().length > 0).map((el) => Number.parseFloat(getComputedStyle(el).fontSize))
   }));
   assert(!listeningMobile.overflow && listeningMobile.modeTargets.every((height) => height >= 44) && listeningMobile.bodySizes.every((size) => size >= 16), `Listening Lab mobile readability failed: ${JSON.stringify(listeningMobile)}`);
-  console.log(`ipa_practice_ui=PASS ${JSON.stringify({ sounds: ipaDesktop.sounds, groups: ipaDesktop.groups, theta: thetaFocus.symbol, mobileColumns: ipaMobile.soundColumns, listeningLab: true })}`);
+
+  await appPage.setViewport({ width: 1024, height: 768 });
+  await appPage.click('[data-ipa-section="speaking"]');
+  await appPage.waitForSelector(".speaking-practice");
+  const speakingPlan = await appPage.evaluate(() => ({
+    privacy: document.querySelector(".speaking-privacy")?.textContent || "",
+    prompt: document.querySelector(".speaking-prompt h3")?.textContent || "",
+    grammar: document.querySelector(".speaking-grammar-cue strong")?.textContent || "",
+    steps: [...document.querySelectorAll(".speaking-progress > span")].map((el) => el.textContent || ""),
+    recentWords: [...document.querySelectorAll(".speaking-vocab strong")].map((el) => el.textContent || ""),
+    startHeight: Math.round(document.querySelector("#speaking-start")?.getBoundingClientRect().height || 0),
+    hasRecorderUI: Boolean(document.querySelector('[data-record], [data-microphone], input[type="file"][accept*="audio"]')),
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+  }));
+  assert(!speakingPlan.overflow && /No recording/i.test(speakingPlan.privacy) && /no transcript/i.test(speakingPlan.privacy) && speakingPlan.steps.length === 3 && speakingPlan.startHeight >= 44 && !speakingPlan.hasRecorderUI, `Speaking plan/privacy contract failed: ${JSON.stringify(speakingPlan)}`);
+  assert(/learned recently/i.test(speakingPlan.prompt) && speakingPlan.grammar === "have/has + V3", `Speaking prompt did not adapt to grammar evidence: ${JSON.stringify(speakingPlan)}`);
+  assert(speakingPlan.recentWords.length <= 2, `Speaking optional vocabulary should stay bounded: ${JSON.stringify(speakingPlan.recentWords)}`);
+  await appPage.click(".speaking-model > summary");
+  await appPage.waitForFunction(() => document.querySelector(".speaking-model")?.open === true);
+  const modelButtonHeight = await appPage.$eval("[data-speaking-model]", (el) => Math.round(el.getBoundingClientRect().height));
+  assert(modelButtonHeight >= 44, `Speaking model audio target below 44px: ${modelButtonHeight}`);
+
+  await appPage.click("#speaking-start");
+  await appPage.waitForSelector(".speaking-live");
+  const speakingLive = await appPage.evaluate(() => ({
+    timer: document.querySelector("#speaking-timer")?.textContent || "",
+    copy: document.querySelector(".speaking-live > p")?.textContent || "",
+    finishHeight: Math.round(document.querySelector("#speaking-finished")?.getBoundingClientRect().height || 0)
+  }));
+  assert(/^00:4[45]$/.test(speakingLive.timer) && /chunks/i.test(speakingLive.copy) && speakingLive.finishHeight >= 44, `Speaking live stage failed: ${JSON.stringify(speakingLive)}`);
+  await appPage.click("#speaking-finished");
+  await appPage.waitForSelector("#speaking-check-form");
+  const speakingCheck = await appPage.evaluate(() => ({
+    fieldsets: document.querySelectorAll(".speaking-rubric").length,
+    radioLabels: [...document.querySelectorAll(".speaking-rubric label")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    copy: document.querySelector(".speaking-check-form > div:first-child")?.textContent || ""
+  }));
+  assert(speakingCheck.fieldsets === 3 && speakingCheck.radioLabels.length === 6 && speakingCheck.radioLabels.every((height) => height >= 44) && /not a pronunciation grade/i.test(speakingCheck.copy), `Speaking self-check accessibility/meaning failed: ${JSON.stringify(speakingCheck)}`);
+  await appPage.click('#speaking-check-form button[type="submit"]');
+  await appPage.waitForFunction(() => document.querySelector("#speaking-check-error")?.hidden === false);
+  await appPage.click('input[name="target"][value="yes"]');
+  await appPage.click('input[name="example"][value="notyet"]');
+  await appPage.click('input[name="flow"][value="yes"]');
+  await appPage.click('#speaking-check-form button[type="submit"]');
+  await appPage.waitForSelector(".speaking-done");
+  const speakingDone = await appPage.evaluate(() => ({
+    title: document.querySelector(".speaking-done h3")?.textContent || "",
+    gaps: [...document.querySelectorAll(".speaking-done li")].map((el) => el.textContent || ""),
+    storage: document.querySelector(".speaking-done > small")?.textContent || ""
+  }));
+  assert(/worth another attempt/i.test(speakingDone.title) && speakingDone.gaps.some((value) => /concrete example|reason/i.test(value)) && /voice and transcript are not recorded or stored/i.test(speakingDone.storage), `Speaking recovery/storage feedback failed: ${JSON.stringify(speakingDone)}`);
+
+  await appPage.waitForFunction(() => new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type: "practice.mistakes", query: { domain: "SPEAKING", limit: 10 } }, (response) => resolve(Boolean(response?.data?.items?.some((item) => item.target_key === "speak:recent-learning"))));
+  }), { timeout: 10000 });
+  await appPage.evaluate(() => { location.hash = "#/mistakes"; });
+  await appPage.waitForSelector(".mistake-page");
+  const speakingMistake = await appPage.evaluate(() => document.querySelector(".mistake-page")?.textContent || "");
+  assert(/Speaking · Talk about something useful you have learned recently/i.test(speakingMistake), `Speaking signal was not humanized in Mistake Bank: ${speakingMistake}`);
+
+  await appPage.evaluate(() => { location.hash = "#/ipa?tab=speaking"; });
+  await appPage.waitForSelector(".speaking-practice");
+  const speakingDeepLink = await appPage.evaluate(() => ({
+    active: document.querySelector('[data-ipa-section="speaking"]')?.classList.contains("active") === true,
+    selected: document.querySelector('[data-ipa-section="speaking"]')?.getAttribute("aria-selected"),
+    hash: location.hash
+  }));
+  assert(speakingDeepLink.active && speakingDeepLink.selected === "true" && speakingDeepLink.hash === "#/ipa?tab=speaking", `Speaking deep-link failed: ${JSON.stringify(speakingDeepLink)}`);
+
+  await appPage.setViewport({ width: 375, height: 812 });
+  const speakingMobile = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    progressTargets: [...document.querySelectorAll(".speaking-progress > span")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    bodySizes: [...document.querySelectorAll(".speaking-prompt h3, .speaking-cues li, .speaking-model p")].filter((el) => el.getClientRects().length > 0).map((el) => Number.parseFloat(getComputedStyle(el).fontSize))
+  }));
+  assert(!speakingMobile.overflow && speakingMobile.progressTargets.every((height) => height >= 44) && speakingMobile.bodySizes.every((size) => size >= 16), `Speaking mobile readability failed: ${JSON.stringify(speakingMobile)}`);
+  console.log(`ipa_practice_ui=PASS ${JSON.stringify({ sounds: ipaDesktop.sounds, groups: ipaDesktop.groups, theta: thetaFocus.symbol, mobileColumns: ipaMobile.soundColumns, listeningLab: true, speaking: true })}`);
 
   await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.evaluate(() => { location.hash = "#/home"; });
@@ -561,7 +637,7 @@ try {
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
   }));
   assert(!dailyCoach.overflow && dailyCoach.cards.length >= 2 && dailyCoach.cards.length <= 3 && dailyCoach.steps[0] === "Step 2" && dailyCoach.targetHeights.every((height) => height >= 44), `Daily Coach hierarchy failed: ${JSON.stringify(dailyCoach)}`);
-  assert(/Present perfect/i.test(dailyCoach.text) && /(Listening|Pronunciation|Shadowing|\/θ\/)/i.test(dailyCoach.text) && /Recent misses:/i.test(dailyCoach.text), `Daily Coach did not explain evidence-based focus: ${JSON.stringify(dailyCoach)}`);
+  assert(/Present perfect/i.test(dailyCoach.text) && /Speaking · Talk about something useful you have learned recently/i.test(dailyCoach.text) && /Recent misses:/i.test(dailyCoach.text), `Daily Coach did not adapt to the newest evidence-based focuses: ${JSON.stringify(dailyCoach)}`);
   assert(!/%/.test(dailyCoach.text) && !/mastery|level score/i.test(dailyCoach.text), `Daily Coach invented learner scoring: ${dailyCoach.text}`);
   await appPage.setViewport({ width: 375, height: 812 });
   const coachMobile = await appPage.evaluate(() => ({

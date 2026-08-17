@@ -4,6 +4,7 @@ import { ipaSound } from "./ipa-map.js";
 import { mistakePriority } from "./learning-signals.js";
 import { listeningTargetLabel } from "./listening-lab.js";
 import { productionTargetLabel } from "./production-practice.js";
+import { speakingTargetLabel } from "./speaking-practice.js";
 
 const DOMAIN_ORDER = ["GRAMMAR", "PRONUNCIATION", "LISTENING", "VOCABULARY", "WRITING", "SPEAKING"];
 
@@ -49,6 +50,7 @@ export function mistakeTargetLabel(item) {
   }
   if (item?.domain === "LISTENING") return listeningTargetLabel(item.target_key);
   if (item?.domain === "VOCABULARY" || item?.domain === "WRITING") return productionTargetLabel(item.target_key);
+  if (item?.domain === "SPEAKING") return speakingTargetLabel(item.target_key);
   return String(item?.target_key || "");
 }
 
@@ -62,8 +64,11 @@ function contrastLabel(item) {
 function practiceRoute(value) {
   const domain = typeof value === "string" ? value : value?.domain;
   const target = typeof value === "string" ? "" : String(value?.target_key || "");
-  if (domain === "GRAMMAR" || (domain === "WRITING" && target.startsWith("transform:"))) return "#/grammar";
-  if (domain === "PRONUNCIATION" || domain === "LISTENING") return "#/ipa";
+  if (domain === "GRAMMAR") return "#/grammar?tab=practice";
+  if (domain === "WRITING" && target.startsWith("transform:")) return "#/grammar?tab=produce";
+  if (domain === "PRONUNCIATION") return "#/ipa?tab=practice";
+  if (domain === "LISTENING") return "#/ipa?tab=listening";
+  if (domain === "SPEAKING") return "#/ipa?tab=speaking";
   return "#/library";
 }
 

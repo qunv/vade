@@ -12,6 +12,7 @@ import {
 import { speakText } from "./pronunciation.js";
 import { practiceEvent, rankByMistakes } from "./learning-signals.js";
 import { renderListeningLab } from "./listening-lab.js";
+import { renderSpeakingPractice } from "./speaking-practice.js";
 
 let ipaState = {
   section: "explore",
@@ -28,8 +29,9 @@ let preferredLocale = "en-US";
 let ipaSend = null;
 let ipaMistakes = [];
 
-export async function renderIPAView({ view, send }) {
+export async function renderIPAView({ view, send, initialSection = "" }) {
   ipaSend = send;
+  if (["explore", "practice", "listening", "speaking"].includes(initialSection)) ipaState.section = initialSection;
   const [learning, mistakes] = await Promise.all([
     send("learning.preferences.get").catch(() => ({})),
     send("practice.mistakes", { query: { domain: "PRONUNCIATION", limit: 50 } }).catch(() => ({ items: [] }))
@@ -50,6 +52,7 @@ export async function renderIPAView({ view, send }) {
         <button type="button" role="tab" data-ipa-section="explore" class="ipa-mode-tab ${ipaState.section === "explore" ? "active" : ""}" aria-selected="${ipaState.section === "explore"}">${t("ipa.explore")}</button>
         <button type="button" role="tab" data-ipa-section="practice" class="ipa-mode-tab ${ipaState.section === "practice" ? "active" : ""}" aria-selected="${ipaState.section === "practice"}">${t("ipa.practice")}</button>
         <button type="button" role="tab" data-ipa-section="listening" class="ipa-mode-tab ${ipaState.section === "listening" ? "active" : ""}" aria-selected="${ipaState.section === "listening"}">${t("ipa.listeningLab")}</button>
+        <button type="button" role="tab" data-ipa-section="speaking" class="ipa-mode-tab ${ipaState.section === "speaking" ? "active" : ""}" aria-selected="${ipaState.section === "speaking"}">${t("ipa.speaking")}</button>
       </div>
       <div id="ipa-content"></div>
       <p id="ipa-audio-status" class="sr-only" role="status" aria-live="polite"></p>
@@ -63,6 +66,7 @@ async function renderIPAContent(t) {
   if (!content) return;
   if (ipaState.section === "practice") return renderPractice(content, t);
   if (ipaState.section === "listening") return await renderListeningLab({ content, send: ipaSend, preferredLocale });
+  if (ipaState.section === "speaking") return await renderSpeakingPractice({ content, send: ipaSend, preferredLocale });
   return renderExplorer(content, t);
 }
 

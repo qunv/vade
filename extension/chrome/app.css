@@ -1329,6 +1329,60 @@ body { font-size:15px; }
 .shadow-self-check > p { max-width:68ch; margin:0; color:var(--muted); line-height:1.6; }
 .shadow-self-check > div { display:flex; gap:8px; }
 
+/* Guided speaking — plan → speak → self-check, with no recording or synthetic score. */
+.speaking-practice { width:min(900px,100%); display:grid; gap:20px; }
+.speaking-privacy { flex:0 0 auto; display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:7px 10px; border:1px solid var(--border); border-radius:999px; color:var(--muted); background:var(--surface); font-size:10.5px; font-weight:720; }
+.speaking-privacy .ui-icon { color:var(--primary); }
+.speaking-progress { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.speaking-progress > span { min-height:48px; display:flex; align-items:center; gap:9px; padding:9px 11px; border:1px solid var(--border); border-radius:13px; color:var(--subtle); background:var(--surface); font-size:11px; font-weight:760; }
+.speaking-progress > span.active { color:var(--primary); border-color:color-mix(in srgb,var(--primary) 24%,var(--border)); background:var(--primary-soft); }
+.speaking-progress i { width:25px; height:25px; display:grid; place-items:center; flex:0 0 25px; border-radius:999px; color:var(--muted); background:var(--surface-2); font-style:normal; font-size:10px; font-weight:850; }
+.speaking-progress > span.active i { color:#fff; background:var(--primary); }
+.speaking-card { display:grid; gap:18px; padding:26px; border:1px solid var(--border); border-radius:var(--radius-xl); background:var(--surface); box-shadow:var(--shadow-sm); }
+.speaking-plan,.speaking-live,.speaking-done { display:grid; gap:18px; }
+.speaking-prompt { display:grid; gap:8px; }
+.speaking-prompt h3,.speaking-live-head h3 { max-width:760px; margin:0; font-size:24px; line-height:1.4; }
+.speaking-grammar-cue { width:max-content; max-width:100%; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid color-mix(in srgb,var(--primary) 20%,var(--border)); border-radius:11px; background:var(--primary-soft); }
+.speaking-grammar-cue span { color:var(--muted); font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; }
+.speaking-grammar-cue strong { color:var(--primary); font-size:13px; }
+.speaking-cues { display:grid; gap:8px; padding:15px 16px; border:1px solid var(--border); border-radius:14px; background:var(--surface-2); }
+.speaking-cues > span,.speaking-vocab > span { color:var(--subtle); font-size:10px; font-weight:850; text-transform:uppercase; letter-spacing:.055em; }
+.speaking-cues ul { display:grid; gap:6px; margin:0; padding-left:20px; }
+.speaking-cues li { color:var(--text); font-size:14px; line-height:1.55; }
+.speaking-vocab { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.speaking-vocab strong { padding:6px 9px; border-radius:999px; color:var(--primary); background:var(--primary-soft); font-size:11.5px; }
+.speaking-model { border:1px solid var(--border); border-radius:14px; background:var(--surface); overflow:hidden; }
+.speaking-model > summary { min-height:50px; display:flex; align-items:center; padding:11px 14px; color:var(--muted); cursor:pointer; font-size:12px; font-weight:780; }
+.speaking-model > div { display:grid; gap:10px; padding:0 14px 14px; }
+.speaking-model p { margin:0; color:var(--text); font-size:14px; line-height:1.65; }
+.speaking-model button { justify-self:start; gap:7px; }
+.speaking-start { justify-self:start; }
+.speaking-live-head { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:18px; }
+.speaking-live-head > div { display:grid; gap:6px; }
+#speaking-timer { min-width:110px; padding:13px 14px; border:1px solid var(--primary-border); border-radius:15px; color:var(--primary); background:var(--primary-soft); text-align:center; font-size:30px; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.03em; }
+#speaking-timer.elapsed { color:var(--muted); border-color:var(--border); background:var(--surface-2); }
+.speaking-live > p { max-width:70ch; margin:0; color:var(--muted); font-size:14px; line-height:1.65; }
+.speaking-cue-strip { display:flex; flex-wrap:wrap; gap:7px; }
+.speaking-cue-strip span { padding:8px 10px; border:1px solid var(--border); border-radius:11px; color:var(--muted); background:var(--surface-2); font-size:12px; }
+#speaking-finished { justify-self:start; }
+.speaking-check-form { display:grid; gap:14px; }
+.speaking-check-form > div:first-child { display:grid; gap:5px; }
+.speaking-check-form h3 { margin:0; font-size:22px; }
+.speaking-check-form > div:first-child > p { max-width:70ch; margin:0; color:var(--muted); font-size:13.5px; line-height:1.6; }
+.speaking-rubric { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) repeat(2,minmax(100px,auto)); align-items:center; gap:8px; margin:0; padding:12px 13px; border:1px solid var(--border); border-radius:14px; background:var(--surface-2); }
+.speaking-rubric legend { float:left; width:auto; margin:0 10px 0 0; padding:0; color:var(--text); font-size:13px; font-weight:760; line-height:1.5; }
+.speaking-rubric label { min-height:44px; display:flex; align-items:center; justify-content:center; gap:7px; padding:8px 10px; border:1px solid var(--border); border-radius:11px; color:var(--muted); background:var(--surface); cursor:pointer; font-size:12px; font-weight:720; }
+.speaking-rubric label:has(input:checked) { color:var(--primary); border-color:color-mix(in srgb,var(--primary) 30%,var(--border)); background:var(--primary-soft); }
+.speaking-rubric input { width:17px; height:17px; margin:0; accent-color:var(--primary); }
+.speaking-check-error { padding:10px 12px; border:1px solid color-mix(in srgb,var(--danger) 30%,var(--border)); border-radius:11px; color:var(--danger); background:var(--color-danger-soft); font-size:12px; }
+.speaking-check-form > .primary { justify-self:start; }
+.speaking-done > h3 { margin:0; font-size:23px; }
+.speaking-done > p { max-width:70ch; margin:0; color:var(--muted); font-size:14px; line-height:1.65; }
+.speaking-done ul { display:grid; gap:6px; margin:0; padding:13px 14px 13px 32px; border-radius:13px; color:var(--text); background:var(--surface-2); }
+.speaking-done li { line-height:1.55; }
+.speaking-done-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.speaking-done > small { max-width:72ch; color:var(--subtle); font-size:10.5px; line-height:1.5; }
+
 @media (max-width:620px) {
   .listening-mode-tabs { overflow-x:auto; scrollbar-width:none; }
   .listening-mode-tab { flex:1 0 auto; }
@@ -1343,6 +1397,26 @@ body { font-size:15px; }
   .shadow-audio-actions,.shadow-self-check > div { align-items:stretch; flex-direction:column; }
   .shadow-audio-actions button,.shadow-self-check button { width:100%; }
   .shadow-chunks span { font-size:16px; }
+  .speaking-practice .ipa-section-head { gap:12px; }
+  .speaking-privacy { align-self:flex-start; font-size:12px; }
+  .speaking-progress { gap:5px; }
+  .speaking-progress > span { min-height:52px; justify-content:center; flex-direction:column; gap:3px; padding:7px 4px; text-align:center; font-size:10px; }
+  .speaking-card { padding:17px; }
+  .speaking-prompt h3,.speaking-live-head h3 { font-size:21px; }
+  .speaking-cues li,.speaking-model p,.speaking-live > p,.speaking-check-form > div:first-child > p,.speaking-done > p,.speaking-done li { font-size:16px; }
+  .speaking-vocab strong { font-size:14px; }
+  .speaking-live-head { grid-template-columns:1fr; }
+  #speaking-timer { justify-self:start; min-width:104px; font-size:28px; }
+  .speaking-cue-strip { display:grid; grid-template-columns:1fr; }
+  .speaking-cue-strip span { font-size:15px; }
+  .speaking-rubric { grid-template-columns:1fr 1fr; padding:12px; }
+  .speaking-rubric legend { grid-column:1/-1; width:100%; margin:0 0 4px; font-size:16px; }
+  .speaking-rubric label { min-height:48px; font-size:15px; }
+  .speaking-check-error { font-size:15px; }
+  .speaking-start,#speaking-finished,.speaking-check-form > .primary { width:100%; }
+  .speaking-done-actions { align-items:stretch; flex-direction:column; }
+  .speaking-done-actions button { width:100%; }
+  .speaking-done > small { font-size:13px; }
 }
 
 @media (max-width:620px) {

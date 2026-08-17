@@ -58,7 +58,10 @@ test("reading is a final input action, not a fake weakness signal", () => {
 
 test("focus routes follow where the learner can actually recover the skill", () => {
   assert.equal(focusBucket({ domain: "WRITING", target_key: "transform:wish-present" }), "structure");
-  assert.equal(focusRoute({ domain: "WRITING", target_key: "transform:wish-present" }), "#/grammar");
-  assert.equal(focusRoute({ domain: "LISTENING", target_key: "pair:theta-s" }), "#/ipa");
+  assert.equal(focusRoute({ domain: "WRITING", target_key: "transform:wish-present" }), "#/grammar?tab=produce");
+  assert.equal(focusRoute({ domain: "GRAMMAR", target_key: "present-perfect" }), "#/grammar?tab=practice");
+  assert.equal(focusRoute({ domain: "LISTENING", target_key: "pair:theta-s" }), "#/ipa?tab=listening");
+  assert.equal(focusRoute({ domain: "PRONUNCIATION", target_key: "theta" }), "#/ipa?tab=practice");
+  assert.equal(focusRoute({ domain: "SPEAKING", target_key: "speak:future-plan" }), "#/ipa?tab=speaking");
   assert.equal(focusRoute({ domain: "VOCABULARY", target_key: "recall:policy" }), "#/library");
 });
