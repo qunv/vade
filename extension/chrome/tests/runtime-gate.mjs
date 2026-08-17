@@ -339,6 +339,80 @@ try {
   console.log(`grammar_map_ui=PASS ${JSON.stringify({ groups: grammarDesktop.groups, tenseSubgroups: tenseHierarchy.length, conditionalSubgroups: conditionalHierarchy.length, formerlyShallowLesson: fewLittleLesson.title })}`);
 
   await appPage.setViewport({ width: 1024, height: 768 });
+  await appPage.evaluate(() => { location.hash = "#/ipa"; });
+  await appPage.waitForSelector(".ipa-page");
+  await appPage.waitForFunction(() => document.querySelectorAll(".ipa-sound-card").length === 44);
+  const ipaDesktop = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    activeNav: document.querySelector('[data-route="ipa"]')?.classList.contains("active") === true,
+    primaryLabels: [...document.querySelectorAll(".nav a span")].map((el) => el.textContent || ""),
+    utilityLabels: [...document.querySelectorAll(".sidebar-utility .utility-link span")].map((el) => el.textContent || ""),
+    groups: document.querySelectorAll(".ipa-group").length,
+    sounds: document.querySelectorAll(".ipa-sound-card").length,
+    filterTargets: [...document.querySelectorAll("[data-ipa-filter]")].map((el) => Math.round(el.getBoundingClientRect().height))
+  }));
+  assert(!ipaDesktop.overflow && ipaDesktop.activeNav && ipaDesktop.groups === 8 && ipaDesktop.sounds === 44, `IPA desktop map failed: ${JSON.stringify(ipaDesktop)}`);
+  assert(JSON.stringify(ipaDesktop.primaryLabels) === JSON.stringify(["Today", "Today’s Reading", "Grammar", "IPA", "Library"]), `IPA navigation broke the five-item primary IA: ${JSON.stringify(ipaDesktop)}`);
+  assert(ipaDesktop.utilityLabels.includes("Progress") && ipaDesktop.utilityLabels.includes("Settings") && ipaDesktop.filterTargets.every((height) => height >= 44), `IPA filters or utility navigation regressed: ${JSON.stringify(ipaDesktop)}`);
+
+  await appPage.click('[data-ipa-filter="consonants"]');
+  await appPage.waitForFunction(() => document.querySelectorAll(".ipa-sound-card").length === 24 && document.querySelectorAll(".ipa-group").length === 5);
+  await appPage.click('[data-ipa-filter="all"]');
+  await appPage.waitForFunction(() => document.querySelectorAll(".ipa-sound-card").length === 44);
+  await appPage.$eval('[data-ipa-sound="theta"]', (el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await appPage.click('[data-ipa-sound="theta"]');
+  await appPage.waitForSelector("#ipa-sound-focus");
+  const thetaFocus = await appPage.evaluate(() => ({
+    symbol: document.querySelector("#ipa-focus-title")?.textContent || "",
+    articulation: document.querySelector(".ipa-focus-panel p")?.textContent || "",
+    examples: [...document.querySelectorAll(".ipa-example-button strong")].map((el) => el.textContent || ""),
+    pair: document.querySelector(".ipa-pair-panel")?.textContent || "",
+    audioTargets: [...document.querySelectorAll("#ipa-sound-focus [data-ipa-speak]")].map((el) => Math.round(el.getBoundingClientRect().height))
+  }));
+  assert(thetaFocus.symbol === "/θ/" && /tongue tip/i.test(thetaFocus.articulation) && JSON.stringify(thetaFocus.examples) === JSON.stringify(["thin", "think"]), `IPA theta lesson failed: ${JSON.stringify(thetaFocus)}`);
+  assert(/\/s\//.test(thetaFocus.pair) && /sin/i.test(thetaFocus.pair) && thetaFocus.audioTargets.length >= 4 && thetaFocus.audioTargets.every((height) => height >= 44), `IPA minimal-pair/audio targets failed: ${JSON.stringify(thetaFocus)}`);
+  await appPage.click('[data-ipa-speak="thin"]');
+  await appPage.waitForFunction(() => /Playing thin/i.test(document.querySelector("#ipa-audio-status")?.textContent || ""));
+
+  await appPage.click('[data-ipa-section="practice"]');
+  await appPage.waitForSelector(".ipa-challenge");
+  const listenChallenge = await appPage.evaluate(() => ({
+    choices: [...document.querySelectorAll("[data-ipa-answer] strong")].map((el) => el.textContent || ""),
+    playHeight: Math.round(document.querySelector(".ipa-play-button")?.getBoundingClientRect().height || 0),
+    prompt: document.querySelector(".ipa-challenge-prompt h3")?.textContent || ""
+  }));
+  assert(listenChallenge.choices.includes("/ɪ/") && listenChallenge.choices.includes("/iː/") && listenChallenge.choices.length === 4 && listenChallenge.playHeight >= 44, `IPA listen challenge failed: ${JSON.stringify(listenChallenge)}`);
+  await appPage.click('[data-ipa-answer="i-short"]');
+  await appPage.waitForSelector(".ipa-practice-result.correct");
+  const listenResult = await appPage.evaluate(() => ({
+    result: document.querySelector(".ipa-practice-result")?.textContent || "",
+    score: document.querySelector(".ipa-session-score")?.textContent || ""
+  }));
+  assert(/ship \/ʃɪp\//i.test(listenResult.result) && /1\/1 correct/i.test(listenResult.score), `IPA listen feedback failed: ${JSON.stringify(listenResult)}`);
+
+  await appPage.click('[data-ipa-practice-mode="read"]');
+  await appPage.waitForFunction(() => document.querySelector(".ipa-read-prompt code")?.textContent === "/ʃɪp/");
+  await appPage.click('[data-ipa-answer="ship"]');
+  await appPage.waitForSelector(".ipa-practice-result.correct");
+  const readResult = await appPage.evaluate(() => document.querySelector(".ipa-practice-result")?.textContent || "");
+  assert(/ship \/ʃɪp\//i.test(readResult), `IPA read-transcription feedback failed: ${readResult}`);
+
+  await appPage.setViewport({ width: 375, height: 812 });
+  await appPage.click('[data-ipa-section="explore"]');
+  await appPage.waitForFunction(() => document.querySelectorAll(".ipa-sound-card").length === 44);
+  const ipaMobile = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    activeNav: document.querySelector('[data-route="ipa"]')?.classList.contains("active") === true,
+    primaryCount: document.querySelectorAll(".nav a").length,
+    soundColumns: (getComputedStyle(document.querySelector(".ipa-sound-grid"))?.gridTemplateColumns || "").split(" ").filter(Boolean).length,
+    primaryTargets: [...document.querySelectorAll(".nav a")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    utilityTargets: [...document.querySelectorAll(".sidebar-utility .utility-link")].map((el) => Math.round(el.getBoundingClientRect().height))
+  }));
+  assert(!ipaMobile.overflow && ipaMobile.activeNav && ipaMobile.primaryCount === 5 && ipaMobile.soundColumns === 3, `IPA mobile layout failed: ${JSON.stringify(ipaMobile)}`);
+  assert(ipaMobile.primaryTargets.every((height) => height >= 44) && ipaMobile.utilityTargets.length === 2 && ipaMobile.utilityTargets.every((height) => height >= 44), `IPA mobile navigation targets failed: ${JSON.stringify(ipaMobile)}`);
+  console.log(`ipa_practice_ui=PASS ${JSON.stringify({ sounds: ipaDesktop.sounds, groups: ipaDesktop.groups, theta: thetaFocus.symbol, mobileColumns: ipaMobile.soundColumns })}`);
+
+  await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.evaluate(() => { location.hash = "#/settings"; });
   await appPage.waitForSelector("#full-settings");
   await appPage.setViewport({ width: 1024, height: 768 });

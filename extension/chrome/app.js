@@ -6,6 +6,7 @@ import { articleExpressionSelection, groupedReadingArticles, readingTopicSummari
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
 import { renderGrammarView } from "./lib/grammar-view.js";
+import { renderIPAView } from "./lib/ipa-view.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
 
@@ -50,6 +51,7 @@ async function render() {
       return;
     }
     if (route.name === "grammar") return renderGrammarView({ view });
+    if (route.name === "ipa") return await renderIPAView({ view, send });
     if (route.name === "progress") return await renderProgressView({ view, send });
     if (route.name === "settings") return await renderSettingsView({ view, send, showToast });
     return await renderHome(epoch);
@@ -65,6 +67,7 @@ function renderRouteLoading(routeName) {
     library: [t("nav.library"), t("route.library.loading")],
     detail: [t("route.detail.eyebrow"), t("route.detail.loading")],
     grammar: [t("nav.grammar"), t("route.grammar.loading")],
+    ipa: [t("nav.ipa"), t("route.ipa.loading")],
     progress: [t("nav.progress"), t("route.progress.loading")],
     settings: [t("nav.settings"), t("route.settings.loading")]
   };
