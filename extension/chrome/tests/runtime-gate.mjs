@@ -204,6 +204,7 @@ try {
     title: document.querySelector("#grammar-lesson-title")?.textContent || "",
     heroFormula: document.querySelector(".grammar-hero-formula code")?.textContent || "",
     forms: [...document.querySelectorAll(".grammar-form-card > code")].map((el) => el.textContent || ""),
+    formColumns: (getComputedStyle(document.querySelector(".grammar-form-grid"))?.gridTemplateColumns || "").split(" ").filter(Boolean).length,
     useCases: document.querySelectorAll(".grammar-use-card").length,
     compare: document.querySelector(".grammar-compare-card")?.textContent || "",
     mistake: document.querySelector(".grammar-mistake-card")?.textContent || "",
@@ -252,6 +253,58 @@ try {
   await appPage.click("#grammar-groups-back");
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
 
+  // Formerly shallow reference pages must now render the same complete learning contract.
+  await appPage.click('[data-grammar-group="nouns-reference"]');
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
+  const nounGuide = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-guide-grid code")].map((el) => el.textContent || ""));
+  assert(nounGuide.includes("a/an · the · Ø") && nounGuide.includes("many/few · much/little · some/any"), `noun/reference mental model missing: ${JSON.stringify(nounGuide)}`);
+  await appPage.click(".grammar-subgroup:nth-child(2) > summary");
+  await appPage.click('[data-grammar-topic="few-little"]');
+  await appPage.waitForSelector(".grammar-lesson");
+  const fewLittleLesson = await appPage.evaluate(() => ({
+    title: document.querySelector("#grammar-lesson-title")?.textContent || "",
+    eyebrow: document.querySelector(".grammar-lesson-hero .eyebrow")?.textContent || "",
+    heroFormula: document.querySelector(".grammar-hero-formula code")?.textContent || "",
+    forms: [...document.querySelectorAll(".grammar-form-card > code")].map((el) => el.textContent || ""),
+    formColumns: (getComputedStyle(document.querySelector(".grammar-form-grid"))?.gridTemplateColumns || "").split(" ").filter(Boolean).length,
+    useCases: document.querySelectorAll(".grammar-use-card").length,
+    compare: document.querySelector(".grammar-compare-card")?.textContent || "",
+    mistake: document.querySelector(".grammar-mistake-card")?.textContent || "",
+    quickCheck: Boolean(document.querySelector(".grammar-quick-check")),
+    legacyReference: Boolean(document.querySelector(".grammar-reference-card")) || /Grammar reference/i.test(document.querySelector("#grammar-content")?.textContent || ""),
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+  }));
+  assert(fewLittleLesson.title === "Few, a few, little, a little" && fewLittleLesson.eyebrow === "Grammar lesson", `former fallback did not become a lesson: ${JSON.stringify(fewLittleLesson)}`);
+  assert(JSON.stringify(fewLittleLesson.forms) === JSON.stringify(["few + plural countable noun", "a few + plural countable noun", "little + uncountable noun", "a little + uncountable noun"]), `few/little decision matrix is incomplete: ${JSON.stringify(fewLittleLesson)}`);
+  assert(fewLittleLesson.heroFormula === "few / a few + plural countable · little / a little + uncountable" && fewLittleLesson.formColumns === 2 && fewLittleLesson.useCases === 2 && /article a changes the viewpoint/i.test(fewLittleLesson.compare), `few/little learning logic regressed: ${JSON.stringify(fewLittleLesson)}`);
+  assert(/a few water/i.test(fewLittleLesson.mistake) && fewLittleLesson.quickCheck && !fewLittleLesson.legacyReference && !fewLittleLesson.overflow, `few/little learning aids or legacy fallback regressed: ${JSON.stringify(fewLittleLesson)}`);
+  await appPage.click(".grammar-quick-check summary");
+  await appPage.waitForFunction(() => /a little/i.test(document.querySelector(".grammar-quick-check details > div")?.textContent || ""));
+  await appPage.click("#grammar-lesson-back");
+  await appPage.click("#grammar-groups-back");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
+
+  await appPage.click('[data-grammar-group="advanced-structures"]');
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
+  const advancedGuide = await appPage.evaluate(() => ({
+    title: document.querySelector(".grammar-guide h3")?.textContent || "",
+    formulas: [...document.querySelectorAll(".grammar-guide-grid code")].map((el) => el.textContent || "")
+  }));
+  assert(/marked grammar/i.test(advancedGuide.title) && advancedGuide.formulas.includes("cleft · fronting · inversion"), `advanced grammar mental model missing: ${JSON.stringify(advancedGuide)}`);
+  await appPage.click(".grammar-subgroup:first-of-type > summary");
+  await appPage.click('[data-grammar-topic="negative-inversion"]');
+  await appPage.waitForSelector(".grammar-lesson");
+  const inversionLesson = await appPage.evaluate(() => ({
+    formula: document.querySelector(".grammar-hero-formula code")?.textContent || "",
+    compare: document.querySelector(".grammar-compare-card")?.textContent || "",
+    quickCheck: Boolean(document.querySelector(".grammar-quick-check")),
+    legacyReference: Boolean(document.querySelector(".grammar-reference-card"))
+  }));
+  assert(inversionLesson.formula === "negative phrase + auxiliary + S + V" && /Neutral vs inverted/i.test(inversionLesson.compare) && inversionLesson.quickCheck && !inversionLesson.legacyReference, `advanced former fallback lesson regressed: ${JSON.stringify(inversionLesson)}`);
+  await appPage.click("#grammar-lesson-back");
+  await appPage.click("#grammar-groups-back");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
+
   await appPage.setViewport({ width: 375, height: 812 });
   const grammarMobile = await appPage.evaluate(() => ({
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -261,7 +314,29 @@ try {
   }));
   assert(!grammarMobile.overflow && grammarMobile.activeNav && grammarMobile.groups === 13, `grammar mobile layout failed: ${JSON.stringify(grammarMobile)}`);
   assert(grammarMobile.searchHeight >= 44, `grammar mobile search target below 44px: ${JSON.stringify(grammarMobile)}`);
-  console.log(`grammar_map_ui=PASS ${JSON.stringify({ groups: grammarDesktop.groups, tenseSubgroups: tenseHierarchy.length, conditionalSubgroups: conditionalHierarchy.length })}`);
+  await appPage.click('[data-grammar-group="nouns-reference"]');
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
+  await appPage.$eval(".grammar-subgroup:nth-child(2) > summary", (el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await appPage.click(".grammar-subgroup:nth-child(2) > summary");
+  await appPage.waitForFunction(() => document.querySelector(".grammar-subgroup:nth-child(2)")?.open === true);
+  await appPage.$eval('[data-grammar-topic="few-little"]', (el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await appPage.click('[data-grammar-topic="few-little"]');
+  await appPage.waitForSelector(".grammar-lesson");
+  const grammarMobileLesson = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    formColumns: (getComputedStyle(document.querySelector(".grammar-form-grid"))?.gridTemplateColumns || "").split(" ").filter(Boolean).length,
+    bodySizes: [
+      document.querySelector(".grammar-form-card > p"),
+      document.querySelector(".grammar-use-card > p"),
+      document.querySelector(".grammar-compare-sides code"),
+      document.querySelector(".grammar-mistake-card code"),
+      document.querySelector(".grammar-quick-check details p")
+    ].filter(Boolean).map((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+    backHeight: Math.round(document.querySelector("#grammar-lesson-back")?.getBoundingClientRect().height || 0)
+  }));
+  assert(!grammarMobileLesson.overflow && grammarMobileLesson.formColumns === 1 && grammarMobileLesson.bodySizes.length >= 4 && grammarMobileLesson.bodySizes.every((size) => size >= 16), `grammar mobile lesson readability failed: ${JSON.stringify(grammarMobileLesson)}`);
+  assert(grammarMobileLesson.backHeight >= 44, `grammar mobile lesson back target below 44px: ${JSON.stringify(grammarMobileLesson)}`);
+  console.log(`grammar_map_ui=PASS ${JSON.stringify({ groups: grammarDesktop.groups, tenseSubgroups: tenseHierarchy.length, conditionalSubgroups: conditionalHierarchy.length, formerlyShallowLesson: fewLittleLesson.title })}`);
 
   await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.evaluate(() => { location.hash = "#/settings"; });

@@ -117,12 +117,12 @@ function subgroupDisclosure(group, subgroup, t) {
 
 function topicRow(item, t) {
   const locale = getI18n().locale;
-  const deepLesson = grammarLesson(item.id);
-  const mental = deepLesson ? localizeGrammarValue(deepLesson.mentalModel, locale) : item.summary;
-  const formula = deepLesson?.forms?.[0]?.formula || item.pattern || "";
+  const lessonData = grammarLesson(item.id);
+  const mental = lessonData ? localizeGrammarValue(lessonData.mentalModel, locale) : item.summary;
+  const formula = lessonData?.heroFormula || lessonData?.forms?.[0]?.formula || item.pattern || "";
   return `<button type="button" class="grammar-topic" data-grammar-topic="${escapeText(item.id)}">
     <div class="grammar-topic-copy"><strong>${escapeText(item.title)}</strong><p>${escapeText(mental)}</p>${formula ? `<code>${escapeText(formula)}</code>` : ""}</div>
-    <span class="grammar-topic-action">${deepLesson ? t("grammar.openLesson") : t("grammar.openReference")}<svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-right"></use></svg></span>
+    <span class="grammar-topic-action">${t("grammar.openLesson")}<svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-right"></use></svg></span>
   </button>`;
 }
 
@@ -134,20 +134,24 @@ function renderTopicLesson(content, t) {
   }
   const group = groupForTopic(topic.id);
   if (group) grammarState.groupId = group.id;
-  const deepLesson = grammarLesson(topic.id);
+  const lessonData = grammarLesson(topic.id);
+  if (!lessonData) {
+    grammarState.topicId = "";
+    return renderGroupDetail(content, t);
+  }
   const locale = getI18n().locale;
-  const mental = deepLesson ? localizeGrammarValue(deepLesson.mentalModel, locale) : topic.summary;
+  const mental = localizeGrammarValue(lessonData.mentalModel, locale);
 
   content.innerHTML = `
     <article class="grammar-lesson" aria-labelledby="grammar-lesson-title">
       <button id="grammar-lesson-back" class="grammar-back" type="button"><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#arrow-left"></use></svg>${group ? escapeText(t(group.titleKey)) : t("grammar.backGroups")}</button>
       <header class="grammar-lesson-hero">
-        <span class="eyebrow">${deepLesson ? t("grammar.lessonEyebrow") : t("grammar.referenceEyebrow")}</span>
+        <span class="eyebrow">${t("grammar.lessonEyebrow")}</span>
         <h2 id="grammar-lesson-title">${escapeText(topic.title)}</h2>
         <p>${escapeText(mental)}</p>
-        ${deepLesson?.forms?.[0]?.formula ? `<div class="grammar-hero-formula"><span>${t("grammar.corePattern")}</span><code>${escapeText(deepLesson.forms[0].formula)}</code></div>` : topic.pattern ? `<div class="grammar-hero-formula"><span>${t("grammar.pattern")}</span><code>${escapeText(topic.pattern)}</code></div>` : ""}
+        <div class="grammar-hero-formula"><span>${t("grammar.corePattern")}</span><code>${escapeText(lessonData.heroFormula || lessonData.forms[0].formula)}</code></div>
       </header>
-      ${deepLesson ? lessonBodyHTML(deepLesson, t) : referenceBodyHTML(topic, t)}
+      ${lessonBodyHTML(lessonData, t)}
     </article>`;
 
   document.getElementById("grammar-lesson-back")?.addEventListener("click", () => {
@@ -159,7 +163,7 @@ function renderTopicLesson(content, t) {
 function lessonBodyHTML(item, t) {
   const locale = getI18n().locale;
   return `<div class="grammar-lesson-body">
-    ${item.forms.length ? lessonSection(t("grammar.form"), t("grammar.formCopy"), `<div class="grammar-form-grid">${item.forms.map((entry) => `<article class="grammar-form-card"><span>${escapeText(localizeGrammarValue(entry.label, locale))}</span><code>${escapeText(entry.formula)}</code><p>${escapeText(entry.example)}</p>${entry.note ? `<small>${escapeText(localizeGrammarValue(entry.note, locale))}</small>` : ""}</article>`).join("")}</div>`, "grammar-form-section") : ""}
+    ${item.forms.length ? lessonSection(t("grammar.form"), t("grammar.formCopy"), `<div class="grammar-form-grid grammar-form-grid-${item.forms.length}">${item.forms.map((entry) => `<article class="grammar-form-card"><span>${escapeText(localizeGrammarValue(entry.label, locale))}</span><code>${escapeText(entry.formula)}</code><p>${escapeText(entry.example)}</p>${entry.note ? `<small>${escapeText(localizeGrammarValue(entry.note, locale))}</small>` : ""}</article>`).join("")}</div>`, "grammar-form-section") : ""}
     ${item.uses.length ? lessonSection(t("grammar.whenToUse"), t("grammar.whenToUseCopy"), `<div class="grammar-use-grid">${item.uses.map((entry) => `<article class="grammar-use-card"><strong>${escapeText(localizeGrammarValue(entry.title, locale))}</strong><p>${escapeText(localizeGrammarValue(entry.copy, locale))}</p><blockquote>${escapeText(entry.example)}</blockquote></article>`).join("")}</div>`) : ""}
     ${item.markers.length ? lessonSection(t("grammar.signalWords"), t("grammar.signalWordsCopy"), `<div class="grammar-marker-list">${item.markers.map((marker) => `<code>${escapeText(marker)}</code>`).join("")}</div>`) : ""}
     ${item.comparisons.length ? lessonSection(t("grammar.compareWith"), t("grammar.compareCopy"), `<div class="grammar-compare-list">${item.comparisons.map((entry) => comparisonHTML(entry, locale)).join("")}</div>`) : ""}
@@ -198,10 +202,6 @@ function mistakeHTML(entry, locale, t) {
 
 function quickCheckHTML(item, locale, t) {
   return `<section class="grammar-quick-check"><span class="eyebrow">${t("grammar.quickCheck")}</span><h3>${escapeText(localizeGrammarValue(item.prompt, locale))}</h3><details><summary>${t("grammar.showAnswer")}<svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div><strong>${escapeText(item.answer)}</strong><p>${escapeText(localizeGrammarValue(item.why, locale))}</p></div></details></section>`;
-}
-
-function referenceBodyHTML(topic, t) {
-  return `<section class="grammar-reference-card"><span class="eyebrow">${t("grammar.referenceOverview")}</span><h3>${t("grammar.whatItDoes")}</h3><p>${escapeText(topic.summary)}</p>${topic.pattern ? `<code>${escapeText(topic.pattern)}</code>` : ""}<small>${t("grammar.referenceExpansionNote")}</small></section>`;
 }
 
 function renderSearchResults(content, t) {

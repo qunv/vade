@@ -1,3 +1,8 @@
+import { ADVANCED_GRAMMAR_LESSONS } from "./grammar-advanced-lessons.js";
+import { DEEP_GRAMMAR_COMPLETIONS } from "./grammar-deep-completions.js";
+import { ESSENTIAL_GRAMMAR_LESSONS } from "./grammar-essential-lessons.js";
+import { STRUCTURE_GRAMMAR_LESSONS } from "./grammar-structure-lessons.js";
+
 const text = (en, vi) => Object.freeze({ en, vi });
 const form = (label, formula, example, note = null) => Object.freeze({ label, formula, example, note });
 const use = (title, copy, example) => Object.freeze({ title, copy, example });
@@ -7,6 +12,7 @@ const quickCheck = (prompt, answer, why) => Object.freeze({ prompt, answer, why 
 
 const lesson = (mentalModel, options = {}) => Object.freeze({
   mentalModel,
+  heroFormula: options.heroFormula || "",
   aliases: Object.freeze(options.aliases || []),
   forms: Object.freeze(options.forms || []),
   uses: Object.freeze(options.uses || []),
@@ -21,7 +27,7 @@ const affirmative = text("Affirmative", "Khẳng định");
 const negative = text("Negative", "Phủ định");
 const question = text("Question", "Nghi vấn");
 
-export const GRAMMAR_LESSONS = Object.freeze({
+const DEEP_GRAMMAR_LESSONS = Object.freeze({
   "present-simple": lesson(
     text("Use the present simple for what is generally true, repeated, stable or scheduled.", "Dùng hiện tại đơn cho điều thường đúng, lặp lại, ổn định hoặc có lịch cố định."),
     {
@@ -452,7 +458,49 @@ export const GRAMMAR_LESSONS = Object.freeze({
   )
 });
 
+function completeDeepLessons(source, completions) {
+  return Object.freeze(Object.fromEntries(Object.entries(source).map(([id, base]) => {
+    const patch = completions[id] || {};
+    return [id, Object.freeze({
+      ...base,
+      uses: Object.freeze([...(base.uses || []), ...(patch.uses || [])]),
+      comparisons: Object.freeze([...(base.comparisons || []), ...(patch.comparisons || [])]),
+      mistakes: Object.freeze([...(base.mistakes || []), ...(patch.mistakes || [])]),
+      quickCheck: base.quickCheck || patch.quickCheck || null
+    })];
+  })));
+}
+
+const COMPLETED_DEEP_GRAMMAR_LESSONS = completeDeepLessons(DEEP_GRAMMAR_LESSONS, DEEP_GRAMMAR_COMPLETIONS);
+
+export const GRAMMAR_LESSONS = Object.freeze({
+  ...ESSENTIAL_GRAMMAR_LESSONS,
+  ...STRUCTURE_GRAMMAR_LESSONS,
+  ...ADVANCED_GRAMMAR_LESSONS,
+  ...COMPLETED_DEEP_GRAMMAR_LESSONS
+});
+
 export const GRAMMAR_GROUP_GUIDES = Object.freeze({
+  "sentence-basics": Object.freeze({
+    title: text("Build the clause core before adding detail", "Dựng lõi mệnh đề trước khi thêm chi tiết"),
+    copy: text("English sentence control starts with the subject–finite verb relationship. Negatives and questions change the auxiliary layer; objects and complements stay attached to the verb pattern.", "Kiểm soát câu tiếng Anh bắt đầu từ quan hệ chủ ngữ–động từ chia thì. Phủ định và câu hỏi thay đổi lớp trợ động từ; tân ngữ và bổ ngữ vẫn gắn với mẫu động từ."),
+    rows: Object.freeze([
+      { label: "Statement", cue: text("neutral information", "thông tin trung tính"), formula: "S + V (+ O/C)" },
+      { label: "Negative", cue: text("negate the finite auxiliary", "phủ định trợ động từ chia thì"), formula: "S + aux + not + V" },
+      { label: "Yes/no question", cue: text("invert auxiliary and subject", "đảo trợ động từ và chủ ngữ"), formula: "Aux + S + V...?" },
+      { label: "Wh-question", cue: text("ask for a missing role", "hỏi thành phần còn thiếu"), formula: "Wh + aux + S + V...?" }
+    ])
+  }),
+  "nouns-reference": Object.freeze({
+    title: text("Decide what the noun is, then how the listener can identify it", "Xác định loại danh từ, rồi cách người nghe nhận diện nó"),
+    copy: text("Countability controls number and quantifiers; reference controls articles and pronouns. Build from the noun head outward instead of memorizing isolated determiners.", "Tính đếm được chi phối số và lượng từ; tham chiếu chi phối mạo từ và đại từ. Hãy xây từ danh từ trung tâm ra ngoài thay vì học rời từng determiner."),
+    rows: Object.freeze([
+      { label: "Countability", cue: text("unit or mass/abstract quantity", "đơn vị hay khối/lượng trừu tượng"), formula: "countable ↔ uncountable" },
+      { label: "Articles", cue: text("new · identifiable · general", "mới · xác định được · nói chung"), formula: "a/an · the · Ø" },
+      { label: "Quantity", cue: text("countability + speaker viewpoint", "tính đếm được + góc nhìn"), formula: "many/few · much/little · some/any" },
+      { label: "Reference", cue: text("track people and things clearly", "theo dõi người/vật rõ ràng"), formula: "pronoun ↔ clear antecedent" }
+    ])
+  }),
   "tenses-time": Object.freeze({
     title: text("Choose the time relationship before the tense name", "Chọn quan hệ thời gian trước khi nhớ tên thì"),
     copy: text("Ask whether the event is a habit/state, in progress, completed with a current link, or viewed from another reference point.", "Hãy hỏi sự việc là thói quen/trạng thái, đang diễn ra, đã hoàn tất nhưng còn liên hệ hiện tại, hay được nhìn từ một mốc thời gian khác."),
@@ -511,6 +559,56 @@ export const GRAMMAR_GROUP_GUIDES = Object.freeze({
       { label: "Question", cue: text("statement word order", "trật tự câu khẳng định"), formula: "ask + wh-/if/whether + S + V" },
       { label: "Command", cue: text("tell / ask someone", "tell / ask ai đó"), formula: "tell/ask + person + to + V1" },
       { label: "Viewpoint", cue: text("backshift only when needed", "chỉ backshift khi cần"), formula: "present → past · will → would · can → could" }
+    ])
+  }),
+  "adjectives-adverbs": Object.freeze({
+    title: text("Decide what you are modifying before choosing form or position", "Xác định thành phần được bổ nghĩa trước khi chọn dạng hoặc vị trí"),
+    copy: text("Adjectives describe noun-related properties and states; adverbs modify actions, degrees or whole propositions. Comparison adds a scale on top of that basic function.", "Tính từ mô tả thuộc tính/trạng thái gắn với danh từ; trạng từ bổ nghĩa cho hành động, mức độ hoặc toàn phát biểu. So sánh thêm một thang đo lên chức năng cơ bản đó."),
+    rows: Object.freeze([
+      { label: "Adjective", cue: text("noun property or state", "thuộc tính/trạng thái của danh từ"), formula: "adjective + noun · linking V + adjective" },
+      { label: "Adverb", cue: text("action · degree · clause stance", "hành động · mức độ · thái độ mệnh đề"), formula: "V + adverb · adverb + adjective" },
+      { label: "Comparison", cue: text("difference or equality", "khác biệt hoặc ngang bằng"), formula: "-er/more · -est/most · as...as" },
+      { label: "Placement", cue: text("position follows scope", "vị trí theo phạm vi bổ nghĩa"), formula: "frequency ≠ manner ≠ viewpoint" }
+    ])
+  }),
+  "prepositions-linking": Object.freeze({
+    title: text("Name the relationship first; choose the connector second", "Xác định quan hệ trước; chọn giới từ/từ nối sau"),
+    copy: text("Prepositions map relations in time, space and lexical patterns; conjunctions and linking adverbials map logical relations between ideas. Direct translation is less reliable than identifying the relationship.", "Giới từ biểu diễn quan hệ thời gian, không gian và mẫu từ vựng; liên từ và linking adverbial biểu diễn quan hệ logic giữa các ý. Dịch từng từ kém tin cậy hơn việc xác định quan hệ."),
+    rows: Object.freeze([
+      { label: "Time/space", cue: text("point · area · path · duration", "mốc · khu vực · đường đi · thời lượng"), formula: "at/in/on · to/into/across · for/since" },
+      { label: "Lexical pattern", cue: text("learn the whole chunk", "học cả cụm"), formula: "depend on · interested in · reason for" },
+      { label: "Clause link", cue: text("reason · contrast · condition", "lý do · tương phản · điều kiện"), formula: "because · although · if" },
+      { label: "Discourse link", cue: text("connect complete propositions", "nối các phát biểu hoàn chỉnh"), formula: "however · therefore · moreover" }
+    ])
+  }),
+  "clauses": Object.freeze({
+    title: text("See what role the clause plays inside the larger sentence", "Nhìn vai trò của mệnh đề trong câu lớn hơn"),
+    copy: text("A clause can stand independently, fill a noun position, modify a noun, or act adverbially. Reduction is useful only when the omitted subject and relationship remain clear.", "Một mệnh đề có thể đứng độc lập, chiếm vị trí danh từ, bổ nghĩa danh từ hoặc làm trạng ngữ. Rút gọn chỉ hữu ích khi chủ ngữ bị lược và quan hệ vẫn rõ."),
+    rows: Object.freeze([
+      { label: "Main/dependent", cue: text("complete vs attached proposition", "phát biểu hoàn chỉnh và phụ thuộc"), formula: "main clause + dependent clause" },
+      { label: "Noun clause", cue: text("fills subject/object/complement role", "chiếm vai trò chủ ngữ/tân ngữ/bổ ngữ"), formula: "that/wh-/whether + S + V" },
+      { label: "Relative", cue: text("modifies a noun", "bổ nghĩa cho danh từ"), formula: "noun + who/which/that..." },
+      { label: "Reduced", cue: text("compress when reference is clear", "rút gọn khi tham chiếu rõ"), formula: "V-ing · V3 · having + V3" }
+    ])
+  }),
+  "agreement-information": Object.freeze({
+    title: text("Keep grammar aligned, then shape the information flow", "Giữ hòa hợp ngữ pháp, rồi tổ chức dòng thông tin"),
+    copy: text("The grammatical head controls agreement and pronouns need clear antecedents. Once reference is stable, English often moves heavier or newer information toward the end for easier processing.", "Danh từ trung tâm chi phối hòa hợp và đại từ cần tiền ngữ rõ. Khi tham chiếu đã ổn, tiếng Anh thường đưa thông tin nặng hoặc mới về cuối để dễ xử lý."),
+    rows: Object.freeze([
+      { label: "Agreement", cue: text("find the subject head", "tìm hạt nhân chủ ngữ"), formula: "head noun ↔ finite verb" },
+      { label: "Existence", cue: text("introduce new entities", "giới thiệu thực thể mới"), formula: "there + be + noun phrase" },
+      { label: "Reference", cue: text("one clear antecedent", "một tiền ngữ rõ"), formula: "noun phrase → pronoun" },
+      { label: "Information flow", cue: text("given/light → new/heavy", "đã biết/nhẹ → mới/nặng"), formula: "topic → focus" }
+    ])
+  }),
+  "advanced-structures": Object.freeze({
+    title: text("Use marked grammar only when it changes focus, stance or information flow", "Chỉ dùng cấu trúc đánh dấu khi nó thay đổi trọng tâm, stance hoặc dòng thông tin"),
+    copy: text("Advanced grammar is not a collection of decorative alternatives. Inversion, clefts, fronting, ellipsis, nominalisation and hedging each solve a discourse problem: emphasis, compression, reference, register or claim strength.", "Ngữ pháp nâng cao không phải tập hợp biến thể trang trí. Đảo ngữ, cleft, fronting, ellipsis, nominalisation và hedging đều giải quyết vấn đề diễn ngôn: nhấn mạnh, cô đọng, tham chiếu, register hoặc độ mạnh khẳng định."),
+    rows: Object.freeze([
+      { label: "Focus", cue: text("contrast or foreground one element", "đối lập hoặc đưa một thành phần lên trọng tâm"), formula: "cleft · fronting · inversion" },
+      { label: "Compression", cue: text("avoid recoverable repetition", "tránh lặp phần có thể khôi phục"), formula: "ellipsis · substitution" },
+      { label: "Register", cue: text("formal density or mandated form", "mật độ trang trọng hoặc dạng yêu cầu"), formula: "subjunctive · nominalisation" },
+      { label: "Stance", cue: text("calibrate certainty and responsibility", "điều chỉnh độ chắc chắn và trách nhiệm"), formula: "may/might · appear · suggest" }
     ])
   })
 });
