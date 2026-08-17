@@ -168,6 +168,57 @@ try {
   await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
   console.log("full_library_ui=PASS");
 
+  await appPage.setViewport({ width: 1024, height: 768 });
+  await appPage.evaluate(() => { location.hash = "#/grammar"; });
+  await appPage.waitForSelector(".grammar-page");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 135);
+  const grammarDesktop = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    activeNav: document.querySelector('[data-route="grammar"]')?.classList.contains("active") === true,
+    topics: document.querySelectorAll(".grammar-topic").length,
+    groups: document.querySelectorAll(".grammar-group").length,
+    searchHeight: Math.round(document.querySelector("#grammar-search")?.getBoundingClientRect().height || 0),
+    filterHeights: [...document.querySelectorAll(".grammar-level-filter")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    resultSummary: document.querySelector("#grammar-result-summary")?.textContent?.trim() || "",
+    hasCatalogProgressCaveat: /progress|tiến độ/i.test(document.querySelector(".grammar-catalog-note")?.textContent || "")
+  }));
+  assert(!grammarDesktop.overflow && grammarDesktop.activeNav, `grammar desktop navigation/layout failed: ${JSON.stringify(grammarDesktop)}`);
+  assert(grammarDesktop.topics === 135 && grammarDesktop.groups === 16, `grammar catalog coverage changed unexpectedly: ${JSON.stringify(grammarDesktop)}`);
+  assert(grammarDesktop.searchHeight >= 44 && grammarDesktop.filterHeights.every((height) => height >= 44), `grammar controls target below 44px: ${JSON.stringify(grammarDesktop)}`);
+  assert(grammarDesktop.resultSummary.includes("135") && grammarDesktop.hasCatalogProgressCaveat, `grammar catalog framing regressed: ${JSON.stringify(grammarDesktop)}`);
+
+  await appPage.$eval("#grammar-search", (el) => { el.value = "present perfect"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 2);
+  const grammarSearch = await appPage.evaluate(() => ({
+    titles: [...document.querySelectorAll(".grammar-topic-copy strong")].map((el) => el.textContent || ""),
+    summary: document.querySelector("#grammar-result-summary")?.textContent?.trim() || "",
+    clearVisible: document.querySelector("#grammar-clear")?.hidden === false
+  }));
+  assert(JSON.stringify(grammarSearch.titles) === JSON.stringify(["Present perfect", "Present perfect continuous"]), `grammar search returned unexpected topics: ${JSON.stringify(grammarSearch)}`);
+  assert(grammarSearch.summary.includes("2") && grammarSearch.clearVisible, `grammar search state not surfaced: ${JSON.stringify(grammarSearch)}`);
+  await appPage.click("#grammar-clear");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 135);
+  await appPage.click('[data-grammar-level="B2"]');
+  await appPage.waitForFunction(() => document.querySelector('[data-grammar-level="B2"]')?.getAttribute("aria-pressed") === "true");
+  const grammarB2 = await appPage.evaluate(() => ({
+    levels: [...document.querySelectorAll(".grammar-topic .grammar-level")].map((el) => el.textContent?.trim() || ""),
+    topics: document.querySelectorAll(".grammar-topic").length
+  }));
+  assert(grammarB2.topics > 0 && grammarB2.levels.every((level) => level === "B2"), `grammar level filter leaked other levels: ${JSON.stringify(grammarB2)}`);
+
+  await appPage.setViewport({ width: 375, height: 812 });
+  const grammarMobile = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    searchHeight: Math.round(document.querySelector("#grammar-search")?.getBoundingClientRect().height || 0),
+    filterHeights: [...document.querySelectorAll(".grammar-level-filter")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    groups: document.querySelectorAll(".grammar-group").length,
+    activeNav: document.querySelector('[data-route="grammar"]')?.classList.contains("active") === true
+  }));
+  assert(!grammarMobile.overflow && grammarMobile.activeNav && grammarMobile.groups > 0, `grammar mobile layout failed: ${JSON.stringify(grammarMobile)}`);
+  assert(grammarMobile.searchHeight >= 44 && grammarMobile.filterHeights.every((height) => height >= 44), `grammar mobile controls target below 44px: ${JSON.stringify(grammarMobile)}`);
+  console.log(`grammar_map_ui=PASS ${JSON.stringify({ desktopTopics: grammarDesktop.topics, groups: grammarDesktop.groups, b2Topics: grammarB2.topics })}`);
+
+  await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.evaluate(() => { location.hash = "#/settings"; });
   await appPage.waitForSelector("#full-settings");
   await appPage.setViewport({ width: 1024, height: 768 });
@@ -414,7 +465,7 @@ try {
   for (const viewport of [{ width: 375, height: 812 }, { width: 768, height: 900 }, { width: 812, height: 375 }, { width: 1024, height: 900 }, { width: 1440, height: 900 }]) {
     await appPage.setViewport(viewport);
     await appPage.evaluate(() => { location.hash = "#/home"; });
-    await appPage.waitForFunction(() => document.querySelector(".today-focus") && document.querySelectorAll(".nav a").length === 4);
+    await appPage.waitForFunction(() => document.querySelector(".today-focus") && document.querySelectorAll(".nav a").length === 5);
     responsiveStates.push(await appPage.evaluate(({ viewportWidth, viewportHeight }) => ({
       width: viewportWidth,
       height: viewportHeight,
@@ -424,7 +475,7 @@ try {
       settingsTarget: Math.round(document.querySelector(".utility-link")?.getBoundingClientRect().height || 0)
     }), { viewportWidth: viewport.width, viewportHeight: viewport.height }));
   }
-  assert(responsiveStates.every((state) => state.navCount === 4 && !state.overflow && state.primaryTargets.every((height) => height >= 44) && state.settingsTarget >= 44), `responsive IA failed: ${JSON.stringify(responsiveStates)}`);
+  assert(responsiveStates.every((state) => state.navCount === 5 && !state.overflow && state.primaryTargets.every((height) => height >= 44) && state.settingsTarget >= 44), `responsive IA failed: ${JSON.stringify(responsiveStates)}`);
   await appPage.setViewport({ width: 800, height: 600 });
   await appPage.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   const reducedMotion = await appPage.evaluate(() => {

@@ -12,8 +12,10 @@ test("full app routes detail and deterministic fallback", () => {
   assert.equal(detailRoute("a b", "practice"), "#/library/a%20b?tab=practice");
   assert.deepEqual(parseRoute("#/progress"), { name: "progress" });
   assert.deepEqual(parseRoute("#/reading"), { name: "reading" });
+  assert.deepEqual(parseRoute("#/grammar"), { name: "grammar" });
   assert.equal(safeReturnRoute("#/home"), "#/home");
   assert.equal(safeReturnRoute("#/reading"), "#/reading");
+  assert.equal(safeReturnRoute("#/grammar"), "#/grammar");
   assert.equal(safeReturnRoute("https://evil.invalid"), "#/library");
   assert.equal(safeReturnRoute("#/unknown"), "#/library");
   assert.equal(safeReturnRoute("#/library/other"), "#/library");

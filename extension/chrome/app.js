@@ -5,6 +5,7 @@ import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/p
 import { articleExpressionSelection, groupedReadingArticles, readingTopicSummaries, readingTopPicks, readingTopics, readingSavedExpressionIDs } from "./lib/reading-ui.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
+import { renderGrammarView } from "./lib/grammar-view.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
 
@@ -44,6 +45,7 @@ async function render() {
       location.href = chrome.runtime.getURL("review.html");
       return;
     }
+    if (route.name === "grammar") return renderGrammarView({ view });
     if (route.name === "progress") return await renderProgressView({ view, send });
     if (route.name === "settings") return await renderSettingsView({ view, send, showToast });
     return await renderHome();
@@ -58,6 +60,7 @@ function renderRouteLoading(routeName) {
     reading: [t("nav.reading"), t("route.reading.loading")],
     library: [t("nav.library"), t("route.library.loading")],
     detail: [t("route.detail.eyebrow"), t("route.detail.loading")],
+    grammar: [t("nav.grammar"), t("route.grammar.loading")],
     progress: [t("nav.progress"), t("route.progress.loading")],
     settings: [t("nav.settings"), t("route.settings.loading")]
   };

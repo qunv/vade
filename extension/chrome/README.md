@@ -8,7 +8,7 @@ Manifest V3 capture and learning client for the Vade API.
 2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/chrome`.
 3. Open the extension popup, configure the API URL and language pair, then sign in with an existing Vade account.
 4. Save vocabulary manually in the popup, use **Save … to Vade** from the context menu, or opt into **Smart Capture** to show a lightweight bubble after highlighting text.
-5. Choose **Open learning app** in the popup to use Today, **Today’s Reading**, server-backed Library search/filtering with cursor-based **Load more**, Word Detail, Review, Progress and Settings.
+5. Choose **Open learning app** in the popup to use Today, **Today’s Reading**, the **Grammar Map**, server-backed Library search/filtering with cursor-based **Load more**, Word Detail, Review, Progress and Settings.
 
 For an unpacked development build, the default API URL is `http://localhost:18081`. Arbitrary insecure HTTP origins are rejected. HTTPS API origins are optional host permissions and are requested only when the user saves that origin in the popup.
 
