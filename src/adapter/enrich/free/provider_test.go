@@ -148,6 +148,57 @@ func TestProviderSelectsPlausibleMyMemoryAlternative(t *testing.T) {
 	}
 }
 
+func TestProviderRanksMyMemoryLexicalAlternatives(t *testing.T) {
+	tests := []struct {
+		name     string
+		source   string
+		payload  string
+		expected string
+	}{
+		{
+			name:     "reject sentence contamination for a single word",
+			source:   "policy",
+			payload:  `{"responseData":{"translatedText":"Khảo sát về các quy định và chính sách đang áp dụng trong Nhà trường","match":1},"matches":[{"translation":"Khảo sát về các quy định và chính sách đang áp dụng trong Nhà trường","quality":74,"match":1},{"translation":"chính sách","quality":74,"match":0.99}]}`,
+			expected: "chính sách",
+		},
+		{
+			name:     "prefer higher quality lexical gloss over literal legacy gloss",
+			source:   "claim",
+			payload:  `{"responseData":{"translatedText":"yêu sách","match":1},"matches":[{"translation":"yêu sách","quality":0,"match":1},{"translation":"khẳng định","quality":"74","match":0.99}]}`,
+			expected: "khẳng định",
+		},
+		{
+			name:     "prefer compact alternative for noisy synonym bundle",
+			source:   "trend",
+			payload:  `{"responseData":{"translatedText":"xu hướng, chiểu hướng","match":1},"matches":[{"translation":"xu hướng, chiểu hướng","quality":74,"match":1},{"translation":"xu hướng","quality":0,"match":0.99}]}`,
+			expected: "xu hướng",
+		},
+		{
+			name:     "preserve natural phrase translation over overly short alternative",
+			source:   "open weight models",
+			payload:  `{"responseData":{"translatedText":"mô hình trọng số mở","match":0.95},"matches":[{"translation":"mô hình trọng số mở","quality":70,"match":0.95},{"translation":"mở","quality":0,"match":0.99}]}`,
+			expected: "mô hình trọng số mở",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tt.payload))
+			}))
+			defer translator.Close()
+			provider := NewProviderWithClient(http.DefaultClient, "http://127.0.0.1:1", translator.URL)
+			translated, err := provider.translate(context.Background(), tt.source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if translated != tt.expected {
+				t.Fatalf("translated=%q want=%q", translated, tt.expected)
+			}
+		})
+	}
+}
+
 func TestProviderFallsBackToDefinitionForImplausiblePrimaryGloss(t *testing.T) {
 	tests := []struct {
 		name                 string

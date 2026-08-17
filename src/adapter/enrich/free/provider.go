@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -458,6 +459,110 @@ func isPlausibleVietnameseTranslation(source, translated string) bool {
 	return true
 }
 
+type translationCandidate struct {
+	text    string
+	match   float64
+	quality float64
+	primary bool
+	order   int
+}
+
+func parseMyMemoryNumber(raw json.RawMessage) float64 {
+	if len(raw) == 0 || string(raw) == "null" {
+		return 0
+	}
+	var number float64
+	if json.Unmarshal(raw, &number) == nil {
+		return number
+	}
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		return 0
+	}
+	parsed, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	if err != nil {
+		return 0
+	}
+	return parsed
+}
+
+func translationCandidateScore(source, translated string, match, quality float64, primary bool) float64 {
+	match = math.Max(0, math.Min(1, match))
+	quality = math.Max(0, math.Min(100, quality))
+	score := match*55 + quality*0.10
+	if primary {
+		score += 1
+	}
+
+	sourceWords := len(strings.Fields(source))
+	targetWords := len(strings.Fields(translated))
+	if sourceWords <= 1 {
+		switch {
+		case targetWords <= 1:
+			score += 22
+		case targetWords == 2:
+			score += 20
+		case targetWords <= 4:
+			score += 8
+		case targetWords <= 6:
+			score -= 8
+		default:
+			score -= 30 + float64(targetWords-7)*3
+		}
+		if len([]rune(translated)) > max(24, len([]rune(source))*8) && targetWords > 4 {
+			score -= 12
+		}
+		return score
+	}
+
+	ratio := float64(targetWords) / float64(sourceWords)
+	switch {
+	case ratio >= 0.55 && ratio <= 2.2:
+		score += 10
+	case ratio >= 0.35 && ratio <= 3.0:
+		score += 2
+	default:
+		score -= 18
+	}
+	return score
+}
+
+func selectTranslationCandidate(source string, candidates []translationCandidate) (string, bool) {
+	merged := make([]translationCandidate, 0, len(candidates))
+	indexByText := make(map[string]int, len(candidates))
+	for _, candidate := range candidates {
+		translated := normalizeTranslationText(candidate.text)
+		if !isPlausibleVietnameseTranslation(source, translated) {
+			continue
+		}
+		key := strings.ToLower(translated)
+		if index, exists := indexByText[key]; exists {
+			current := &merged[index]
+			current.match = math.Max(current.match, candidate.match)
+			current.quality = math.Max(current.quality, candidate.quality)
+			current.primary = current.primary || candidate.primary
+			if candidate.order < current.order {
+				current.order = candidate.order
+			}
+			continue
+		}
+		candidate.text = translated
+		indexByText[key] = len(merged)
+		merged = append(merged, candidate)
+	}
+
+	bestText := ""
+	bestScore := math.Inf(-1)
+	bestOrder := int(^uint(0) >> 1)
+	for _, candidate := range merged {
+		score := translationCandidateScore(source, candidate.text, candidate.match, candidate.quality, candidate.primary)
+		if score > bestScore || (math.Abs(score-bestScore) < 1e-9 && candidate.order < bestOrder) {
+			bestText, bestScore, bestOrder = candidate.text, score, candidate.order
+		}
+	}
+	return bestText, bestText != ""
+}
+
 func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 	cacheKey := strings.TrimSpace(text)
 	if cached, ok := p.getTranslation(cacheKey); ok {
@@ -499,29 +604,33 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 		}
 		var payload struct {
 			ResponseData struct {
-				TranslatedText string `json:"translatedText"`
+				TranslatedText string          `json:"translatedText"`
+				Match          json.RawMessage `json:"match"`
 			} `json:"responseData"`
 			Matches []struct {
-				Translation string `json:"translation"`
+				Translation string          `json:"translation"`
+				Match       json.RawMessage `json:"match"`
+				Quality     json.RawMessage `json:"quality"`
 			} `json:"matches"`
 		}
 		if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil {
 			return nil, fmt.Errorf("%w: invalid translation response", enrich.ErrUnavailable)
 		}
-		candidates := make([]string, 0, len(payload.Matches)+1)
-		candidates = append(candidates, payload.ResponseData.TranslatedText)
-		for _, match := range payload.Matches {
-			candidates = append(candidates, match.Translation)
+		candidates := make([]translationCandidate, 0, len(payload.Matches)+1)
+		candidates = append(candidates, translationCandidate{
+			text: payload.ResponseData.TranslatedText, match: parseMyMemoryNumber(payload.ResponseData.Match), primary: true, order: 0,
+		})
+		for index, match := range payload.Matches {
+			candidates = append(candidates, translationCandidate{
+				text: match.Translation, match: parseMyMemoryNumber(match.Match), quality: parseMyMemoryNumber(match.Quality), order: index + 1,
+			})
 		}
-		for _, candidate := range candidates {
-			translated := normalizeTranslationText(candidate)
-			if !isPlausibleVietnameseTranslation(text, translated) {
-				continue
-			}
-			p.putTranslation(cacheKey, translated)
-			return translated, nil
+		translated, ok := selectTranslationCandidate(text, candidates)
+		if !ok {
+			return nil, fmt.Errorf("%w: no plausible translation candidate", enrich.ErrUnavailable)
 		}
-		return nil, fmt.Errorf("%w: no plausible translation candidate", enrich.ErrUnavailable)
+		p.putTranslation(cacheKey, translated)
+		return translated, nil
 	})
 	if err != nil {
 		return "", err
