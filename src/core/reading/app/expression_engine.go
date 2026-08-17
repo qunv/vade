@@ -25,6 +25,8 @@ const (
 	maxExpressionCandidateBytes            = 96
 	maxExpressionTokensPerArticle          = 120
 	maxExpressionSeedsPerArticle           = 320
+	maxLocalDynamicFallbackAdditions       = 2
+	minLocalDynamicExpressionScore         = 24
 )
 
 type ExpressionConfig struct {
@@ -123,8 +125,21 @@ var expressionStopwords = map[string]struct{}{
 }
 
 var expressionBoundaryStopwords = map[string]struct{}{
-	"a": {}, "an": {}, "and": {}, "are": {}, "as": {}, "be": {}, "been": {}, "being": {}, "but": {}, "by": {}, "for": {},
-	"from": {}, "is": {}, "of": {}, "or": {}, "that": {}, "the": {}, "this": {}, "those": {}, "to": {}, "was": {}, "were": {}, "with": {},
+	"a": {}, "about": {}, "after": {}, "an": {}, "and": {}, "are": {}, "as": {}, "at": {}, "be": {}, "been": {}, "being": {},
+	"before": {}, "but": {}, "by": {}, "for": {}, "from": {}, "had": {}, "has": {}, "have": {}, "he": {}, "her": {}, "his": {},
+	"if": {}, "in": {}, "is": {}, "it": {}, "its": {}, "of": {}, "on": {}, "or": {}, "our": {}, "she": {}, "that": {}, "the": {},
+	"their": {}, "them": {}, "they": {}, "this": {}, "those": {}, "to": {}, "was": {}, "we": {}, "were": {}, "will": {}, "with": {},
+	"you": {}, "your": {},
+}
+
+var dynamicExpressionScaffoldWords = map[string]struct{}{
+	"ahead": {}, "back": {}, "can": {}, "could": {}, "demanding": {}, "did": {}, "do": {}, "does": {}, "down": {},
+	"escalate": {}, "escalated": {}, "escalates": {}, "face": {}, "faced": {}, "faces": {}, "get": {}, "gets": {}, "got": {},
+	"heading": {}, "how": {}, "launch": {}, "launched": {}, "launches": {}, "look": {}, "looking": {}, "looks": {}, "may": {},
+	"might": {}, "must": {}, "out": {}, "reach": {}, "reached": {}, "reaches": {}, "report": {}, "reported": {}, "reports": {},
+	"said": {}, "say": {}, "says": {}, "should": {}, "show": {}, "showed": {}, "shows": {}, "spark": {}, "sparked": {},
+	"sparks": {}, "talking": {}, "than": {}, "then": {}, "threaten": {}, "threatened": {}, "threatens": {}, "up": {},
+	"what": {}, "when": {}, "where": {}, "which": {}, "who": {}, "why": {}, "would": {},
 }
 
 var expressionBoilerplateMarkers = []string{
@@ -369,7 +384,7 @@ func collectExpressionCandidates(articles []model.Article, maxPerArticle int) (m
 		keys := make([]string, 0, len(seeds))
 		for _, seed := range seeds {
 			key := normalizeExpressionCandidate(seed.text)
-			if key == "" {
+			if key == "" || (!seed.curated && !passesDynamicExpressionQualityGate(seed)) {
 				continue
 			}
 			candidate := candidates[key]
@@ -413,6 +428,7 @@ func fillLocalExpressionSuggestions(title, summary string, current []model.Expre
 	if target <= 0 || len(out) >= target {
 		return out
 	}
+	limit := min(target, len(out)+maxLocalDynamicFallbackAdditions)
 
 	seen := make(map[string]struct{}, len(out))
 	for _, expression := range out {
@@ -432,14 +448,14 @@ func fillLocalExpressionSuggestions(title, summary string, current []model.Expre
 	candidates := make([]localCandidate, 0, defaultExpressionMaxArticleCandidates)
 	for _, seed := range generateArticleExpressionSeeds(model.Article{Title: title, Summary: summary}, defaultExpressionMaxArticleCandidates) {
 		key := normalizeExpressionCandidate(seed.text)
-		if key == "" || seed.curated || seed.properName {
+		if key == "" || seed.curated || !passesDynamicExpressionQualityGate(seed) {
 			continue
 		}
 		if _, exists := seen[key]; exists {
 			continue
 		}
 		score := localExpressionSeedScore(seed)
-		if score <= 0 {
+		if score < minLocalDynamicExpressionScore {
 			continue
 		}
 		position := strings.Index(lower, key)
@@ -459,7 +475,7 @@ func fillLocalExpressionSuggestions(title, summary string, current []model.Expre
 	})
 
 	for _, candidate := range candidates {
-		if len(out) >= target {
+		if len(out) >= limit {
 			break
 		}
 		seed := candidate.seed
@@ -476,7 +492,8 @@ func fillLocalExpressionSuggestions(title, summary string, current []model.Expre
 }
 
 var localExpressionWeakWords = map[string]struct{}{
-	"new": {}, "latest": {}, "said": {}, "says": {}, "say": {}, "today": {}, "more": {}, "most": {}, "some": {},
+	"all": {}, "key": {}, "largest": {}, "latest": {}, "live": {}, "longer": {}, "many": {}, "more": {}, "most": {},
+	"new": {}, "quickly": {}, "said": {}, "say": {}, "says": {}, "secret": {}, "some": {}, "today": {}, "updates": {},
 }
 
 func localExpressionSeedScore(seed expressionSeed) int {
@@ -500,11 +517,63 @@ func localExpressionSeedScore(seed expressionSeed) int {
 		score -= 40
 	}
 	for _, word := range wordPattern.FindAllString(strings.ToLower(seed.text), -1) {
-		if _, weak := localExpressionWeakWords[strings.Trim(word, "'-")]; weak {
-			score -= 8
+		word = strings.Trim(word, "'-")
+		if _, weak := localExpressionWeakWords[word]; weak {
+			score -= 12
+		}
+		if _, weak := localTopicWeakWords[word]; weak {
+			score -= 12
+		}
+		if _, action := localTopicActionWords[word]; action {
+			score -= 10
 		}
 	}
 	return score
+}
+
+func passesDynamicExpressionQualityGate(seed expressionSeed) bool {
+	if seed.curated {
+		return true
+	}
+	words := wordPattern.FindAllString(strings.ToLower(seed.text), -1)
+	if len(words) < 2 || len(words) > 4 || seed.properName {
+		return false
+	}
+	contentWords := 0
+	for _, raw := range words {
+		word := strings.Trim(raw, "'-")
+		if len([]rune(word)) < 2 {
+			return false
+		}
+		if _, stop := expressionStopwords[word]; stop {
+			continue
+		}
+		if _, scaffold := dynamicExpressionScaffoldWords[word]; scaffold {
+			continue
+		}
+		contentWords++
+	}
+	if contentWords < 2 {
+		return false
+	}
+	first := strings.Trim(words[0], "'-")
+	last := strings.Trim(words[len(words)-1], "'-")
+	if _, stop := expressionBoundaryStopwords[first]; stop {
+		return false
+	}
+	if _, stop := expressionBoundaryStopwords[last]; stop {
+		return false
+	}
+	if _, scaffold := dynamicExpressionScaffoldWords[first]; scaffold {
+		return false
+	}
+	if _, scaffold := dynamicExpressionScaffoldWords[last]; scaffold {
+		return false
+	}
+	if _, weak := localExpressionWeakWords[first]; weak {
+		return false
+	}
+	return true
 }
 
 func generateArticleExpressionSeeds(article model.Article, maxCandidates int) []expressionSeed {

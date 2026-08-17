@@ -235,8 +235,8 @@ func TestTodayLocalFallbackSuggestsExpressionsWhenCuratedCatalogHasNoMatch(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(digest.Articles) != 1 || len(digest.Articles[0].Expressions) < 3 {
-		t.Fatalf("local fallback suggestions missing=%+v", digest.Articles)
+	if len(digest.Articles) != 1 || len(digest.Articles[0].Expressions) == 0 || len(digest.Articles[0].Expressions) > maxLocalDynamicFallbackAdditions {
+		t.Fatalf("local fallback should prefer quality over filling the target=%+v", digest.Articles)
 	}
 	seen := map[string]bool{}
 	for _, expression := range digest.Articles[0].Expressions {

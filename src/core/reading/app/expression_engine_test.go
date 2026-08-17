@@ -84,6 +84,41 @@ func TestGenerateArticleExpressionSeedsIncludesCuratedAndDynamicButFiltersNoise(
 	}
 }
 
+func TestDynamicExpressionQualityGateRejectsHeadlineFragments(t *testing.T) {
+	for _, good := range []string{"strong demand", "flash floods", "midterm elections", "open-weight ai models"} {
+		seed := expressionSeed{text: good, kind: dynamicExpressionKind(len(wordPattern.FindAllString(good, -1))), wordCount: len(wordPattern.FindAllString(good, -1))}
+		if !passesDynamicExpressionQualityGate(seed) {
+			t.Fatalf("reusable dynamic expression %q was rejected", good)
+		}
+	}
+	for _, bad := range []string{"back his", "ceuta demanding", "will tv", "key talking", "points heading", "oman if", "up after", "p is up", "s largest", "meta faces"} {
+		seed := expressionSeed{text: bad, kind: dynamicExpressionKind(len(wordPattern.FindAllString(bad, -1))), wordCount: len(wordPattern.FindAllString(bad, -1))}
+		if passesDynamicExpressionQualityGate(seed) {
+			t.Fatalf("headline fragment %q passed the dynamic expression quality gate", bad)
+		}
+	}
+}
+
+func TestFillLocalExpressionSuggestionsDoesNotForceTargetWithLowQualityFiller(t *testing.T) {
+	got := fillLocalExpressionSuggestions(
+		"Scientists unveil a new battery design",
+		"Researchers say the material stores energy longer and charges more quickly in cold weather.",
+		nil,
+		3,
+	)
+	if len(got) == 0 || len(got) > maxLocalDynamicFallbackAdditions {
+		t.Fatalf("local fallback count=%d suggestions=%+v", len(got), got)
+	}
+	if !containsExpression(got, "battery design") {
+		t.Fatalf("high-quality local phrase was not retained: %+v", got)
+	}
+	for _, expression := range got {
+		if !expression.Dynamic {
+			t.Fatalf("local fallback must remain explicitly dynamic: %+v", expression)
+		}
+	}
+}
+
 func TestExpressionEngineCrossSourceRecurrenceRanksReusablePhrase(t *testing.T) {
 	now := time.Date(2026, 8, 16, 9, 0, 0, 0, time.UTC)
 	embedder := &fixtureEmbedder{}
