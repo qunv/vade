@@ -138,6 +138,29 @@ func TestLexicalPreviewRanksContextAndCachesProviderResult(t *testing.T) {
 	}
 }
 
+func TestRecommendMeaningPositionRequiresConfidentContextEvidence(t *testing.T) {
+	inflationContext := "A key inflation reading showed prices moderating across goods and services ahead of an interest rate decision."
+	inflation := model.EnrichmentResult{Meanings: []model.EnrichedMeaning{
+		{MeaningText: "sự phồng", Position: 1, Metadata: []byte(`{"definition_en":"An act or state of expansion or increase in size by injection of a gas.","example_en":"The inflation of the balloon took five hours."}`)},
+		{MeaningText: "lạm phát", Position: 2, Metadata: []byte(`{"definition_en":"An increase in the general level of prices or in the cost of living."}`)},
+	}}
+	position, confident := RecommendMeaningPosition(inflation, &inflationContext)
+	if !confident || position != 2 {
+		t.Fatalf("inflation position=%d confident=%v", position, confident)
+	}
+
+	strikeContext := "The George Washington strike group departed Vietnam, the Navy said in a statement."
+	strike := model.EnrichmentResult{Meanings: []model.EnrichedMeaning{
+		{MeaningText: "bóng chày", Position: 1, Metadata: []byte(`{"definition_en":"A status resulting from a batter missing a pitch in the strike zone."}`)},
+		{MeaningText: "bowling", Position: 2, Metadata: []byte(`{"definition_en":"The act of knocking down all ten pins on the first roll of a frame."}`)},
+		{MeaningText: "đình công", Position: 3, Metadata: []byte(`{"definition_en":"A work stoppage as a form of protest."}`)},
+	}}
+	position, confident = RecommendMeaningPosition(strike, &strikeContext)
+	if confident || position != 1 {
+		t.Fatalf("strike position=%d confident=%v; low-confidence context should keep canonical default", position, confident)
+	}
+}
+
 func TestLexicalPreviewCoalescesConcurrentCacheMisses(t *testing.T) {
 	provider := &blockingEnricher{
 		started: make(chan struct{}),

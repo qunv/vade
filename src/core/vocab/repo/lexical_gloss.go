@@ -13,11 +13,19 @@ type LexicalGlossRequest struct {
 	ItemType       model.VocabularyItemType
 }
 
+type LexicalGlossMeaning struct {
+	Meaning      string
+	DefinitionEN string
+	ExampleEN    string
+	Position     int
+}
+
 type LexicalGloss struct {
 	NormalizedText string
 	ItemType       model.VocabularyItemType
 	Status         model.EnrichmentStatus
 	Meaning        string
+	Meanings       []LexicalGlossMeaning
 }
 
 // LexicalGlossReader provides the set-based read required by Today Reading.

@@ -58,12 +58,12 @@ func (o *LexicalOverlay) Apply(ctx context.Context, digest model.DailyDigest, le
 func lexicalOverlayRequests(digest model.DailyDigest, sourceLanguage, translationLanguage string) []provider.LexicalExpressionRequest {
 	out := make([]provider.LexicalExpressionRequest, 0, min(maxLexicalOverlayTerms, len(digest.Articles)*3))
 	seen := make(map[string]struct{})
-	appendExpressions := func(expressions []model.Expression) {
+	appendExpressions := func(expressions []model.Expression, localContext string) {
 		for _, expression := range expressions {
 			if len(out) >= maxLexicalOverlayTerms {
 				return
 			}
-			request, ok := lexicalExpressionRequest(expression, sourceLanguage, translationLanguage)
+			request, ok := lexicalExpressionRequestWithContext(expression, sourceLanguage, translationLanguage, localContext)
 			if !ok {
 				continue
 			}
@@ -80,14 +80,14 @@ func lexicalOverlayRequests(digest model.DailyDigest, sourceLanguage, translatio
 		if language := normalizeLanguageCode(article.Language); language != "" && language != sourceLanguage {
 			continue
 		}
-		appendExpressions(article.Expressions)
+		appendExpressions(article.Expressions, lexicalArticleContext(article))
 		if len(out) >= maxLexicalOverlayTerms {
 			break
 		}
 	}
 	if len(out) < maxLexicalOverlayTerms {
 		for _, topic := range digest.Topics {
-			appendExpressions(topic.Expressions)
+			appendExpressions(topic.Expressions, strings.TrimSpace(topic.Label))
 			if len(out) >= maxLexicalOverlayTerms {
 				break
 			}
@@ -97,16 +97,22 @@ func lexicalOverlayRequests(digest model.DailyDigest, sourceLanguage, translatio
 }
 
 func lexicalExpressionRequest(expression model.Expression, sourceLanguage, translationLanguage string) (provider.LexicalExpressionRequest, bool) {
+	return lexicalExpressionRequestWithContext(expression, sourceLanguage, translationLanguage, "")
+}
+
+func lexicalExpressionRequestWithContext(expression model.Expression, sourceLanguage, translationLanguage, localContext string) (provider.LexicalExpressionRequest, bool) {
 	text := strings.TrimSpace(expression.Text)
 	normalized := normalizeLearnerTerm(text)
 	if normalized == "" {
 		return provider.LexicalExpressionRequest{}, false
 	}
 	kind := normalizeLexicalExpressionKind(expression.Kind, normalized)
-	key := lexicalExpressionKey(sourceLanguage, translationLanguage, kind, normalized)
+	localContext = strings.Join(strings.Fields(localContext), " ")
+	canonicalKey := lexicalExpressionKey(sourceLanguage, translationLanguage, kind, normalized)
+	key := lexicalExpressionResolveKey(canonicalKey, localContext)
 	return provider.LexicalExpressionRequest{
 		Key: key, Text: text, NormalizedText: normalized, Kind: kind,
-		SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage,
+		SourceLanguage: sourceLanguage, TranslationLanguage: translationLanguage, Context: localContext,
 	}, true
 }
 
@@ -126,18 +132,41 @@ func lexicalExpressionKey(sourceLanguage, translationLanguage, kind, normalized 
 	return strings.Join([]string{sourceLanguage, translationLanguage, kind, normalized}, "\x1f")
 }
 
+func lexicalExpressionResolveKey(canonicalKey, localContext string) string {
+	localContext = strings.Join(strings.Fields(localContext), " ")
+	if localContext == "" {
+		return canonicalKey
+	}
+	return canonicalKey + "\x1fctx:" + expressionID(localContext)
+}
+
+func lexicalArticleContext(article model.Article) string {
+	parts := make([]string, 0, 2)
+	if title := strings.TrimSpace(article.Title); title != "" {
+		parts = append(parts, title)
+	}
+	if summary := strings.TrimSpace(article.Summary); summary != "" {
+		parts = append(parts, summary)
+	}
+	return strings.Join(parts, ". ")
+}
+
 func applyResolvedLexicalExpressions(digest *model.DailyDigest, sourceLanguage, translationLanguage string, resolved map[string]provider.LexicalExpressionResult) {
 	if digest == nil {
 		return
 	}
-	materialize := func(expressions []model.Expression) []model.Expression {
+	materialize := func(expressions []model.Expression, localContext string) []model.Expression {
 		out := make([]model.Expression, 0, len(expressions))
 		for _, expression := range expressions {
-			request, ok := lexicalExpressionRequest(expression, sourceLanguage, translationLanguage)
+			request, ok := lexicalExpressionRequestWithContext(expression, sourceLanguage, translationLanguage, localContext)
 			if !ok {
 				continue
 			}
 			result, found := resolved[request.Key]
+			if !found {
+				canonicalKey := lexicalExpressionKey(sourceLanguage, translationLanguage, request.Kind, request.NormalizedText)
+				result, found = resolved[canonicalKey]
+			}
 			if !found {
 				continue
 			}
@@ -161,10 +190,10 @@ func applyResolvedLexicalExpressions(digest *model.DailyDigest, sourceLanguage, 
 			digest.Articles[i].Expressions = nil
 			continue
 		}
-		digest.Articles[i].Expressions = materialize(digest.Articles[i].Expressions)
+		digest.Articles[i].Expressions = materialize(digest.Articles[i].Expressions, lexicalArticleContext(digest.Articles[i]))
 	}
 	for i := range digest.Topics {
-		digest.Topics[i].Expressions = materialize(digest.Topics[i].Expressions)
+		digest.Topics[i].Expressions = materialize(digest.Topics[i].Expressions, strings.TrimSpace(digest.Topics[i].Label))
 		digest.Topics[i].ExpressionCount = len(digest.Topics[i].Expressions)
 	}
 }

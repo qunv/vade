@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"time"
 
 	readingprovider "vade.dev/core/reading/provider"
 	vocabapp "vade.dev/core/vocab/app"
+	lexicalrank "vade.dev/core/vocab/lexical"
 	vocabmodel "vade.dev/core/vocab/model"
 	vocabrepo "vade.dev/core/vocab/repo"
 )
@@ -117,27 +119,27 @@ func (l *readingLexicon) lookup(ctx context.Context, requests []readingprovider.
 	}
 	for languages, group := range groups {
 		glossRequests := make([]vocabrepo.LexicalGlossRequest, 0, len(group))
-		requestKeyByGloss := make(map[string]string, len(group))
 		for _, request := range group {
 			itemType := readingExpressionItemType(request.Kind, request.NormalizedText)
 			if !itemType.Valid() {
 				continue
 			}
 			glossRequests = append(glossRequests, vocabrepo.LexicalGlossRequest{NormalizedText: request.NormalizedText, ItemType: itemType})
-			requestKeyByGloss[vocabrepo.LexicalGlossKey(itemType, request.NormalizedText)] = request.Key
 		}
 		cached, err := l.cache.FindCachedGlosses(ctx, vocabmodel.LanguageCode(languages.source), vocabmodel.LanguageCode(languages.target), glossRequests)
 		if err != nil {
 			return nil, err
 		}
-		for glossKey, gloss := range cached {
-			requestKey, exists := requestKeyByGloss[glossKey]
+		for _, request := range group {
+			itemType := readingExpressionItemType(request.Kind, request.NormalizedText)
+			if !itemType.Valid() {
+				continue
+			}
+			gloss, exists := cached[vocabrepo.LexicalGlossKey(itemType, request.NormalizedText)]
 			if !exists {
 				continue
 			}
-			out[requestKey] = readingprovider.LexicalExpressionResult{
-				Meaning: gloss.Meaning, Status: string(gloss.Status), TranslationLanguage: languages.target,
-			}
+			out[request.Key] = readingResultFromGloss(request, gloss, languages.target)
 		}
 	}
 	return out, nil
@@ -153,7 +155,7 @@ func (l *readingLexicon) resolveMiss(ctx context.Context, request readingprovide
 	// Context is intentionally nil: synchronous materialization may resolve the
 	// expression itself, but never passes publisher headline/summary excerpts to
 	// the lexical provider.
-	result, recommended, err := l.preview.PreviewSenses(
+	result, _, err := l.preview.PreviewSenses(
 		previewCtx,
 		strings.TrimSpace(request.Text),
 		vocabmodel.LanguageCode(strings.ToLower(strings.TrimSpace(request.SourceLanguage))),
@@ -164,25 +166,96 @@ func (l *readingLexicon) resolveMiss(ctx context.Context, request readingprovide
 	if err != nil || len(result.Meanings) == 0 {
 		return readingprovider.LexicalExpressionResult{}, false
 	}
-	meaning := result.Meanings[0].MeaningText
-	for _, candidate := range result.Meanings {
-		if candidate.Position == recommended {
-			meaning = candidate.MeaningText
-			break
-		}
-	}
-	meaning = strings.TrimSpace(meaning)
-	if meaning == "" {
+	resolved := readingResultFromEnrichment(request, result, strings.ToLower(strings.TrimSpace(request.TranslationLanguage)))
+	if resolved.Meaning == "" && len(resolved.Meanings) == 0 {
 		return readingprovider.LexicalExpressionResult{}, false
+	}
+	return resolved, true
+}
+
+func readingResultFromGloss(request readingprovider.LexicalExpressionRequest, gloss vocabrepo.LexicalGloss, translationLanguage string) readingprovider.LexicalExpressionResult {
+	meanings := make([]readingprovider.LexicalMeaningResult, 0, len(gloss.Meanings))
+	for _, meaning := range gloss.Meanings {
+		meanings = append(meanings, readingprovider.LexicalMeaningResult{
+			Meaning: meaning.Meaning, DefinitionEN: meaning.DefinitionEN, ExampleEN: meaning.ExampleEN, Position: meaning.Position,
+		})
+	}
+	result := readingprovider.LexicalExpressionResult{
+		Meaning: strings.TrimSpace(gloss.Meaning), Meanings: meanings,
+		Status: string(gloss.Status), TranslationLanguage: translationLanguage,
+	}
+	if meaning, ok := selectReadingMeaning(request, result.Meanings, result.Meaning); ok {
+		result.Meaning = meaning
+	} else if gloss.Status == vocabmodel.EnrichmentReady || gloss.Status == vocabmodel.EnrichmentPartial {
+		result.Meaning = ""
+	}
+	return result
+}
+
+func readingResultFromEnrichment(request readingprovider.LexicalExpressionRequest, result vocabmodel.EnrichmentResult, translationLanguage string) readingprovider.LexicalExpressionResult {
+	meanings := make([]readingprovider.LexicalMeaningResult, 0, len(result.Meanings))
+	for _, meaning := range result.Meanings {
+		var evidence struct {
+			Definition string `json:"definition_en"`
+			Example    string `json:"example_en"`
+		}
+		_ = json.Unmarshal(meaning.Metadata, &evidence)
+		meanings = append(meanings, readingprovider.LexicalMeaningResult{
+			Meaning: strings.TrimSpace(meaning.MeaningText), DefinitionEN: evidence.Definition, ExampleEN: evidence.Example, Position: meaning.Position,
+		})
 	}
 	status := string(vocabmodel.EnrichmentReady)
 	if result.Partial {
 		status = string(vocabmodel.EnrichmentPartial)
 	}
-	return readingprovider.LexicalExpressionResult{
-		Meaning: meaning, Status: status,
-		TranslationLanguage: strings.ToLower(strings.TrimSpace(request.TranslationLanguage)),
-	}, true
+	resolved := readingprovider.LexicalExpressionResult{Meanings: meanings, Status: status, TranslationLanguage: translationLanguage}
+	if len(meanings) > 0 {
+		resolved.Meaning = meanings[0].Meaning
+	}
+	if meaning, ok := selectReadingMeaning(request, meanings, resolved.Meaning); ok {
+		resolved.Meaning = meaning
+	} else {
+		resolved.Meaning = ""
+	}
+	return resolved
+}
+
+func selectReadingMeaning(request readingprovider.LexicalExpressionRequest, meanings []readingprovider.LexicalMeaningResult, fallback string) (string, bool) {
+	fallback = strings.TrimSpace(fallback)
+	if len(meanings) == 0 {
+		return fallback, fallback != ""
+	}
+	contextValue := strings.TrimSpace(request.Context)
+	if contextValue == "" || len(meanings) == 1 {
+		meaning := strings.TrimSpace(meanings[0].Meaning)
+		if meaning == "" {
+			meaning = fallback
+		}
+		return meaning, meaning != ""
+	}
+	candidates := make([]lexicalrank.Candidate, 0, len(meanings))
+	for _, meaning := range meanings {
+		candidates = append(candidates, lexicalrank.Candidate{
+			Definition: meaning.DefinitionEN, Example: meaning.ExampleEN, Position: meaning.Position,
+		})
+	}
+	if best, confident := lexicalrank.BestContextMatch(contextValue, candidates); confident {
+		for _, meaning := range meanings {
+			if meaning.Position == best.Position && strings.TrimSpace(meaning.Meaning) != "" {
+				return strings.TrimSpace(meaning.Meaning), true
+			}
+		}
+	}
+	// A multi-sense WORD with article context but no confident local match is
+	// deliberately omitted instead of surfacing an unrelated dictionary sense.
+	if strings.EqualFold(strings.TrimSpace(request.Kind), string(vocabmodel.ItemTypeWord)) {
+		return "", false
+	}
+	meaning := strings.TrimSpace(meanings[0].Meaning)
+	if meaning == "" {
+		meaning = fallback
+	}
+	return meaning, meaning != ""
 }
 
 func readingExpressionItemType(kind, normalized string) vocabmodel.VocabularyItemType {

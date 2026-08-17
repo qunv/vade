@@ -50,6 +50,44 @@ func TestProviderBuildsEnglishVietnameseLexicalResult(t *testing.T) {
 	}
 }
 
+func TestProviderPrioritizesCanonicalPOSAndUsesSenseSpecificGlosses(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"word":"efficient","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"A cause; something that causes an effect"}]},{"partOfSpeech":"adjective","definitions":[{"definition":"Making good use of time or energy","example":"An efficient process saves time."},{"definition":"Using resources without waste"}]}]}]`))
+	}))
+	defer dictionary.Close()
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		translations := map[string]string{
+			"efficient": "hiệu quả",
+			"A cause; something that causes an effect": "một nguyên nhân gây ra kết quả",
+			"Making good use of time or energy":        "sử dụng tốt thời gian hoặc năng lượng",
+			"An efficient process saves time.":         "Một quy trình hiệu quả giúp tiết kiệm thời gian.",
+			"Using resources without waste":            "sử dụng tài nguyên không lãng phí",
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + translations[r.URL.Query().Get("q")] + `"}}`))
+	}))
+	defer translator.Close()
+
+	provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "efficient", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Meanings) != 3 {
+		t.Fatalf("meanings=%+v", result.Meanings)
+	}
+	if result.Meanings[0].PartOfSpeech == nil || *result.Meanings[0].PartOfSpeech != "adjective" {
+		t.Fatalf("first canonical sense should follow adjective morphology: %+v", result.Meanings[0])
+	}
+	if result.Meanings[0].MeaningText != "sử dụng tốt thời gian hoặc năng lượng" {
+		t.Fatalf("multi-sense word reused ambiguous term gloss: %+v", result.Meanings[0])
+	}
+	if !strings.Contains(string(result.Meanings[0].Metadata), `"dictionary_position":"2"`) {
+		t.Fatalf("source dictionary position was not retained: %s", result.Meanings[0].Metadata)
+	}
+}
+
 func TestProviderReturnsMultipleCanonicalSensesAndSourceEvidence(t *testing.T) {
 	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

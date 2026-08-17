@@ -4,8 +4,8 @@ import "context"
 
 // LexicalExpressionRequest is the minimal, source-neutral identity required to
 // resolve one Reading expression against the shared canonical lexicon.
-// Article headline/summary context is intentionally excluded so lexical
-// materialization never sends publisher excerpts to a lexical provider.
+// Context is optional article/topic text for local sense ranking only. SharedLexicon
+// implementations must never forward it to an external dictionary/translation provider.
 type LexicalExpressionRequest struct {
 	Key                 string
 	Text                string
@@ -13,17 +13,26 @@ type LexicalExpressionRequest struct {
 	Kind                string
 	SourceLanguage      string
 	TranslationLanguage string
+	Context             string
+}
+
+type LexicalMeaningResult struct {
+	Meaning      string
+	DefinitionEN string
+	ExampleEN    string
+	Position     int
 }
 
 type LexicalExpressionResult struct {
 	Meaning             string
+	Meanings            []LexicalMeaningResult
 	Status              string
 	TranslationLanguage string
 }
 
 // SharedLexicon resolves Reading expressions cache-first and may synchronously
-// enrich true cache misses. It must not create learner-owned vocabulary or accept
-// article headline/summary context.
+// enrich true cache misses. It must not create learner-owned vocabulary. Any request
+// Context is strictly local ranking evidence and must never be sent to an external provider.
 type SharedLexicon interface {
 	Resolve(ctx context.Context, requests []LexicalExpressionRequest) (map[string]LexicalExpressionResult, error)
 }

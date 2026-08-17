@@ -102,10 +102,50 @@ func TestReadingLexiconResolveUsesCacheAndDoesNotBypassPendingLifecycle(t *testi
 	}
 }
 
+func TestReadingLexiconResolveRanksCachedSensesWithLocalArticleContext(t *testing.T) {
+	cache := &lexicalGlossReaderFake{glosses: map[string]vocabrepo.LexicalGloss{
+		vocabrepo.LexicalGlossKey(vocabmodel.ItemTypeWord, "inflation"): {
+			NormalizedText: "inflation", ItemType: vocabmodel.ItemTypeWord, Status: vocabmodel.EnrichmentReady,
+			Meaning: "sự phồng",
+			Meanings: []vocabrepo.LexicalGlossMeaning{
+				{Meaning: "sự phồng", DefinitionEN: "An act or state of expansion or increase in size by injection of a gas.", ExampleEN: "The inflation of the balloon took five hours.", Position: 1},
+				{Meaning: "sự gia tăng mức giá chung hoặc chi phí sinh hoạt", DefinitionEN: "An increase in the general level of prices or in the cost of living.", Position: 2},
+			},
+		},
+		vocabrepo.LexicalGlossKey(vocabmodel.ItemTypeWord, "strike"): {
+			NormalizedText: "strike", ItemType: vocabmodel.ItemTypeWord, Status: vocabmodel.EnrichmentReady,
+			Meaning: "một cú strike trong bóng chày",
+			Meanings: []vocabrepo.LexicalGlossMeaning{
+				{Meaning: "một cú strike trong bóng chày", DefinitionEN: "A status resulting from a batter missing a pitch in the strike zone.", Position: 1},
+				{Meaning: "đánh đổ mười ki bowling", DefinitionEN: "The act of knocking down all ten pins on the first roll of a frame.", Position: 2},
+				{Meaning: "đình công", DefinitionEN: "A work stoppage as a form of protest.", Position: 3},
+			},
+		},
+	}}
+	lexicon := newReadingLexicon(cache, &lexicalPreviewerFake{}, 2)
+	got, err := lexicon.Resolve(context.Background(), []readingprovider.LexicalExpressionRequest{
+		{Key: "inflation", Text: "inflation", NormalizedText: "inflation", Kind: "WORD", SourceLanguage: "en", TranslationLanguage: "vi", Context: "A key inflation reading showed prices moderating across goods and services ahead of an interest rate decision."},
+		{Key: "strike", Text: "strike", NormalizedText: "strike", Kind: "WORD", SourceLanguage: "en", TranslationLanguage: "vi", Context: "The George Washington strike group departed Vietnam, the Navy said in a statement."},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["inflation"].Meaning != "sự gia tăng mức giá chung hoặc chi phí sinh hoạt" {
+		t.Fatalf("inflation result=%+v", got["inflation"])
+	}
+	if got["strike"].Meaning != "" || got["strike"].Status != "READY" {
+		t.Fatalf("ambiguous strike sense should be omitted without bypassing lifecycle: %+v", got["strike"])
+	}
+	calls, _, _ := lexicon.preview.(*lexicalPreviewerFake).snapshot()
+	if calls != 0 {
+		t.Fatalf("usable cached lifecycle was bypassed with %d preview calls", calls)
+	}
+}
+
 func TestReadingLexiconResolveSynchronouslyEnrichesDeduplicatedMissesWithoutArticleContext(t *testing.T) {
 	preview := &lexicalPreviewerFake{}
 	lexicon := newReadingLexicon(&lexicalGlossReaderFake{}, preview, 3)
-	requestA := readingprovider.LexicalExpressionRequest{Key: "a", Text: "under pressure", NormalizedText: "under pressure", Kind: "COLLOCATION", SourceLanguage: "en", TranslationLanguage: "vi"}
+	requestA := readingprovider.LexicalExpressionRequest{Key: "a", Text: "under pressure", NormalizedText: "under pressure", Kind: "COLLOCATION", SourceLanguage: "en", TranslationLanguage: "vi", Context: "Markets remain under pressure while demand picks up."}
 	requestB := readingprovider.LexicalExpressionRequest{Key: "b", Text: "outlook", NormalizedText: "outlook", Kind: "WORD", SourceLanguage: "en", TranslationLanguage: "vi"}
 	got, err := lexicon.Resolve(context.Background(), []readingprovider.LexicalExpressionRequest{requestA, requestA, requestB})
 	if err != nil {

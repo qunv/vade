@@ -22,6 +22,11 @@ type Score struct {
 	Position  int
 }
 
+const (
+	MinContextConfidence = 0.09
+	MinContextMargin     = 0.015
+)
+
 // RankContext deterministically ranks canonical senses against private user
 // context. It performs no network calls and returns scores in [0,1].
 func RankContext(context string, candidates []Candidate) []Score {
@@ -30,8 +35,8 @@ func RankContext(context string, candidates []Candidate) []Score {
 	for _, candidate := range candidates {
 		definition := tokenSet(candidate.Definition)
 		example := tokenSet(candidate.Example)
-		definitionScore := overlap(contextTokens, definition)
-		exampleScore := overlap(contextTokens, example)
+		definitionScore := evidenceOverlap(contextTokens, definition)
+		exampleScore := evidenceOverlap(contextTokens, example)
 		value := math.Min(1, definitionScore*0.6+exampleScore*0.4)
 		result = append(result, Score{MeaningID: candidate.MeaningID, Value: value, Position: candidate.Position})
 	}
@@ -44,7 +49,18 @@ func RankContext(context string, candidates []Candidate) []Score {
 	return result
 }
 
-func overlap(left, right map[string]struct{}) float64 {
+func BestContextMatch(context string, candidates []Candidate) (Score, bool) {
+	scores := RankContext(context, candidates)
+	if len(scores) == 0 || strings.TrimSpace(context) == "" || scores[0].Value < MinContextConfidence {
+		return Score{}, false
+	}
+	if len(scores) > 1 && scores[0].Value-scores[1].Value < MinContextMargin {
+		return Score{}, false
+	}
+	return scores[0], true
+}
+
+func evidenceOverlap(left, right map[string]struct{}) float64 {
 	if len(left) == 0 || len(right) == 0 {
 		return 0
 	}
@@ -57,7 +73,9 @@ func overlap(left, right map[string]struct{}) float64 {
 	if matches == 0 {
 		return 0
 	}
-	return float64(matches) / math.Sqrt(float64(len(left)*len(right)))
+	cosine := float64(matches) / math.Sqrt(float64(len(left)*len(right)))
+	coverage := float64(matches) / float64(len(right))
+	return math.Max(cosine, coverage)
 }
 
 func tokenSet(value string) map[string]struct{} {

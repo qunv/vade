@@ -129,7 +129,8 @@ func TestPreviewCachePersistsBeforeUserSaveIntegration(t *testing.T) {
 	phonetic := "/preview/"
 	now := time.Now().UTC()
 	enriched := model.EnrichmentResult{Provider: source, PrimaryPhonetic: &phonetic, Meanings: []model.EnrichedMeaning{
-		{MeaningText: "nghĩa đã cache", Position: 1, SourceName: &source, Synonyms: []string{"cached"}},
+		{MeaningText: "nghĩa đã cache", Position: 1, SourceName: &source, Synonyms: []string{"cached"}, Metadata: []byte(`{"definition_en":"first cached definition"}`)},
+		{MeaningText: "nghĩa thứ hai", Position: 2, SourceName: &source, Metadata: []byte(`{"definition_en":"second cached definition","example_en":"A cached example."}`)},
 	}}
 	if err := repository.CacheEnrichment(ctx, word, word, "en", "vi", model.ItemTypeWord, enriched, now); err != nil {
 		t.Fatal(err)
@@ -146,7 +147,7 @@ func TestPreviewCachePersistsBeforeUserSaveIntegration(t *testing.T) {
 	}()
 
 	cached, status, found, err := repository.FindCachedEnrichment(ctx, word, "en", "vi", model.ItemTypeWord)
-	if err != nil || !found || status != model.EnrichmentReady || cached.Provider != source || len(cached.Meanings) != 1 {
+	if err != nil || !found || status != model.EnrichmentReady || cached.Provider != source || len(cached.Meanings) != 2 {
 		t.Fatalf("preview cache was not persisted status=%s found=%v cached=%+v err=%v", status, found, cached, err)
 	}
 	glosses, err := repository.FindCachedGlosses(ctx, "en", "vi", []vocabrepo.LexicalGlossRequest{
@@ -157,8 +158,11 @@ func TestPreviewCachePersistsBeforeUserSaveIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	gloss, ok := glosses[vocabrepo.LexicalGlossKey(model.ItemTypeWord, word)]
-	if !ok || gloss.Status != model.EnrichmentReady || gloss.Meaning != "nghĩa đã cache" || len(glosses) != 1 {
+	if !ok || gloss.Status != model.EnrichmentReady || gloss.Meaning != "nghĩa đã cache" || len(gloss.Meanings) != 2 || len(glosses) != 1 {
 		t.Fatalf("bulk shared gloss lookup=%+v", glosses)
+	}
+	if gloss.Meanings[1].Meaning != "nghĩa thứ hai" || gloss.Meanings[1].DefinitionEN != "second cached definition" || gloss.Meanings[1].ExampleEN != "A cached example." {
+		t.Fatalf("bulk shared gloss senses=%+v", gloss.Meanings)
 	}
 	var ownersBefore int64
 	if err := db.Raw(`SELECT count(*) FROM vocab.user_vocabularies WHERE vocabulary_item_id=?`, item.ID).Scan(&ownersBefore).Error; err != nil {

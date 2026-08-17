@@ -49,6 +49,8 @@ func (r *Repository) FindCachedGlosses(ctx context.Context, sourceLanguage, tran
 		ItemType       string
 		Status         *string
 		Meaning        *string
+		Position       *int
+		Metadata       []byte
 	}
 	var cached []resultRow
 	if err := r.db.WithContext(ctx).Raw(`
@@ -57,36 +59,51 @@ func (r *Repository) FindCachedGlosses(ctx context.Context, sourceLanguage, tran
 			FROM jsonb_to_recordset(CAST(? AS jsonb)) AS x(normalized_text text,item_type text)
 		)
 		SELECT r.normalized_text,r.item_type,ve.status,
-		       (
-				SELECT vm.meaning_text
-				FROM vocab.vocabulary_meanings vm
-				WHERE vm.vocabulary_item_id=vi.id AND vm.meaning_language_code=?
-				ORDER BY vm.position,vm.id
-				LIMIT 1
-		       ) AS meaning
+		       vm.meaning_text AS meaning,vm.position,vm.metadata
 		FROM requested r
 		JOIN vocab.vocabulary_items vi
 		  ON vi.language_code=? AND vi.item_type=r.item_type AND vi.normalized_text=r.normalized_text
 		LEFT JOIN vocab.vocabulary_enrichments ve
-		  ON ve.vocabulary_item_id=vi.id AND ve.translation_language_code=?`, string(payload), translationLanguage, sourceLanguage, translationLanguage).Scan(&cached).Error; err != nil {
+		  ON ve.vocabulary_item_id=vi.id AND ve.translation_language_code=?
+		LEFT JOIN vocab.vocabulary_meanings vm
+		  ON vm.vocabulary_item_id=vi.id AND vm.meaning_language_code=?
+		ORDER BY r.item_type,r.normalized_text,vm.position,vm.id`, string(payload), sourceLanguage, translationLanguage, translationLanguage).Scan(&cached).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range cached {
 		itemType := model.VocabularyItemType(strings.TrimSpace(row.ItemType))
-		if !itemType.Valid() || strings.TrimSpace(row.NormalizedText) == "" || row.Status == nil {
+		normalizedText := strings.TrimSpace(row.NormalizedText)
+		if !itemType.Valid() || normalizedText == "" || row.Status == nil {
 			// An item without a language-pair enrichment lifecycle is a true miss;
 			// Reading may safely route it through synchronous PreviewSenses materialization.
 			continue
 		}
-		gloss := vocabrepo.LexicalGloss{
-			NormalizedText: strings.TrimSpace(row.NormalizedText),
-			ItemType:       itemType,
-			Status:         model.EnrichmentStatus(strings.TrimSpace(*row.Status)),
+		key := vocabrepo.LexicalGlossKey(itemType, normalizedText)
+		gloss, exists := out[key]
+		if !exists {
+			gloss = vocabrepo.LexicalGloss{
+				NormalizedText: normalizedText,
+				ItemType:       itemType,
+				Status:         model.EnrichmentStatus(strings.TrimSpace(*row.Status)),
+			}
 		}
-		if row.Meaning != nil {
-			gloss.Meaning = strings.TrimSpace(*row.Meaning)
+		if row.Meaning != nil && row.Position != nil {
+			meaning := strings.TrimSpace(*row.Meaning)
+			if meaning != "" {
+				var evidence struct {
+					Definition string `json:"definition_en"`
+					Example    string `json:"example_en"`
+				}
+				_ = json.Unmarshal(row.Metadata, &evidence)
+				gloss.Meanings = append(gloss.Meanings, vocabrepo.LexicalGlossMeaning{
+					Meaning: meaning, DefinitionEN: evidence.Definition, ExampleEN: evidence.Example, Position: *row.Position,
+				})
+				if gloss.Meaning == "" {
+					gloss.Meaning = meaning
+				}
+			}
 		}
-		out[vocabrepo.LexicalGlossKey(itemType, gloss.NormalizedText)] = gloss
+		out[key] = gloss
 	}
 	return out, nil
 }

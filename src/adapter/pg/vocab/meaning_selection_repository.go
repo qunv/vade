@@ -119,8 +119,10 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 		return nil
 	}
 	selectionSource := model.MeaningSelectionAutoDefault
-	if contextSource.ContextSentence != "" && scores[0].Value > 0 {
+	selectedMeaningID := meanings[0].ID
+	if best, confident := lexicalrank.BestContextMatch(contextSource.ContextSentence, candidates); confident {
 		selectionSource = model.MeaningSelectionContext
+		selectedMeaningID = best.MeaningID
 	}
 	if err := tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=false,is_primary=false,selection_source=?,context_score=NULL,context_ranked_at=now(),updated_at=now() WHERE user_vocabulary_id=? AND selection_source<>'USER'`, selectionSource, userVocabularyID).Error; err != nil {
 		return err
@@ -139,7 +141,7 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 		WHERE uvm.user_vocabulary_id=? AND uvm.vocabulary_meaning_id=s.meaning_id AND uvm.selection_source<>'USER'`, scoreArgs...).Error; err != nil {
 		return err
 	}
-	return tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=true,is_primary=true,selection_source=?,updated_at=now() WHERE user_vocabulary_id=? AND vocabulary_meaning_id=? AND selection_source<>'USER'`, selectionSource, userVocabularyID, scores[0].MeaningID).Error
+	return tx.Exec(`UPDATE vocab.user_vocabulary_meanings SET selected=true,is_primary=true,selection_source=?,updated_at=now() WHERE user_vocabulary_id=? AND vocabulary_meaning_id=? AND selection_source<>'USER'`, selectionSource, userVocabularyID, selectedMeaningID).Error
 }
 
 type preferredCaptureSense struct {

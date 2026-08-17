@@ -117,14 +117,17 @@ func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, 
 	return result, recommendPreviewMeaning(result, contextSentence), nil
 }
 
-func recommendPreviewMeaning(result model.EnrichmentResult, contextSentence *string) int {
+func RecommendMeaningPosition(result model.EnrichmentResult, contextSentence *string) (int, bool) {
+	if len(result.Meanings) == 0 {
+		return 0, false
+	}
 	recommended := result.Meanings[0].Position
 	contextValue := ""
 	if contextSentence != nil {
 		contextValue = strings.TrimSpace(*contextSentence)
 	}
 	if contextValue == "" {
-		return recommended
+		return recommended, false
 	}
 	candidates := make([]lexicalrank.Candidate, 0, len(result.Meanings))
 	for _, meaning := range result.Meanings {
@@ -135,10 +138,15 @@ func recommendPreviewMeaning(result model.EnrichmentResult, contextSentence *str
 		_ = json.Unmarshal(meaning.Metadata, &evidence)
 		candidates = append(candidates, lexicalrank.Candidate{Definition: evidence.Definition, Example: evidence.Example, Position: meaning.Position})
 	}
-	if scores := lexicalrank.RankContext(contextValue, candidates); len(scores) > 0 {
-		return scores[0].Position
+	if best, confident := lexicalrank.BestContextMatch(contextValue, candidates); confident {
+		return best.Position, true
 	}
-	return recommended
+	return recommended, false
+}
+
+func recommendPreviewMeaning(result model.EnrichmentResult, contextSentence *string) int {
+	position, _ := RecommendMeaningPosition(result, contextSentence)
+	return position
 }
 
 func (s *LexicalService) SelectMeanings(ctx context.Context, userID, userVocabularyID uuid.UUID, selections []model.MeaningSelection) error {
