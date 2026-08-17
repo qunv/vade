@@ -11,6 +11,7 @@ import {
 } from "./ipa-map.js";
 import { speakText } from "./pronunciation.js";
 import { practiceEvent, rankByMistakes } from "./learning-signals.js";
+import { renderListeningLab } from "./listening-lab.js";
 
 let ipaState = {
   section: "explore",
@@ -48,19 +49,21 @@ export async function renderIPAView({ view, send }) {
       <div class="ipa-mode-tabs" role="tablist" aria-label="${escapeText(t("ipa.modeA11y"))}">
         <button type="button" role="tab" data-ipa-section="explore" class="ipa-mode-tab ${ipaState.section === "explore" ? "active" : ""}" aria-selected="${ipaState.section === "explore"}">${t("ipa.explore")}</button>
         <button type="button" role="tab" data-ipa-section="practice" class="ipa-mode-tab ${ipaState.section === "practice" ? "active" : ""}" aria-selected="${ipaState.section === "practice"}">${t("ipa.practice")}</button>
+        <button type="button" role="tab" data-ipa-section="listening" class="ipa-mode-tab ${ipaState.section === "listening" ? "active" : ""}" aria-selected="${ipaState.section === "listening"}">${t("ipa.listeningLab")}</button>
       </div>
       <div id="ipa-content"></div>
       <p id="ipa-audio-status" class="sr-only" role="status" aria-live="polite"></p>
     </main>`;
   bindSectionTabs(t);
-  renderIPAContent(t);
+  await renderIPAContent(t);
 }
 
-function renderIPAContent(t) {
+async function renderIPAContent(t) {
   const content = document.getElementById("ipa-content");
   if (!content) return;
-  if (ipaState.section === "practice") renderPractice(content, t);
-  else renderExplorer(content, t);
+  if (ipaState.section === "practice") return renderPractice(content, t);
+  if (ipaState.section === "listening") return await renderListeningLab({ content, send: ipaSend, preferredLocale });
+  return renderExplorer(content, t);
 }
 
 function renderExplorer(content, t) {

@@ -450,7 +450,61 @@ try {
   }));
   assert(!ipaMobile.overflow && ipaMobile.activeNav && ipaMobile.primaryCount === 5 && ipaMobile.soundColumns === 3, `IPA mobile layout failed: ${JSON.stringify(ipaMobile)}`);
   assert(ipaMobile.primaryTargets.every((height) => height >= 44) && ipaMobile.utilityTargets.length === 2 && ipaMobile.utilityTargets.every((height) => height >= 44), `IPA mobile navigation targets failed: ${JSON.stringify(ipaMobile)}`);
-  console.log(`ipa_practice_ui=PASS ${JSON.stringify({ sounds: ipaDesktop.sounds, groups: ipaDesktop.groups, theta: thetaFocus.symbol, mobileColumns: ipaMobile.soundColumns })}`);
+
+  await appPage.setViewport({ width: 1024, height: 768 });
+  await appPage.click('[data-ipa-section="listening"]');
+  await appPage.waitForSelector(".listening-lab");
+  const listeningStart = await appPage.evaluate(() => ({
+    modes: [...document.querySelectorAll("[data-listening-mode]")].map((el) => el.textContent || ""),
+    choices: [...document.querySelectorAll("[data-listening-answer]")].map((el) => el.textContent || ""),
+    playHeight: Math.round(document.querySelector(".listening-play")?.getBoundingClientRect().height || 0),
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+  }));
+  assert(!listeningStart.overflow && JSON.stringify(listeningStart.modes) === JSON.stringify(["Minimal pairs", "Dictation", "Shadowing"]) && listeningStart.choices.some((value) => /ship/i.test(value)) && listeningStart.choices.some((value) => /sheep/i.test(value)) && listeningStart.playHeight >= 44, `Listening Lab entry failed: ${JSON.stringify(listeningStart)}`);
+  await appPage.click('[data-listening-answer="sheep"]');
+  await appPage.waitForSelector(".listening-feedback.incorrect");
+  const pairFeedback = await appPage.evaluate(() => document.querySelector(".listening-feedback")?.textContent || "");
+  assert(/ship/i.test(pairFeedback) && /ɪ.*iː|iː.*ɪ/s.test(pairFeedback), `minimal-pair feedback failed: ${pairFeedback}`);
+
+  await appPage.click('[data-listening-mode="dictation"]');
+  await appPage.waitForSelector("#dictation-form");
+  await appPage.$eval("#dictation-answer", (el) => { el.value = "She works at office on Fridays"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await appPage.click('#dictation-form button[type="submit"]');
+  await appPage.waitForSelector(".dictation-feedback.incorrect");
+  const dictationFeedback = await appPage.evaluate(() => ({
+    expected: document.querySelector(".dictation-feedback > strong")?.textContent || "",
+    missed: [...document.querySelectorAll(".dictation-token-row .miss")].map((el) => el.textContent || ""),
+    matched: [...document.querySelectorAll(".dictation-token-row .match")].map((el) => el.textContent || "")
+  }));
+  assert(dictationFeedback.expected === "She works at the office on Fridays." && JSON.stringify(dictationFeedback.missed) === JSON.stringify(["the"]) && dictationFeedback.matched.includes("office") && dictationFeedback.matched.includes("fridays"), `dictation alignment/feedback failed: ${JSON.stringify(dictationFeedback)}`);
+
+  await appPage.click('[data-listening-mode="shadow"]');
+  await appPage.waitForSelector(".shadowing-card");
+  const shadowStart = await appPage.evaluate(() => ({
+    title: document.querySelector(".listening-prompt h3")?.textContent || "",
+    audioHeights: [...document.querySelectorAll(".shadow-audio-actions button")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    scoreText: document.querySelector(".shadowing-card")?.textContent || ""
+  }));
+  assert(/listen without reading/i.test(shadowStart.title) && shadowStart.audioHeights.every((height) => height >= 44) && /Unscored speaking practice/i.test(shadowStart.scoreText), `shadowing step 1 failed: ${JSON.stringify(shadowStart)}`);
+  await appPage.click("#shadow-reveal");
+  await appPage.waitForSelector(".shadow-chunks");
+  const chunks = await appPage.evaluate(() => [...document.querySelectorAll(".shadow-chunks span")].map((el) => el.textContent || ""));
+  assert(chunks.length >= 2 && chunks[0].length > 0, `shadowing thought groups missing: ${JSON.stringify(chunks)}`);
+  await appPage.click("#shadow-repeated");
+  await appPage.waitForSelector(".shadow-self-check");
+  await appPage.click('[data-shadow-self="hard"]');
+  await appPage.waitForSelector(".listening-feedback.neutral");
+  const shadowFeedback = await appPage.evaluate(() => document.querySelector(".listening-feedback")?.textContent || "");
+  assert(/replay it once more/i.test(shadowFeedback), `shadowing self-check feedback failed: ${shadowFeedback}`);
+
+  await appPage.setViewport({ width: 375, height: 812 });
+  const listeningMobile = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    modeTargets: [...document.querySelectorAll("[data-listening-mode]")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    bodySizes: [...document.querySelectorAll(".listening-prompt > p, .listening-feedback > p")].filter((el) => el.getClientRects().length > 0).map((el) => Number.parseFloat(getComputedStyle(el).fontSize))
+  }));
+  assert(!listeningMobile.overflow && listeningMobile.modeTargets.every((height) => height >= 44) && listeningMobile.bodySizes.every((size) => size >= 16), `Listening Lab mobile readability failed: ${JSON.stringify(listeningMobile)}`);
+  console.log(`ipa_practice_ui=PASS ${JSON.stringify({ sounds: ipaDesktop.sounds, groups: ipaDesktop.groups, theta: thetaFocus.symbol, mobileColumns: ipaMobile.soundColumns, listeningLab: true })}`);
 
   await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.evaluate(() => { location.hash = "#/settings"; });

@@ -1228,6 +1228,69 @@ body { font-size:15px; }
   .ipa-focus-content { grid-template-columns:1fr; }
   .ipa-pair-panel { grid-column:1; }
 }
+/* Listening Lab — sound discrimination → sentence capture → rhythm imitation. */
+.listening-lab { width:min(900px,100%); display:grid; gap:18px; }
+.listening-mode-tabs { display:flex; gap:8px; }
+.listening-mode-tab { min-height:44px; border:1px solid var(--border); border-radius:999px; padding:9px 13px; color:var(--muted); background:var(--surface); font-size:11px; font-weight:800; cursor:pointer; }
+.listening-mode-tab:hover { color:var(--text); border-color:var(--color-border-strong); }
+.listening-mode-tab.active { color:var(--primary); border-color:color-mix(in srgb,var(--primary) 30%,var(--border)); background:var(--primary-soft); }
+.listening-card { display:grid; gap:18px; padding:24px; border:1px solid var(--border); border-radius:var(--radius-xl); background:var(--surface); box-shadow:var(--shadow-sm); }
+.listening-practice-meta { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--subtle); font-size:10.5px; font-weight:750; }
+.listening-prompt { display:grid; justify-items:start; gap:7px; }
+.listening-prompt h3 { margin:0; font-size:23px; line-height:1.35; }
+.listening-prompt > p { max-width:70ch; margin:0; color:var(--muted); font-size:13.5px; line-height:1.65; }
+.listening-play { min-height:50px; gap:8px; margin-top:5px; }
+.listening-pair-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.listening-choice { min-height:76px; display:grid; gap:4px; align-content:center; border:1px solid var(--border); border-radius:14px; padding:12px 14px; color:var(--text); background:var(--surface-2); text-align:left; cursor:pointer; }
+.listening-choice strong { font-size:16px; }
+.listening-choice small { color:currentColor; font-size:10px; font-weight:850; text-transform:uppercase; letter-spacing:.05em; }
+.listening-choice:hover:not(:disabled) { border-color:color-mix(in srgb,var(--primary) 30%,var(--border)); background:var(--primary-soft); }
+.listening-choice.correct { color:var(--success); border-color:color-mix(in srgb,var(--success) 30%,var(--border)); background:var(--color-success-soft); }
+.listening-choice.incorrect { color:var(--danger); border-color:color-mix(in srgb,var(--danger) 28%,var(--border)); background:var(--color-danger-soft); }
+.listening-choice.dimmed { opacity:.5; }
+.listening-feedback,.dictation-feedback { display:grid; gap:5px; padding:15px; border:1px solid var(--border); border-radius:14px; background:var(--surface-2); }
+.listening-feedback.correct,.dictation-feedback.correct { border-color:color-mix(in srgb,var(--success) 28%,var(--border)); }
+.listening-feedback.incorrect,.dictation-feedback.incorrect { border-color:color-mix(in srgb,var(--danger) 24%,var(--border)); }
+.listening-feedback.neutral { border-color:color-mix(in srgb,var(--primary) 20%,var(--border)); }
+.listening-feedback > span,.dictation-feedback > span { color:var(--subtle); font-size:9.5px; font-weight:850; text-transform:uppercase; letter-spacing:.055em; }
+.listening-feedback > strong,.dictation-feedback > strong { font-size:17px; }
+.listening-feedback > p,.dictation-feedback > p { max-width:70ch; margin:0; color:var(--muted); font-size:13.5px; line-height:1.6; }
+.listening-feedback > button,.dictation-feedback > button { justify-self:start; margin-top:6px; }
+.dictation-form { display:grid; gap:7px; }
+.dictation-form label { color:var(--muted); font-size:11px; font-weight:800; }
+.dictation-form textarea { width:100%; min-height:96px; border:1px solid var(--border); border-radius:13px; padding:12px 13px; color:var(--text); background:var(--surface-2); font:inherit; line-height:1.55; resize:vertical; }
+.dictation-form textarea:focus-visible { outline:0; box-shadow:var(--focus-ring); border-color:var(--primary); }
+.dictation-form .primary { justify-self:start; }
+.dictation-token-row { display:flex; flex-wrap:wrap; gap:5px; margin:4px 0; }
+.dictation-token-row span { padding:4px 6px; border-radius:7px; font-size:13px; font-weight:720; }
+.dictation-token-row .match { color:var(--success); background:var(--color-success-soft); }
+.dictation-token-row .miss { color:var(--danger); background:var(--color-danger-soft); text-decoration:underline wavy currentColor; text-underline-offset:3px; }
+.shadow-audio-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+.shadow-audio-actions button { gap:8px; }
+.shadow-chunks { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding:16px; border:1px solid var(--primary-border); border-radius:14px; background:var(--primary-soft); }
+.shadow-chunks span { color:var(--text); font-size:17px; line-height:1.5; font-weight:720; }
+.shadow-chunks i { color:var(--primary); font-style:normal; font-weight:900; }
+.shadow-reveal,.shadow-repeat { justify-self:start; }
+.shadow-self-check { display:grid; gap:10px; padding:15px; border:1px solid var(--border); border-radius:14px; background:var(--surface-2); }
+.shadow-self-check > p { max-width:68ch; margin:0; color:var(--muted); line-height:1.6; }
+.shadow-self-check > div { display:flex; gap:8px; }
+
+@media (max-width:620px) {
+  .listening-mode-tabs { overflow-x:auto; scrollbar-width:none; }
+  .listening-mode-tab { flex:1 0 auto; }
+  .listening-card { padding:17px; }
+  .listening-practice-meta { align-items:flex-start; flex-direction:column; gap:3px; font-size:13px; }
+  .listening-prompt h3 { font-size:21px; }
+  .listening-prompt > p,.listening-feedback > p,.dictation-feedback > p,.shadow-self-check > p { font-size:16px; }
+  .listening-pair-choices { grid-template-columns:1fr; }
+  .listening-choice strong { font-size:17px; }
+  .dictation-form label { font-size:14px; }
+  .dictation-form textarea { min-height:110px; font-size:16px; }
+  .shadow-audio-actions,.shadow-self-check > div { align-items:stretch; flex-direction:column; }
+  .shadow-audio-actions button,.shadow-self-check button { width:100%; }
+  .shadow-chunks span { font-size:16px; }
+}
+
 @media (max-width:620px) {
   .ipa-page { gap:20px; }
   .ipa-page-head h1 { font-size:32px; }

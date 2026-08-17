@@ -2,6 +2,7 @@ import { getI18n } from "./i18n.js";
 import { GRAMMAR_TOPICS } from "./grammar-map.js";
 import { ipaSound } from "./ipa-map.js";
 import { mistakePriority } from "./learning-signals.js";
+import { listeningTargetLabel } from "./listening-lab.js";
 
 const DOMAIN_ORDER = ["GRAMMAR", "PRONUNCIATION", "LISTENING", "VOCABULARY", "WRITING", "SPEAKING"];
 
@@ -45,6 +46,7 @@ export function mistakeTargetLabel(item) {
     const sound = ipaSound(item.target_key);
     return sound ? `${sound.symbol} · ${sound.examples[0]?.word || ""}` : item.target_key;
   }
+  if (item?.domain === "LISTENING") return listeningTargetLabel(item.target_key);
   return String(item?.target_key || "");
 }
 
