@@ -1,3 +1,5 @@
+import { grammarLessonSearchText } from "./grammar-lessons.js";
+
 export const GRAMMAR_LEVELS = Object.freeze(["A1", "A2", "B1", "B2", "C1", "C2"]);
 
 const section = (id, title, descriptionKey, topics) => Object.freeze({
@@ -261,7 +263,7 @@ export function filterGrammarTopics({ query = "", level = "all", sectionId = "al
     if (level !== "all" && item.level !== level) return false;
     if (sectionId !== "all" && item.sectionId !== sectionId) return false;
     if (!normalizedQuery) return true;
-    return normalizeSearch([item.title, item.summary, item.pattern, item.sectionTitle, item.level].join(" ")).includes(normalizedQuery);
+    return normalizeSearch([item.title, item.summary, item.pattern, item.sectionTitle, grammarLessonSearchText(item.id)].join(" ")).includes(normalizedQuery);
   });
 }
 

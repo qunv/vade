@@ -189,10 +189,34 @@ try {
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
   const tenseHierarchy = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup > summary strong")].map((el) => el.textContent || ""));
   assert(JSON.stringify(tenseHierarchy) === JSON.stringify(["Present tenses", "Past tenses", "Future forms"]), `tense hierarchy is unexpected: ${JSON.stringify(tenseHierarchy)}`);
+  const tenseGuide = await appPage.evaluate(() => ({
+    title: document.querySelector(".grammar-guide h3")?.textContent || "",
+    formulas: [...document.querySelectorAll(".grammar-guide-grid code")].map((el) => el.textContent || "")
+  }));
+  assert(tenseGuide.title && tenseGuide.formulas.includes("have/has + V3"), `tense mental model missing: ${JSON.stringify(tenseGuide)}`);
   await appPage.click(".grammar-subgroup > summary");
   await appPage.waitForFunction(() => document.querySelector(".grammar-subgroup")?.open === true && document.querySelectorAll(".grammar-subgroup:first-of-type .grammar-topic").length === 4);
   const presentTopics = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup:first-of-type .grammar-topic-copy strong")].map((el) => el.textContent || ""));
   assert(presentTopics.includes("Present simple") && presentTopics.includes("Present perfect"), `present tense group is incomplete: ${JSON.stringify(presentTopics)}`);
+  await appPage.click('[data-grammar-topic="present-perfect"]');
+  await appPage.waitForSelector(".grammar-lesson");
+  const presentPerfectLesson = await appPage.evaluate(() => ({
+    title: document.querySelector("#grammar-lesson-title")?.textContent || "",
+    heroFormula: document.querySelector(".grammar-hero-formula code")?.textContent || "",
+    forms: [...document.querySelectorAll(".grammar-form-card > code")].map((el) => el.textContent || ""),
+    useCases: document.querySelectorAll(".grammar-use-card").length,
+    compare: document.querySelector(".grammar-compare-card")?.textContent || "",
+    mistake: document.querySelector(".grammar-mistake-card")?.textContent || "",
+    quickCheck: Boolean(document.querySelector(".grammar-quick-check")),
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+  }));
+  assert(presentPerfectLesson.title === "Present perfect" && presentPerfectLesson.heroFormula === "S + have/has + V3", `present perfect lesson hero/formula failed: ${JSON.stringify(presentPerfectLesson)}`);
+  assert(presentPerfectLesson.forms.length === 3 && presentPerfectLesson.useCases >= 4 && /Past simple/i.test(presentPerfectLesson.compare), `present perfect lesson structure incomplete: ${JSON.stringify(presentPerfectLesson)}`);
+  assert(/yesterday/i.test(presentPerfectLesson.mistake) && presentPerfectLesson.quickCheck && !presentPerfectLesson.overflow, `present perfect learning aids regressed: ${JSON.stringify(presentPerfectLesson)}`);
+  await appPage.click(".grammar-quick-check summary");
+  await appPage.waitForFunction(() => /have known/i.test(document.querySelector(".grammar-quick-check details > div")?.textContent || ""));
+  await appPage.click("#grammar-lesson-back");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
   await appPage.click("#grammar-groups-back");
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
 
@@ -200,16 +224,29 @@ try {
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
   const conditionalHierarchy = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup > summary strong")].map((el) => el.textContent || ""));
   assert(JSON.stringify(conditionalHierarchy) === JSON.stringify(["Conditional sentences", "Wish & If only", "Would rather & It’s time"]), `conditional/wish hierarchy is unexpected: ${JSON.stringify(conditionalHierarchy)}`);
+  const conditionalGuide = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-guide-grid code")].map((el) => el.textContent || ""));
+  assert(conditionalGuide.includes("if + had + V3 → would have + V3"), `conditional reality model missing: ${JSON.stringify(conditionalGuide)}`);
+  await appPage.click(".grammar-subgroup:nth-child(2) > summary");
+  await appPage.click('[data-grammar-topic="wish-if-only"]');
+  await appPage.waitForSelector(".grammar-lesson");
+  const wishLesson = await appPage.evaluate(() => ({
+    forms: [...document.querySelectorAll(".grammar-form-card > code")].map((el) => el.textContent || ""),
+    mistake: document.querySelector(".grammar-mistake-card")?.textContent || ""
+  }));
+  assert(JSON.stringify(wishLesson.forms) === JSON.stringify(["wish + past simple", "wish + past perfect", "wish + would + V1"]), `wish lesson forms are incomplete: ${JSON.stringify(wishLesson)}`);
+  assert(/I wish I knew/i.test(wishLesson.mistake), `wish lesson common mistake missing: ${JSON.stringify(wishLesson)}`);
+  await appPage.click("#grammar-lesson-back");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
 
-  await appPage.$eval("#grammar-search", (el) => { el.value = "present perfect"; el.dispatchEvent(new Event("input", { bubbles: true })); });
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 2);
+  await appPage.$eval("#grammar-search", (el) => { el.value = "wish past"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 1);
   const grammarSearch = await appPage.evaluate(() => ({
     titles: [...document.querySelectorAll(".grammar-topic-copy strong")].map((el) => el.textContent || ""),
     clearVisible: document.querySelector("#grammar-search-clear")?.hidden === false,
     resultGroups: [...document.querySelectorAll(".grammar-search-group > header strong")].map((el) => el.textContent || "")
   }));
-  assert(JSON.stringify(grammarSearch.titles) === JSON.stringify(["Present perfect", "Present perfect continuous"]), `grammar search returned unexpected topics: ${JSON.stringify(grammarSearch)}`);
-  assert(grammarSearch.clearVisible && JSON.stringify(grammarSearch.resultGroups) === JSON.stringify(["Tenses & time"]), `grammar search grouping regressed: ${JSON.stringify(grammarSearch)}`);
+  assert(JSON.stringify(grammarSearch.titles) === JSON.stringify(["Wish and if only"]), `grammar lesson search returned unexpected topics: ${JSON.stringify(grammarSearch)}`);
+  assert(grammarSearch.clearVisible && JSON.stringify(grammarSearch.resultGroups) === JSON.stringify(["Conditionals & wishes"]), `grammar lesson search grouping regressed: ${JSON.stringify(grammarSearch)}`);
   await appPage.click("#grammar-search-clear");
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
   await appPage.click("#grammar-groups-back");
