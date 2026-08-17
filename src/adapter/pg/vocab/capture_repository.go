@@ -65,18 +65,25 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 		q = `
 			INSERT INTO vocab.vocabulary_enrichments
 				(vocabulary_item_id, translation_language_code, status, enrichment_version)
-			VALUES (?, ?, 'PENDING', 1)
-			ON CONFLICT (vocabulary_item_id, translation_language_code) DO NOTHING`
-		if err := tx.Exec(q, item.ID, capture.TranslationLanguage).Error; err != nil {
+			VALUES (?, ?, 'PENDING', ?)
+			ON CONFLICT (vocabulary_item_id, translation_language_code) DO UPDATE SET
+				enrichment_version=GREATEST(vocab.vocabulary_enrichments.enrichment_version,EXCLUDED.enrichment_version),
+				status=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN 'PENDING' ELSE vocab.vocabulary_enrichments.status END,
+				provider=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN NULL ELSE vocab.vocabulary_enrichments.provider END,
+				last_error_code=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN NULL ELSE vocab.vocabulary_enrichments.last_error_code END,
+				last_attempt_at=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN NULL ELSE vocab.vocabulary_enrichments.last_attempt_at END,
+				completed_at=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN NULL ELSE vocab.vocabulary_enrichments.completed_at END,
+				updated_at=now()`
+		if err := tx.Exec(q, item.ID, capture.TranslationLanguage, model.CurrentEnrichmentVersion).Error; err != nil {
 			return err
 		}
 
 		q = `
 			INSERT INTO vocab.enrichment_jobs
 				(vocabulary_item_id, translation_language_code, job_type, enrichment_version, status, next_attempt_at)
-			VALUES (?, ?, 'LEXICAL', 1, 'PENDING', now())
+			VALUES (?, ?, 'LEXICAL', ?, 'PENDING', now())
 			ON CONFLICT (vocabulary_item_id, translation_language_code, job_type, enrichment_version) DO NOTHING`
-		if err := tx.Exec(q, item.ID, capture.TranslationLanguage).Error; err != nil {
+		if err := tx.Exec(q, item.ID, capture.TranslationLanguage, model.CurrentEnrichmentVersion).Error; err != nil {
 			return err
 		}
 

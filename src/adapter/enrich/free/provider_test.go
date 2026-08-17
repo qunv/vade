@@ -50,7 +50,7 @@ func TestProviderBuildsEnglishVietnameseLexicalResult(t *testing.T) {
 	}
 }
 
-func TestProviderPrioritizesCanonicalPOSAndUsesSenseSpecificGlosses(t *testing.T) {
+func TestProviderPreservesCanonicalSourceOrderAndUsesSenseSpecificGlosses(t *testing.T) {
 	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`[{"word":"efficient","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"A cause; something that causes an effect"}]},{"partOfSpeech":"adjective","definitions":[{"definition":"Making good use of time or energy","example":"An efficient process saves time."},{"definition":"Using resources without waste"}]}]}]`))
@@ -77,14 +77,45 @@ func TestProviderPrioritizesCanonicalPOSAndUsesSenseSpecificGlosses(t *testing.T
 	if len(result.Meanings) != 3 {
 		t.Fatalf("meanings=%+v", result.Meanings)
 	}
-	if result.Meanings[0].PartOfSpeech == nil || *result.Meanings[0].PartOfSpeech != "adjective" {
-		t.Fatalf("first canonical sense should follow adjective morphology: %+v", result.Meanings[0])
+	if result.Meanings[0].PartOfSpeech == nil || *result.Meanings[0].PartOfSpeech != "noun" {
+		t.Fatalf("canonical source order changed: %+v", result.Meanings[0])
 	}
-	if result.Meanings[0].MeaningText != "sử dụng tốt thời gian hoặc năng lượng" {
+	if result.Meanings[0].MeaningText != "một nguyên nhân gây ra kết quả" {
 		t.Fatalf("multi-sense word reused ambiguous term gloss: %+v", result.Meanings[0])
 	}
-	if !strings.Contains(string(result.Meanings[0].Metadata), `"dictionary_position":"2"`) {
-		t.Fatalf("source dictionary position was not retained: %s", result.Meanings[0].Metadata)
+	if !strings.Contains(string(result.Meanings[1].Metadata), `"dictionary_position":"2"`) {
+		t.Fatalf("source dictionary position was not retained: %s", result.Meanings[1].Metadata)
+	}
+}
+
+func TestProviderPreservesDictionaryPositionsAcrossPartialSenseTranslation(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"word":"sample","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"first sense"},{"definition":"second sense"},{"definition":"third sense"}]}]}]`))
+	}))
+	defer dictionary.Close()
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("q")
+		if q == "second sense" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		translations := map[string]string{"sample": "mẫu", "first sense": "nghĩa thứ nhất", "third sense": "nghĩa thứ ba"}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + translations[q] + `"}}`))
+	}))
+	defer translator.Close()
+
+	provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "sample", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Partial || len(result.Meanings) != 2 {
+		t.Fatalf("partial result=%+v", result)
+	}
+	if result.Meanings[0].Position != 1 || result.Meanings[1].Position != 3 {
+		t.Fatalf("partial enrichment renumbered canonical positions: %+v", result.Meanings)
 	}
 }
 

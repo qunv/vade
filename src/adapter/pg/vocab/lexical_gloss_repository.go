@@ -51,6 +51,7 @@ func (r *Repository) FindCachedGlosses(ctx context.Context, sourceLanguage, tran
 		Meaning        *string
 		Position       *int
 		Metadata       []byte
+		PartOfSpeech   *string
 	}
 	var cached []resultRow
 	if err := r.db.WithContext(ctx).Raw(`
@@ -59,7 +60,7 @@ func (r *Repository) FindCachedGlosses(ctx context.Context, sourceLanguage, tran
 			FROM jsonb_to_recordset(CAST(? AS jsonb)) AS x(normalized_text text,item_type text)
 		)
 		SELECT r.normalized_text,r.item_type,ve.status,
-		       vm.meaning_text AS meaning,vm.position,vm.metadata
+		       vm.meaning_text AS meaning,vm.position,vm.metadata,vm.part_of_speech
 		FROM requested r
 		JOIN vocab.vocabulary_items vi
 		  ON vi.language_code=? AND vi.item_type=r.item_type AND vi.normalized_text=r.normalized_text
@@ -95,8 +96,13 @@ func (r *Repository) FindCachedGlosses(ctx context.Context, sourceLanguage, tran
 					Example    string `json:"example_en"`
 				}
 				_ = json.Unmarshal(row.Metadata, &evidence)
+				partOfSpeech := ""
+				if row.PartOfSpeech != nil {
+					partOfSpeech = strings.TrimSpace(*row.PartOfSpeech)
+				}
 				gloss.Meanings = append(gloss.Meanings, vocabrepo.LexicalGlossMeaning{
-					Meaning: meaning, DefinitionEN: evidence.Definition, ExampleEN: evidence.Example, Position: *row.Position,
+					Meaning: meaning, DefinitionEN: evidence.Definition, ExampleEN: evidence.Example,
+					PartOfSpeech: partOfSpeech, Position: *row.Position,
 				})
 				if gloss.Meaning == "" {
 					gloss.Meaning = meaning

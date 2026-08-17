@@ -18,6 +18,17 @@ func TestRankContextPrefersSenseWithSharedEvidence(t *testing.T) {
 	}
 }
 
+func TestDefaultMatchUsesMorphologyWithoutReorderingCanonicalSenses(t *testing.T) {
+	noun, adjective := uuid.New(), uuid.New()
+	match, ok := DefaultMatch("efficient", []Candidate{
+		{MeaningID: noun, PartOfSpeech: "noun", Position: 1},
+		{MeaningID: adjective, PartOfSpeech: "adjective", Position: 2},
+	})
+	if !ok || match.MeaningID != adjective || match.Position != 2 {
+		t.Fatalf("default match=%+v ok=%v", match, ok)
+	}
+}
+
 func TestBestContextMatchRequiresConfidenceAndSeparation(t *testing.T) {
 	inflationPrice := uuid.New()
 	inflationExpansion := uuid.New()

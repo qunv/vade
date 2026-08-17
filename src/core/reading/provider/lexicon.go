@@ -20,6 +20,7 @@ type LexicalMeaningResult struct {
 	Meaning      string
 	DefinitionEN string
 	ExampleEN    string
+	PartOfSpeech string
 	Position     int
 }
 

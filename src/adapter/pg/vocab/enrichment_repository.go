@@ -38,8 +38,15 @@ func (r *Repository) CacheEnrichment(ctx context.Context, displayText, normalize
 
 		if err := tx.Exec(`
 			INSERT INTO vocab.vocabulary_enrichments (vocabulary_item_id,translation_language_code,status,enrichment_version)
-			VALUES (?,?,'PENDING',1)
-			ON CONFLICT (vocabulary_item_id,translation_language_code) DO NOTHING`, item.ID, translationLanguage).Error; err != nil {
+			VALUES (?,?,'PENDING',?)
+			ON CONFLICT (vocabulary_item_id,translation_language_code) DO UPDATE SET
+			  enrichment_version=GREATEST(vocab.vocabulary_enrichments.enrichment_version,EXCLUDED.enrichment_version),
+			  status=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN 'PENDING' ELSE vocab.vocabulary_enrichments.status END,
+			  provider=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN NULL ELSE vocab.vocabulary_enrichments.provider END,
+			  last_error_code=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN NULL ELSE vocab.vocabulary_enrichments.last_error_code END,
+			  last_attempt_at=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN NULL ELSE vocab.vocabulary_enrichments.last_attempt_at END,
+			  completed_at=CASE WHEN vocab.vocabulary_enrichments.enrichment_version < EXCLUDED.enrichment_version THEN NULL ELSE vocab.vocabulary_enrichments.completed_at END,
+			  updated_at=now()`, item.ID, translationLanguage, model.CurrentEnrichmentVersion).Error; err != nil {
 			return err
 		}
 
@@ -102,9 +109,14 @@ func (r *Repository) ClaimEnrichmentJob(ctx context.Context, now time.Time) (mod
 			SELECT ej.id,ej.vocabulary_item_id,ej.translation_language_code AS translation_language,
 			       vi.display_text,vi.normalized_text,vi.language_code AS source_language,vi.item_type,
 			       ej.enrichment_version,ej.attempts
-			FROM vocab.enrichment_jobs ej JOIN vocab.vocabulary_items vi ON vi.id=ej.vocabulary_item_id
-			WHERE (ej.status IN ('PENDING','FAILED') AND ej.next_attempt_at<=?)
-			   OR (ej.status='RUNNING' AND ej.claimed_at IS NOT NULL AND ej.claimed_at<=?)
+			FROM vocab.enrichment_jobs ej
+			JOIN vocab.vocabulary_items vi ON vi.id=ej.vocabulary_item_id
+			JOIN vocab.vocabulary_enrichments ve
+			  ON ve.vocabulary_item_id=ej.vocabulary_item_id
+			 AND ve.translation_language_code=ej.translation_language_code
+			 AND ve.enrichment_version=ej.enrichment_version
+			WHERE ((ej.status IN ('PENDING','FAILED') AND ej.next_attempt_at<=?)
+			   OR (ej.status='RUNNING' AND ej.claimed_at IS NOT NULL AND ej.claimed_at<=?))
 			ORDER BY CASE WHEN ej.status='RUNNING' THEN 0 ELSE 1 END,ej.next_attempt_at,ej.created_at,ej.id
 			FOR UPDATE OF ej SKIP LOCKED LIMIT 1`, now.UTC(), staleBefore).Scan(&found)
 		if result.Error != nil {
@@ -116,7 +128,7 @@ func (r *Repository) ClaimEnrichmentJob(ctx context.Context, now time.Time) (mod
 		if err := tx.Exec(`UPDATE vocab.enrichment_jobs SET status='RUNNING',attempts=attempts+1,claimed_at=?,updated_at=now() WHERE id=?`, now.UTC(), found.ID).Error; err != nil {
 			return err
 		}
-		if err := tx.Exec(`UPDATE vocab.vocabulary_enrichments SET status='PENDING',last_attempt_at=?,updated_at=now() WHERE vocabulary_item_id=? AND translation_language_code=?`, now.UTC(), found.VocabularyItemID, found.TranslationLanguage).Error; err != nil {
+		if err := tx.Exec(`UPDATE vocab.vocabulary_enrichments SET status='PENDING',last_attempt_at=?,updated_at=now() WHERE vocabulary_item_id=? AND translation_language_code=? AND enrichment_version=?`, now.UTC(), found.VocabularyItemID, found.TranslationLanguage, found.EnrichmentVersion).Error; err != nil {
 			return err
 		}
 		job = model.EnrichmentJob{ID: found.ID, VocabularyItemID: found.VocabularyItemID, TranslationLanguage: model.LanguageCode(found.TranslationLanguage), DisplayText: found.DisplayText, NormalizedText: found.NormalizedText, SourceLanguage: model.LanguageCode(found.SourceLanguage), ItemType: model.VocabularyItemType(found.ItemType), EnrichmentVersion: found.EnrichmentVersion, Attempts: found.Attempts + 1}
@@ -130,6 +142,14 @@ func (r *Repository) ClaimEnrichmentJob(ctx context.Context, now time.Time) (mod
 
 func (r *Repository) CompleteEnrichment(ctx context.Context, job model.EnrichmentJob, result model.EnrichmentResult, completedAt time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var lifecycle struct{ EnrichmentVersion int }
+		q := tx.Raw(`SELECT enrichment_version FROM vocab.vocabulary_enrichments WHERE vocabulary_item_id=? AND translation_language_code=? FOR UPDATE`, job.VocabularyItemID, job.TranslationLanguage).Scan(&lifecycle)
+		if q.Error != nil {
+			return q.Error
+		}
+		if q.RowsAffected == 0 || lifecycle.EnrichmentVersion != job.EnrichmentVersion {
+			return tx.Exec(`UPDATE vocab.enrichment_jobs SET status='DONE',last_error_code='STALE_ENRICHMENT_VERSION',claimed_at=NULL,updated_at=now() WHERE id=?`, job.ID).Error
+		}
 		if err := tx.Exec(`UPDATE vocab.vocabulary_items SET lemma=COALESCE(?,lemma),phonetic=COALESCE(?,phonetic),updated_at=now() WHERE id=?`, result.Lemma, result.PrimaryPhonetic, job.VocabularyItemID).Error; err != nil {
 			return err
 		}
@@ -214,7 +234,7 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 		if result.Partial {
 			status = model.EnrichmentPartial
 		}
-		if err := tx.Exec(`UPDATE vocab.vocabulary_enrichments SET status=?,provider=?,last_error_code=NULL,completed_at=?,updated_at=now() WHERE vocabulary_item_id=? AND translation_language_code=?`, status, result.Provider, completedAt.UTC(), job.VocabularyItemID, job.TranslationLanguage).Error; err != nil {
+		if err := tx.Exec(`UPDATE vocab.vocabulary_enrichments SET status=?,provider=?,last_error_code=NULL,completed_at=?,updated_at=now() WHERE vocabulary_item_id=? AND translation_language_code=? AND enrichment_version=?`, status, result.Provider, completedAt.UTC(), job.VocabularyItemID, job.TranslationLanguage, job.EnrichmentVersion).Error; err != nil {
 			return err
 		}
 		return tx.Exec(`UPDATE vocab.enrichment_jobs SET status='DONE',provider=?,last_error_code=NULL,updated_at=now() WHERE id=?`, result.Provider, job.ID).Error
@@ -223,12 +243,20 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 
 func (r *Repository) FailEnrichment(ctx context.Context, job model.EnrichmentJob, errorCode string, retryable bool, nextAttemptAt time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var lifecycle struct{ EnrichmentVersion int }
+		q := tx.Raw(`SELECT enrichment_version FROM vocab.vocabulary_enrichments WHERE vocabulary_item_id=? AND translation_language_code=? FOR UPDATE`, job.VocabularyItemID, job.TranslationLanguage).Scan(&lifecycle)
+		if q.Error != nil {
+			return q.Error
+		}
+		if q.RowsAffected == 0 || lifecycle.EnrichmentVersion != job.EnrichmentVersion {
+			return tx.Exec(`UPDATE vocab.enrichment_jobs SET status='DONE',last_error_code='STALE_ENRICHMENT_VERSION',claimed_at=NULL,updated_at=now() WHERE id=?`, job.ID).Error
+		}
 		status := model.EnrichmentFailedFinal
 		jobStatus := "DONE"
 		if retryable {
 			status, jobStatus = model.EnrichmentFailedRetryable, "FAILED"
 		}
-		if err := tx.Exec(`UPDATE vocab.vocabulary_enrichments SET status=?,last_error_code=?,updated_at=now() WHERE vocabulary_item_id=? AND translation_language_code=?`, status, errorCode, job.VocabularyItemID, job.TranslationLanguage).Error; err != nil {
+		if err := tx.Exec(`UPDATE vocab.vocabulary_enrichments SET status=?,last_error_code=?,updated_at=now() WHERE vocabulary_item_id=? AND translation_language_code=? AND enrichment_version=?`, status, errorCode, job.VocabularyItemID, job.TranslationLanguage, job.EnrichmentVersion).Error; err != nil {
 			return err
 		}
 		return tx.Exec(`UPDATE vocab.enrichment_jobs SET status=?,last_error_code=?,next_attempt_at=?,updated_at=now() WHERE id=?`, jobStatus, errorCode, nextAttemptAt.UTC(), job.ID).Error
@@ -241,7 +269,7 @@ func (r *Repository) RequeueEnrichment(ctx context.Context, userID, userVocabula
 		TranslationLanguage string
 		EnrichmentVersion   int
 	}
-	q := r.db.WithContext(ctx).Raw(`SELECT uv.vocabulary_item_id,uv.translation_language_code AS translation_language,COALESCE(ve.enrichment_version,1) AS enrichment_version FROM vocab.user_vocabularies uv LEFT JOIN vocab.vocabulary_enrichments ve ON ve.vocabulary_item_id=uv.vocabulary_item_id AND ve.translation_language_code=uv.translation_language_code WHERE uv.id=? AND uv.user_id=?`, userVocabularyID, userID).Scan(&owned)
+	q := r.db.WithContext(ctx).Raw(`SELECT uv.vocabulary_item_id,uv.translation_language_code AS translation_language,GREATEST(COALESCE(ve.enrichment_version,0),?) AS enrichment_version FROM vocab.user_vocabularies uv LEFT JOIN vocab.vocabulary_enrichments ve ON ve.vocabulary_item_id=uv.vocabulary_item_id AND ve.translation_language_code=uv.translation_language_code WHERE uv.id=? AND uv.user_id=?`, model.CurrentEnrichmentVersion, userVocabularyID, userID).Scan(&owned)
 	if q.Error != nil {
 		return q.Error
 	}
@@ -249,7 +277,7 @@ func (r *Repository) RequeueEnrichment(ctx context.Context, userID, userVocabula
 		return vocabrepo.ErrVocabularyNotFound
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`INSERT INTO vocab.vocabulary_enrichments (vocabulary_item_id,translation_language_code,status,enrichment_version) VALUES (?,?,'PENDING',?) ON CONFLICT (vocabulary_item_id,translation_language_code) DO UPDATE SET status='PENDING',last_error_code=NULL,updated_at=now()`, owned.VocabularyItemID, owned.TranslationLanguage, owned.EnrichmentVersion).Error; err != nil {
+		if err := tx.Exec(`INSERT INTO vocab.vocabulary_enrichments (vocabulary_item_id,translation_language_code,status,enrichment_version) VALUES (?,?,'PENDING',?) ON CONFLICT (vocabulary_item_id,translation_language_code) DO UPDATE SET enrichment_version=GREATEST(vocab.vocabulary_enrichments.enrichment_version,EXCLUDED.enrichment_version),status='PENDING',provider=NULL,last_error_code=NULL,last_attempt_at=NULL,completed_at=NULL,updated_at=now()`, owned.VocabularyItemID, owned.TranslationLanguage, owned.EnrichmentVersion).Error; err != nil {
 			return err
 		}
 		return tx.Exec(`INSERT INTO vocab.enrichment_jobs (vocabulary_item_id,translation_language_code,job_type,enrichment_version,status,attempts,next_attempt_at) VALUES (?,?,'LEXICAL',?,'PENDING',0,now()) ON CONFLICT (vocabulary_item_id,translation_language_code,job_type,enrichment_version) DO UPDATE SET status='PENDING',attempts=0,next_attempt_at=now(),last_error_code=NULL,updated_at=now()`, owned.VocabularyItemID, owned.TranslationLanguage, owned.EnrichmentVersion).Error

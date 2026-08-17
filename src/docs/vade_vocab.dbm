@@ -1374,7 +1374,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<column name="status" not-null="true" default-value="'PENDING'">
 		<type name="character varying" length="32"/>
 	</column>
-	<column name="enrichment_version" not-null="true" default-value="1">
+	<column name="enrichment_version" not-null="true" default-value="2">
 		<type name="integer" length="0"/>
 	</column>
 	<column name="provider">
@@ -1422,7 +1422,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<column name="job_type" not-null="true" default-value="'LEXICAL'">
 		<type name="character varying" length="40"/>
 	</column>
-	<column name="enrichment_version" not-null="true" default-value="1">
+	<column name="enrichment_version" not-null="true" default-value="2">
 		<type name="integer" length="0"/>
 	</column>
 	<column name="status" not-null="true" default-value="'PENDING'">

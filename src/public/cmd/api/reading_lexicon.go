@@ -177,7 +177,8 @@ func readingResultFromGloss(request readingprovider.LexicalExpressionRequest, gl
 	meanings := make([]readingprovider.LexicalMeaningResult, 0, len(gloss.Meanings))
 	for _, meaning := range gloss.Meanings {
 		meanings = append(meanings, readingprovider.LexicalMeaningResult{
-			Meaning: meaning.Meaning, DefinitionEN: meaning.DefinitionEN, ExampleEN: meaning.ExampleEN, Position: meaning.Position,
+			Meaning: meaning.Meaning, DefinitionEN: meaning.DefinitionEN, ExampleEN: meaning.ExampleEN,
+			PartOfSpeech: meaning.PartOfSpeech, Position: meaning.Position,
 		})
 	}
 	result := readingprovider.LexicalExpressionResult{
@@ -200,8 +201,13 @@ func readingResultFromEnrichment(request readingprovider.LexicalExpressionReques
 			Example    string `json:"example_en"`
 		}
 		_ = json.Unmarshal(meaning.Metadata, &evidence)
+		partOfSpeech := ""
+		if meaning.PartOfSpeech != nil {
+			partOfSpeech = strings.TrimSpace(*meaning.PartOfSpeech)
+		}
 		meanings = append(meanings, readingprovider.LexicalMeaningResult{
-			Meaning: strings.TrimSpace(meaning.MeaningText), DefinitionEN: evidence.Definition, ExampleEN: evidence.Example, Position: meaning.Position,
+			Meaning: strings.TrimSpace(meaning.MeaningText), DefinitionEN: evidence.Definition, ExampleEN: evidence.Example,
+			PartOfSpeech: partOfSpeech, Position: meaning.Position,
 		})
 	}
 	status := string(vocabmodel.EnrichmentReady)
@@ -226,18 +232,23 @@ func selectReadingMeaning(request readingprovider.LexicalExpressionRequest, mean
 		return fallback, fallback != ""
 	}
 	contextValue := strings.TrimSpace(request.Context)
-	if contextValue == "" || len(meanings) == 1 {
-		meaning := strings.TrimSpace(meanings[0].Meaning)
-		if meaning == "" {
-			meaning = fallback
-		}
-		return meaning, meaning != ""
-	}
 	candidates := make([]lexicalrank.Candidate, 0, len(meanings))
 	for _, meaning := range meanings {
 		candidates = append(candidates, lexicalrank.Candidate{
-			Definition: meaning.DefinitionEN, Example: meaning.ExampleEN, Position: meaning.Position,
+			Definition: meaning.DefinitionEN, Example: meaning.ExampleEN,
+			PartOfSpeech: meaning.PartOfSpeech, Position: meaning.Position,
 		})
+	}
+	defaultMatch, _ := lexicalrank.DefaultMatch(request.NormalizedText, candidates)
+	defaultMeaning := fallback
+	for _, meaning := range meanings {
+		if meaning.Position == defaultMatch.Position && strings.TrimSpace(meaning.Meaning) != "" {
+			defaultMeaning = strings.TrimSpace(meaning.Meaning)
+			break
+		}
+	}
+	if contextValue == "" || len(meanings) == 1 {
+		return defaultMeaning, defaultMeaning != ""
 	}
 	if best, confident := lexicalrank.BestContextMatch(contextValue, candidates); confident {
 		for _, meaning := range meanings {
@@ -251,11 +262,7 @@ func selectReadingMeaning(request readingprovider.LexicalExpressionRequest, mean
 	if strings.EqualFold(strings.TrimSpace(request.Kind), string(vocabmodel.ItemTypeWord)) {
 		return "", false
 	}
-	meaning := strings.TrimSpace(meanings[0].Meaning)
-	if meaning == "" {
-		meaning = fallback
-	}
-	return meaning, meaning != ""
+	return defaultMeaning, defaultMeaning != ""
 }
 
 func readingExpressionItemType(kind, normalized string) vocabmodel.VocabularyItemType {

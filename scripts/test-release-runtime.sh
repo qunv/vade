@@ -67,7 +67,7 @@ echo "migration_ledger=PASS rows=$ledger_count"
 (
   cd "$ROOT_DIR/src"
   VOCAB_TEST_DSN="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
-    go test ./adapter/pg/vocab -run '^(TestEnrichmentClaimLeaseRecoversStaleRunningJob|TestLibraryKeysetPaginationPreservesOrderAndTotal)$' -count=1
+    go test ./adapter/pg/vocab -run '^(TestEnrichmentClaimLeaseRecoversStaleRunningJob|TestEnrichmentVersionIgnoresAndCannotCompleteStaleJobs|TestLibraryKeysetPaginationPreservesOrderAndTotal)$' -count=1
 )
 echo "enrichment_claim_lease_and_library_pagination=PASS"
 (

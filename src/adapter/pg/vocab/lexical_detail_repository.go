@@ -83,7 +83,7 @@ func (r *Repository) GetVocabularyDetail(ctx context.Context, userID, userVocabu
 		FirstSavedAt: base.FirstSavedAt.UTC(), LastSavedAt: base.LastSavedAt.UTC(),
 		CardID: base.CardID, DueAt: utcTimePtr(base.DueAt), ScheduleVersion: base.ScheduleVersion,
 		LearningState: semanticLearningState(base.LearningState, base.IntroducedAt), IntroducedAt: utcTimePtr(base.IntroducedAt),
-		Enrichment: model.VocabularyEnrichment{Status: model.EnrichmentPending, EnrichmentVersion: 1, Provider: base.Provider, LastErrorCode: base.LastErrorCode, LastAttemptAt: utcTimePtr(base.LastAttemptAt), CompletedAt: utcTimePtr(base.CompletedAt)},
+		Enrichment: model.VocabularyEnrichment{Status: model.EnrichmentPending, EnrichmentVersion: model.CurrentEnrichmentVersion, Provider: base.Provider, LastErrorCode: base.LastErrorCode, LastAttemptAt: utcTimePtr(base.LastAttemptAt), CompletedAt: utcTimePtr(base.CompletedAt)},
 	}
 	if base.EnrichmentStatus.Valid {
 		detail.Enrichment.Status = model.EnrichmentStatus(base.EnrichmentStatus.String)

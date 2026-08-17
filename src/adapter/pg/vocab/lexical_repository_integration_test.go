@@ -286,10 +286,10 @@ func TestSenseSynonymsPersistAndReplaceIntegration(t *testing.T) {
 		t.Fatalf("cached save created another vocabulary item: first=%s other=%s", captured.VocabularyItemID, other.VocabularyItemID)
 	}
 	var totalJobs, actionableJobs int64
-	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL' AND enrichment_version=1`, captured.VocabularyItemID).Scan(&totalJobs).Error; err != nil {
+	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL' AND enrichment_version=?`, captured.VocabularyItemID, model.CurrentEnrichmentVersion).Scan(&totalJobs).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL' AND enrichment_version=1 AND status IN ('PENDING','FAILED','RUNNING')`, captured.VocabularyItemID).Scan(&actionableJobs).Error; err != nil {
+	if err := db.Raw(`SELECT count(*) FROM vocab.enrichment_jobs WHERE vocabulary_item_id=? AND translation_language_code='vi' AND job_type='LEXICAL' AND enrichment_version=? AND status IN ('PENDING','FAILED','RUNNING')`, captured.VocabularyItemID, model.CurrentEnrichmentVersion).Scan(&actionableJobs).Error; err != nil {
 		t.Fatal(err)
 	}
 	if totalJobs != 1 || actionableJobs != 0 {
@@ -425,6 +425,80 @@ func TestSenseScopedLearningCardsIntegration(t *testing.T) {
 	replay, err := repository.SaveCapture(ctx, userID, capture)
 	if err != nil || !replay.IdempotentReplay || replay.CardID != captured.CardID {
 		t.Fatalf("capture replay identity changed after sense edits: first=%+v replay=%+v err=%v", captured, replay, err)
+	}
+}
+
+func TestEnrichmentVersionIgnoresAndCannotCompleteStaleJobs(t *testing.T) {
+	dsn := os.Getenv("VOCAB_TEST_DSN")
+	if dsn == "" {
+		t.Skip("VOCAB_TEST_DSN is not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := NewRepository(db)
+	ctx := context.Background()
+	word := "versioned-" + uuid.NewString()
+	var item struct{ ID uuid.UUID }
+	if err := db.Raw(`INSERT INTO vocab.vocabulary_items(language_code,item_type,display_text,normalized_text) VALUES ('en','WORD',?,?) RETURNING id`, word, word).Scan(&item).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = db.Exec(`DELETE FROM vocab.enrichment_jobs WHERE vocabulary_item_id=?`, item.ID).Error
+		_ = db.Exec(`DELETE FROM vocab.vocabulary_enrichments WHERE vocabulary_item_id=?`, item.ID).Error
+		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, item.ID).Error
+	}()
+	if err := db.Exec(`INSERT INTO vocab.vocabulary_enrichments(vocabulary_item_id,translation_language_code,status,enrichment_version) VALUES (?,'vi','PENDING',?)`, item.ID, model.CurrentEnrichmentVersion).Error; err != nil {
+		t.Fatal(err)
+	}
+	var staleJob, currentJob struct{ ID uuid.UUID }
+	if err := db.Raw(`INSERT INTO vocab.enrichment_jobs(vocabulary_item_id,translation_language_code,job_type,enrichment_version,status,attempts,next_attempt_at) VALUES (?,'vi','LEXICAL',1,'PENDING',0,now()-interval '1 hour') RETURNING id`, item.ID).Scan(&staleJob).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw(`INSERT INTO vocab.enrichment_jobs(vocabulary_item_id,translation_language_code,job_type,enrichment_version,status,attempts,next_attempt_at) VALUES (?,'vi','LEXICAL',?,'PENDING',0,now()-interval '1 hour') RETURNING id`, item.ID, model.CurrentEnrichmentVersion).Scan(&currentJob).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	claimed, found, err := repository.ClaimEnrichmentJob(ctx, time.Now().UTC())
+	if err != nil || !found || claimed.ID != currentJob.ID || claimed.EnrichmentVersion != model.CurrentEnrichmentVersion {
+		t.Fatalf("claimed stale version found=%v err=%v job=%+v current=%s", found, err, claimed, currentJob.ID)
+	}
+
+	staleResult := model.EnrichmentResult{Provider: "stale", Meanings: []model.EnrichedMeaning{{MeaningText: "stale meaning", Position: 1}}}
+	if err := repository.CompleteEnrichment(ctx, model.EnrichmentJob{
+		ID: staleJob.ID, VocabularyItemID: item.ID, TranslationLanguage: "vi", EnrichmentVersion: 1,
+	}, staleResult, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	var staleState struct {
+		Status        string
+		LastErrorCode *string
+	}
+	if err := db.Raw(`SELECT status,last_error_code FROM vocab.enrichment_jobs WHERE id=?`, staleJob.ID).Scan(&staleState).Error; err != nil {
+		t.Fatal(err)
+	}
+	if staleState.Status != "DONE" || staleState.LastErrorCode == nil || *staleState.LastErrorCode != "STALE_ENRICHMENT_VERSION" {
+		t.Fatalf("stale job state=%+v", staleState)
+	}
+	var staleMeaningCount int64
+	if err := db.Raw(`SELECT count(*) FROM vocab.vocabulary_meanings WHERE vocabulary_item_id=? AND meaning_text='stale meaning'`, item.ID).Scan(&staleMeaningCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if staleMeaningCount != 0 {
+		t.Fatalf("stale version mutated canonical meanings count=%d", staleMeaningCount)
+	}
+
+	freshResult := model.EnrichmentResult{Provider: "fresh", Meanings: []model.EnrichedMeaning{{MeaningText: "fresh meaning", Position: 1}}}
+	if err := repository.CompleteEnrichment(ctx, claimed, freshResult, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	var meaning string
+	if err := db.Raw(`SELECT meaning_text FROM vocab.vocabulary_meanings WHERE vocabulary_item_id=? AND meaning_language_code='vi' AND position=1`, item.ID).Scan(&meaning).Error; err != nil {
+		t.Fatal(err)
+	}
+	if meaning != "fresh meaning" {
+		t.Fatalf("fresh v2 result not persisted: %q", meaning)
 	}
 }
 

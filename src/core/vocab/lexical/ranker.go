@@ -10,10 +10,11 @@ import (
 )
 
 type Candidate struct {
-	MeaningID  uuid.UUID
-	Definition string
-	Example    string
-	Position   int
+	MeaningID    uuid.UUID
+	Definition   string
+	Example      string
+	PartOfSpeech string
+	Position     int
 }
 
 type Score struct {
@@ -47,6 +48,50 @@ func RankContext(context string, candidates []Candidate) []Score {
 		return result[i].Position < result[j].Position
 	})
 	return result
+}
+
+func DefaultMatch(term string, candidates []Candidate) (Score, bool) {
+	if len(candidates) == 0 {
+		return Score{}, false
+	}
+	ordered := append([]Candidate(nil), candidates...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Position < ordered[j].Position })
+	preferred := PreferredPartOfSpeech(term)
+	if preferred != "" {
+		for _, candidate := range ordered {
+			if strings.EqualFold(strings.TrimSpace(candidate.PartOfSpeech), preferred) {
+				return Score{MeaningID: candidate.MeaningID, Position: candidate.Position}, true
+			}
+		}
+	}
+	candidate := ordered[0]
+	return Score{MeaningID: candidate.MeaningID, Position: candidate.Position}, true
+}
+
+func PreferredPartOfSpeech(term string) string {
+	term = strings.ToLower(strings.TrimSpace(term))
+	if strings.Contains(term, " ") || term == "" {
+		return ""
+	}
+	for _, suffix := range []string{"tion", "sion", "ness", "ment", "ity", "ance", "ence", "ship", "hood"} {
+		if strings.HasSuffix(term, suffix) && len(term) > len(suffix)+2 {
+			return "noun"
+		}
+	}
+	for _, suffix := range []string{"ive", "ous", "ful", "less", "able", "ible", "ary", "ory", "ent", "ant", "al", "ic"} {
+		if strings.HasSuffix(term, suffix) && len(term) > len(suffix)+2 {
+			return "adjective"
+		}
+	}
+	if strings.HasSuffix(term, "ly") && len(term) > 5 {
+		return "adverb"
+	}
+	for _, suffix := range []string{"ize", "ise", "ify"} {
+		if strings.HasSuffix(term, suffix) && len(term) > len(suffix)+2 {
+			return "verb"
+		}
+	}
+	return ""
 }
 
 func BestContextMatch(context string, candidates []Candidate) (Score, bool) {

@@ -76,7 +76,7 @@ func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, 
 				if err := validateEnrichmentResult(cached); err != nil {
 					return model.EnrichmentResult{}, 0, fmt.Errorf("%w: invalid cached preview", ErrInvalidLexicalRequest)
 				}
-				return cached, recommendPreviewMeaning(cached, contextSentence), nil
+				return cached, recommendPreviewMeaning(displayText, cached, contextSentence), nil
 			default:
 				// An enrichment row already owns this language-pair/version. Do not bypass
 				// its persisted job/backoff policy with an ad-hoc preview provider call.
@@ -114,20 +114,12 @@ func (s *LexicalService) PreviewSenses(ctx context.Context, displayText string, 
 	if !ok {
 		return model.EnrichmentResult{}, 0, fmt.Errorf("%w: invalid preview result", ErrInvalidLexicalRequest)
 	}
-	return result, recommendPreviewMeaning(result, contextSentence), nil
+	return result, recommendPreviewMeaning(displayText, result, contextSentence), nil
 }
 
-func RecommendMeaningPosition(result model.EnrichmentResult, contextSentence *string) (int, bool) {
+func RecommendMeaningPositionForTerm(term string, result model.EnrichmentResult, contextSentence *string) (int, bool) {
 	if len(result.Meanings) == 0 {
 		return 0, false
-	}
-	recommended := result.Meanings[0].Position
-	contextValue := ""
-	if contextSentence != nil {
-		contextValue = strings.TrimSpace(*contextSentence)
-	}
-	if contextValue == "" {
-		return recommended, false
 	}
 	candidates := make([]lexicalrank.Candidate, 0, len(result.Meanings))
 	for _, meaning := range result.Meanings {
@@ -136,16 +128,31 @@ func RecommendMeaningPosition(result model.EnrichmentResult, contextSentence *st
 			Example    string `json:"example_en"`
 		}
 		_ = json.Unmarshal(meaning.Metadata, &evidence)
-		candidates = append(candidates, lexicalrank.Candidate{Definition: evidence.Definition, Example: evidence.Example, Position: meaning.Position})
+		partOfSpeech := ""
+		if meaning.PartOfSpeech != nil {
+			partOfSpeech = *meaning.PartOfSpeech
+		}
+		candidates = append(candidates, lexicalrank.Candidate{
+			Definition: evidence.Definition, Example: evidence.Example, PartOfSpeech: partOfSpeech, Position: meaning.Position,
+		})
+	}
+	defaultMatch, _ := lexicalrank.DefaultMatch(term, candidates)
+	contextValue := ""
+	if contextSentence != nil {
+		contextValue = strings.TrimSpace(*contextSentence)
 	}
 	if best, confident := lexicalrank.BestContextMatch(contextValue, candidates); confident {
 		return best.Position, true
 	}
-	return recommended, false
+	return defaultMatch.Position, false
 }
 
-func recommendPreviewMeaning(result model.EnrichmentResult, contextSentence *string) int {
-	position, _ := RecommendMeaningPosition(result, contextSentence)
+func RecommendMeaningPosition(result model.EnrichmentResult, contextSentence *string) (int, bool) {
+	return RecommendMeaningPositionForTerm("", result, contextSentence)
+}
+
+func recommendPreviewMeaning(term string, result model.EnrichmentResult, contextSentence *string) int {
+	position, _ := RecommendMeaningPositionForTerm(term, result, contextSentence)
 	return position
 }
 

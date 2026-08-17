@@ -64,6 +64,10 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 	if err := tx.Raw(`SELECT id,position,part_of_speech,metadata FROM vocab.vocabulary_meanings WHERE vocabulary_item_id=? AND meaning_language_code=? ORDER BY position,id`, vocabularyItemID, translationLanguage).Scan(&meanings).Error; err != nil {
 		return err
 	}
+	var item struct{ NormalizedText string }
+	if err := tx.Raw(`SELECT normalized_text FROM vocab.vocabulary_items WHERE id=?`, vocabularyItemID).Scan(&item).Error; err != nil {
+		return err
+	}
 	if len(meanings) == 0 {
 		return nil
 	}
@@ -112,14 +116,22 @@ func (r *Repository) rerankContextualMeaningsTx(ctx context.Context, tx *gorm.DB
 			Example    string `json:"example_en"`
 		}
 		_ = json.Unmarshal(meaning.Metadata, &evidence)
-		candidates = append(candidates, lexicalrank.Candidate{MeaningID: meaning.ID, Definition: evidence.Definition, Example: evidence.Example, Position: meaning.Position})
+		partOfSpeech := ""
+		if meaning.PartOfSpeech != nil {
+			partOfSpeech = *meaning.PartOfSpeech
+		}
+		candidates = append(candidates, lexicalrank.Candidate{
+			MeaningID: meaning.ID, Definition: evidence.Definition, Example: evidence.Example,
+			PartOfSpeech: partOfSpeech, Position: meaning.Position,
+		})
 	}
 	scores := lexicalrank.RankContext(contextSource.ContextSentence, candidates)
 	if len(scores) == 0 {
 		return nil
 	}
 	selectionSource := model.MeaningSelectionAutoDefault
-	selectedMeaningID := meanings[0].ID
+	defaultMatch, _ := lexicalrank.DefaultMatch(item.NormalizedText, candidates)
+	selectedMeaningID := defaultMatch.MeaningID
 	if best, confident := lexicalrank.BestContextMatch(contextSource.ContextSentence, candidates); confident {
 		selectionSource = model.MeaningSelectionContext
 		selectedMeaningID = best.MeaningID

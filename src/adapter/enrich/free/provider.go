@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,7 +30,7 @@ const (
 	maxProviderResponse     = 1 << 20
 	maxProviderCacheEntries = 2048
 	maxDictionaryRawSenses  = 8
-	maxCanonicalSenses      = 3
+	maxCanonicalSenses      = 4
 	maxSynonymsPerSense     = 8
 )
 
@@ -282,13 +281,17 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 			result.Partial = true
 			continue
 		}
+		canonicalPosition := sense.SourcePosition
+		if canonicalPosition <= 0 {
+			canonicalPosition = index + 1
+		}
 		metadata, _ := json.Marshal(map[string]string{
 			"definition_en":       sense.Definition,
 			"example_en":          sense.Example,
-			"dictionary_position": strconv.Itoa(sense.SourcePosition),
+			"dictionary_position": strconv.Itoa(canonicalPosition),
 		})
 		meaning := model.EnrichedMeaning{
-			MeaningText: meaningText, DefinitionText: translated.definition, Position: len(result.Meanings) + 1,
+			MeaningText: meaningText, DefinitionText: translated.definition, Position: canonicalPosition,
 			IsVerified: false, SourceName: stringPtr(p.Name()), Metadata: metadata, Synonyms: append([]string(nil), sense.Synonyms...),
 		}
 		if sense.PartOfSpeech != "" {
@@ -409,68 +412,17 @@ func (p *Provider) dictionary(ctx context.Context, term string) (dictionaryEntry
 	return entry, nil
 }
 
-func selectCanonicalDictionarySenses(term string, senses []dictionarySense, limit int) []dictionarySense {
+func selectCanonicalDictionarySenses(_ string, senses []dictionarySense, limit int) []dictionarySense {
 	if len(senses) == 0 || limit <= 0 {
 		return nil
 	}
-	type rankedSense struct {
-		sense dictionarySense
-		score int
+	if len(senses) < limit {
+		limit = len(senses)
 	}
-	preferredPOS := preferredPartOfSpeech(term)
-	ranked := make([]rankedSense, 0, len(senses))
-	for index, sense := range senses {
-		sourcePosition := sense.SourcePosition
-		if sourcePosition <= 0 {
-			sourcePosition = index + 1
-			sense.SourcePosition = sourcePosition
-		}
-		score := 1000 - sourcePosition*10
-		if preferredPOS != "" && strings.EqualFold(strings.TrimSpace(sense.PartOfSpeech), preferredPOS) {
-			score += 25
-		}
-		ranked = append(ranked, rankedSense{sense: sense, score: score})
-	}
-	sort.SliceStable(ranked, func(i, j int) bool {
-		if ranked[i].score != ranked[j].score {
-			return ranked[i].score > ranked[j].score
-		}
-		return ranked[i].sense.SourcePosition < ranked[j].sense.SourcePosition
-	})
-	if len(ranked) > limit {
-		ranked = ranked[:limit]
-	}
-	out := make([]dictionarySense, len(ranked))
-	for index := range ranked {
-		out[index] = ranked[index].sense
-	}
-	return out
-}
-
-func preferredPartOfSpeech(term string) string {
-	term = strings.ToLower(strings.TrimSpace(term))
-	if strings.Contains(term, " ") || term == "" {
-		return ""
-	}
-	for _, suffix := range []string{"tion", "sion", "ness", "ment", "ity", "ance", "ence", "ship", "hood"} {
-		if strings.HasSuffix(term, suffix) && len(term) > len(suffix)+2 {
-			return "noun"
-		}
-	}
-	for _, suffix := range []string{"ive", "ous", "ful", "less", "able", "ible", "ary", "ory", "ent", "ant", "al", "ic"} {
-		if strings.HasSuffix(term, suffix) && len(term) > len(suffix)+2 {
-			return "adjective"
-		}
-	}
-	if strings.HasSuffix(term, "ly") && len(term) > 5 {
-		return "adverb"
-	}
-	for _, suffix := range []string{"ize", "ise", "ify"} {
-		if strings.HasSuffix(term, suffix) && len(term) > len(suffix)+2 {
-			return "verb"
-		}
-	}
-	return ""
+	// Canonical sense order follows source dictionary order so a re-enrichment
+	// cannot silently change the semantic identity of position-bound study cards
+	// or manual selections. User/article context chooses among these senses later.
+	return append([]dictionarySense(nil), senses[:limit]...)
 }
 
 func normalizedSynonyms(groups ...[]string) []string {
