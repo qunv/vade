@@ -179,6 +179,76 @@ export const GRAMMAR_SECTIONS = Object.freeze([
 
 export const GRAMMAR_TOPICS = Object.freeze(GRAMMAR_SECTIONS.flatMap((grammarSection) => grammarSection.topics.map((item) => Object.freeze({ ...item, sectionId: grammarSection.id, sectionTitle: grammarSection.title }))));
 
+const grammarSubgroup = (id, titleKey, topicIds) => Object.freeze({ id, titleKey, topicIds: Object.freeze(topicIds) });
+const grammarGroup = (id, titleKey, descriptionKey, subgroups) => Object.freeze({ id, titleKey, descriptionKey, subgroups: Object.freeze(subgroups) });
+
+export const GRAMMAR_GROUPS = Object.freeze([
+  grammarGroup("sentence-basics", "grammar.group.sentenceBasics.title", "grammar.group.sentenceBasics.copy", [
+    grammarSubgroup("core-sentences", "grammar.subgroup.coreSentences", GRAMMAR_SECTIONS.find((item) => item.id === "foundations").topics.map((item) => item.id))
+  ]),
+  grammarGroup("tenses-time", "grammar.group.tenses.title", "grammar.group.tenses.copy", [
+    grammarSubgroup("present", "grammar.subgroup.present", ["present-simple", "present-continuous", "present-perfect", "present-perfect-continuous"]),
+    grammarSubgroup("past", "grammar.subgroup.past", ["past-simple", "past-continuous", "past-perfect", "past-perfect-continuous", "used-to", "would-past-habit"]),
+    grammarSubgroup("future", "grammar.subgroup.future", ["future-will", "be-going-to", "present-continuous-future", "present-simple-future", "future-continuous", "future-perfect", "future-perfect-continuous"])
+  ]),
+  grammarGroup("nouns-reference", "grammar.group.nounsReference.title", "grammar.group.nounsReference.copy", [
+    grammarSubgroup("nouns", "grammar.subgroup.nouns", GRAMMAR_SECTIONS.find((item) => item.id === "nouns").topics.map((item) => item.id)),
+    grammarSubgroup("articles-determiners", "grammar.subgroup.articlesDeterminers", GRAMMAR_SECTIONS.find((item) => item.id === "determiners").topics.map((item) => item.id)),
+    grammarSubgroup("pronouns", "grammar.subgroup.pronouns", GRAMMAR_SECTIONS.find((item) => item.id === "pronouns").topics.map((item) => item.id))
+  ]),
+  grammarGroup("modals-auxiliaries", "grammar.group.modals.title", "grammar.group.modals.copy", [
+    grammarSubgroup("modals-auxiliaries", "grammar.subgroup.modalsAuxiliaries", GRAMMAR_SECTIONS.find((item) => item.id === "auxiliaries-modals").topics.map((item) => item.id))
+  ]),
+  grammarGroup("verb-patterns", "grammar.group.verbPatterns.title", "grammar.group.verbPatterns.copy", [
+    grammarSubgroup("infinitives-gerunds", "grammar.subgroup.infinitivesGerunds", ["to-infinitive", "bare-infinitive", "gerunds", "verb-patterns", "perfect-infinitive-gerund"]),
+    grammarSubgroup("participles", "grammar.subgroup.participles", ["present-participles", "past-participles"])
+  ]),
+  grammarGroup("adjectives-adverbs", "grammar.group.adjectivesAdverbs.title", "grammar.group.adjectivesAdverbs.copy", [
+    grammarSubgroup("adjectives", "grammar.subgroup.adjectives", ["adjective-position", "adjective-order", "ed-ing-adjectives"]),
+    grammarSubgroup("adverbs", "grammar.subgroup.adverbs", ["adverb-types", "adverb-position"]),
+    grammarSubgroup("comparison", "grammar.subgroup.comparison", ["comparatives", "superlatives", "as-as", "too-enough", "comparative-structures"])
+  ]),
+  grammarGroup("prepositions-linking", "grammar.group.prepositionsLinking.title", "grammar.group.prepositionsLinking.copy", [
+    grammarSubgroup("prepositions", "grammar.subgroup.prepositions", GRAMMAR_SECTIONS.find((item) => item.id === "prepositions").topics.map((item) => item.id)),
+    grammarSubgroup("linking", "grammar.subgroup.linking", GRAMMAR_SECTIONS.find((item) => item.id === "linking").topics.map((item) => item.id))
+  ]),
+  grammarGroup("clauses", "grammar.group.clauses.title", "grammar.group.clauses.copy", [
+    grammarSubgroup("relative-clauses", "grammar.subgroup.relativeClauses", ["defining-relatives", "nondefining-relatives", "relative-adverbs", "reduced-relatives"]),
+    grammarSubgroup("noun-adverbial-clauses", "grammar.subgroup.nounAdverbialClauses", ["independent-dependent", "noun-clauses", "adverbial-clauses"]),
+    grammarSubgroup("participle-clauses", "grammar.subgroup.participleClauses", ["participle-clauses"])
+  ]),
+  grammarGroup("conditionals-wishes", "grammar.group.conditionalsWishes.title", "grammar.group.conditionalsWishes.copy", [
+    grammarSubgroup("conditionals", "grammar.subgroup.conditionals", ["zero-conditional", "first-conditional", "second-conditional", "third-conditional", "mixed-conditionals", "conditional-alternatives", "inverted-conditionals"]),
+    grammarSubgroup("wish-if-only", "grammar.subgroup.wishIfOnly", ["wish-if-only"]),
+    grammarSubgroup("would-rather-time", "grammar.subgroup.wouldRatherTime", ["would-rather-time"])
+  ]),
+  grammarGroup("passive-causative", "grammar.group.passiveCausative.title", "grammar.group.passiveCausative.copy", [
+    grammarSubgroup("passive", "grammar.subgroup.passive", ["passive-basics", "passive-tenses", "passive-two-objects", "reporting-passive"]),
+    grammarSubgroup("causative", "grammar.subgroup.causative", ["have-get-done", "causative-verbs"])
+  ]),
+  grammarGroup("reported-speech", "grammar.group.reportedSpeech.title", "grammar.group.reportedSpeech.copy", [
+    grammarSubgroup("reported-speech", "grammar.subgroup.reportedSpeech", GRAMMAR_SECTIONS.find((item) => item.id === "reported-speech").topics.map((item) => item.id))
+  ]),
+  grammarGroup("agreement-information", "grammar.group.agreement.title", "grammar.group.agreement.copy", [
+    grammarSubgroup("agreement-reference", "grammar.subgroup.agreementReference", ["subject-verb-agreement", "there-is-are", "dummy-it", "pronoun-reference"]),
+    grammarSubgroup("information-structure", "grammar.subgroup.informationStructure", ["parallelism", "end-focus"])
+  ]),
+  grammarGroup("advanced-structures", "grammar.group.advanced.title", "grammar.group.advanced.copy", [
+    grammarSubgroup("emphasis-inversion", "grammar.subgroup.emphasisInversion", ["negative-inversion", "other-inversion", "cleft-sentences", "emphatic-do", "fronting"]),
+    grammarSubgroup("ellipsis-substitution", "grammar.subgroup.ellipsisSubstitution", ["ellipsis", "substitution"]),
+    grammarSubgroup("formal-discourse", "grammar.subgroup.formalDiscourse", ["subjunctive", "nominalisation", "hedging-stance", "complex-embedding", "marked-information-structure"])
+  ])
+]);
+
+const TOPIC_BY_ID = new Map(GRAMMAR_TOPICS.map((item) => [item.id, item]));
+
+export function grammarGroupTopics(groupId, subgroupId = "") {
+  const group = GRAMMAR_GROUPS.find((item) => item.id === groupId);
+  if (!group) return [];
+  const subgroups = subgroupId ? group.subgroups.filter((item) => item.id === subgroupId) : group.subgroups;
+  return subgroups.flatMap((item) => item.topicIds.map((id) => TOPIC_BY_ID.get(id)).filter(Boolean));
+}
+
 export function grammarCatalogStats() {
   const byLevel = Object.fromEntries(GRAMMAR_LEVELS.map((level) => [level, 0]));
   for (const item of GRAMMAR_TOPICS) byLevel[item.level] = (byLevel[item.level] || 0) + 1;

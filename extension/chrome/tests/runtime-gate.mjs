@@ -171,52 +171,60 @@ try {
   await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.evaluate(() => { location.hash = "#/grammar"; });
   await appPage.waitForSelector(".grammar-page");
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 135);
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
   const grammarDesktop = await appPage.evaluate(() => ({
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     activeNav: document.querySelector('[data-route="grammar"]')?.classList.contains("active") === true,
-    topics: document.querySelectorAll(".grammar-topic").length,
-    groups: document.querySelectorAll(".grammar-group").length,
+    groups: document.querySelectorAll(".grammar-group-card").length,
+    visibleTopics: document.querySelectorAll(".grammar-topic").length,
+    levelControls: document.querySelectorAll(".grammar-level-filter, [data-grammar-level]").length,
     searchHeight: Math.round(document.querySelector("#grammar-search")?.getBoundingClientRect().height || 0),
-    filterHeights: [...document.querySelectorAll(".grammar-level-filter")].map((el) => Math.round(el.getBoundingClientRect().height)),
-    resultSummary: document.querySelector("#grammar-result-summary")?.textContent?.trim() || "",
-    hasCatalogProgressCaveat: /progress|tiến độ/i.test(document.querySelector(".grammar-catalog-note")?.textContent || "")
+    groupTitles: [...document.querySelectorAll(".grammar-group-card-copy h3")].map((el) => el.textContent || "")
   }));
   assert(!grammarDesktop.overflow && grammarDesktop.activeNav, `grammar desktop navigation/layout failed: ${JSON.stringify(grammarDesktop)}`);
-  assert(grammarDesktop.topics === 135 && grammarDesktop.groups === 16, `grammar catalog coverage changed unexpectedly: ${JSON.stringify(grammarDesktop)}`);
-  assert(grammarDesktop.searchHeight >= 44 && grammarDesktop.filterHeights.every((height) => height >= 44), `grammar controls target below 44px: ${JSON.stringify(grammarDesktop)}`);
-  assert(grammarDesktop.resultSummary.includes("135") && grammarDesktop.hasCatalogProgressCaveat, `grammar catalog framing regressed: ${JSON.stringify(grammarDesktop)}`);
+  assert(grammarDesktop.groups === 13 && grammarDesktop.visibleTopics === 0 && grammarDesktop.levelControls === 0, `grammar hierarchy exposed too much detail or CEFR navigation: ${JSON.stringify(grammarDesktop)}`);
+  assert(grammarDesktop.searchHeight >= 44 && grammarDesktop.groupTitles.includes("Tenses & time") && grammarDesktop.groupTitles.includes("Conditionals & wishes"), `grammar group index is incomplete: ${JSON.stringify(grammarDesktop)}`);
+
+  await appPage.click('[data-grammar-group="tenses-time"]');
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
+  const tenseHierarchy = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup > summary strong")].map((el) => el.textContent || ""));
+  assert(JSON.stringify(tenseHierarchy) === JSON.stringify(["Present tenses", "Past tenses", "Future forms"]), `tense hierarchy is unexpected: ${JSON.stringify(tenseHierarchy)}`);
+  await appPage.click(".grammar-subgroup > summary");
+  await appPage.waitForFunction(() => document.querySelector(".grammar-subgroup")?.open === true && document.querySelectorAll(".grammar-subgroup:first-of-type .grammar-topic").length === 4);
+  const presentTopics = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup:first-of-type .grammar-topic-copy strong")].map((el) => el.textContent || ""));
+  assert(presentTopics.includes("Present simple") && presentTopics.includes("Present perfect"), `present tense group is incomplete: ${JSON.stringify(presentTopics)}`);
+  await appPage.click("#grammar-groups-back");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
+
+  await appPage.click('[data-grammar-group="conditionals-wishes"]');
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
+  const conditionalHierarchy = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup > summary strong")].map((el) => el.textContent || ""));
+  assert(JSON.stringify(conditionalHierarchy) === JSON.stringify(["Conditional sentences", "Wish & If only", "Would rather & It’s time"]), `conditional/wish hierarchy is unexpected: ${JSON.stringify(conditionalHierarchy)}`);
 
   await appPage.$eval("#grammar-search", (el) => { el.value = "present perfect"; el.dispatchEvent(new Event("input", { bubbles: true })); });
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 2);
   const grammarSearch = await appPage.evaluate(() => ({
     titles: [...document.querySelectorAll(".grammar-topic-copy strong")].map((el) => el.textContent || ""),
-    summary: document.querySelector("#grammar-result-summary")?.textContent?.trim() || "",
-    clearVisible: document.querySelector("#grammar-clear")?.hidden === false
+    clearVisible: document.querySelector("#grammar-search-clear")?.hidden === false,
+    resultGroups: [...document.querySelectorAll(".grammar-search-group > header strong")].map((el) => el.textContent || "")
   }));
   assert(JSON.stringify(grammarSearch.titles) === JSON.stringify(["Present perfect", "Present perfect continuous"]), `grammar search returned unexpected topics: ${JSON.stringify(grammarSearch)}`);
-  assert(grammarSearch.summary.includes("2") && grammarSearch.clearVisible, `grammar search state not surfaced: ${JSON.stringify(grammarSearch)}`);
-  await appPage.click("#grammar-clear");
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 135);
-  await appPage.click('[data-grammar-level="B2"]');
-  await appPage.waitForFunction(() => document.querySelector('[data-grammar-level="B2"]')?.getAttribute("aria-pressed") === "true");
-  const grammarB2 = await appPage.evaluate(() => ({
-    levels: [...document.querySelectorAll(".grammar-topic .grammar-level")].map((el) => el.textContent?.trim() || ""),
-    topics: document.querySelectorAll(".grammar-topic").length
-  }));
-  assert(grammarB2.topics > 0 && grammarB2.levels.every((level) => level === "B2"), `grammar level filter leaked other levels: ${JSON.stringify(grammarB2)}`);
+  assert(grammarSearch.clearVisible && JSON.stringify(grammarSearch.resultGroups) === JSON.stringify(["Tenses & time"]), `grammar search grouping regressed: ${JSON.stringify(grammarSearch)}`);
+  await appPage.click("#grammar-search-clear");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
+  await appPage.click("#grammar-groups-back");
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
 
   await appPage.setViewport({ width: 375, height: 812 });
   const grammarMobile = await appPage.evaluate(() => ({
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     searchHeight: Math.round(document.querySelector("#grammar-search")?.getBoundingClientRect().height || 0),
-    filterHeights: [...document.querySelectorAll(".grammar-level-filter")].map((el) => Math.round(el.getBoundingClientRect().height)),
-    groups: document.querySelectorAll(".grammar-group").length,
+    groups: document.querySelectorAll(".grammar-group-card").length,
     activeNav: document.querySelector('[data-route="grammar"]')?.classList.contains("active") === true
   }));
-  assert(!grammarMobile.overflow && grammarMobile.activeNav && grammarMobile.groups > 0, `grammar mobile layout failed: ${JSON.stringify(grammarMobile)}`);
-  assert(grammarMobile.searchHeight >= 44 && grammarMobile.filterHeights.every((height) => height >= 44), `grammar mobile controls target below 44px: ${JSON.stringify(grammarMobile)}`);
-  console.log(`grammar_map_ui=PASS ${JSON.stringify({ desktopTopics: grammarDesktop.topics, groups: grammarDesktop.groups, b2Topics: grammarB2.topics })}`);
+  assert(!grammarMobile.overflow && grammarMobile.activeNav && grammarMobile.groups === 13, `grammar mobile layout failed: ${JSON.stringify(grammarMobile)}`);
+  assert(grammarMobile.searchHeight >= 44, `grammar mobile search target below 44px: ${JSON.stringify(grammarMobile)}`);
+  console.log(`grammar_map_ui=PASS ${JSON.stringify({ groups: grammarDesktop.groups, tenseSubgroups: tenseHierarchy.length, conditionalSubgroups: conditionalHierarchy.length })}`);
 
   await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.evaluate(() => { location.hash = "#/settings"; });
