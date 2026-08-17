@@ -8,6 +8,8 @@ import { renderProgressView, renderSettingsView } from "./lib/app-secondary-view
 import { renderGrammarView } from "./lib/grammar-view.js";
 import { renderIPAView } from "./lib/ipa-view.js";
 import { mistakeTargetLabel, renderMistakeBankView } from "./lib/mistake-view.js";
+import { practiceEvent } from "./lib/learning-signals.js";
+import { sentenceUseEvidence } from "./lib/production-practice.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
 
@@ -886,6 +888,12 @@ function renderPractice(detail, preferences) {
   const stage = document.getElementById("practice-stage");
   if (!modes || !stage) return;
   stage.addEventListener("click", (event) => handlePracticeStageClick(event, detail));
+  stage.addEventListener("submit", (event) => {
+    if (event.target?.id === "sentence-use-form") {
+      event.preventDefault();
+      checkSentenceUse(detail);
+    }
+  });
   stage.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target?.id === "typing-answer") {
       event.preventDefault();
@@ -897,6 +905,7 @@ function renderPractice(detail, preferences) {
   const context = (detail.contexts || []).find((entry) => entry.context_sentence)?.context_sentence || "";
   const available = [];
   if (preferences.productive_recall_enabled !== false && meaning) available.push(["productive", t("practice.modeProductive")]);
+  if (item.display_text) available.push(["sentence", t("practice.modeSentence")]);
   if (preferences.cloze_practice_enabled !== false && context) available.push(["cloze", t("practice.modeCloze")]);
   if (preferences.listening_practice_enabled !== false && item.display_text) available.push(["listening", t("practice.modeListening")]);
   if (preferences.typing_practice_enabled === true && item.display_text) available.push(["typing", t("practice.modeTyping")]);
@@ -907,7 +916,7 @@ function renderPractice(detail, preferences) {
   }
   modes.replaceChildren(...available.map(([mode, label]) => {
     const button = document.createElement("button");
-    button.type = "button"; button.className = "secondary practice-mode"; button.textContent = label;
+    button.type = "button"; button.className = "secondary practice-mode"; button.dataset.practiceMode = mode; button.textContent = label;
     button.addEventListener("click", () => runPracticeMode(mode, detail));
     return button;
   }));
@@ -921,8 +930,12 @@ function runPracticeMode(mode, detail) {
   const context = (detail.contexts || []).find((entry) => entry.context_sentence)?.context_sentence || "";
   stage.className = "practice-stage";
   if (mode === "productive") {
-    stage.innerHTML = `<span class="eyebrow">${t("practice.recallEnglish")}</span><strong class="practice-prompt">${escapeText(meaning)}</strong><button id="practice-reveal" class="primary" type="button">${t("practice.revealEnglish")}</button><div id="practice-answer" class="practice-answer" hidden>${escapeText(item.display_text || "")}</div>`;
-    document.getElementById("practice-reveal").addEventListener("click", () => { document.getElementById("practice-answer").hidden = false; });
+    stage.innerHTML = `<span class="eyebrow">${t("practice.recallEnglish")}</span><strong class="practice-prompt">${escapeText(meaning)}</strong><button id="practice-reveal" class="primary" type="button">${t("practice.revealEnglish")}</button><div id="practice-answer" class="practice-answer" hidden><strong>${escapeText(item.display_text || "")}</strong><p>${t("practice.recallSelfCheckCopy")}</p><div class="practice-self-check"><button type="button" class="secondary" data-recall-self="miss">${t("practice.recallMissed")}</button><button type="button" class="primary" data-recall-self="remembered">${t("practice.recallRemembered")}</button></div><small id="practice-signal-status" role="status" aria-live="polite"></small></div>`;
+    document.getElementById("practice-reveal").addEventListener("click", () => { document.getElementById("practice-answer").hidden = false; document.getElementById("practice-reveal").disabled = true; });
+    return;
+  }
+  if (mode === "sentence") {
+    stage.innerHTML = `<span class="eyebrow">${t("practice.useWordEyebrow")}</span><strong class="practice-prompt">${escapeText(t("practice.useWordPrompt", { word: item.display_text || "" }))}</strong><p class="muted">${t("practice.useWordCopy")}</p><form id="sentence-use-form" class="sentence-use-form"><label for="sentence-use-answer">${t("practice.yourSentence")}</label><textarea id="sentence-use-answer" rows="3" autocomplete="off" spellcheck="false"></textarea><button type="submit" class="primary">${t("practice.checkUse")}</button></form><div id="sentence-use-result" class="sentence-use-result" hidden></div>`;
     return;
   }
   if (mode === "cloze") {
@@ -947,6 +960,43 @@ function handlePracticeStageClick(event, detail) {
   const target = event.target?.closest?.("button");
   if (!target) return;
   if (target.id === "typing-check") checkTypingPractice(detail);
+  if (target.dataset.recallSelf) recordRecallSelfCheck(detail, target.dataset.recallSelf === "remembered");
+  if (target.dataset.sentenceSelf) recordSentenceSelfCheck(detail, target.dataset.sentenceSelf === "clear");
+}
+
+function recordRecallSelfCheck(detail, remembered) {
+  const buttons = [...document.querySelectorAll("[data-recall-self]")];
+  if (!buttons.length || buttons.every((button) => button.disabled)) return;
+  for (const button of buttons) button.disabled = true;
+  const word = String(detail?.item?.display_text || "").trim();
+  void send("practice.event.record", { event: practiceEvent({ domain: "VOCABULARY", activity: "PRODUCTIVE_RECALL_SELF_CHECK", targetKey: `recall:${word.toLocaleLowerCase()}`, correct: remembered, metadata: { vocabulary_id: String(detail?.id || "") } }) }).catch(() => {});
+  const status = document.getElementById("practice-signal-status");
+  if (status) status.textContent = remembered ? t("practice.recallRecordedClear") : t("practice.recallRecordedMiss");
+}
+
+function checkSentenceUse(detail) {
+  const input = document.getElementById("sentence-use-answer");
+  const result = document.getElementById("sentence-use-result");
+  if (!input || !result) return;
+  const word = String(detail?.item?.display_text || "").trim();
+  const evidence = sentenceUseEvidence(input.value, word);
+  result.hidden = false;
+  result.className = `sentence-use-result ${evidence.containsTarget && evidence.enoughContext ? "ready" : "needs-work"}`;
+  if (!evidence.containsTarget || !evidence.enoughContext) {
+    result.innerHTML = `<strong>${t("practice.useNeedsWork")}</strong><ul><li class="${evidence.containsTarget ? "met" : "missing"}">${evidence.containsTarget ? "✓" : "•"} ${t("practice.useTargetCheck", { word: escapeText(word) })}</li><li class="${evidence.enoughContext ? "met" : "missing"}">${evidence.enoughContext ? "✓" : "•"} ${t("practice.useContextCheck")}</li></ul><p>${t("practice.useEditCopy")}</p>`;
+    return;
+  }
+  result.innerHTML = `<strong>${t("practice.useEvidenceReady")}</strong><ul><li class="met">✓ ${t("practice.useTargetCheck", { word: escapeText(word) })}</li><li class="met">✓ ${t("practice.useContextCheck")}</li></ul><p>${t("practice.useSelfCheckCopy")}</p><div class="practice-self-check"><button type="button" class="secondary" data-sentence-self="retry">${t("practice.useNeedRetry")}</button><button type="button" class="primary" data-sentence-self="clear">${t("practice.useFeelsClear")}</button></div><small id="practice-signal-status" role="status" aria-live="polite"></small>`;
+}
+
+function recordSentenceSelfCheck(detail, clear) {
+  const buttons = [...document.querySelectorAll("[data-sentence-self]")];
+  if (!buttons.length || buttons.every((button) => button.disabled)) return;
+  for (const button of buttons) button.disabled = true;
+  const word = String(detail?.item?.display_text || "").trim();
+  void send("practice.event.record", { event: practiceEvent({ domain: "WRITING", activity: "VOCAB_SENTENCE_SELF_CHECK", targetKey: `word:${word.toLocaleLowerCase()}`, correct: clear, metadata: { vocabulary_id: String(detail?.id || "") } }) }).catch(() => {});
+  const status = document.getElementById("practice-signal-status");
+  if (status) status.textContent = clear ? t("practice.useRecordedClear") : t("practice.useRecordedRetry");
 }
 
 function checkTypingPractice(detail) {
@@ -960,6 +1010,8 @@ function checkTypingPractice(detail) {
     result.classList.toggle("correct", correct);
     result.classList.toggle("incorrect", !correct);
     result.textContent = correct ? t("practice.correct", { answer: expected }) : t("practice.tryAgain", { answer: expected });
+    const word = String(detail?.item?.display_text || "").trim();
+    void send("practice.event.record", { event: practiceEvent({ domain: "VOCABULARY", activity: "TYPING_RECALL", targetKey: `recall:${word.toLocaleLowerCase()}`, correct, metadata: { vocabulary_id: String(detail?.id || "") } }) }).catch(() => {});
   } catch (error) {
     result.hidden = false;
     result.classList.remove("correct");

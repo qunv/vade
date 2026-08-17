@@ -163,6 +163,32 @@ try {
   await appPage.click('#memory-form button[type="submit"]');
   await appPage.waitForFunction(() => (document.querySelector("#toast")?.textContent || "").includes("Memory saved"));
   await appPage.waitForFunction(() => document.querySelector("#detail-tags")?.value.includes("Chrome"));
+
+  await appPage.click('[data-detail-tab="practice"]');
+  await appPage.waitForSelector("#practice-modes");
+  const productionModes = await appPage.evaluate(() => [...document.querySelectorAll("[data-practice-mode]")].map((el) => ({ mode: el.dataset.practiceMode, label: el.textContent || "", height: Math.round(el.getBoundingClientRect().height) })));
+  assert(productionModes.some((item) => item.mode === "productive") && productionModes.some((item) => item.mode === "sentence") && productionModes.every((item) => item.height >= 44), `word production modes missing or too small: ${JSON.stringify(productionModes)}`);
+  await appPage.click('[data-practice-mode="sentence"]');
+  await appPage.waitForSelector("#sentence-use-form");
+  await appPage.$eval("#sentence-use-answer", (el, target) => { el.value = `I can use ${target} in a useful sentence today.`; el.dispatchEvent(new Event("input", { bubbles: true })); }, word);
+  await appPage.click('#sentence-use-form button[type="submit"]');
+  await appPage.waitForFunction(() => !document.querySelector("#sentence-use-result")?.hidden && Boolean(document.querySelector('[data-sentence-self="clear"]')));
+  const sentenceEvidence = await appPage.evaluate(() => ({
+    text: document.querySelector("#sentence-use-result")?.textContent || "",
+    textareaSize: Number.parseFloat(getComputedStyle(document.querySelector("#sentence-use-answer")).fontSize || "0"),
+    targetHeights: [...document.querySelectorAll("[data-sentence-self]")].map((el) => Math.round(el.getBoundingClientRect().height))
+  }));
+  assert(/not an automated grammar score/i.test(sentenceEvidence.text) && sentenceEvidence.targetHeights.every((height) => height >= 44), `sentence-use self-check contract failed: ${JSON.stringify(sentenceEvidence)}`);
+  await appPage.click('[data-sentence-self="retry"]');
+  await appPage.waitForFunction(() => /not stored/i.test(document.querySelector("#practice-signal-status")?.textContent || ""));
+
+  await appPage.click('[data-practice-mode="productive"]');
+  await appPage.click("#practice-reveal");
+  await appPage.waitForFunction(() => !document.querySelector("#practice-answer")?.hidden && Boolean(document.querySelector('[data-recall-self="miss"]')));
+  await appPage.click('[data-recall-self="miss"]');
+  await appPage.waitForFunction(() => /FSRS schedule/i.test(document.querySelector("#practice-signal-status")?.textContent || ""));
+  console.log("production_word_ui=PASS");
+
   await appPage.click("#detail-back");
   await appPage.waitForFunction(() => location.hash === "#/library");
   await appPage.waitForFunction((expected) => [...document.querySelectorAll(".word-title")].some((el) => el.textContent === expected), {}, word);
@@ -367,6 +393,23 @@ try {
   const grammarFeedback = await appPage.evaluate(() => document.querySelector(".grammar-practice-feedback")?.textContent || "");
   assert(/finished past time/i.test(grammarFeedback) && /saw/i.test(grammarFeedback), `grammar recovery feedback is incomplete: ${grammarFeedback}`);
 
+  await appPage.click('[data-grammar-section="produce"]');
+  await appPage.waitForSelector(".grammar-production-card");
+  const productionStart = await appPage.evaluate(() => ({
+    source: document.querySelector(".grammar-production-prompt blockquote")?.textContent || "",
+    instruction: document.querySelector(".grammar-production-prompt > p")?.textContent || "",
+    textareaHeight: Math.round(document.querySelector("#grammar-production-answer")?.getBoundingClientRect().height || 0)
+  }));
+  assert(productionStart.source === "Someone stole my bike." && /passive/i.test(productionStart.instruction) && productionStart.textareaHeight >= 44, `grammar production entry failed: ${JSON.stringify(productionStart)}`);
+  await appPage.$eval("#grammar-production-answer", (el) => { el.value = "My bike stolen."; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await appPage.click('#grammar-production-form button[type="submit"]');
+  await appPage.waitForSelector(".grammar-production-feedback.incorrect");
+  const productionFeedback = await appPage.evaluate(() => ({
+    model: document.querySelector(".grammar-production-feedback > strong")?.textContent || "",
+    explanation: document.querySelector(".grammar-production-feedback > p")?.textContent || ""
+  }));
+  assert(productionFeedback.model === "My bike was stolen." && /was\/were \+ V3/i.test(productionFeedback.explanation), `grammar transformation feedback failed: ${JSON.stringify(productionFeedback)}`);
+
   await appPage.evaluate(() => { location.hash = "#/mistakes"; });
   await appPage.waitForSelector(".mistake-page");
   const mistakeBank = await appPage.evaluate(() => ({
@@ -375,7 +418,7 @@ try {
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     primaryNavActive: [...document.querySelectorAll(".nav a")].some((el) => el.classList.contains("active"))
   }));
-  assert(!mistakeBank.overflow && mistakeBank.cards >= 2 && /Present perfect/i.test(mistakeBank.text) && /\/θ\//.test(mistakeBank.text), `Mistake Bank did not surface actionable learner signals: ${JSON.stringify(mistakeBank)}`);
+  assert(!mistakeBank.overflow && mistakeBank.cards >= 5 && /Present perfect/i.test(mistakeBank.text) && /\/θ\//.test(mistakeBank.text) && /Rewrite · My bike was stolen/i.test(mistakeBank.text) && /Use · ChromeGate/i.test(mistakeBank.text), `Mistake Bank did not surface actionable learner signals: ${JSON.stringify(mistakeBank)}`);
   assert(mistakeBank.primaryNavActive === false, `Mistake Bank should remain a recovery surface, not a primary destination: ${JSON.stringify(mistakeBank)}`);
   console.log(`grammar_map_ui=PASS ${JSON.stringify({ groups: grammarDesktop.groups, tenseSubgroups: tenseHierarchy.length, conditionalSubgroups: conditionalHierarchy.length, formerlyShallowLesson: fewLittleLesson.title, adaptivePractice: true })}`);
 
