@@ -17,6 +17,7 @@ const t = (key, params = {}) => getI18n().t(key, params);
 const tp = (key, count, params = {}) => getI18n().plural(key, count, params);
 const toast = document.getElementById("toast");
 let toastTimer = null;
+let renderEpoch = 0;
 let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [], scrollY: 0 };
 let librarySearchTimer = null;
 let readingState = { topic: "all", digest: null, readArticles: new Set(), savedExpressions: new Map() };
@@ -27,9 +28,12 @@ if (!location.hash) location.hash = "#/home";
 await render();
 
 async function render() {
+  const epoch = ++renderEpoch;
   const auth = await send("auth.status").catch(() => ({ authenticated: false }));
+  if (epoch !== renderEpoch) return;
   if (!auth.authenticated) {
     await renderSignIn();
+    if (epoch !== renderEpoch) return;
     setActiveNav("");
     return;
   }
@@ -38,7 +42,7 @@ async function render() {
   setActiveNav(navName);
   if (route.name !== "review") renderRouteLoading(route.name);
   try {
-    if (route.name === "reading") return await renderReading();
+    if (route.name === "reading") return await renderReading(epoch);
     if (route.name === "library") return await renderLibrary();
     if (route.name === "detail") return await renderDetail(route.id, route.tab);
     if (route.name === "review") {
@@ -48,9 +52,9 @@ async function render() {
     if (route.name === "grammar") return renderGrammarView({ view });
     if (route.name === "progress") return await renderProgressView({ view, send });
     if (route.name === "settings") return await renderSettingsView({ view, send, showToast });
-    return await renderHome();
+    return await renderHome(epoch);
   } catch (error) {
-    renderError(error);
+    if (epoch === renderEpoch) renderError(error);
   }
 }
 
@@ -111,8 +115,9 @@ async function renderSignIn() {
   }
 }
 
-async function renderHome() {
+async function renderHome(epoch) {
   const home = await send("home.get");
+  if (epoch !== renderEpoch) return;
   const recent = Array.isArray(home?.recent) ? home.recent.slice(0, 4) : [];
   const due = Number(home?.due_count || 0);
   const newAvailable = Number(home?.new_available || 0);
@@ -142,8 +147,9 @@ async function renderHome() {
   else target.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>${t("home.emptyTitle")}</strong><span class="muted">${t("home.emptyCopy")}</span></section>`;
 }
 
-async function renderReading() {
+async function renderReading(epoch) {
   const digest = await send("reading.today");
+  if (epoch !== renderEpoch) return;
   if (readingState.digest?.date && readingState.digest.date !== digest?.date) {
     readingState.readArticles.clear();
     readingState.savedExpressions.clear();
