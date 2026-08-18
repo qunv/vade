@@ -1,0 +1,116 @@
+import { expect, test } from './fixtures';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+let fixtureServer: Server;
+let fixtureOrigin = '';
+
+test.beforeAll(async () => {
+  fixtureServer = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    response.end(`<!doctype html>
+      <html>
+        <body>
+          <button id="before">Before</button>
+          <p id="source">This article contains resilient language for testing.</p>
+          <button id="after">After</button>
+          <script>
+            document.addEventListener('pointerdown', (event) => event.stopImmediatePropagation(), true);
+            document.addEventListener('click', (event) => event.stopImmediatePropagation(), true);
+          </script>
+        </body>
+      </html>`);
+  });
+  await new Promise<void>((resolve) => fixtureServer.listen(0, '127.0.0.1', resolve));
+  const address = fixtureServer.address() as AddressInfo;
+  fixtureOrigin = `http://127.0.0.1:${address.port}`;
+});
+
+test.afterAll(async () => {
+  await new Promise<void>((resolve, reject) => fixtureServer.close((error) => error ? reject(error) : resolve()));
+});
+
+test('signed-out popup keeps sync state relevant and discards unsaved browser settings', async ({ page, extensionId }) => {
+  await page.goto(`chrome-extension://${extensionId}/popup.html`);
+
+  await expect(page.locator('.sync-bar')).toBeHidden();
+
+  await page.locator('#open-settings').click();
+  const savedApiUrl = await page.locator('#api-base-url').inputValue();
+  await page.locator('#api-base-url').fill('http://localhost:19999');
+  await page.locator('#close-settings').click();
+  await page.locator('#open-settings').click();
+
+  await expect(page.locator('#api-base-url')).toHaveValue(savedApiUrl);
+});
+
+test('signed-out app and review surfaces stay within a narrow viewport without runtime errors', async ({ context, extensionId }) => {
+  for (const relativeUrl of ['app.html#/grammar', 'review.html']) {
+    const page = await context.newPage();
+    const runtimeErrors: string[] = [];
+    page.on('pageerror', (error) => runtimeErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') runtimeErrors.push(message.text());
+    });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`chrome-extension://${extensionId}/${relativeUrl}`);
+    await page.waitForTimeout(300);
+
+    const dimensions = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      content: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+    expect(runtimeErrors).toEqual([]);
+    await page.close();
+  }
+});
+
+test('Smart Capture survives host pages that swallow document events and dismisses on outside click', async ({ context, page, extensionId }) => {
+  await page.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      chrome.runtime.sendMessage({ type: 'settings.save', settings: { smartCaptureEnabled: true } }, (response) => {
+        if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+        if (!response?.ok) return reject(new Error(response?.error || 'settings save failed'));
+        resolve();
+      });
+    });
+  });
+
+  const article = await context.newPage();
+  const runtimeErrors: string[] = [];
+  article.on('pageerror', (error) => runtimeErrors.push(error.message));
+  article.on('console', (message) => {
+    if (message.type() === 'error') runtimeErrors.push(message.text());
+  });
+  await article.goto(fixtureOrigin);
+  await article.waitForTimeout(250);
+  await article.evaluate(() => {
+    const paragraph = document.querySelector('#source')!;
+    const node = paragraph.firstChild!;
+    const text = node.textContent || '';
+    const start = text.indexOf('resilient');
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + 'resilient'.length);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, composed: true }));
+  });
+
+  await expect.poll(async () => article.evaluate(() => {
+    const host = document.querySelector('#vade-smart-capture-host') as HTMLElement | null;
+    const term = host?.shadowRoot?.querySelector('.term')?.textContent || '';
+    return !host?.hidden && term;
+  })).toBe('resilient');
+
+  await article.mouse.click(2, 2);
+  await expect.poll(async () => article.evaluate(() => {
+    const host = document.querySelector('#vade-smart-capture-host') as HTMLElement | null;
+    return Boolean(host?.hidden && getComputedStyle(host).display === 'none' && host.getBoundingClientRect().width === 0);
+  })).toBe(true);
+  expect(runtimeErrors).toEqual([]);
+  await article.close();
+});

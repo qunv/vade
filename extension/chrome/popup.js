@@ -47,8 +47,8 @@ signinForm.addEventListener("submit", async (event) => {
   await runUIAction(async () => {
     await send("auth.signin", { email: $("email").value, password });
     $("password").value = "";
-    await refreshAuthUI();
-    await refreshQueueStatus();
+    const status = await refreshAuthUI();
+    await refreshQueueStatus(status);
     showMessage(t("auth.signedIn"), "success");
     requestAnimationFrame(() => $("capture-text")?.focus());
   }, () => { $("password").value = ""; });
@@ -56,16 +56,17 @@ signinForm.addEventListener("submit", async (event) => {
 
 $("signout").addEventListener("click", () => runUIAction(async () => {
   await send("auth.signout");
-  await refreshAuthUI();
+  const status = await refreshAuthUI();
+  await refreshQueueStatus(status);
   showMessage(t("auth.signedOut"), "success");
 }));
 
-$("open-settings").addEventListener("click", showSettingsView);
+$("open-settings").addEventListener("click", () => void showSettingsView());
 for (const button of document.querySelectorAll("[data-sso-provider]")) {
   button.addEventListener("click", () => runUIAction(async () => {
     await send("auth.sso.signin", { provider: button.dataset.ssoProvider });
-    await refreshAuthUI();
-    await refreshQueueStatus();
+    const status = await refreshAuthUI();
+    await refreshQueueStatus(status);
     showMessage(t("auth.signedIn"), "success");
   }, null, button, t("common.opening")));
 }
@@ -206,8 +207,8 @@ function clearSensePreview() {
 async function initialize() {
   await loadSettings();
   await refreshSSOProviders();
-  await refreshAuthUI();
-  await refreshQueueStatus();
+  const status = await refreshAuthUI();
+  await refreshQueueStatus(status);
 }
 
 async function loadSettings() {
@@ -248,18 +249,30 @@ async function refreshAuthUI() {
   return status;
 }
 
-async function refreshQueueStatus() {
+async function refreshQueueStatus(authStatus = null) {
+  const syncBar = document.querySelector(".sync-bar");
+  const retrySync = $("retry-sync");
+  const auth = authStatus || await send("auth.status").catch(() => ({ authenticated: false }));
   try {
     const status = await send("outbox.status");
-    $("queue-status").textContent = status.pending || status.failed ? t("sync.status", { pending: status.pending, failed: status.failed }) : t("sync.everything");
-    document.querySelector(".sync-dot")?.classList.toggle("ok", status.pending === 0 && status.failed === 0);
+    const hasQueuedWork = Boolean(status.pending || status.failed);
+    syncBar.hidden = !auth.authenticated && !hasQueuedWork;
+    retrySync.hidden = !auth.authenticated;
+    $("queue-status").textContent = hasQueuedWork ? t("sync.status", { pending: status.pending, failed: status.failed }) : t("sync.everything");
+    document.querySelector(".sync-dot")?.classList.toggle("ok", auth.authenticated && !hasQueuedWork);
   } catch {
+    syncBar.hidden = !auth.authenticated;
+    retrySync.hidden = !auth.authenticated;
     $("queue-status").textContent = t("sync.unavailable");
     document.querySelector(".sync-dot")?.classList.remove("ok");
   }
 }
 
-function showSettingsView() {
+async function showSettingsView() {
+  // Settings has an explicit Save action. Re-read persisted values whenever the
+  // panel opens so closing with Done behaves like a discard instead of leaving
+  // unsaved values visible on the next visit.
+  await loadSettings().catch(() => {});
   $("signin-section").hidden = true;
   $("signed-in-section").hidden = true;
   $("settings-panel").hidden = false;

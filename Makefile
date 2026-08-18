@@ -56,6 +56,12 @@ test-i18n:
 test-extension:
 	bash scripts/test-chrome-extension.sh
 
+test-extension-e2e:
+	npm run test:e2e
+
+test-extension-e2e-headed:
+	npm run test:e2e:headed
+
 test-security:
 	bash scripts/test-security-static.sh
 
