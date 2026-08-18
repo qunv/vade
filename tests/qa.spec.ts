@@ -86,6 +86,7 @@ test('Smart Capture survives host pages that swallow document events and dismiss
   });
   await article.goto(fixtureOrigin);
   await article.waitForTimeout(250);
+  await article.locator('#before').focus();
   await article.evaluate(() => {
     const paragraph = document.querySelector('#source')!;
     const node = paragraph.firstChild!;
@@ -105,6 +106,7 @@ test('Smart Capture survives host pages that swallow document events and dismiss
     const term = host?.shadowRoot?.querySelector('.term')?.textContent || '';
     return !host?.hidden && term;
   })).toBe('resilient');
+  await expect(article.locator('#before')).toBeFocused();
 
   await article.mouse.click(2, 2);
   await expect.poll(async () => article.evaluate(() => {
@@ -112,5 +114,58 @@ test('Smart Capture survives host pages that swallow document events and dismiss
     return Boolean(host?.hidden && getComputedStyle(host).display === 'none' && host.getBoundingClientRect().width === 0);
   })).toBe(true);
   expect(runtimeErrors).toEqual([]);
+  await article.close();
+});
+
+test('Smart Capture moves keyboard selection focus into the dialog and Escape restores it', async ({ context, page, extensionId }) => {
+  await page.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      chrome.runtime.sendMessage({ type: 'settings.save', settings: { smartCaptureEnabled: true } }, (response) => {
+        if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+        if (!response?.ok) return reject(new Error(response?.error || 'settings save failed'));
+        resolve();
+      });
+    });
+  });
+
+  const article = await context.newPage();
+  await article.goto(fixtureOrigin);
+  await article.waitForTimeout(250);
+  await article.locator('#before').focus();
+  await article.evaluate(() => {
+    const paragraph = document.querySelector('#source')!;
+    const node = paragraph.firstChild!;
+    const text = node.textContent || '';
+    const start = text.indexOf('resilient');
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + 'resilient'.length);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new KeyboardEvent('keyup', {
+      key: 'ArrowRight',
+      shiftKey: true,
+      bubbles: true,
+      composed: true,
+    }));
+  });
+
+  await expect.poll(async () => article.evaluate(() => {
+    const host = document.querySelector('#vade-smart-capture-host') as HTMLElement | null;
+    const shell = host?.shadowRoot?.querySelector('.shell');
+    return {
+      visible: Boolean(host && !host.hidden),
+      hostFocused: document.activeElement === host,
+      dialogFocused: host?.shadowRoot?.activeElement === shell,
+    };
+  })).toEqual({ visible: true, hostFocused: true, dialogFocused: true });
+
+  await article.keyboard.press('Escape');
+  await expect.poll(async () => article.evaluate(() => {
+    const host = document.querySelector('#vade-smart-capture-host') as HTMLElement | null;
+    return Boolean(host?.hidden && document.activeElement?.id === 'before');
+  })).toBe(true);
   await article.close();
 });

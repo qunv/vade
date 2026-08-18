@@ -62,8 +62,8 @@
   }, { capture: true, signal: instanceController.signal });
   document.addEventListener("keyup", (event) => {
     if (!ownsInstance()) return;
-    if (!event.shiftKey && !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
-    setTimeout(() => void handleSelection(), 0);
+    if (!event.shiftKey || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    setTimeout(() => void handleSelection({ focusDialog: true }), 0);
   }, { capture: true, signal: instanceController.signal });
   document.addEventListener("keydown", (event) => {
     if (!ownsInstance()) return;
@@ -72,13 +72,15 @@
   window.addEventListener("scroll", () => { if (ownsInstance()) hideBubble(); }, { capture: true, passive: true, signal: instanceController.signal });
   window.addEventListener("resize", () => { if (ownsInstance()) hideBubble(); }, { passive: true, signal: instanceController.signal });
 
-  async function handleSelection() {
+  async function handleSelection({ focusDialog = false } = {}) {
     if (!ownsInstance()) return;
     const snapshot = selectionSnapshot();
     if (!snapshot) {
       hideBubble();
       return;
     }
+    snapshot.focusDialog = focusDialog;
+    snapshot.focusReturnTarget = focusDialog ? focusReturnTarget(document.activeElement) : null;
     const token = ++generation;
     current = snapshot;
     renderBubble(snapshot, { loading: true });
@@ -299,6 +301,7 @@
     host.hidden = false;
     positionBubble(snapshot.rect, root.getBoundingClientRect().height || 180);
     host.style.visibility = "";
+    if (snapshot.focusDialog && shadow.activeElement !== root) root.focus({ preventScroll: true });
   }
 
   async function saveSelection(saveButton, snapshot) {
@@ -373,6 +376,7 @@
     shell.className = "shell";
     shell.setAttribute("role", "dialog");
     shell.setAttribute("aria-label", "Vade");
+    shell.tabIndex = -1;
     shadow.append(style, backdrop, shell);
     document.documentElement.append(host);
   }
@@ -408,7 +412,15 @@
   }
 
   function dismissBubble() {
+    const target = current?.focusReturnTarget || null;
     hideBubble();
+    if (target?.isConnected && typeof target.focus === "function") target.focus({ preventScroll: true });
+  }
+
+  function focusReturnTarget(candidate) {
+    if (!(candidate instanceof HTMLElement)) return null;
+    if (candidate === document.body || candidate === document.documentElement || candidate === host) return null;
+    return candidate;
   }
 
   function selectionKey(snapshot) {
