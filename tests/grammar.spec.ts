@@ -136,6 +136,12 @@ test('Grammar group mental model stays available without blocking the first topi
   expect(firstTopicTop).toBeLessThan(812);
   const dimensions = await page.evaluate(() => ({ viewport: window.innerWidth, content: document.documentElement.scrollWidth }));
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+  const topicDecoration = await page.locator('[data-grammar-topic="present-simple"]').evaluate((element) => ({
+    anchor: getComputedStyle(element).textDecorationLine,
+    title: getComputedStyle(element.querySelector('strong')!).textDecorationLine,
+    copy: getComputedStyle(element.querySelector('p')!).textDecorationLine,
+  }));
+  expect(topicDecoration).toEqual({ anchor: 'none', title: 'none', copy: 'none' });
 
   await page.locator('.grammar-guide-details > summary').click();
   await expect(page.locator('.grammar-guide-details')).toHaveAttribute('open', '');

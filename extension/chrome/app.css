@@ -1049,7 +1049,7 @@ body { font-size:15px; }
 .grammar-guide-grid span { color:var(--muted); font-size:12.5px; line-height:1.5; }
 .grammar-guide-grid code { grid-column:1/-1; width:max-content; max-width:100%; color:var(--primary); font-size:12.5px; line-height:1.5; overflow-wrap:anywhere; }
 
-.grammar-topic { width:100%; min-height:82px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:center; padding:15px 17px; border:0; border-top:1px solid color-mix(in srgb,var(--border) 72%,transparent); border-radius:0; color:var(--text); text-align:left; background:var(--surface); box-shadow:none; }
+.grammar-topic { width:100%; min-height:82px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:center; padding:15px 17px; border:0; border-top:1px solid color-mix(in srgb,var(--border) 72%,transparent); border-radius:0; color:var(--text); text-align:left; text-decoration:none; background:var(--surface); box-shadow:none; }
 .grammar-topic:first-child { border-top:0; }
 .grammar-topic:hover { background:color-mix(in srgb,var(--primary-soft) 34%,var(--surface)); }
 .grammar-topic:focus-visible { position:relative; z-index:1; }
