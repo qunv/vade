@@ -10,7 +10,11 @@ export function parseRoute(hash = "") {
   if (parts[0] === "library" && parts[1] === "topics") return { name: "reading" };
   if (parts[0] === "grammar") {
     const tab = new URLSearchParams(search).get("tab") || "";
-    return tab && GRAMMAR_TABS.has(tab) ? { name: "grammar", tab } : { name: "grammar" };
+    const route = { name: "grammar" };
+    if (parts[1] === "group" && parts[2]) route.groupId = decodeURIComponent(parts[2]);
+    else if (parts[1]) route.topicId = decodeURIComponent(parts[1]);
+    if (tab && GRAMMAR_TABS.has(tab)) route.tab = tab;
+    return route;
   }
   if (parts[0] === "ipa") {
     const tab = new URLSearchParams(search).get("tab") || "";
@@ -24,6 +28,15 @@ export function parseRoute(hash = "") {
   return { name: "home" };
 }
 
+
+export function grammarRoute({ topicId = "", groupId = "", tab = "" } = {}) {
+  let route = "#/grammar";
+  if (groupId) route += `/group/${encodeURIComponent(groupId)}`;
+  else if (topicId) route += `/${encodeURIComponent(topicId)}`;
+  if (tab && GRAMMAR_TABS.has(tab)) route += `?tab=${tab}`;
+  return route;
+}
+
 export function detailRoute(id, tab = "word") {
   const safeTab = DETAIL_TABS.has(tab) ? tab : "word";
   return `#/library/${encodeURIComponent(id)}?tab=${safeTab}`;
@@ -32,7 +45,7 @@ export function detailRoute(id, tab = "word") {
 
 export function safeReturnRoute(value, fallback = "#/library") {
   const route = String(value || "");
-  if (/^#\/grammar\?tab=(learn|practice|produce)$/.test(route) || /^#\/ipa\?tab=(explore|practice|listening|speaking)$/.test(route)) return route;
+  if (/^#\/grammar(?:\/group\/[^/?#]+|\/[^/?#]+)?(?:\?tab=(learn|practice|produce))?$/.test(route) || /^#\/ipa\?tab=(explore|practice|listening|speaking)$/.test(route)) return route;
   if (!/^#\/(home|reading|grammar|ipa|library|review|progress|mistakes|settings)$/.test(route)) return fallback;
   return route;
 }

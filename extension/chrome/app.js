@@ -57,7 +57,7 @@ async function render() {
       location.href = chrome.runtime.getURL("review.html");
       return;
     }
-    if (route.name === "grammar") return await renderGrammarView({ view, send, initialSection: route.tab });
+    if (route.name === "grammar") return await renderGrammarView({ view, send, initialSection: route.tab, initialTopicId: route.topicId, initialGroupId: route.groupId });
     if (route.name === "ipa") return await renderIPAView({ view, send, initialSection: route.tab });
     if (route.name === "mistakes") return await renderMistakeBankView({ view, send });
     if (route.name === "progress") return await renderProgressView({ view, send });

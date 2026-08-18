@@ -244,6 +244,25 @@ export const GRAMMAR_GROUPS = Object.freeze([
 
 const TOPIC_BY_ID = new Map(GRAMMAR_TOPICS.map((item) => [item.id, item]));
 
+const GRAMMAR_TOPIC_ALIASES = Object.freeze({
+  "passive-present": "passive-basics",
+  "passive-past": "passive-tenses",
+  "defining-relative": "defining-relatives",
+  "contrast-concession": "concession-contrast",
+  "wish-past": "wish-if-only"
+});
+
+export function canonicalGrammarTopicId(value) {
+  const id = String(value || "").trim();
+  const canonical = GRAMMAR_TOPIC_ALIASES[id] || id;
+  return TOPIC_BY_ID.has(canonical) ? canonical : "";
+}
+
+export function grammarTopic(value) {
+  const id = canonicalGrammarTopicId(value);
+  return id ? TOPIC_BY_ID.get(id) || null : null;
+}
+
 export function grammarGroupTopics(groupId, subgroupId = "") {
   const group = GRAMMAR_GROUPS.find((item) => item.id === groupId);
   if (!group) return [];

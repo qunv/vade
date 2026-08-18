@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRAMMAR_PRACTICE, rankedGrammarPractice } from "../lib/grammar-practice.js";
+import { GRAMMAR_PRACTICE, grammarPracticeForTopic, rankedGrammarPractice } from "../lib/grammar-practice.js";
+import { GRAMMAR_TOPICS } from "../lib/grammar-map.js";
+import { GRAMMAR_TRANSFORMS, grammarTransformsForTopic } from "../lib/production-practice.js";
 import { IPA_LISTEN_PRACTICE } from "../lib/ipa-map.js";
 import { mistakePriority, practiceEvent, rankByMistakes } from "../lib/learning-signals.js";
 
@@ -32,4 +34,13 @@ test("grammar practice is valid and adapts by grammar target", () => {
   }
   const ranked = rankedGrammarPractice([{ target_key: "wish-if-only", attempts: 3, mistakes: 2, recent_wrong: 2 }]);
   assert.equal(ranked[0].topicId, "wish-if-only");
+});
+
+
+test("grammar practice and production always point to canonical lessons", () => {
+  const ids = new Set(GRAMMAR_TOPICS.map((item) => item.id));
+  for (const item of GRAMMAR_PRACTICE) assert(ids.has(item.topicId), `${item.id} points to missing lesson ${item.topicId}`);
+  for (const item of GRAMMAR_TRANSFORMS) assert(ids.has(item.topicId), `${item.id} points to missing lesson ${item.topicId}`);
+  assert.equal(grammarPracticeForTopic("passive-present")[0]?.topicId, "passive-basics");
+  assert.equal(grammarTransformsForTopic("passive-past")[0]?.topicId, "passive-tenses");
 });

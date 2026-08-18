@@ -1533,3 +1533,137 @@ body { font-size:15px; }
   .ipa-result-actions { width:100%; }
   .ipa-result-actions button { flex:1; }
 }
+
+/* Grammar v4: evidence-first journey, contextual practice, and finite lessons. */
+.grammar-page-nested { gap:18px; }
+.grammar-page > #grammar-content { display:grid; gap:24px; }
+.grammar-mode-tabs { border-bottom:0; }
+.grammar-mode-tab { display:inline-flex; align-items:center; justify-content:center; margin-bottom:0; border-bottom:0; border-radius:10px; text-decoration:none; }
+.grammar-mode-tab.active { border-bottom-color:transparent; background:var(--primary-soft); }
+.grammar-start-card { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(220px,.75fr) auto; align-items:center; gap:18px; padding:20px 22px; border:0; border-radius:var(--radius-xl); background:linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--primary-soft) 50%,var(--surface))); box-shadow:var(--shadow-sm); }
+.grammar-start-copy { min-width:0; }
+.grammar-start-copy h2 { margin:0 0 6px; font-size:21px; line-height:1.3; }
+.grammar-start-copy p { max-width:64ch; margin:0; color:var(--muted); font-size:13px; line-height:1.55; }
+.grammar-start-topic { min-width:0; display:grid; gap:4px; padding-left:18px; }
+.grammar-start-topic span { font-size:14px; font-weight:800; }
+.grammar-start-topic small { color:var(--muted); font-size:11.5px; line-height:1.45; }
+.grammar-start-action { white-space:nowrap; }
+
+.grammar-search-disclosure { border:1px solid var(--border); border-radius:14px; background:var(--surface); overflow:hidden; }
+.grammar-search-disclosure > summary { min-height:46px; display:flex; align-items:center; gap:9px; padding:9px 13px; color:var(--muted); cursor:pointer; list-style:none; font-size:12px; font-weight:800; }
+.grammar-search-disclosure > summary::-webkit-details-marker { display:none; }
+.grammar-search-disclosure > summary .ui-icon:first-child { color:var(--primary); }
+.grammar-search-chevron { margin-left:auto; transition:transform var(--motion-fast) ease; }
+.grammar-search-disclosure[open] > summary { color:var(--text); border-bottom:1px solid var(--border); }
+.grammar-search-disclosure[open] .grammar-search-chevron { transform:rotate(180deg); }
+.grammar-search-disclosure .grammar-search-field { margin:12px; box-shadow:none; }
+
+.grammar-group-card { min-height:174px; grid-template-columns:minmax(0,1fr); grid-template-rows:1fr auto; text-decoration:none; }
+.grammar-group-card-foot { grid-column:1; }
+
+.grammar-guide-compact { gap:13px; padding:17px 18px; }
+.grammar-guide-compact .grammar-guide-head h3 { font-size:18px; }
+.grammar-guide-compact .grammar-guide-head p { font-size:13px; }
+.grammar-guide-anchor-strip { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+.grammar-guide-anchor-strip > span { min-width:0; display:grid; gap:2px; padding:9px 10px; border:1px solid color-mix(in srgb,var(--primary) 12%,var(--border)); border-radius:10px; background:color-mix(in srgb,var(--surface) 88%,transparent); }
+.grammar-guide-anchor-strip strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.grammar-guide-anchor-strip small { overflow:hidden; color:var(--muted); font-size:10px; line-height:1.35; text-overflow:ellipsis; white-space:nowrap; }
+.grammar-guide-details { border-top:1px solid color-mix(in srgb,var(--primary) 12%,var(--border)); }
+.grammar-guide-details > summary { min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; color:var(--primary); cursor:pointer; list-style:none; font-size:11.5px; font-weight:800; }
+.grammar-guide-details > summary::-webkit-details-marker { display:none; }
+.grammar-guide-details > summary .ui-icon { transition:transform var(--motion-fast) ease; }
+.grammar-guide-details[open] > summary .ui-icon { transform:rotate(180deg); }
+.grammar-guide-details .grammar-guide-grid { margin-top:8px; }
+
+.grammar-core { display:grid; gap:14px; }
+.grammar-quick-check { gap:11px; }
+#grammar-quick-check-form { display:grid; gap:7px; }
+#grammar-quick-check-form > label { color:var(--muted); font-size:11px; font-weight:800; }
+#grammar-quick-check-form > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+#grammar-quick-answer { width:100%; min-height:48px; border:1px solid var(--border); border-radius:12px; padding:10px 12px; color:var(--text); background:var(--surface); font:inherit; font-size:15px; }
+#grammar-quick-answer:focus-visible { outline:0; border-color:var(--primary); box-shadow:var(--focus-ring); }
+.grammar-quick-feedback { display:grid; gap:5px; padding:13px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.grammar-quick-feedback.correct { border-color:color-mix(in srgb,var(--success) 28%,var(--border)); background:color-mix(in srgb,var(--color-success-soft) 52%,var(--surface)); }
+.grammar-quick-feedback.incorrect { border-color:color-mix(in srgb,var(--warning) 30%,var(--border)); background:color-mix(in srgb,var(--color-warning-soft) 50%,var(--surface)); }
+.grammar-quick-feedback > span { color:var(--subtle); font-size:10px; font-weight:850; text-transform:uppercase; letter-spacing:.055em; }
+.grammar-quick-feedback > strong { font-size:16px; }
+.grammar-quick-feedback > p { max-width:70ch; margin:0; color:var(--muted); font-size:13px; line-height:1.6; }
+.grammar-quick-feedback .secondary { justify-self:start; margin-top:4px; }
+
+.grammar-lesson-stop { display:grid; gap:8px; padding:20px 22px; border:1px solid color-mix(in srgb,var(--success) 26%,var(--border)); border-radius:var(--radius-xl); background:linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--color-success-soft) 44%,var(--surface))); }
+.grammar-lesson-stop h3 { margin:0; font-size:20px; }
+.grammar-lesson-stop > p { max-width:70ch; margin:0; color:var(--text); font-size:14px; line-height:1.6; }
+.grammar-lesson-stop > small { max-width:70ch; color:var(--muted); font-size:12px; line-height:1.5; }
+.grammar-stop-anchor { width:max-content; max-width:100%; display:grid; gap:3px; margin:3px 0; padding:9px 11px; border-radius:10px; background:color-mix(in srgb,var(--surface) 82%,transparent); }
+.grammar-stop-anchor span { color:var(--subtle); font-size:9px; font-weight:850; text-transform:uppercase; letter-spacing:.06em; }
+.grammar-stop-anchor code { color:var(--primary); font-size:13px; font-weight:780; overflow-wrap:anywhere; }
+.grammar-stop-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+
+.grammar-deepen { overflow:hidden; border:1px solid var(--border); border-radius:var(--radius-xl); background:var(--surface); box-shadow:var(--shadow-sm); }
+.grammar-deepen > summary { min-height:68px; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 17px; cursor:pointer; list-style:none; }
+.grammar-deepen > summary::-webkit-details-marker { display:none; }
+.grammar-deepen > summary > div { min-width:0; display:grid; gap:2px; }
+.grammar-deepen > summary .eyebrow { margin:0; }
+.grammar-deepen > summary strong { font-size:15px; }
+.grammar-deepen > summary small { color:var(--muted); font-size:11.5px; line-height:1.45; }
+.grammar-deepen > summary > .ui-icon { flex:0 0 auto; transition:transform var(--motion-fast) ease; }
+.grammar-deepen[open] > summary { border-bottom:1px solid var(--border); background:var(--surface-2); }
+.grammar-deepen[open] > summary > .ui-icon { transform:rotate(180deg); }
+.grammar-deepen-body { display:grid; gap:12px; padding:14px; }
+.grammar-deepen-body .grammar-lesson-section { box-shadow:none; }
+
+.grammar-practice-complete { width:min(720px,100%); display:grid; justify-items:start; gap:8px; padding:24px; border:1px solid color-mix(in srgb,var(--success) 26%,var(--border)); border-radius:var(--radius-xl); background:linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--color-success-soft) 44%,var(--surface))); }
+.grammar-practice-complete h2 { margin:0; font-size:23px; }
+.grammar-practice-complete p { max-width:65ch; margin:0 0 6px; color:var(--muted); font-size:13.5px; line-height:1.6; }
+.grammar-practice-empty .secondary { margin-top:10px; }
+
+@media (max-width:860px) {
+  .grammar-start-card { grid-template-columns:minmax(0,1fr) auto; }
+  .grammar-start-topic { grid-column:1/-1; grid-row:2; padding:11px 0 0; border-left:0; border-top:0; }
+  .grammar-start-action { grid-column:2; grid-row:1; }
+  .grammar-guide-anchor-strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:620px) {
+  .grammar-page { gap:20px; }
+  .grammar-page > #grammar-content { gap:20px; }
+  .grammar-page-head h1 { font-size:28px; }
+  .grammar-page-head .muted { font-size:13px; }
+  .grammar-mode-tabs { gap:2px; }
+  .grammar-mode-tab { min-height:44px; padding:8px 10px; font-size:11px; }
+  .grammar-start-card { grid-template-columns:1fr; gap:12px; padding:17px; }
+  .grammar-start-copy h2 { font-size:19px; }
+  .grammar-start-copy p { font-size:14px; }
+  .grammar-start-topic { grid-column:1; grid-row:auto; padding-top:10px; }
+  .grammar-start-topic span { font-size:15px; }
+  .grammar-start-topic small { font-size:13px; }
+  .grammar-start-action { grid-column:1; grid-row:auto; width:100%; }
+  .grammar-section-heading h2 { font-size:21px; }
+  .grammar-group-card { min-height:0; grid-template-columns:1fr; padding:16px; }
+  .grammar-group-card-copy h3 { font-size:17px; }
+  .grammar-group-card-copy p { font-size:14px; }
+  .grammar-group-card-foot { grid-column:1; }
+  .grammar-guide-compact { padding:15px; }
+  .grammar-guide-anchor-strip { grid-template-columns:1fr 1fr; gap:6px; }
+  .grammar-guide-anchor-strip > span { padding:8px; }
+  .grammar-guide-anchor-strip strong,.grammar-guide-anchor-strip small { white-space:normal; }
+  .grammar-guide-anchor-strip strong { font-size:12px; }
+  .grammar-guide-anchor-strip small { font-size:11px; }
+  .grammar-guide-details .grammar-guide-grid { grid-template-columns:1fr; }
+  #grammar-quick-check-form > label { font-size:14px; }
+  #grammar-quick-check-form > div { grid-template-columns:1fr; }
+  #grammar-quick-answer { min-height:50px; font-size:16px; }
+  #grammar-quick-check-form .primary { width:100%; }
+  .grammar-quick-feedback > p,.grammar-lesson-stop > p,.grammar-lesson-stop > small,.grammar-deepen > summary small,.grammar-practice-complete p { font-size:16px; }
+  .grammar-quick-feedback .secondary { width:100%; }
+  .grammar-lesson-stop { padding:17px; }
+  .grammar-stop-actions { flex-direction:column; }
+  .grammar-stop-actions > * { width:100%; }
+  .grammar-deepen > summary { min-height:76px; }
+  .grammar-deepen-body { padding:10px; }
+}
+@media (max-width:620px) {
+  .grammar-guide-anchor-strip { display:flex; overflow-x:auto; gap:7px; padding-bottom:2px; scrollbar-width:none; }
+  .grammar-guide-anchor-strip::-webkit-scrollbar { display:none; }
+  .grammar-guide-anchor-strip > span { flex:0 0 150px; min-height:62px; }
+  .grammar-guide-compact .grammar-guide-head p { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:3; }
+}

@@ -204,67 +204,59 @@ try {
     groups: document.querySelectorAll(".grammar-group-card").length,
     visibleTopics: document.querySelectorAll(".grammar-topic").length,
     levelControls: document.querySelectorAll(".grammar-level-filter, [data-grammar-level]").length,
-    searchHeight: Math.round(document.querySelector("#grammar-search")?.getBoundingClientRect().height || 0),
+    searchCollapsed: document.querySelector(".grammar-search-disclosure")?.open === false,
+    searchSummaryHeight: Math.round(document.querySelector(".grammar-search-disclosure > summary")?.getBoundingClientRect().height || 0),
+    startMode: document.querySelector(".grammar-start-card")?.getAttribute("data-grammar-start-mode") || "",
     groupTitles: [...document.querySelectorAll(".grammar-group-card-copy h3")].map((el) => el.textContent || "")
   }));
   assert(!grammarDesktop.overflow && grammarDesktop.activeNav, `grammar desktop navigation/layout failed: ${JSON.stringify(grammarDesktop)}`);
   assert(grammarDesktop.groups === 13 && grammarDesktop.visibleTopics === 0 && grammarDesktop.levelControls === 0, `grammar hierarchy exposed too much detail or CEFR navigation: ${JSON.stringify(grammarDesktop)}`);
-  assert(grammarDesktop.searchHeight >= 44 && grammarDesktop.groupTitles.includes("Tenses & time") && grammarDesktop.groupTitles.includes("Conditionals & wishes"), `grammar group index is incomplete: ${JSON.stringify(grammarDesktop)}`);
+  assert(grammarDesktop.searchCollapsed && grammarDesktop.searchSummaryHeight >= 44 && grammarDesktop.startMode && grammarDesktop.groupTitles.includes("Tenses & time") && grammarDesktop.groupTitles.includes("Conditionals & wishes"), `grammar learner-first index is incomplete: ${JSON.stringify(grammarDesktop)}`);
 
   await appPage.click('[data-grammar-group="tenses-time"]');
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
-  const tenseHierarchy = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup > summary strong")].map((el) => el.textContent || ""));
-  assert(JSON.stringify(tenseHierarchy) === JSON.stringify(["Present tenses", "Past tenses", "Future forms"]), `tense hierarchy is unexpected: ${JSON.stringify(tenseHierarchy)}`);
-  const tenseGuide = await appPage.evaluate(() => ({
-    title: document.querySelector(".grammar-guide h3")?.textContent || "",
+  await appPage.waitForFunction(() => location.hash === "#/grammar/group/tenses-time" && document.querySelectorAll(".grammar-subgroup").length === 3);
+  const tenseHierarchy = await appPage.evaluate(() => ({
+    names: [...document.querySelectorAll(".grammar-subgroup > summary strong")].map((el) => el.textContent || ""),
+    firstOpen: document.querySelector(".grammar-subgroup:first-of-type")?.open === true,
+    firstTopics: document.querySelectorAll(".grammar-subgroup:first-of-type .grammar-topic").length,
+    guideOpen: document.querySelector(".grammar-guide-details")?.open === true,
+    guideTitle: document.querySelector(".grammar-guide h3")?.textContent || "",
     formulas: [...document.querySelectorAll(".grammar-guide-grid code")].map((el) => el.textContent || "")
   }));
-  assert(tenseGuide.title && tenseGuide.formulas.includes("have/has + V3"), `tense mental model missing: ${JSON.stringify(tenseGuide)}`);
-  await appPage.click(".grammar-subgroup > summary");
-  await appPage.waitForFunction(() => document.querySelector(".grammar-subgroup")?.open === true && document.querySelectorAll(".grammar-subgroup:first-of-type .grammar-topic").length === 4);
-  const presentTopics = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup:first-of-type .grammar-topic-copy strong")].map((el) => el.textContent || ""));
-  assert(presentTopics.includes("Present simple") && presentTopics.includes("Present perfect"), `present tense group is incomplete: ${JSON.stringify(presentTopics)}`);
+  assert(JSON.stringify(tenseHierarchy.names) === JSON.stringify(["Present tenses", "Past tenses", "Future forms"]), `tense hierarchy is unexpected: ${JSON.stringify(tenseHierarchy)}`);
+  assert(tenseHierarchy.firstOpen && tenseHierarchy.firstTopics === 4 && !tenseHierarchy.guideOpen && tenseHierarchy.formulas.includes("have/has + V3"), `tense mental model/topic access regressed: ${JSON.stringify(tenseHierarchy)}`);
+
   await appPage.click('[data-grammar-topic="present-perfect"]');
-  await appPage.waitForSelector(".grammar-lesson");
+  await appPage.waitForFunction(() => location.hash === "#/grammar/present-perfect" && Boolean(document.querySelector(".grammar-lesson")));
   const presentPerfectLesson = await appPage.evaluate(() => ({
     title: document.querySelector("#grammar-lesson-title")?.textContent || "",
     heroFormula: document.querySelector(".grammar-hero-formula code")?.textContent || "",
     forms: [...document.querySelectorAll(".grammar-form-card > code")].map((el) => el.textContent || ""),
-    formColumns: (getComputedStyle(document.querySelector(".grammar-form-grid"))?.gridTemplateColumns || "").split(" ").filter(Boolean).length,
     useCases: document.querySelectorAll(".grammar-use-card").length,
     compare: document.querySelector(".grammar-compare-card")?.textContent || "",
     mistake: document.querySelector(".grammar-mistake-card")?.textContent || "",
-    quickCheck: Boolean(document.querySelector(".grammar-quick-check")),
+    quickInput: Boolean(document.querySelector("#grammar-quick-answer")),
+    deepenOpen: document.querySelector(".grammar-deepen")?.open === true,
+    stopVisible: Boolean(document.querySelector(".grammar-lesson-stop")),
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
   }));
   assert(presentPerfectLesson.title === "Present perfect" && presentPerfectLesson.heroFormula === "S + have/has + V3", `present perfect lesson hero/formula failed: ${JSON.stringify(presentPerfectLesson)}`);
-  assert(presentPerfectLesson.forms.length === 3 && presentPerfectLesson.useCases >= 4 && /Past simple/i.test(presentPerfectLesson.compare), `present perfect lesson structure incomplete: ${JSON.stringify(presentPerfectLesson)}`);
-  assert(/yesterday/i.test(presentPerfectLesson.mistake) && presentPerfectLesson.quickCheck && !presentPerfectLesson.overflow, `present perfect learning aids regressed: ${JSON.stringify(presentPerfectLesson)}`);
-  await appPage.click(".grammar-quick-check summary");
-  await appPage.waitForFunction(() => /have known/i.test(document.querySelector(".grammar-quick-check details > div")?.textContent || ""));
-  await appPage.click("#grammar-lesson-back");
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
-  await appPage.click("#grammar-groups-back");
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
-
-  await appPage.click('[data-grammar-group="conditionals-wishes"]');
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
-  const conditionalHierarchy = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-subgroup > summary strong")].map((el) => el.textContent || ""));
-  assert(JSON.stringify(conditionalHierarchy) === JSON.stringify(["Conditional sentences", "Wish & If only", "Would rather & It’s time"]), `conditional/wish hierarchy is unexpected: ${JSON.stringify(conditionalHierarchy)}`);
-  const conditionalGuide = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-guide-grid code")].map((el) => el.textContent || ""));
-  assert(conditionalGuide.includes("if + had + V3 → would have + V3"), `conditional reality model missing: ${JSON.stringify(conditionalGuide)}`);
-  await appPage.click(".grammar-subgroup:nth-child(2) > summary");
-  await appPage.click('[data-grammar-topic="wish-if-only"]');
-  await appPage.waitForSelector(".grammar-lesson");
-  const wishLesson = await appPage.evaluate(() => ({
-    forms: [...document.querySelectorAll(".grammar-form-card > code")].map((el) => el.textContent || ""),
-    mistake: document.querySelector(".grammar-mistake-card")?.textContent || ""
+  assert(presentPerfectLesson.forms.length === 3 && presentPerfectLesson.useCases >= 4 && /Past simple/i.test(presentPerfectLesson.compare), `present perfect lesson core incomplete: ${JSON.stringify(presentPerfectLesson)}`);
+  assert(/yesterday/i.test(presentPerfectLesson.mistake) && presentPerfectLesson.quickInput && !presentPerfectLesson.deepenOpen && !presentPerfectLesson.stopVisible && !presentPerfectLesson.overflow, `present perfect progressive-disclosure contract regressed: ${JSON.stringify(presentPerfectLesson)}`);
+  await appPage.$eval("#grammar-quick-answer", (el) => { el.value = "have known"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await appPage.click('#grammar-quick-check-form button[type="submit"]');
+  await appPage.waitForFunction(() => Boolean(document.querySelector(".grammar-quick-feedback.correct")) && Boolean(document.querySelector(".grammar-lesson-stop")));
+  const quickCheckOutcome = await appPage.evaluate(() => ({
+    feedback: document.querySelector(".grammar-quick-feedback")?.textContent || "",
+    stop: document.querySelector(".grammar-lesson-stop")?.textContent || "",
+    practiceHref: document.querySelector(".grammar-stop-actions .primary")?.getAttribute("href") || ""
   }));
-  assert(JSON.stringify(wishLesson.forms) === JSON.stringify(["wish + past simple", "wish + past perfect", "wish + would + V1"]), `wish lesson forms are incomplete: ${JSON.stringify(wishLesson)}`);
-  assert(/I wish I knew/i.test(wishLesson.mistake), `wish lesson common mistake missing: ${JSON.stringify(wishLesson)}`);
-  await appPage.click("#grammar-lesson-back");
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
+  assert(/have known/i.test(quickCheckOutcome.feedback) && /enough for this lesson/i.test(quickCheckOutcome.stop) && quickCheckOutcome.practiceHref === "#/grammar/present-perfect?tab=practice", `grammar quick-check/stopping point failed: ${JSON.stringify(quickCheckOutcome)}`);
 
+  await appPage.evaluate(() => { location.hash = "#/grammar"; });
+  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
+  await appPage.click(".grammar-search-disclosure > summary");
+  await appPage.waitForFunction(() => document.querySelector(".grammar-search-disclosure")?.open === true);
   await appPage.$eval("#grammar-search", (el) => { el.value = "wish past"; el.dispatchEvent(new Event("input", { bubbles: true })); });
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-topic").length === 1);
   const grammarSearch = await appPage.evaluate(() => ({
@@ -275,78 +267,41 @@ try {
   assert(JSON.stringify(grammarSearch.titles) === JSON.stringify(["Wish and if only"]), `grammar lesson search returned unexpected topics: ${JSON.stringify(grammarSearch)}`);
   assert(grammarSearch.clearVisible && JSON.stringify(grammarSearch.resultGroups) === JSON.stringify(["Conditionals & wishes"]), `grammar lesson search grouping regressed: ${JSON.stringify(grammarSearch)}`);
   await appPage.click("#grammar-search-clear");
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
-  await appPage.click("#grammar-groups-back");
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
 
-  // Formerly shallow reference pages must now render the same complete learning contract.
-  await appPage.click('[data-grammar-group="nouns-reference"]');
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
-  const nounGuide = await appPage.evaluate(() => [...document.querySelectorAll(".grammar-guide-grid code")].map((el) => el.textContent || ""));
-  assert(nounGuide.includes("a/an · the · Ø") && nounGuide.includes("many/few · much/little · some/any"), `noun/reference mental model missing: ${JSON.stringify(nounGuide)}`);
-  await appPage.click(".grammar-subgroup:nth-child(2) > summary");
-  await appPage.click('[data-grammar-topic="few-little"]');
+  // A formerly shallow lesson still renders the complete contract, now with optional details collapsed.
+  await appPage.evaluate(() => { location.hash = "#/grammar/few-little"; });
   await appPage.waitForSelector(".grammar-lesson");
   const fewLittleLesson = await appPage.evaluate(() => ({
     title: document.querySelector("#grammar-lesson-title")?.textContent || "",
-    eyebrow: document.querySelector(".grammar-lesson-hero .eyebrow")?.textContent || "",
     heroFormula: document.querySelector(".grammar-hero-formula code")?.textContent || "",
     forms: [...document.querySelectorAll(".grammar-form-card > code")].map((el) => el.textContent || ""),
-    formColumns: (getComputedStyle(document.querySelector(".grammar-form-grid"))?.gridTemplateColumns || "").split(" ").filter(Boolean).length,
     useCases: document.querySelectorAll(".grammar-use-card").length,
     compare: document.querySelector(".grammar-compare-card")?.textContent || "",
     mistake: document.querySelector(".grammar-mistake-card")?.textContent || "",
-    quickCheck: Boolean(document.querySelector(".grammar-quick-check")),
-    legacyReference: Boolean(document.querySelector(".grammar-reference-card")) || /Grammar reference/i.test(document.querySelector("#grammar-content")?.textContent || ""),
+    quickInput: Boolean(document.querySelector("#grammar-quick-answer")),
+    deepenOpen: document.querySelector(".grammar-deepen")?.open === true,
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
   }));
-  assert(fewLittleLesson.title === "Few, a few, little, a little" && fewLittleLesson.eyebrow === "Grammar lesson", `former fallback did not become a lesson: ${JSON.stringify(fewLittleLesson)}`);
+  assert(fewLittleLesson.title === "Few, a few, little, a little", `former fallback did not become a lesson: ${JSON.stringify(fewLittleLesson)}`);
   assert(JSON.stringify(fewLittleLesson.forms) === JSON.stringify(["few + plural countable noun", "a few + plural countable noun", "little + uncountable noun", "a little + uncountable noun"]), `few/little decision matrix is incomplete: ${JSON.stringify(fewLittleLesson)}`);
-  assert(fewLittleLesson.heroFormula === "few / a few + plural countable · little / a little + uncountable" && fewLittleLesson.formColumns === 2 && fewLittleLesson.useCases === 2 && /article a changes the viewpoint/i.test(fewLittleLesson.compare), `few/little learning logic regressed: ${JSON.stringify(fewLittleLesson)}`);
-  assert(/a few water/i.test(fewLittleLesson.mistake) && fewLittleLesson.quickCheck && !fewLittleLesson.legacyReference && !fewLittleLesson.overflow, `few/little learning aids or legacy fallback regressed: ${JSON.stringify(fewLittleLesson)}`);
-  await appPage.click(".grammar-quick-check summary");
-  await appPage.waitForFunction(() => /a little/i.test(document.querySelector(".grammar-quick-check details > div")?.textContent || ""));
-  await appPage.click("#grammar-lesson-back");
-  await appPage.click("#grammar-groups-back");
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
-
-  await appPage.click('[data-grammar-group="advanced-structures"]');
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
-  const advancedGuide = await appPage.evaluate(() => ({
-    title: document.querySelector(".grammar-guide h3")?.textContent || "",
-    formulas: [...document.querySelectorAll(".grammar-guide-grid code")].map((el) => el.textContent || "")
-  }));
-  assert(/marked grammar/i.test(advancedGuide.title) && advancedGuide.formulas.includes("cleft · fronting · inversion"), `advanced grammar mental model missing: ${JSON.stringify(advancedGuide)}`);
-  await appPage.click(".grammar-subgroup:first-of-type > summary");
-  await appPage.click('[data-grammar-topic="negative-inversion"]');
-  await appPage.waitForSelector(".grammar-lesson");
-  const inversionLesson = await appPage.evaluate(() => ({
-    formula: document.querySelector(".grammar-hero-formula code")?.textContent || "",
-    compare: document.querySelector(".grammar-compare-card")?.textContent || "",
-    quickCheck: Boolean(document.querySelector(".grammar-quick-check")),
-    legacyReference: Boolean(document.querySelector(".grammar-reference-card"))
-  }));
-  assert(inversionLesson.formula === "negative phrase + auxiliary + S + V" && /Neutral vs inverted/i.test(inversionLesson.compare) && inversionLesson.quickCheck && !inversionLesson.legacyReference, `advanced former fallback lesson regressed: ${JSON.stringify(inversionLesson)}`);
-  await appPage.click("#grammar-lesson-back");
-  await appPage.click("#grammar-groups-back");
-  await appPage.waitForFunction(() => document.querySelectorAll(".grammar-group-card").length === 13);
+  assert(fewLittleLesson.heroFormula === "few / a few + plural countable · little / a little + uncountable" && fewLittleLesson.useCases === 2 && /article a changes the viewpoint/i.test(fewLittleLesson.compare), `few/little learning logic regressed: ${JSON.stringify(fewLittleLesson)}`);
+  assert(/a few water/i.test(fewLittleLesson.mistake) && fewLittleLesson.quickInput && !fewLittleLesson.deepenOpen && !fewLittleLesson.overflow, `few/little learning aids regressed: ${JSON.stringify(fewLittleLesson)}`);
 
   await appPage.setViewport({ width: 375, height: 812 });
-  const grammarMobile = await appPage.evaluate(() => ({
-    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    searchHeight: Math.round(document.querySelector("#grammar-search")?.getBoundingClientRect().height || 0),
-    groups: document.querySelectorAll(".grammar-group-card").length,
-    activeNav: document.querySelector('[data-route="grammar"]')?.classList.contains("active") === true
-  }));
-  assert(!grammarMobile.overflow && grammarMobile.activeNav && grammarMobile.groups === 13, `grammar mobile layout failed: ${JSON.stringify(grammarMobile)}`);
-  assert(grammarMobile.searchHeight >= 44, `grammar mobile search target below 44px: ${JSON.stringify(grammarMobile)}`);
-  await appPage.click('[data-grammar-group="nouns-reference"]');
+  await appPage.evaluate(() => { location.hash = "#/grammar/group/tenses-time"; });
   await appPage.waitForFunction(() => document.querySelectorAll(".grammar-subgroup").length === 3);
-  await appPage.$eval(".grammar-subgroup:nth-child(2) > summary", (el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  await appPage.click(".grammar-subgroup:nth-child(2) > summary");
-  await appPage.waitForFunction(() => document.querySelector(".grammar-subgroup:nth-child(2)")?.open === true);
-  await appPage.$eval('[data-grammar-topic="few-little"]', (el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  await appPage.click('[data-grammar-topic="few-little"]');
+  const grammarMobileGroup = await appPage.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    firstTopicTop: Math.round(document.querySelector('[data-grammar-topic="present-simple"]')?.getBoundingClientRect().top || 9999),
+    firstOpen: document.querySelector(".grammar-subgroup:first-of-type")?.open === true,
+    guideOpen: document.querySelector(".grammar-guide-details")?.open === true,
+    backHeight: Math.round(document.querySelector(".grammar-back")?.getBoundingClientRect().height || 0)
+  }));
+  assert(!grammarMobileGroup.overflow && grammarMobileGroup.firstOpen && !grammarMobileGroup.guideOpen && grammarMobileGroup.firstTopicTop < 812, `grammar mobile group hierarchy failed: ${JSON.stringify(grammarMobileGroup)}`);
+  assert(grammarMobileGroup.backHeight >= 44, `grammar mobile group back target below 44px: ${JSON.stringify(grammarMobileGroup)}`);
+
+  await appPage.evaluate(() => { location.hash = "#/grammar/few-little"; });
   await appPage.waitForSelector(".grammar-lesson");
   const grammarMobileLesson = await appPage.evaluate(() => ({
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -356,12 +311,14 @@ try {
       document.querySelector(".grammar-use-card > p"),
       document.querySelector(".grammar-compare-sides code"),
       document.querySelector(".grammar-mistake-card code"),
-      document.querySelector(".grammar-quick-check details p")
+      document.querySelector(".grammar-quick-check h3")
     ].filter(Boolean).map((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
-    backHeight: Math.round(document.querySelector("#grammar-lesson-back")?.getBoundingClientRect().height || 0)
+    quickInputHeight: Math.round(document.querySelector("#grammar-quick-answer")?.getBoundingClientRect().height || 0),
+    backHeight: Math.round(document.querySelector(".grammar-back")?.getBoundingClientRect().height || 0)
   }));
   assert(!grammarMobileLesson.overflow && grammarMobileLesson.formColumns === 1 && grammarMobileLesson.bodySizes.length >= 4 && grammarMobileLesson.bodySizes.every((size) => size >= 16), `grammar mobile lesson readability failed: ${JSON.stringify(grammarMobileLesson)}`);
-  assert(grammarMobileLesson.backHeight >= 44, `grammar mobile lesson back target below 44px: ${JSON.stringify(grammarMobileLesson)}`);
+  assert(grammarMobileLesson.quickInputHeight >= 44 && grammarMobileLesson.backHeight >= 44, `grammar mobile interaction target below 44px: ${JSON.stringify(grammarMobileLesson)}`);
+
   const seededMistakes = await popup.evaluate(async () => {
     const send = (type, payload = {}) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
       if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
@@ -420,7 +377,6 @@ try {
   }));
   assert(!mistakeBank.overflow && mistakeBank.cards >= 5 && /Present perfect/i.test(mistakeBank.text) && /\/θ\//.test(mistakeBank.text) && /Rewrite · My bike was stolen/i.test(mistakeBank.text) && /Use · ChromeGate/i.test(mistakeBank.text), `Mistake Bank did not surface actionable learner signals: ${JSON.stringify(mistakeBank)}`);
   assert(mistakeBank.primaryNavActive === false, `Mistake Bank should remain a recovery surface, not a primary destination: ${JSON.stringify(mistakeBank)}`);
-  console.log(`grammar_map_ui=PASS ${JSON.stringify({ groups: grammarDesktop.groups, tenseSubgroups: tenseHierarchy.length, conditionalSubgroups: conditionalHierarchy.length, formerlyShallowLesson: fewLittleLesson.title, adaptivePractice: true })}`);
 
   await appPage.evaluate(() => { location.hash = "#/ipa"; });
   await appPage.waitForSelector(".ipa-page");

@@ -1,4 +1,5 @@
 import { rankByMistakes } from "./learning-signals.js";
+import { canonicalGrammarTopicId } from "./grammar-map.js";
 
 const text = (en, vi) => Object.freeze({ en, vi });
 const exercise = (id, topicId, prompt, choices, answer, explanation, contrastKey = "") => Object.freeze({
@@ -22,9 +23,9 @@ export const GRAMMAR_PRACTICE = Object.freeze([
   exercise("few-little", "few-little", text("We still have ___ time, so let's get coffee.", "Chúng ta vẫn còn ___ thời gian, nên đi uống cà phê nhé."), ["few", "a few", "little", "a little"], "a little", text("Time is uncountable, and a little presents the small amount positively as still available.", "Time không đếm được và a little diễn tả tích cực rằng vẫn còn một ít."), "few"),
   exercise("gerund-preposition", "gerunds", text("She's interested in ___ abroad.", "Cô ấy quan tâm đến việc ___ ở nước ngoài."), ["work", "to work", "working", "worked"], "working", text("After a preposition, use the -ing form when the complement is a verb.", "Sau giới từ, dùng dạng -ing khi phần bổ ngữ là động từ."), "to-infinitive"),
   exercise("remember-pattern", "verb-patterns", text("Remember ___ the door before you leave.", "Hãy nhớ ___ cửa trước khi bạn đi."), ["locking", "to lock", "lock", "locked"], "to lock", text("Remember to do refers to an action you still need to perform; remember doing recalls a past action.", "Remember to do là nhớ thực hiện việc còn phải làm; remember doing là nhớ lại việc đã làm."), "gerunds"),
-  exercise("passive", "passive-present", text("The reports ___ every Friday.", "Các báo cáo ___ mỗi thứ Sáu."), ["send", "are sent", "sent", "are sending"], "are sent", text("Present simple passive uses am/is/are + V3.", "Bị động hiện tại đơn dùng am/is/are + V3."), "active-passive-choice"),
+  exercise("passive", "passive-basics", text("The reports ___ every Friday.", "Các báo cáo ___ mỗi thứ Sáu."), ["send", "are sent", "sent", "are sending"], "are sent", text("Present simple passive uses am/is/are + V3.", "Bị động hiện tại đơn dùng am/is/are + V3."), "active-passive-choice"),
   exercise("reported-speech", "reported-statements", text("'I am tired.' → She said she ___.", "'I am tired.' → Cô ấy nói rằng cô ấy ___."), ["is tired", "was tired", "has tired", "will be tired"], "was tired", text("With a past reporting verb, present be commonly backshifts to past be.", "Với động từ tường thuật ở quá khứ, be hiện tại thường lùi về be quá khứ."), "direct-speech"),
-  exercise("relative-clause", "defining-relative", text("The woman ___ called you is my manager.", "Người phụ nữ ___ gọi cho bạn là quản lý của tôi."), ["which", "who", "where", "whose"], "who", text("Use who for a person functioning as the subject of the relative clause.", "Dùng who cho người làm chủ ngữ của mệnh đề quan hệ."), "relative-pronouns"),
+  exercise("relative-clause", "defining-relatives", text("The woman ___ called you is my manager.", "Người phụ nữ ___ gọi cho bạn là quản lý của tôi."), ["which", "who", "where", "whose"], "who", text("Use who for a person functioning as the subject of the relative clause.", "Dùng who cho người làm chủ ngữ của mệnh đề quan hệ."), "relative-pronouns"),
   exercise("negative-inversion", "negative-inversion", text("Rarely ___ such a clear example.", "Hiếm khi ___ một ví dụ rõ như vậy."), ["we see", "do we see", "we do see", "see we"], "do we see", text("A fronted negative/restrictive adverb triggers auxiliary–subject inversion.", "Trạng từ phủ định/hạn chế đưa lên đầu kích hoạt đảo trợ động từ–chủ ngữ."), "neutral-order")
 ]);
 
@@ -33,6 +34,20 @@ export function localizeGrammarPractice(value, locale = "en") {
   return locale === "vi" ? (value?.vi || value?.en || "") : (value?.en || value?.vi || "");
 }
 
+export function grammarPracticeForTopic(topicId, summaries = []) {
+  const canonical = canonicalGrammarTopicId(topicId);
+  if (!canonical) return [];
+  const deck = GRAMMAR_PRACTICE.filter((item) => item.topicId === canonical);
+  return rankByMistakes(deck, normalizeGrammarSummaries(summaries), (item) => item.topicId);
+}
+
 export function rankedGrammarPractice(summaries = []) {
-  return rankByMistakes(GRAMMAR_PRACTICE, summaries, (item) => item.topicId);
+  return rankByMistakes(GRAMMAR_PRACTICE, normalizeGrammarSummaries(summaries), (item) => item.topicId);
+}
+
+function normalizeGrammarSummaries(summaries) {
+  return (Array.isArray(summaries) ? summaries : []).map((item) => {
+    const canonical = canonicalGrammarTopicId(item?.target_key);
+    return canonical ? { ...item, target_key: canonical } : item;
+  });
 }
