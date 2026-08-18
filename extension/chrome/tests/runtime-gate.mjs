@@ -630,22 +630,26 @@ try {
   await appPage.waitForSelector(".today-focus");
   await appPage.waitForFunction(() => !document.querySelector("#daily-coach")?.hidden && document.querySelectorAll(".daily-coach-card").length >= 2);
   const dailyCoach = await appPage.evaluate(() => ({
+    coreMode: document.querySelector(".today-focus")?.dataset.coreMode || "",
     cards: [...document.querySelectorAll(".daily-coach-card")].map((el) => el.textContent || ""),
     steps: [...document.querySelectorAll(".daily-coach-step")].map((el) => el.textContent || ""),
     text: document.querySelector("#daily-coach")?.textContent || "",
     targetHeights: [...document.querySelectorAll(".daily-coach-card")].map((el) => Math.round(el.getBoundingClientRect().height)),
+    explainHeight: Math.round(document.querySelector(".daily-coach-explain > summary")?.getBoundingClientRect().height || 0),
+    explainOpen: document.querySelector(".daily-coach-explain")?.open === true,
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
   }));
-  assert(!dailyCoach.overflow && dailyCoach.cards.length >= 2 && dailyCoach.cards.length <= 3 && dailyCoach.steps[0] === "Step 2" && dailyCoach.targetHeights.every((height) => height >= 44), `Daily Coach hierarchy failed: ${JSON.stringify(dailyCoach)}`);
-  assert(/Present perfect/i.test(dailyCoach.text) && /Speaking · Talk about something useful you have learned recently/i.test(dailyCoach.text) && /Recent misses:/i.test(dailyCoach.text), `Daily Coach did not adapt to the newest evidence-based focuses: ${JSON.stringify(dailyCoach)}`);
+  const coachStepsMatchState = dailyCoach.coreMode === "due" ? dailyCoach.steps[0] === "Step 2" : dailyCoach.steps.length === 0;
+  assert(!dailyCoach.overflow && dailyCoach.cards.length >= 2 && dailyCoach.cards.length <= 3 && coachStepsMatchState && dailyCoach.targetHeights.every((height) => height >= 44) && dailyCoach.explainHeight >= 44 && !dailyCoach.explainOpen, `Daily Coach hierarchy failed: ${JSON.stringify(dailyCoach)}`);
+  assert(/Present perfect/i.test(dailyCoach.text) && /Speaking · Talk about something useful you have learned recently/i.test(dailyCoach.text) && /recent miss/i.test(dailyCoach.text), `Daily Coach did not adapt to the newest evidence-based focuses: ${JSON.stringify(dailyCoach)}`);
   assert(!/%/.test(dailyCoach.text) && !/mastery|level score/i.test(dailyCoach.text), `Daily Coach invented learner scoring: ${dailyCoach.text}`);
   await appPage.setViewport({ width: 375, height: 812 });
   const coachMobile = await appPage.evaluate(() => ({
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    bodySizes: [...document.querySelectorAll(".daily-coach-card p")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+    bodySizes: [...document.querySelectorAll(".daily-coach-evidence")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
     cards: document.querySelectorAll(".daily-coach-card").length
   }));
-  assert(!coachMobile.overflow && coachMobile.cards >= 2 && coachMobile.bodySizes.every((size) => size >= 16), `Daily Coach mobile readability failed: ${JSON.stringify(coachMobile)}`);
+  assert(!coachMobile.overflow && coachMobile.cards >= 2 && coachMobile.bodySizes.length >= 2 && coachMobile.bodySizes.every((size) => size >= 16), `Daily Coach mobile readability failed: ${JSON.stringify(coachMobile)}`);
   console.log(`daily_coach_ui=PASS ${JSON.stringify({ cards: dailyCoach.cards.length, firstStep: dailyCoach.steps[0] })}`);
 
   await appPage.setViewport({ width: 1024, height: 768 });
@@ -909,8 +913,8 @@ try {
   await appPage.setViewport({ width: 800, height: 600 });
   await appPage.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   const reducedMotion = await appPage.evaluate(() => {
-    const button = document.querySelector(".primary");
-    const style = button ? getComputedStyle(button) : null;
+    const target = document.querySelector(".primary, .daily-coach-card, .nav a");
+    const style = target ? getComputedStyle(target) : null;
     return { transitionDuration: style?.transitionDuration || "", transform: style?.transform || "" };
   });
   assert(reducedMotion.transitionDuration.includes("0.00001") || reducedMotion.transitionDuration.includes("0.01ms") || reducedMotion.transitionDuration === "0s", `reduced motion override missing: ${JSON.stringify(reducedMotion)}`);

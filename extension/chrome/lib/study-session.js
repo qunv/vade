@@ -48,6 +48,15 @@ export function createStudySessionController({ storage, authStatus, getStudyQueu
     return studySessionStatus(await ensure());
   }
 
+  async function peek() {
+    const stored = await storage.get(STORAGE.ACTIVE_STUDY_SESSION);
+    const session = stored[STORAGE.ACTIVE_STUDY_SESSION];
+    const cards = Array.isArray(session?.cards) ? session.cards : [];
+    const index = Math.max(0, Number(session?.index || 0));
+    if (!session || cards.length === 0 || index >= cards.length) return null;
+    return studySessionStatus(session);
+  }
+
   async function advance(rating, durationMs, responseData = {}) {
     const session = await ensure();
     const card = session.cards[session.index] || null;
@@ -90,7 +99,7 @@ export function createStudySessionController({ storage, authStatus, getStudyQueu
     return status();
   }
 
-  return { start, current, status, advance, summary, reset };
+  return { start, current, status, peek, advance, summary, reset };
 }
 
 export function studySessionStatus(session) {

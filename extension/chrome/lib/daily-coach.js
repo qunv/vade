@@ -2,10 +2,8 @@ import { mistakePriority } from "./learning-signals.js";
 
 export function buildDailyFocus({ home = {}, mistakes = [], readingPick = null, labelForMistake = (item) => item?.target_key || "" } = {}) {
   const due = Math.max(0, Number(home?.due_count || 0));
-  const newAvailable = Math.max(0, Number(home?.new_available || 0));
   const cards = [];
   if (due > 0) cards.push({ kind: "study", subtype: "due", count: due, href: "#/review" });
-  else if (newAvailable > 0) cards.push({ kind: "study", subtype: "new", count: newAvailable, href: "#/review" });
 
   const ranked = [...(Array.isArray(mistakes) ? mistakes : [])]
     .filter((item) => Number(item?.mistakes || 0) > 0)
@@ -43,6 +41,14 @@ export function buildDailyFocus({ home = {}, mistakes = [], readingPick = null, 
 
 export function visibleCoachCards(cards = []) {
   return (Array.isArray(cards) ? cards : []).filter((card) => card.kind !== "study");
+}
+
+export function completionCoachCards(cards = []) {
+  const optional = visibleCoachCards(cards);
+  const firstRecovery = optional.find((card) => card.kind === "recovery");
+  const reading = optional.find((card) => card.kind === "reading");
+  if (firstRecovery && reading) return [firstRecovery, reading];
+  return optional.slice(0, 2);
 }
 
 export function coachStudyAnchor(cards = []) {

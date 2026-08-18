@@ -208,6 +208,10 @@ async function handleMessage(message) {
       return studySessions.current();
     case "review.session.status":
       return studySessions.status();
+    case "review.session.peek":
+      return studySessions.peek();
+    case "review.session.startDue":
+      return startDueStudySession();
     case "review.session.summary":
       return studySessions.summary();
     case "review.session.reset":
@@ -622,6 +626,11 @@ async function synchronizeReviews() {
   await chrome.notifications.clear(REVIEW_NOTIFICATION);
   await scheduleNextReview();
   return { authenticated: true, due: false };
+}
+
+async function startDueStudySession() {
+  const cards = await getDueReviews(30);
+  return studySessions.start(cards, { dueCount: cards.length, newAvailable: 0 }, "due");
 }
 
 async function openNotificationReview() {

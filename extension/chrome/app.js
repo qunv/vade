@@ -8,10 +8,11 @@ import { renderProgressView, renderSettingsView } from "./lib/app-secondary-view
 import { renderGrammarView } from "./lib/grammar-view.js";
 import { renderIPAView } from "./lib/ipa-view.js";
 import { mistakeTargetLabel, renderMistakeBankView } from "./lib/mistake-view.js";
-import { buildDailyFocus, selectCoachReadingPick, visibleCoachCards } from "./lib/daily-coach.js";
+import { buildDailyFocus, completionCoachCards, selectCoachReadingPick, visibleCoachCards } from "./lib/daily-coach.js";
 import { practiceEvent } from "./lib/learning-signals.js";
 import { sentenceUseEvidence } from "./lib/production-practice.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
+import { estimateStudyMinutes } from "./lib/today.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
 
 await initializeI18n({ onChange: () => location.reload() });
@@ -26,6 +27,7 @@ let renderEpoch = 0;
 let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [], scrollY: 0 };
 let librarySearchTimer = null;
 let readingState = { topic: "all", digest: null, readArticles: new Set(), savedExpressions: new Map() };
+let routeLoadingTimers = [];
 
 window.addEventListener("hashchange", () => void render().then(() => view.focus({ preventScroll: true })));
 document.getElementById("skip-to-content")?.addEventListener("click", () => view.focus());
@@ -34,6 +36,7 @@ await render();
 
 async function render() {
   const epoch = ++renderEpoch;
+  clearRouteLoadingTimers();
   const auth = await send("auth.status").catch(() => ({ authenticated: false }));
   if (epoch !== renderEpoch) return;
   if (!auth.authenticated) {
@@ -45,7 +48,7 @@ async function render() {
   const route = parseRoute(location.hash);
   const navName = route.name === "detail" ? "library" : route.name;
   setActiveNav(navName);
-  if (route.name !== "review") renderRouteLoading(route.name);
+  if (route.name !== "review") renderRouteLoading(route.name, epoch);
   try {
     if (route.name === "reading") return await renderReading(epoch);
     if (route.name === "library") return await renderLibrary();
@@ -61,14 +64,23 @@ async function render() {
     if (route.name === "settings") return await renderSettingsView({ view, send, showToast });
     return await renderHome(epoch);
   } catch (error) {
+    clearRouteLoadingTimers();
     if (epoch === renderEpoch) renderError(error);
   }
 }
 
-function renderRouteLoading(routeName) {
+function clearRouteLoadingTimers() {
+  for (const timer of routeLoadingTimers) clearTimeout(timer);
+  routeLoadingTimers = [];
+}
+
+function renderRouteLoading(routeName, epoch = renderEpoch) {
+  if (routeName === "reading") {
+    renderReadingLoading(epoch);
+    return;
+  }
   const labels = {
     home: [t("nav.today"), t("route.home.loading")],
-    reading: [t("nav.reading"), t("route.reading.loading")],
     library: [t("nav.library"), t("route.library.loading")],
     detail: [t("route.detail.eyebrow"), t("route.detail.loading")],
     grammar: [t("nav.grammar"), t("route.grammar.loading")],
@@ -79,6 +91,50 @@ function renderRouteLoading(routeName) {
   };
   const [eyebrow, title] = labels[routeName] || ["Vade", t("route.fallback.loading")];
   view.innerHTML = `<section class="route-loading" role="status" aria-live="polite" aria-busy="true"><span class="eyebrow">${escapeText(eyebrow)}</span><h1>${escapeText(title)}</h1><div class="loading-skeleton"><span></span><span></span><span></span></div></section>`;
+}
+
+function renderReadingLoading(epoch) {
+  const phases = [
+    t("reading.prepPhaseStories"),
+    t("reading.prepPhaseTopics"),
+    t("reading.prepPhaseExpressions"),
+    t("reading.prepPhaseMeanings"),
+    t("reading.prepPhaseFinishing")
+  ];
+  view.innerHTML = `
+    <section class="route-loading reading-prep" data-route-loading="reading" role="status" aria-live="polite" aria-busy="true">
+      <div class="reading-prep-grid">
+        <div class="reading-prep-copy">
+          <span class="eyebrow">${t("reading.eyebrow")}</span>
+          <h1>${t("reading.prepTitle")}</h1>
+          <p class="reading-prep-lead">${t("reading.prepCopy")}</p>
+          <div class="reading-prep-status">
+            <span class="reading-prep-pulse" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div><strong id="reading-prep-phase">${phases[0]}</strong><small>${t("reading.prepNote")}</small></div>
+          </div>
+        </div>
+        <div class="reading-prep-visual" aria-hidden="true">
+          <div class="reading-prep-paper paper-back"><span></span><span></span><span></span></div>
+          <div class="reading-prep-paper paper-middle"><span></span><span></span><span></span></div>
+          <div class="reading-prep-paper paper-front">
+            <span class="reading-prep-kicker"></span>
+            <span class="reading-prep-line wide"></span>
+            <span class="reading-prep-line"></span>
+            <span class="reading-prep-line short"></span>
+            <div class="reading-prep-tags"><i></i><i></i><i></i></div>
+            <span class="reading-prep-scan"></span>
+          </div>
+        </div>
+      </div>
+    </section>`;
+  const delays = [1300, 3000, 5000, 7000];
+  for (let index = 1; index < phases.length; index += 1) {
+    routeLoadingTimers.push(setTimeout(() => {
+      if (epoch !== renderEpoch || parseRoute(location.hash).name !== "reading") return;
+      const phase = document.getElementById("reading-prep-phase");
+      if (phase) phase.textContent = phases[index];
+    }, delays[index - 1]));
+  }
 }
 
 async function renderSignIn() {
@@ -125,80 +181,163 @@ async function renderSignIn() {
 }
 
 async function renderHome(epoch) {
-  const [home, mistakeResponse] = await Promise.all([
+  const [home, mistakeResponse, sessionStatus, lastSummary] = await Promise.all([
     send("home.get"),
-    send("practice.mistakes", { query: { limit: 20 } }).catch(() => ({ items: [] }))
+    send("practice.mistakes", { query: { limit: 20 } }).catch(() => ({ items: [] })),
+    send("review.session.peek").catch(() => null),
+    send("review.session.summary").catch(() => null)
   ]);
   if (epoch !== renderEpoch) return;
   const mistakes = Array.isArray(mistakeResponse?.items) ? mistakeResponse.items : [];
   const basePlan = buildDailyFocus({ home, mistakes, labelForMistake: mistakeTargetLabel });
-  const recent = Array.isArray(home?.recent) ? home.recent.slice(0, 4) : [];
+  const recent = Array.isArray(home?.recent) ? home.recent.slice(0, 2) : [];
   const due = Number(home?.due_count || 0);
   const newAvailable = Number(home?.new_available || 0);
   const introducedToday = Number(home?.introduced_today || 0);
   const dailyLimit = Number(home?.preferences?.new_cards_per_day || 0);
-  const hasStudy = due > 0 || newAvailable > 0;
-  const headline = due
-    ? tp("home.dueReady", due)
-    : newAvailable
-      ? tp("home.newReady", newAvailable)
-      : t("home.caughtUp");
-  const supporting = due
-    ? t("home.supportDue")
-    : newAvailable
-      ? t("home.supportNew")
-      : t("home.supportNone");
+  const activeSession = sessionStatus && Number(sessionStatus.remaining || 0) > 0 && Number(sessionStatus.total || 0) > 0;
+  const coreMode = activeSession ? "resume" : due > 0 ? "due" : newAvailable > 0 ? "new" : "complete";
+  const hasCoreAction = coreMode !== "complete";
+  const sessionTotal = activeSession ? Number(sessionStatus.total || 0) : 0;
+  const sessionRemaining = activeSession ? Number(sessionStatus.remaining || 0) : 0;
+  const sessionDone = Math.max(0, sessionTotal - sessionRemaining);
+  const commitmentCount = coreMode === "resume" ? sessionRemaining : coreMode === "due" ? due : coreMode === "new" ? newAvailable : 0;
+  const commitmentMinutes = estimateStudyMinutes({
+    count: commitmentCount,
+    mode: coreMode === "new" ? "new" : "review",
+    sessionStatus: activeSession ? sessionStatus : null,
+    lastSummary
+  });
+  const commitmentTime = commitmentMinutes ? tp("home.aboutMinutes", commitmentMinutes, { count: commitmentMinutes }) : "";
+  const commitmentMeta = coreMode === "resume"
+    ? t("home.resumeCommitment", { count: sessionRemaining, time: commitmentTime })
+    : coreMode === "due"
+      ? tp("home.dueCommitment", due, { count: due, time: commitmentTime })
+      : coreMode === "new"
+        ? tp("home.newCommitment", newAvailable, { count: newAvailable, time: commitmentTime })
+        : "";
+  const todayMetrics = coreMode === "resume"
+    ? [
+        { value: sessionRemaining, label: t("home.cardsLeft") },
+        { value: `${sessionDone}/${sessionTotal}`, label: t("home.sessionDone") }
+      ]
+    : coreMode === "due"
+      ? [
+          { value: due, label: t("home.dueNow") },
+          ...(newAvailable > 0 ? [{ value: newAvailable, label: t("home.newAfterReviews") }] : [])
+        ]
+      : coreMode === "new"
+        ? [
+            { value: newAvailable, label: t("home.newAvailable") },
+            ...(dailyLimit > 0 ? [{ value: `${introducedToday}/${dailyLimit}`, label: t("home.newStudiedToday") }] : [])
+          ]
+        : introducedToday > 0
+          ? [{ value: introducedToday, label: t("home.newStudiedToday") }]
+          : [];
+  const headline = activeSession
+    ? t("home.resumeHeadline")
+    : due
+      ? tp("home.dueReady", due)
+      : newAvailable
+        ? tp("home.newReady", newAvailable)
+        : t("home.caughtUp");
+  const supporting = activeSession
+    ? t("home.resumeSupport", { done: sessionDone, total: sessionTotal })
+    : due
+      ? t("home.supportDue")
+      : newAvailable
+        ? t("home.supportNew")
+        : t("home.supportNone");
+  const focusEyebrow = coreMode === "complete" ? t("home.completeEyebrow") : t("home.nextStep");
+  const focusTitle = coreMode === "resume"
+    ? t("home.resumeTitle")
+    : coreMode === "complete"
+      ? t("home.completeTitle")
+      : coreMode === "new"
+        ? t("home.newCoreTitle")
+        : t("home.studyWhatMatters");
+  const focusCopy = coreMode === "resume"
+    ? t("home.resumeCopy", { remaining: sessionRemaining, total: sessionTotal })
+    : coreMode === "complete"
+      ? t("home.completeCopy")
+      : coreMode === "new"
+        ? t("home.newCoreCopy")
+        : t("home.studyCopy");
+  const primaryAction = coreMode === "resume" ? t("study.continue") : coreMode === "new" ? t("study.learnNew") : t("study.startReviews");
   view.innerHTML = `
     <header class="today-head"><span class="eyebrow">${t("home.today")}</span><h1>${headline}</h1><p class="muted">${supporting}</p></header>
-    <section class="card today-focus${hasStudy ? "" : " caught-up"}">
-      <div class="today-focus-copy"><span class="eyebrow">${t("home.nextStep")}</span><h2>${hasStudy ? t("home.studyWhatMatters") : t("home.keepMomentum")}</h2><p>${hasStudy ? t("home.studyCopy") : t("home.keepCopy")}</p></div>
-      <div class="today-numbers" aria-label="${escapeText(t("home.availabilityA11y"))}"><span><strong>${due}</strong><small>${t("home.dueNow")}</small></span><span><strong>${newAvailable}</strong><small>${t("home.newAvailable")}</small></span><span><strong>${introducedToday}/${dailyLimit}</strong><small>${t("home.newStudiedToday")}</small></span></div>
-      <div class="hero-actions">${hasStudy ? `<a class="primary" href="#/review">${t("study.now")}</a>` : `<a class="primary" href="#/library">${t("library.open")}</a>`}<a class="secondary" href="#/library">${t("library.findWord")}</a></div>
+    <section class="card today-focus${hasCoreAction ? "" : " caught-up"}" data-core-mode="${coreMode}">
+      <div class="today-focus-main">
+        <div class="today-focus-copy"><span class="eyebrow">${focusEyebrow}</span><h2>${focusTitle}</h2><p>${focusCopy}</p>${commitmentMeta ? `<div class="today-commitment">${escapeText(commitmentMeta)}</div>` : ""}</div>
+        ${hasCoreAction ? `<div class="hero-actions"><a class="primary" href="#/review"${coreMode === "due" ? ` data-start-study="due"` : ""}>${primaryAction}</a></div>` : ""}
+      </div>
+      ${todayMetrics.length ? `<div class="today-numbers" aria-label="${escapeText(t("home.availabilityA11y"))}">${todayMetrics.map((metric) => `<span><strong>${escapeText(metric.value)}</strong><small>${escapeText(metric.label)}</small></span>`).join("")}</div>` : ""}
     </section>
     <section id="daily-coach" class="daily-coach" hidden></section>
-    <section class="recent-section"><div class="page-head compact-head"><div><span class="eyebrow">${t("library.title")}</span><h2>${t("library.recentlySaved")}</h2></div><a class="ghost" href="#/library">${t("common.seeAll")}</a></div><div id="home-recent" class="word-list compact-word-list"></div></section>`;
+    <section class="recent-section today-recent"><div class="page-head compact-head"><div><span class="eyebrow">${t("library.title")}</span><h2>${t("library.recentlySaved")}</h2></div><a class="ghost" href="#/library">${t("common.seeAll")}</a></div><div id="home-recent" class="word-list compact-word-list"></div></section>`;
   const target = document.getElementById("home-recent");
   if (recent.length) target.replaceChildren(...recent.map(buildWordRow));
-  else target.innerHTML = `<section class="card empty"><div class="empty-icon">Aa</div><strong>${t("home.emptyTitle")}</strong><span class="muted">${t("home.emptyCopy")}</span></section>`;
-  renderDailyCoach(basePlan, hasStudy);
+  else target.innerHTML = `<div class="today-recent-empty"><strong>${t("home.emptyTitle")}</strong><span>${t("home.emptyCopy")}</span></div>`;
+  document.querySelector('[data-start-study="due"]')?.addEventListener("click", async (event) => {
+    event.preventDefault();
+    const link = event.currentTarget;
+    if (link.getAttribute("aria-busy") === "true") return;
+    link.setAttribute("aria-busy", "true");
+    try {
+      await send("review.session.startDue");
+      location.href = chrome.runtime.getURL("review.html");
+    } catch (error) {
+      link.removeAttribute("aria-busy");
+      showToast(error.message || String(error), "error");
+    }
+  });
+  renderDailyCoach(basePlan, coreMode);
   void send("reading.today").then((digest) => {
     if (epoch !== renderEpoch || parseRoute(location.hash).name !== "home") return;
     const readingPick = selectCoachReadingPick(digest);
     if (!readingPick) return;
     const plan = buildDailyFocus({ home, mistakes, readingPick, labelForMistake: mistakeTargetLabel });
-    renderDailyCoach(plan, hasStudy);
+    renderDailyCoach(plan, coreMode);
   }).catch(() => {});
 }
 
-function renderDailyCoach(plan, hasStudy) {
+function renderDailyCoach(plan, coreMode) {
   const root = document.getElementById("daily-coach");
   if (!root) return;
-  const cards = visibleCoachCards(plan);
+  const cards = coreMode === "due" ? visibleCoachCards(plan) : completionCoachCards(plan);
   if (!cards.length) {
     root.hidden = true;
     root.replaceChildren();
     return;
   }
   root.hidden = false;
+  const afterDue = coreMode === "due";
+  const optionalOnly = coreMode !== "due";
+  const coachCopy = afterDue ? t("coach.afterStudyCopy") : coreMode === "complete" ? t("coach.completeCopy") : t("coach.copy");
   root.innerHTML = `
-    <div class="page-head compact-head daily-coach-head"><div><span class="eyebrow">${t("coach.eyebrow")}</span><h2>${hasStudy ? t("coach.afterStudyTitle") : t("coach.title")}</h2><p class="muted">${hasStudy ? t("coach.afterStudyCopy") : t("coach.copy")}</p></div><a class="ghost" href="#/mistakes">${t("coach.openSignals")}</a></div>
-    <ol class="daily-coach-list">${cards.map((card, index) => dailyCoachCard(card, index + (hasStudy ? 2 : 1))).join("")}</ol>`;
+    <div class="daily-coach-head">
+      <div><span class="eyebrow">${optionalOnly ? t("coach.optionalEyebrow") : t("coach.eyebrow")}</span><h2>${afterDue ? t("coach.afterStudyTitle") : coreMode === "complete" ? t("coach.completeTitle") : t("coach.title")}</h2></div>
+      <details class="daily-coach-explain"><summary>${t("coach.explainSummary")}</summary><div><p>${coachCopy}</p><a href="#/mistakes">${t("coach.openSignals")}</a></div></details>
+    </div>
+    <ol class="daily-coach-list">${cards.map((card, index) => dailyCoachCard(card, optionalOnly ? null : index + 2)).join("")}</ol>`;
 }
 
 function dailyCoachCard(card, step) {
+  const stepMarkup = step == null ? "" : `<span class="daily-coach-step">${t("coach.step", { step })}</span>`;
   if (card.kind === "reading") {
-    return `<li><a class="daily-coach-card reading" href="${card.href}"><span class="daily-coach-step">${t("coach.step", { step })}</span><div><span class="eyebrow">${t("coach.input")}</span><strong>${escapeText(card.title)}</strong><p>${t("coach.readingReason")}</p>${card.source ? `<small>${escapeText(card.source)}</small>` : ""}</div><span class="daily-coach-action">${t("coach.read")}</span></a></li>`;
+    return `<li><a class="daily-coach-card reading${step == null ? " optional-card" : ""}" href="${card.href}">${stepMarkup}<div><span class="eyebrow">${t("coach.input")}</span><strong>${escapeText(card.title)}</strong><small class="daily-coach-evidence">${t("coach.readingShort")}${card.source ? ` · ${escapeText(card.source)}` : ""}</small></div><span class="daily-coach-action">${t("coach.read")}</span></a></li>`;
   }
   const labelKey = `coach.skill.${card.bucket}`;
   const reason = card.recentWrong > 0
-    ? t("coach.reasonRecent", { count: card.recentWrong })
-    : t("coach.reasonHistory", { mistakes: card.mistakes, attempts: card.attempts });
-  return `<li><a class="daily-coach-card recovery" href="${card.href}"><span class="daily-coach-step">${t("coach.step", { step })}</span><div><span class="eyebrow">${t(labelKey)}</span><strong>${escapeText(card.label)}</strong><p>${escapeText(reason)}</p></div><span class="daily-coach-action">${t("coach.practice")}</span></a></li>`;
+    ? tp("coach.reasonRecentShort", card.recentWrong, { count: card.recentWrong })
+    : t("coach.reasonHistoryShort", { mistakes: card.mistakes, attempts: card.attempts });
+  return `<li><a class="daily-coach-card recovery${step == null ? " optional-card" : ""}" href="${card.href}">${stepMarkup}<div><span class="eyebrow">${t(labelKey)}</span><strong>${escapeText(card.label)}</strong><small class="daily-coach-evidence">${escapeText(reason)}</small></div><span class="daily-coach-action">${t("coach.practice")}</span></a></li>`;
 }
 
 async function renderReading(epoch) {
   const digest = await send("reading.today");
   if (epoch !== renderEpoch) return;
+  clearRouteLoadingTimers();
   if (readingState.digest?.date && readingState.digest.date !== digest?.date) {
     readingState.readArticles.clear();
     readingState.savedExpressions.clear();

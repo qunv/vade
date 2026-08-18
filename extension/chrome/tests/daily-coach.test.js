@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildDailyFocus, coachStudyAnchor, focusBucket, focusRoute, selectCoachReadingPick, visibleCoachCards } from "../lib/daily-coach.js";
+import { buildDailyFocus, coachStudyAnchor, completionCoachCards, focusBucket, focusRoute, selectCoachReadingPick, visibleCoachCards } from "../lib/daily-coach.js";
 
 test("daily coach always keeps scheduled study ahead of adaptive recovery", () => {
   const plan = buildDailyFocus({
@@ -15,6 +15,19 @@ test("daily coach always keeps scheduled study ahead of adaptive recovery", () =
   assert.deepEqual(coachStudyAnchor(plan), { kind: "study", subtype: "due", count: 3, href: "#/review" });
   assert.equal(visibleCoachCards(plan).length, 2, "scheduled study should cap recovery to two follow-ups");
   assert.deepEqual(new Set(visibleCoachCards(plan).map((item) => item.bucket)), new Set(["structure", "listening"]));
+});
+
+test("new words stay optional and do not masquerade as scheduled study", () => {
+  const plan = buildDailyFocus({
+    home: { due_count: 0, new_available: 5 },
+    mistakes: [
+      { domain: "GRAMMAR", target_key: "present-perfect", attempts: 2, mistakes: 2, recent_wrong: 2 },
+      { domain: "LISTENING", target_key: "dictation:articles", attempts: 3, mistakes: 2, recent_wrong: 1 }
+    ],
+    labelForMistake: (item) => item.target_key
+  });
+  assert.equal(coachStudyAnchor(plan), null);
+  assert.equal(visibleCoachCards(plan).length, 2);
 });
 
 test("when the review queue is clear the coach can surface three distinct recovery skills", () => {
@@ -42,6 +55,16 @@ test("daily coach deduplicates mistakes into learner-facing skill buckets", () =
   });
   assert.equal(plan.filter((item) => item.bucket === "structure").length, 1);
   assert.equal(plan.filter((item) => item.bucket === "listening").length, 1);
+});
+
+test("completion state keeps optional learning short and preserves fresh input", () => {
+  const cards = [
+    { kind: "recovery", bucket: "structure", label: "Present perfect" },
+    { kind: "recovery", bucket: "listening", label: "Dictation" },
+    { kind: "recovery", bucket: "speaking", label: "Future plan" },
+    { kind: "reading", title: "Fresh story" }
+  ];
+  assert.deepEqual(completionCoachCards(cards), [cards[0], cards[3]]);
 });
 
 test("reading is a final input action, not a fake weakness signal", () => {

@@ -56,6 +56,26 @@ test("study session snapshots a bounded queue and advances deterministically", a
   });
 });
 
+test("peeking at the study session is non-mutating and only reports a real active session", async () => {
+  const storage = memoryStorage();
+  let queueCalls = 0;
+  const controller = createStudySessionController({
+    storage,
+    authStatus: async () => ({ authenticated: true }),
+    getStudyQueue: async () => {
+      queueCalls += 1;
+      return { items: [{ card_id: "a", is_new: false }], dueCount: 1, newAvailable: 0 };
+    }
+  });
+  assert.equal(await controller.peek(), null);
+  assert.equal(queueCalls, 0, "Today must not create a study session just to inspect continuity");
+  await controller.start([{ card_id: "a", is_new: false }, { card_id: "b", is_new: true }], { dueCount: 1, newAvailable: 1 });
+  assert.deepEqual(await controller.peek(), {
+    index: 0, total: 2, current: 1, remaining: 2, dueCount: 1, newAvailable: 1,
+    stats: emptyStudyStats(), completed: false, source: "study"
+  });
+});
+
 test("unauthenticated study session never fetches the server queue", async () => {
   const storage = memoryStorage();
   const controller = createStudySessionController({
