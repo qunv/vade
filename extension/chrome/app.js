@@ -2,7 +2,7 @@ import { detailRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
 import { initializeTheme } from "./lib/theme.js";
 import { getI18n, initializeI18n } from "./lib/i18n.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
-import { articleExpressionSelection, groupedReadingArticles, readingTopicSummaries, readingTopPicks, readingTopics, readingSavedExpressionIDs } from "./lib/reading-ui.js";
+import { articleExpressionSelection, groupedReadingArticles, readingLearningCue, readingRecommendedPicks, readingTopicSummaries, readingTopics, readingSavedExpressionIDs } from "./lib/reading-ui.js";
 import { speakText } from "./lib/pronunciation.js";
 import { renderProgressView, renderSettingsView } from "./lib/app-secondary-views.js";
 import { renderGrammarView } from "./lib/grammar-view.js";
@@ -26,7 +26,7 @@ let toastTimer = null;
 let renderEpoch = 0;
 let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [], scrollY: 0 };
 let librarySearchTimer = null;
-let readingState = { topic: "all", digest: null, readArticles: new Set(), savedExpressions: new Map() };
+let readingState = { topic: "all", digest: null, openedArticles: new Set(), readArticles: new Set(), savedExpressions: new Map() };
 let routeLoadingTimers = [];
 
 window.addEventListener("hashchange", () => void render().then(() => view.focus({ preventScroll: true })));
@@ -339,6 +339,7 @@ async function renderReading(epoch) {
   if (epoch !== renderEpoch) return;
   clearRouteLoadingTimers();
   if (readingState.digest?.date && readingState.digest.date !== digest?.date) {
+    readingState.openedArticles.clear();
     readingState.readArticles.clear();
     readingState.savedExpressions.clear();
   }
@@ -360,38 +361,37 @@ function renderReadingDigest(digest) {
   const topicSummaries = readingTopicSummaries(articles, digest?.topics || []);
   const selectedTopic = readingState.topic || "all";
   const selectedTopicLabel = topicSummaries.find((summary) => summary.key === selectedTopic)?.topic || selectedTopic;
-  const topPicks = selectedTopic === "all" ? readingTopPicks(articles) : [];
+  const selectedGroups = selectedTopic === "all" ? [] : groupedReadingArticles(articles, selectedTopic, digest?.topics || []);
+  const scopedArticles = selectedTopic === "all" ? articles : selectedGroups.flatMap((group) => group.articles);
+  const topPicks = readingRecommendedPicks(scopedArticles, 3);
   const primaryPick = topPicks[0] || null;
   const secondaryPicks = topPicks.slice(1, 3);
   const topIDs = new Set(topPicks.map((article) => String(article?.id || "")));
-  const remaining = selectedTopic === "all" ? articles.filter((article) => !topIDs.has(String(article?.id || ""))) : articles;
+  const remaining = scopedArticles.filter((article) => !topIDs.has(String(article?.id || "")));
   const groups = groupedReadingArticles(remaining, selectedTopic, digest?.topics || []);
+  const startEyebrow = selectedTopic === "all" ? t("reading.bestPicks") : t("reading.bestInTopic", { topic: readingTopicLabel(selectedTopicLabel) });
+  const startCopy = selectedTopic === "all" ? t("reading.bestPicksCopy") : t("reading.bestInTopicCopy");
+  const secondaryHeading = selectedTopic === "all" ? t("reading.twoMore") : t("reading.moreInTopic", { topic: readingTopicLabel(selectedTopicLabel) });
+  const pickLabel = selectedTopic === "all" ? t("reading.pickOfDay") : t("reading.topicPick");
+  const headerMeta = primaryPick
+    ? t("reading.recommendedReadMeta", { time: t("reading.readingTime", { minutes: primaryPick?.reading_minutes || 0 }) })
+    : tp("reading.storyCount", articles.length, { count: articles.length });
   view.innerHTML = `
-    <header class="reading-head"><span class="eyebrow">${t("reading.eyebrow")}</span><h1>${t("reading.title")}</h1><p class="muted">${t("reading.description")}</p><div class="reading-head-context"><span>${escapeText(formatReadingDate(digest?.date))}</span><span aria-hidden="true">·</span><span>${escapeText(tp("reading.storyCount", articles.length, { count: articles.length }))}</span></div></header>
+    <header class="reading-head"><span class="eyebrow">${t("reading.eyebrow")}</span><h1>${t("reading.title")}</h1><p class="muted">${t("reading.description")}</p><div class="reading-head-context"><span>${escapeText(formatReadingDate(digest?.date))}</span><span aria-hidden="true">·</span><span>${escapeText(headerMeta)}</span></div></header>
     <section class="reading-principle" aria-label="${escapeText(t("reading.principleTitle"))}">${iconMarkup("info", "sm")}<div><strong>${t("reading.principleTitle")}</strong><span>${t("reading.principleCopy")}</span></div></section>
     ${digest?.recent_fallback ? `<div class="reading-recent-fallback" role="status">${t("reading.recentFallback")}</div>` : ""}
     ${digest?.stale ? `<div class="reading-stale" role="status">${t("reading.stale")}</div>` : ""}
-    ${topicSummaries.length ? `<section class="reading-live-topics" aria-labelledby="reading-live-topics-title"><div class="reading-live-topics-head"><div><span class="eyebrow">${t("reading.liveTopics")}</span><h2 id="reading-live-topics-title">${t("reading.liveTopicsTitle")}</h2></div><p>${t("reading.liveTopicsCopy")}</p></div><div class="reading-live-topic-grid">${topicSummaries.slice(0, 6).map((summary) => readingLiveTopicHTML(summary, selectedTopic)).join("")}</div></section>` : ""}
-    <div class="reading-topic-filter filter-chips" role="group" aria-label="${escapeText(t("reading.filterA11y"))}">
-      <button type="button" class="filter-chip${selectedTopic === "all" ? " active" : ""}" data-reading-topic="all" aria-pressed="${selectedTopic === "all"}"><span>${t("reading.allTopics")}</span><span class="reading-filter-count">${getI18n().formatNumber(articles.length)}</span></button>
-      ${topicSummaries.map((summary) => `<button type="button" class="filter-chip${selectedTopic === summary.key ? " active" : ""}" data-reading-topic="${escapeText(summary.key)}" aria-pressed="${selectedTopic === summary.key}"><span>${escapeText(readingTopicLabel(summary.topic))}</span><span class="reading-filter-count">${getI18n().formatNumber(summary.articleCount)}</span></button>`).join("")}
-    </div>
     ${articles.length ? `
-      ${primaryPick ? `<section class="reading-section reading-start"><div class="reading-start-grid${secondaryPicks.length ? "" : " single"}"><div class="reading-start-primary-head"><span class="eyebrow">${t("reading.bestPicks")}</span><h2>${t("reading.bestPicksCopy")}</h2></div>${secondaryPicks.length ? `<div class="reading-secondary-heading"><strong>${t("reading.twoMore")}</strong></div>` : ""}${readingFeatureArticleHTML(primaryPick)}${secondaryPicks.length ? `<aside class="reading-secondary-picks" aria-label="${escapeText(t("reading.twoMore"))}">${secondaryPicks.map(readingSecondaryPickHTML).join("")}</aside>` : ""}</div></section>` : ""}
+      ${primaryPick ? `<section class="reading-section reading-start"><div class="reading-start-grid${secondaryPicks.length ? "" : " single"}"><div class="reading-start-primary-head"><span class="eyebrow">${escapeText(startEyebrow)}</span><h2>${escapeText(startCopy)}</h2></div>${secondaryPicks.length ? `<div class="reading-secondary-heading"><strong>${escapeText(secondaryHeading)}</strong></div>` : ""}${readingFeatureArticleHTML(primaryPick, pickLabel)}${secondaryPicks.length ? `<aside class="reading-secondary-picks" aria-label="${escapeText(secondaryHeading)}">${secondaryPicks.map(readingSecondaryPickHTML).join("")}</aside>` : ""}</div></section>${readingStopHTML(primaryPick)}` : ""}
+      ${topicSummaries.length ? `<section class="reading-live-topics" aria-labelledby="reading-live-topics-title"><div class="reading-live-topics-head"><div><span class="eyebrow">${t("reading.liveTopics")}</span><h2 id="reading-live-topics-title">${t("reading.liveTopicsTitle")}</h2></div><p>${t("reading.liveTopicsCopy")}</p></div><div class="reading-live-topic-grid" role="group" aria-label="${escapeText(t("reading.filterA11y"))}"><button type="button" class="reading-live-topic-card${selectedTopic === "all" ? " active" : ""}" data-reading-topic="all" aria-pressed="${selectedTopic === "all"}"><span class="reading-live-topic-name">${t("reading.allTopics")}</span><span class="reading-live-topic-stats">${escapeText(tp("reading.storyCount", articles.length, { count: articles.length }))}</span></button>${topicSummaries.slice(0, 6).map((summary) => readingLiveTopicHTML(summary, selectedTopic)).join("")}</div></section>` : ""}
       ${groups.length ? `<section class="reading-section"><div class="reading-section-head"><div><span class="eyebrow">${t("reading.moreStories")}</span><h2>${selectedTopic === "all" ? t("reading.allTopics") : escapeText(readingTopicLabel(selectedTopicLabel))}</h2></div></div><div class="reading-groups">${groups.map((group) => `<section class="reading-topic-group"><div class="reading-topic-heading"><h3>${escapeText(readingTopicLabel(group.label || group.topic) || t("reading.otherStories"))}</h3><span>${getI18n().formatNumber(group.articles.length)}</span></div><div class="card reading-list">${group.articles.map(readingArticleRowHTML).join("")}</div></section>`).join("")}</div></section>` : ""}` : `
       <section class="card empty reading-empty"><div class="empty-icon">Aa</div><strong>${t("reading.emptyTitle")}</strong><span class="muted">${t("reading.emptyCopy")}</span></section>`}
     <details class="topic-evidence reading-method"><summary>${iconMarkup("info", "sm")}<span>${t("reading.methodTitle")}</span></summary><div class="topic-evidence-body"><p>${t("reading.methodCopy")}</p></div></details>
     ${readingExpressionDrawerHTML()}`;
 
-  for (const card of document.querySelectorAll("[data-reading-live-topic]")) {
-    card.addEventListener("click", () => {
-      readingState.topic = card.dataset.readingLiveTopic || "all";
-      renderReadingDigest(digest);
-    });
-  }
-  for (const chip of document.querySelectorAll("[data-reading-topic]")) {
-    chip.addEventListener("click", () => {
-      readingState.topic = chip.dataset.readingTopic || "all";
+  for (const topicButton of document.querySelectorAll("[data-reading-topic]")) {
+    topicButton.addEventListener("click", () => {
+      readingState.topic = topicButton.dataset.readingTopic || "all";
       renderReadingDigest(digest);
     });
   }
@@ -399,43 +399,53 @@ function renderReadingDigest(digest) {
   bindReadingExpressionDrawer();
 }
 
+function readingStopHTML(article) {
+  const articleID = String(article?.id || "");
+  const completed = readingState.readArticles.has(articleID);
+  return `<section class="reading-stop" data-reading-stop-for="${escapeText(articleID)}" role="status"${completed ? "" : " hidden"}>${iconMarkup("check", "sm")}<div><strong>${t("reading.stopTitle")}</strong><span>${t("reading.stopCopy")}</span></div></section>`;
+}
+
+function syncReadingStopState(articleID) {
+  const stop = document.querySelector("[data-reading-stop-for]");
+  if (!stop || stop.dataset.readingStopFor !== articleID) return;
+  stop.hidden = !readingState.readArticles.has(articleID);
+}
+
 function readingLiveTopicHTML(summary, selectedTopic) {
   const topic = String(summary?.topic || "");
   const key = String(summary?.key || topic);
   const active = key === selectedTopic;
   const articleCount = Number(summary?.articleCount || 0);
-  const expressionCount = Number(summary?.expressionCount || 0);
-  const stats = `${tp("reading.storyCount", articleCount, { count: articleCount })} · ${tp("reading.usefulExpressions", expressionCount, { count: expressionCount })}`;
-  return `<button type="button" class="reading-live-topic-card${active ? " active" : ""}" data-reading-live-topic="${escapeText(key)}" aria-pressed="${active}"><span class="reading-live-topic-name">${escapeText(readingTopicLabel(topic))}</span><span class="reading-live-topic-stats">${escapeText(stats)}</span>${summary?.leadTitle ? `<small>${escapeText(t("reading.topicLead", { title: summary.leadTitle }))}</small>` : ""}</button>`;
+  return `<button type="button" class="reading-live-topic-card${active ? " active" : ""}" data-reading-topic="${escapeText(key)}" aria-pressed="${active}"><span class="reading-live-topic-name">${escapeText(readingTopicLabel(topic))}</span><span class="reading-live-topic-stats">${escapeText(tp("reading.storyCount", articleCount, { count: articleCount }))}</span></button>`;
 }
 
-function readingFeatureArticleHTML(article) {
+function readingFeatureArticleHTML(article, pickLabel = t("reading.pickOfDay")) {
   const expressions = Array.isArray(article?.expressions) ? article.expressions : [];
-  return `<article class="card reading-feature-card${readingState.readArticles.has(String(article?.id || "")) ? " is-read" : ""}" data-reading-article="${escapeText(article?.id || "")}">
-    <div class="reading-card-top"><div class="reading-card-meta">${readingSourceMetaHTML(article, true)}</div><span class="reading-rank">${t("reading.pickOfDay")}</span></div>
+  return `<article class="card reading-feature-card${readingArticleStateClass(article)}" data-reading-article="${escapeText(article?.id || "")}">
+    <div class="reading-card-top"><div class="reading-card-meta">${readingSourceMetaHTML(article, true)}</div><span class="reading-rank">${escapeText(pickLabel)}</span></div>
     <h3>${escapeText(article?.title || "")}</h3>
     ${article?.summary ? `<p class="reading-summary">${escapeText(article.summary)}</p>` : ""}
-    ${readingMetricsHTML(article, true)}
-    ${expressions.length ? `<div class="reading-expression-preview" aria-label="${escapeText(tp("reading.usefulExpressions", expressions.length, { count: expressions.length }))}">${expressions.slice(0, 3).map((expression) => `<span>${escapeText(expression?.text || "")}</span>`).join("")}</div>` : ""}
+    ${readingMetricsHTML(article)}
+    ${expressions.length ? `<div class="reading-notice"><span class="reading-notice-label">${t("reading.noticeWhileReading")}</span><div class="reading-expression-preview" aria-label="${escapeText(tp("reading.expressionsToNotice", expressions.length, { count: expressions.length }))}">${expressions.slice(0, 3).map((expression) => `<span>${escapeText(expression?.text || "")}</span>`).join("")}</div><small>${t("reading.noticeCopy")}</small></div>` : ""}
     <div class="reading-feature-actions"><a class="primary" data-reading-open href="${escapeText(article?.url || "#")}" target="_blank" rel="noopener noreferrer">${iconMarkup("external", "sm")}<span>${t("reading.readArticle")}</span></a>${readingStatusHTML(article)}</div>
     ${readingExpressionLauncherHTML(article, "feature")}
   </article>`;
 }
 
 function readingSecondaryPickHTML(article) {
-  return `<article class="card reading-secondary-card${readingState.readArticles.has(String(article?.id || "")) ? " is-read" : ""}" data-reading-article="${escapeText(article?.id || "")}">
+  return `<article class="card reading-secondary-card${readingArticleStateClass(article)}" data-reading-article="${escapeText(article?.id || "")}">
     <div class="reading-card-meta">${readingSourceMetaHTML(article, true)}</div>
     <h3><a data-reading-open href="${escapeText(article?.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeText(article?.title || "")}${iconMarkup("external", "sm")}</a></h3>
     ${article?.summary ? `<p class="reading-summary">${escapeText(article.summary)}</p>` : ""}
-    <div class="reading-secondary-meta">${readingMetricsHTML(article, false)}${readingStatusHTML(article)}</div>
+    <div class="reading-secondary-meta">${readingMetricsHTML(article)}${readingStatusHTML(article)}</div>
     ${readingExpressionLauncherHTML(article, "compact")}
   </article>`;
 }
 
 function readingArticleRowHTML(article) {
-  return `<article class="reading-row${readingState.readArticles.has(String(article?.id || "")) ? " is-read" : ""}" data-reading-article="${escapeText(article?.id || "")}">
+  return `<article class="reading-row${readingArticleStateClass(article)}" data-reading-article="${escapeText(article?.id || "")}">
     <div class="reading-row-main">
-      <div class="reading-row-meta"><div class="reading-card-meta">${readingSourceMetaHTML(article, false)}</div><div class="reading-row-meta-actions">${readingMetricsHTML(article, false)}${readingExpressionLauncherHTML(article, "inline")}${readingStatusHTML(article)}</div></div>
+      <div class="reading-row-meta"><div class="reading-card-meta">${readingSourceMetaHTML(article, false)}</div><div class="reading-row-meta-actions">${readingMetricsHTML(article)}${readingExpressionLauncherHTML(article, "inline")}${readingStatusHTML(article)}</div></div>
       <div class="reading-row-copy"><h3><a data-reading-open href="${escapeText(article?.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeText(article?.title || "")}${iconMarkup("external", "sm")}</a></h3>${article?.summary ? `<p class="reading-summary">${escapeText(article.summary)}</p>` : ""}</div>
     </div>
   </article>`;
@@ -448,9 +458,10 @@ function readingSourceMetaHTML(article, includeTopic) {
   return `${includeTopic && topic ? `<span class="reading-topic-pill">${escapeText(topic)}</span>` : ""}${publisher ? `<span>${escapeText(publisher)}</span>` : ""}${published ? `<span>${escapeText(published)}</span>` : ""}`;
 }
 
-function readingMetricsHTML(article, includeNews) {
+function readingMetricsHTML(article) {
   if (!readingArticleHasCapability(article, "local-learning-analysis")) return "";
-  return `<div class="reading-metrics" aria-label="${escapeText(t("reading.englishValue", { score: article?.english_score || 0 }))}"><span class="reading-metric primary-metric">${escapeText(t("reading.englishValue", { score: article?.english_score || 0 }))}</span><span class="reading-metric-text">${escapeText(article?.difficulty || "B2")} · ${escapeText(t("reading.readingTime", { minutes: article?.reading_minutes || 0 }))}</span>${includeNews ? `<span class="reading-metric-text subdued">${escapeText(t("reading.newsValue", { score: article?.news_score || 0 }))}</span>` : ""}</div>`;
+  const cue = t(`reading.learningCue.${readingLearningCue(article)}`);
+  return `<div class="reading-metrics" aria-label="${escapeText(cue)}"><span class="reading-metric primary-metric">${escapeText(cue)}</span><span class="reading-metric-text">${escapeText(article?.difficulty || "B2")} · ${escapeText(t("reading.readingTime", { minutes: article?.reading_minutes || 0 }))}</span></div>`;
 }
 
 function readingArticleHasCapability(article, capability) {
@@ -459,10 +470,26 @@ function readingArticleHasCapability(article, capability) {
   return capabilities.includes(capability);
 }
 
+function readingArticleStateClass(article) {
+  const articleID = String(article?.id || "");
+  if (readingState.readArticles.has(articleID)) return " is-read";
+  if (readingState.openedArticles.has(articleID)) return " is-opened";
+  return "";
+}
+
 function readingStatusHTML(article) {
   const articleID = String(article?.id || "");
-  const read = readingState.readArticles.has(articleID);
-  return `<div class="reading-status"><span data-reading-read-state class="reading-state${read ? "" : " is-hidden"}">${iconMarkup("check", "sm")}${t("reading.read")}</span></div>`;
+  return `<div class="reading-status" data-reading-status>${readingStatusContentHTML(articleID)}</div>`;
+}
+
+function readingStatusContentHTML(articleID) {
+  if (readingState.readArticles.has(articleID)) {
+    return `<span class="reading-state">${iconMarkup("check", "sm")}${t("reading.read")}</span>`;
+  }
+  if (readingState.openedArticles.has(articleID)) {
+    return `<span class="reading-state opened">${t("reading.opened")}</span><button type="button" class="reading-mark-read" data-reading-mark-read>${t("reading.markRead")}</button>`;
+  }
+  return "";
 }
 
 function readingExpressionLauncherHTML(article, variant = "compact") {
@@ -470,13 +497,13 @@ function readingExpressionLauncherHTML(article, variant = "compact") {
   if (!expressions.length) return "";
   const articleID = String(article?.id || "");
   const savedCount = readingState.savedExpressions.get(articleID)?.size || 0;
-  return `<button type="button" class="reading-expression-launcher ${variant}" data-reading-expressions-open data-reading-expression-article="${escapeText(articleID)}" aria-haspopup="dialog"><span>${escapeText(tp("reading.usefulExpressions", expressions.length, { count: expressions.length }))}</span><span data-reading-vocab-saved class="reading-vocab-inline-saved${savedCount ? "" : " is-hidden"}">${escapeText(t("reading.savedInLibraryCount", { count: savedCount }))}</span>${iconMarkup("chevron-right", "sm")}</button>`;
+  return `<button type="button" class="reading-expression-launcher ${variant}" data-reading-expressions-open data-reading-expression-article="${escapeText(articleID)}" aria-haspopup="dialog"><span>${escapeText(tp("reading.expressionsToNotice", expressions.length, { count: expressions.length }))}</span><span data-reading-vocab-saved class="reading-vocab-inline-saved${savedCount ? "" : " is-hidden"}">${escapeText(t("reading.savedInLibraryCount", { count: savedCount }))}</span>${iconMarkup("chevron-right", "sm")}</button>`;
 }
 
 function readingExpressionDrawerHTML() {
   return `<aside class="reading-expression-drawer" data-reading-expression-drawer hidden role="dialog" aria-modal="true" aria-labelledby="reading-expression-drawer-title">
     <div class="reading-expression-drawer-panel">
-      <header class="reading-expression-drawer-head"><div><span class="eyebrow">${t("reading.vocabulary")}</span><h2 id="reading-expression-drawer-title" tabindex="-1"></h2><p class="reading-expression-drawer-article" data-reading-expression-drawer-article></p><div class="reading-expression-drawer-meta" data-reading-expression-drawer-meta></div></div><button type="button" class="reading-expression-drawer-close" data-reading-expression-close aria-label="${escapeText(t("common.close"))}">${iconMarkup("x", "sm")}</button></header>
+      <header class="reading-expression-drawer-head"><div><span class="eyebrow">${t("reading.afterReading")}</span><h2 id="reading-expression-drawer-title" tabindex="-1"></h2><p class="reading-expression-drawer-article" data-reading-expression-drawer-article></p><div class="reading-expression-drawer-meta" data-reading-expression-drawer-meta></div></div><button type="button" class="reading-expression-drawer-close" data-reading-expression-close aria-label="${escapeText(t("common.close"))}">${iconMarkup("x", "sm")}</button></header>
       <div class="reading-expression-drawer-body" data-reading-expression-drawer-body></div>
     </div>
   </aside>`;
@@ -499,14 +526,28 @@ function bindReadingCards() {
     const article = (readingState.digest?.articles || []).find((candidate) => String(candidate?.id || "") === card.dataset.readingArticle);
     if (!article) continue;
     const articleID = String(article?.id || "");
-    const readState = card.querySelector("[data-reading-read-state]");
+    const syncStatus = () => {
+      const read = readingState.readArticles.has(articleID);
+      const opened = readingState.openedArticles.has(articleID);
+      card.classList.toggle("is-read", read);
+      card.classList.toggle("is-opened", opened && !read);
+      const status = card.querySelector("[data-reading-status]");
+      if (status) status.innerHTML = readingStatusContentHTML(articleID);
+      syncReadingStopState(articleID);
+    };
     for (const link of card.querySelectorAll("[data-reading-open]")) {
       link.addEventListener("click", () => {
-        readingState.readArticles.add(articleID);
-        card.classList.add("is-read");
-        readState?.classList.remove("is-hidden");
+        readingState.openedArticles.add(articleID);
+        syncStatus();
       });
     }
+    card.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target.closest("[data-reading-mark-read]") : null;
+      if (!target) return;
+      readingState.openedArticles.add(articleID);
+      readingState.readArticles.add(articleID);
+      syncStatus();
+    });
   }
   for (const trigger of document.querySelectorAll("[data-reading-expressions-open]")) {
     trigger.addEventListener("click", () => {
@@ -527,8 +568,33 @@ function bindReadingExpressionDrawer() {
     if (event.target === drawer) closeReadingExpressionDrawer();
   });
   drawer.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeReadingExpressionDrawer();
+    if (event.key === "Escape") {
+      closeReadingExpressionDrawer();
+      return;
+    }
+    if (event.key === "Tab") trapReadingExpressionDrawerFocus(drawer, event);
   });
+}
+
+function trapReadingExpressionDrawerFocus(drawer, event) {
+  const focusable = [...drawer.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+    .filter((element) => element instanceof HTMLElement && !element.hidden && element.getClientRects().length > 0);
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
+  if (!focusable.includes(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+    return;
+  }
+  if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 function openReadingExpressionDrawer(article, trigger) {
@@ -542,9 +608,9 @@ function openReadingExpressionDrawer(article, trigger) {
   const expressions = Array.isArray(article?.expressions) ? article.expressions : [];
   const savedExpressions = readingState.savedExpressions.get(articleID) || new Set();
   readingExpressionDrawerTrigger = trigger || null;
-  title.textContent = tp("reading.usefulExpressions", expressions.length, { count: expressions.length });
+  title.textContent = t("reading.keepExpressionsTitle");
   articleTitle.textContent = String(article?.title || "");
-  meta.textContent = [String(article?.publisher || "").trim(), String(article?.difficulty || ""), t("reading.readingTime", { minutes: article?.reading_minutes || 0 })].filter(Boolean).join(" · ");
+  meta.textContent = [String(article?.publisher || "").trim(), String(article?.difficulty || ""), t("reading.readingTime", { minutes: article?.reading_minutes || 0 }), tp("reading.usefulExpressions", expressions.length, { count: expressions.length })].filter(Boolean).join(" · ");
   body.innerHTML = readingVocabularyBodyHTML(article, savedExpressions);
   drawer.hidden = false;
   document.documentElement.classList.add("reading-expression-modal-open");

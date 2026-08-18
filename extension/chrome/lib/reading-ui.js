@@ -90,11 +90,30 @@ export function groupedReadingArticles(articles = [], selectedTopic = "all", ser
     .map(([topic, values]) => ({ topic, label: topic === "__unassigned__" ? "" : topic, articles: values }));
 }
 
+export function readingLearningCue(article = {}) {
+  const englishScore = Number(article?.english_score || 0);
+  const expressionCount = Array.isArray(article?.expressions) ? article.expressions.length : 0;
+  const readingMinutes = Math.max(0, Number(article?.reading_minutes || 0));
+  if (englishScore >= 8.5 && expressionCount >= 3) return "richPhrasing";
+  if (englishScore >= 8) return "strongLearning";
+  if (readingMinutes > 0 && readingMinutes <= 4) return "focusedRead";
+  return "goodPractice";
+}
+
 export function readingTopPicks(articles = [], limit = 3) {
   return (Array.isArray(articles) ? articles : [])
     .filter((article) => Number(article?.recommended_rank || 0) > 0)
     .sort((left, right) => Number(left.recommended_rank) - Number(right.recommended_rank))
     .slice(0, Math.max(0, Number(limit) || 0));
+}
+
+export function readingRecommendedPicks(articles = [], limit = 3) {
+  const items = Array.isArray(articles) ? articles : [];
+  const max = Math.max(0, Number(limit) || 0);
+  if (!max) return [];
+  const ranked = readingTopPicks(items, max);
+  const rankedIDs = new Set(ranked.map((article) => String(article?.id || "")));
+  return [...ranked, ...items.filter((article) => !rankedIDs.has(String(article?.id || "")))].slice(0, max);
 }
 
 export function articleExpressionSelection(expressions = [], selected = new Set()) {

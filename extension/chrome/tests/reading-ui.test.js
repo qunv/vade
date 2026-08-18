@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { articleExpressionSelection, groupedReadingArticles, readingTopicSummaries, readingTopPicks, readingTopics, readingSavedExpressionIDs } from "../lib/reading-ui.js";
+import { articleExpressionSelection, groupedReadingArticles, readingLearningCue, readingRecommendedPicks, readingTopicSummaries, readingTopPicks, readingTopics, readingSavedExpressionIDs } from "../lib/reading-ui.js";
 
 test("Today’s Reading builds live topic summaries without a fixed taxonomy", () => {
   const articles = [
@@ -18,6 +18,23 @@ test("Today’s Reading builds live topic summaries without a fixed taxonomy", (
   assert.deepEqual(groupedReadingArticles(articles, "all").map((group) => group.topic), ["Energy Transition", "Semiconductors"]);
   assert.deepEqual(groupedReadingArticles(articles, "Energy Transition")[0].articles.map((item) => item.id), ["e1", "e2"]);
   assert.deepEqual(groupedReadingArticles(articles, "Climate").map((group) => ({ topic: group.topic, ids: group.articles.map((item) => item.id) })), [{ topic: "Climate", ids: ["e1"] }]);
+});
+
+test("Today’s Reading turns internal ranking evidence into learner-facing cues", () => {
+  assert.equal(readingLearningCue({ english_score: 9, reading_minutes: 7, expressions: [{}, {}, {}] }), "richPhrasing");
+  assert.equal(readingLearningCue({ english_score: 8, reading_minutes: 6, expressions: [] }), "strongLearning");
+  assert.equal(readingLearningCue({ english_score: 6, reading_minutes: 4, expressions: [] }), "focusedRead");
+  assert.equal(readingLearningCue({ english_score: 6, reading_minutes: 8, expressions: [] }), "goodPractice");
+});
+
+test("Today’s Reading keeps a recommended starting point inside a narrowed topic", () => {
+  const articles = [
+    { id: "later", recommended_rank: 7 },
+    { id: "best", recommended_rank: 2 },
+    { id: "unranked", recommended_rank: 0 }
+  ];
+  assert.deepEqual(readingRecommendedPicks(articles, 2).map((item) => item.id), ["best", "later"]);
+  assert.deepEqual(readingRecommendedPicks([{ id: "only-unranked" }], 1).map((item) => item.id), ["only-unranked"]);
 });
 
 test("Today’s Reading expression selection returns only explicit choices", () => {
