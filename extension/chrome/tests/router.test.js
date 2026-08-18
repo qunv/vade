@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detailRoute, grammarRoute, parseRoute, safeReturnRoute } from "../lib/router.js";
+import { detailRoute, grammarRoute, libraryRoute, parseRoute, safeReturnRoute } from "../lib/router.js";
 import { speechLocale } from "../lib/pronunciation.js";
 
 test("full app routes detail and deterministic fallback", () => {
@@ -9,6 +9,9 @@ test("full app routes detail and deterministic fallback", () => {
   assert.deepEqual(parseRoute("#/library/abc?tab=unknown"), { name: "detail", id: "abc", tab: "word" });
   assert.deepEqual(parseRoute("#/library/topics"), { name: "reading" });
   assert.deepEqual(parseRoute("#/library/topics/work"), { name: "reading" });
+  assert.deepEqual(parseRoute("#/library?q=resilient&state=difficult&sort=alpha"), { name: "library", query: "resilient", filter: "difficult", sort: "alpha" });
+  assert.deepEqual(parseRoute("#/library?state=unknown&sort=unknown"), { name: "library" });
+  assert.equal(libraryRoute({ query: "at a crossroads", filter: "due", sort: "due" }), "#/library?q=at+a+crossroads&state=due&sort=due");
   assert.equal(detailRoute("a b", "practice"), "#/library/a%20b?tab=practice");
   assert.deepEqual(parseRoute("#/progress"), { name: "progress" });
   assert.deepEqual(parseRoute("#/reading"), { name: "reading" });
@@ -32,6 +35,7 @@ test("full app routes detail and deterministic fallback", () => {
   assert.equal(safeReturnRoute("#/ipa"), "#/ipa");
   assert.equal(safeReturnRoute("#/ipa?tab=speaking"), "#/ipa?tab=speaking");
   assert.equal(safeReturnRoute("#/mistakes"), "#/mistakes");
+  assert.equal(safeReturnRoute("#/library?q=resilient&state=difficult&sort=alpha"), "#/library?q=resilient&state=difficult&sort=alpha");
   assert.equal(safeReturnRoute("https://evil.invalid"), "#/library");
   assert.equal(safeReturnRoute("#/unknown"), "#/library");
   assert.equal(safeReturnRoute("#/library/other"), "#/library");

@@ -99,18 +99,21 @@ try {
     const row = [...document.querySelectorAll(".word-row")].find((el) => el.querySelector(".word-title")?.textContent === expected);
     return {
       learningState: row?.querySelector(".learning-state")?.textContent?.trim() || "",
-      filterTargetHeights: [...document.querySelectorAll(".filter-chip")].map((el) => Math.round(el.getBoundingClientRect().height)),
+      filterTargetHeights: [...document.querySelectorAll(".filter-chip")].filter((el) => el.getClientRects().length > 0).map((el) => Math.round(el.getBoundingClientRect().height)),
       activeFilterPressed: document.querySelector('[data-library-filter="all"]')?.getAttribute("aria-pressed") || "",
       searchHeight: Math.round(document.querySelector("#library-search")?.getBoundingClientRect().height || 0),
       hasSingleResultsSurface: Boolean(document.querySelector(".library-word-list.card")),
       hasExploreTopics: Boolean(document.querySelector(".library-topic-callout, [href^='#/library/topics']")),
       loadMoreBelowResults: document.querySelector("#library-more")?.closest(".library-pagination") != null,
-      sortLabel: document.querySelector(".library-sort-field > span")?.textContent || ""
+      sortLabel: document.querySelector(".library-sort-field > span")?.textContent || "",
+      filtersCollapsed: !document.querySelector(".library-more-filters")?.hasAttribute("open"),
+      meaningSize: Number.parseFloat(getComputedStyle(row?.querySelector(".word-meaning")).fontSize || "0"),
+      repeatsLanguagePair: (row?.textContent || "").includes("EN → VI")
     };
   }, word);
-  assert(fullLibraryState.learningState === "New", `library did not prioritize learning state: ${JSON.stringify(fullLibraryState)}`);
+  assert(fullLibraryState.learningState === "Not studied", `library did not use learner-facing learning state: ${JSON.stringify(fullLibraryState)}`);
   assert(fullLibraryState.filterTargetHeights.every((height) => height >= 44) && fullLibraryState.searchHeight >= 44, `library controls target below 44px: ${JSON.stringify(fullLibraryState)}`);
-  assert(fullLibraryState.activeFilterPressed === "true" && fullLibraryState.hasSingleResultsSurface && !fullLibraryState.hasExploreTopics && fullLibraryState.loadMoreBelowResults && fullLibraryState.sortLabel === "Sort", `library hierarchy or accessibility regressed: ${JSON.stringify(fullLibraryState)}`);
+  assert(fullLibraryState.activeFilterPressed === "true" && fullLibraryState.hasSingleResultsSurface && !fullLibraryState.hasExploreTopics && fullLibraryState.loadMoreBelowResults && fullLibraryState.sortLabel === "Sort" && fullLibraryState.filtersCollapsed && fullLibraryState.meaningSize >= 15 && !fullLibraryState.repeatsLanguagePair, `library hierarchy or accessibility regressed: ${JSON.stringify(fullLibraryState)}`);
   await appPage.evaluate((expected) => {
     const row = [...document.querySelectorAll(".word-row")].find((el) => el.querySelector(".word-title")?.textContent === expected);
     row?.click();

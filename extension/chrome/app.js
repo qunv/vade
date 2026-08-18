@@ -1,4 +1,4 @@
-import { detailRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
+import { detailRoute, libraryRoute, parseRoute, safeReturnRoute } from "./lib/router.js";
 import { initializeTheme } from "./lib/theme.js";
 import { getI18n, initializeI18n } from "./lib/i18n.js";
 import { buildCloze, checkPracticeAnswer, primaryPracticeMeaning } from "./lib/practice.js";
@@ -24,8 +24,9 @@ const tp = (key, count, params = {}) => getI18n().plural(key, count, params);
 const toast = document.getElementById("toast");
 let toastTimer = null;
 let renderEpoch = 0;
-let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [], scrollY: 0 };
+let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [], scrollY: 0, viewKey: "", restoreKey: "" };
 let librarySearchTimer = null;
+let libraryRequestEpoch = 0;
 let readingState = { topic: "all", digest: null, openedArticles: new Set(), readArticles: new Set(), savedExpressions: new Map() };
 let routeLoadingTimers = [];
 
@@ -51,7 +52,7 @@ async function render() {
   if (route.name !== "review") renderRouteLoading(route.name, epoch);
   try {
     if (route.name === "reading") return await renderReading(epoch);
-    if (route.name === "library") return await renderLibrary();
+    if (route.name === "library") return await renderLibrary(route);
     if (route.name === "detail") return await renderDetail(route.id, route.tab);
     if (route.name === "review") {
       location.href = chrome.runtime.getURL("review.html");
@@ -696,55 +697,118 @@ function formatReadingDate(value) {
   return getI18n().formatDate(date, { dateStyle: "long" });
 }
 
-async function renderLibrary() {
-  const moreFilterActive = ["learning", "difficult", "mature", "archived"].includes(libraryState.filter);
+async function renderLibrary(route = parseRoute(location.hash)) {
+  const incoming = {
+    query: String(route?.query || ""),
+    filter: String(route?.filter || "all"),
+    sort: String(route?.sort || "recent")
+  };
+  const incomingKey = libraryViewKey(incoming);
+  if (libraryState.viewKey !== incomingKey) {
+    libraryState.items = [];
+    libraryState.total = 0;
+    libraryState.nextCursor = "";
+    libraryState.scrollY = 0;
+    libraryState.restoreKey = "";
+  }
+  libraryState.query = incoming.query;
+  libraryState.filter = incoming.filter;
+  libraryState.sort = incoming.sort;
+  libraryState.viewKey = incomingKey;
+  const secondaryFilterActive = ["new", "due", "learning", "difficult", "mature", "archived"].includes(libraryState.filter);
+  const activeFilterCopy = `<small id="library-active-filter"${secondaryFilterActive ? "" : " hidden"}>${secondaryFilterActive ? escapeText(libraryStatusLabel(libraryState.filter)) : ""}</small>`;
   view.innerHTML = `
     <header class="page-head library-head"><div><span class="eyebrow">${t("library.title")}</span><h1>${t("library.headerTitle")}</h1><p class="muted">${t("library.headerCopy")}</p></div></header>
     <section class="library-controls" aria-label="${escapeText(t("library.controlsA11y"))}">
       <div class="library-search-row">
-        <label class="library-search-field"><span class="sr-only">${t("library.searchA11y")}</span>${iconMarkup("search", "sm")}<input id="library-search" class="search" type="search" placeholder="${escapeText(t("library.searchPlaceholder"))}" value="${escapeText(libraryState.query)}" autocomplete="off"></label>
-        <label class="library-sort-field"><span>${t("library.sortLabel")}</span><select id="library-sort" class="select-control" aria-label="${escapeText(t("library.sortA11y"))}"><option value="recent">${t("library.sortRecent")}</option><option value="alpha">${t("library.sortAlpha")}</option><option value="due">${t("library.sortDue")}</option></select></label>
+        <div class="library-search-field"><label class="sr-only" for="library-search">${t("library.searchA11y")}</label>${iconMarkup("search", "sm")}<input id="library-search" class="search" type="search" placeholder="${escapeText(t("library.searchPlaceholder"))}" value="${escapeText(libraryState.query)}" autocomplete="off"><button id="library-search-clear" class="library-search-clear" type="button" aria-label="${escapeText(t("library.clearSearch"))}"${libraryState.query ? "" : " hidden"}>${iconMarkup("x", "sm")}</button></div>
       </div>
-      <div class="library-filter-group"><span class="filter-label">${t("library.quickFilters")}</span><div class="filter-chips library-filters" role="group" aria-label="${escapeText(t("library.quickFiltersA11y"))}">
-        ${["all","due","new","favorites"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}" aria-pressed="${libraryState.filter === name}">${statusLabel(name)}</button>`).join("")}
-      </div></div>
-      <details class="library-more-filters"${moreFilterActive ? " open" : ""}><summary><span>${t("library.moreFilters")}</span>${iconMarkup("chevron-down", "sm")}</summary><div class="filter-chips library-filters" role="group" aria-label="${escapeText(t("library.moreFiltersA11y"))}">${["learning","difficult","mature","archived"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}" aria-pressed="${libraryState.filter === name}">${statusLabel(name)}</button>`).join("")}</div></details>
+      <div class="library-toolbar">
+        <div class="library-primary-filters" role="group" aria-label="${escapeText(t("library.primaryViewsA11y"))}">
+          ${["all","favorites"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}" aria-pressed="${libraryState.filter === name}">${libraryStatusLabel(name)}</button>`).join("")}
+        </div>
+        <div class="library-control-actions">
+          <details class="library-more-filters${secondaryFilterActive ? " active" : ""}"><summary><span>${t("library.filters")}${activeFilterCopy}</span>${iconMarkup("chevron-down", "sm")}</summary><div class="library-filter-panel"><span class="filter-label">${t("library.learningState")}</span><div class="filter-chips library-filters" role="group" aria-label="${escapeText(t("library.moreFiltersA11y"))}">${["new","due","learning","difficult","mature"].map((name) => `<button type="button" class="filter-chip${libraryState.filter === name ? " active" : ""}" data-library-filter="${name}" aria-pressed="${libraryState.filter === name}">${libraryStatusLabel(name)}</button>`).join("")}</div><button type="button" class="library-archived-link${libraryState.filter === "archived" ? " active" : ""}" data-library-filter="archived" aria-pressed="${libraryState.filter === "archived"}">${libraryStatusLabel("archived")}</button></div></details>
+          <label class="library-sort-field"><span>${t("library.sortLabel")}</span><select id="library-sort" class="select-control" aria-label="${escapeText(t("library.sortA11y"))}"><option value="recent">${t("library.sortRecent")}</option><option value="alpha">${t("library.sortAlpha")}</option><option value="due">${t("library.sortDue")}</option></select></label>
+        </div>
+      </div>
     </section>
     <section class="library-results" aria-labelledby="library-results-title">
-      <div class="library-results-head"><div><span class="eyebrow">${t("library.savedWords")}</span><h2 id="library-results-title">${t("library.resultsTitle")}</h2></div><span id="library-total" class="library-result-meta" aria-live="polite">${t("common.loading")}</span></div>
+      <div class="library-results-head"><h2 id="library-results-title">${escapeText(libraryResultsTitle())}</h2><span id="library-total" class="library-result-meta" aria-live="polite">${t("common.loading")}</span></div>
       <div id="library-list" class="word-list library-word-list card">${librarySkeletonHTML()}</div>
       <div class="library-pagination"><button id="library-more" class="secondary" type="button" hidden>${t("library.loadMore")}</button></div>
     </section>`;
   const input = document.getElementById("library-search");
+  const clearSearch = document.getElementById("library-search-clear");
   const sort = document.getElementById("library-sort");
   sort.value = libraryState.sort;
   input.addEventListener("input", () => {
     libraryState.query = input.value;
+    clearSearch.hidden = !libraryState.query;
     libraryState.scrollY = 0;
+    libraryState.restoreKey = "";
+    libraryState.nextCursor = "";
+    libraryState.viewKey = libraryViewKey(libraryState);
+    syncLibraryRoute();
     clearTimeout(librarySearchTimer);
+    updateLibraryResultsHeading();
     librarySearchTimer = setTimeout(() => void refreshLibraryRows(), 220);
   });
-  sort.addEventListener("change", () => { libraryState.sort = sort.value; libraryState.scrollY = 0; void refreshLibraryRows(); });
+  clearSearch.addEventListener("click", () => clearLibrarySearch({ focus: true }));
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && input.value) {
+      event.preventDefault();
+      clearLibrarySearch({ focus: true });
+    }
+  });
+  sort.addEventListener("change", () => {
+    libraryState.sort = sort.value;
+    libraryState.scrollY = 0;
+    libraryState.restoreKey = "";
+    libraryState.nextCursor = "";
+    libraryState.viewKey = libraryViewKey(libraryState);
+    syncLibraryRoute();
+    void refreshLibraryRows();
+  });
   document.getElementById("library-more").addEventListener("click", () => void refreshLibraryRows({ append: true }));
   for (const chip of document.querySelectorAll("[data-library-filter]")) {
     chip.addEventListener("click", () => {
       libraryState.filter = chip.dataset.libraryFilter || "all";
       libraryState.scrollY = 0;
+      libraryState.restoreKey = "";
+      libraryState.nextCursor = "";
+      libraryState.viewKey = libraryViewKey(libraryState);
+      syncLibraryRoute();
+      updateLibraryResultsHeading();
+      updateLibraryFilterSummary();
       for (const candidate of document.querySelectorAll("[data-library-filter]")) {
         const active = candidate === chip;
         candidate.classList.toggle("active", active);
         candidate.setAttribute("aria-pressed", String(active));
       }
+      chip.closest(".library-more-filters")?.removeAttribute("open");
       void refreshLibraryRows();
     });
   }
-  await refreshLibraryRows();
+  const restoring = libraryState.restoreKey === libraryState.viewKey && libraryState.items.length > 0;
+  if (restoring) {
+    const total = document.getElementById("library-total");
+    const more = document.getElementById("library-more");
+    if (total) total.textContent = tp("library.count", libraryState.total);
+    if (more) more.hidden = !libraryState.nextCursor;
+    renderRows(libraryState.items);
+    libraryState.restoreKey = "";
+  } else {
+    await refreshLibraryRows();
+  }
   if (libraryState.scrollY > 0) requestAnimationFrame(() => window.scrollTo({ top: libraryState.scrollY, behavior: "auto" }));
 }
 
 async function refreshLibraryRows({ append = false } = {}) {
   const cursor = append ? libraryState.nextCursor : "";
   if (append && !cursor) return;
+  const requestEpoch = ++libraryRequestEpoch;
+  const requestViewKey = libraryState.viewKey;
   const query = libraryQueryPayload(cursor);
   const total = document.getElementById("library-total");
   const more = document.getElementById("library-more");
@@ -754,6 +818,7 @@ async function refreshLibraryRows({ append = false } = {}) {
   list?.setAttribute("aria-busy", "true");
   try {
     const page = await send("library.search", { query });
+    if (requestEpoch !== libraryRequestEpoch || requestViewKey !== libraryState.viewKey) return;
     libraryState.total = Number(page?.total || 0);
     libraryState.nextCursor = page?.nextCursor || "";
     libraryState.items = append ? [...libraryState.items, ...(page?.items || [])] : (page?.items || []);
@@ -761,6 +826,7 @@ async function refreshLibraryRows({ append = false } = {}) {
     if (more) more.hidden = !libraryState.nextCursor;
     renderRows(libraryState.items);
   } catch (error) {
+    if (requestEpoch !== libraryRequestEpoch || requestViewKey !== libraryState.viewKey) return;
     if (total) total.textContent = libraryState.items.length ? t("library.updateFailed", { count: libraryState.total }) : t("library.couldNotLoad");
     if (!libraryState.items.length && list) {
       list.innerHTML = `<section class="empty library-empty"><div class="empty-icon">Aa</div><strong>${t("library.couldNotLoad")}</strong><span class="muted">${t("library.updateError")}</span><button id="library-retry" class="secondary" type="button">${t("common.tryAgain")}</button></section>`;
@@ -768,9 +834,69 @@ async function refreshLibraryRows({ append = false } = {}) {
     }
     showToast(t("library.updateError"), "error");
   } finally {
-    if (more) more.disabled = false;
-    list?.removeAttribute("aria-busy");
+    if (requestEpoch === libraryRequestEpoch) {
+      if (more) more.disabled = false;
+      list?.removeAttribute("aria-busy");
+    }
   }
+}
+
+function libraryViewKey(state = libraryState) {
+  return libraryRoute({ query: state.query, filter: state.filter, sort: state.sort });
+}
+
+function syncLibraryRoute() {
+  const next = libraryViewKey();
+  if (location.hash !== next) history.replaceState(history.state || {}, "", next);
+}
+
+function libraryStatusLabel(status) {
+  const raw = String(status || "all").toLowerCase();
+  if (raw === "new") return t("library.stateNotStudied");
+  if (raw === "difficult") return t("library.stateNeedsAttention");
+  if (raw === "mature") return t("library.stateLongTerm");
+  return statusLabel(raw);
+}
+
+function libraryResultsTitle() {
+  if (libraryState.query) return t("library.resultsFor", { query: libraryState.query });
+  if (libraryState.filter === "all") return t("library.allSaved");
+  if (libraryState.filter === "favorites") return t("library.favoriteWords");
+  return libraryStatusLabel(libraryState.filter);
+}
+
+function updateLibraryResultsHeading() {
+  const title = document.getElementById("library-results-title");
+  if (title) title.textContent = libraryResultsTitle();
+}
+
+function updateLibraryFilterSummary() {
+  const menu = document.querySelector(".library-more-filters");
+  const label = document.getElementById("library-active-filter");
+  const active = ["new", "due", "learning", "difficult", "mature", "archived"].includes(libraryState.filter);
+  menu?.classList.toggle("active", active);
+  if (label) {
+    label.hidden = !active;
+    label.textContent = active ? libraryStatusLabel(libraryState.filter) : "";
+  }
+}
+
+function clearLibrarySearch({ focus = false } = {}) {
+  const input = document.getElementById("library-search");
+  const clear = document.getElementById("library-search-clear");
+  if (!input) return;
+  input.value = "";
+  libraryState.query = "";
+  libraryState.scrollY = 0;
+  libraryState.restoreKey = "";
+  libraryState.nextCursor = "";
+  libraryState.viewKey = libraryViewKey(libraryState);
+  syncLibraryRoute();
+  updateLibraryResultsHeading();
+  if (clear) clear.hidden = true;
+  clearTimeout(librarySearchTimer);
+  void refreshLibraryRows();
+  if (focus) input.focus();
 }
 
 function libraryQueryPayload(cursor = "") {
@@ -792,12 +918,16 @@ function renderRows(items) {
   if (!list) return;
   if (!items.length) {
     const empty = libraryEmptyCopy();
-    list.innerHTML = `<section class="empty library-empty"><div class="empty-icon">Aa</div><strong>${escapeText(empty.title)}</strong><span class="muted">${escapeText(empty.copy)}</span>${empty.reset ? `<button id="library-clear-filters" class="secondary" type="button">${t("library.showAll")}</button>` : ""}</section>`;
+    list.innerHTML = `<section class="empty library-empty"><div class="empty-icon">Aa</div><h2>${escapeText(empty.title)}</h2><span class="muted">${escapeText(empty.copy)}</span>${empty.reset ? `<button id="library-clear-filters" class="secondary" type="button">${t("library.showAll")}</button>` : empty.reading ? `<a class="secondary library-empty-reading" href="#/reading">${t("library.openReading")}</a>` : ""}</section>`;
     document.getElementById("library-clear-filters")?.addEventListener("click", () => {
       libraryState.query = "";
       libraryState.filter = "all";
       libraryState.scrollY = 0;
-      void renderLibrary();
+      libraryState.restoreKey = "";
+      libraryState.nextCursor = "";
+      libraryState.viewKey = libraryViewKey(libraryState);
+      syncLibraryRoute();
+      void renderLibrary(parseRoute(location.hash));
     });
     return;
   }
@@ -810,8 +940,8 @@ function librarySkeletonHTML() {
 
 function libraryEmptyCopy() {
   if (libraryState.query) return { title: t("library.emptyNoMatches"), copy: t("library.emptyNoMatchesCopy", { query: libraryState.query }), reset: true };
-  if (libraryState.filter !== "all") return { title: t("library.emptyFilterTitle", { status: statusLabel(libraryState.filter).toLowerCase() }), copy: t("library.emptyFilterCopy"), reset: true };
-  return { title: t("library.emptyNoneTitle"), copy: t("library.emptyNoneCopy"), reset: false };
+  if (libraryState.filter !== "all") return { title: t("library.emptyFilterTitle", { status: libraryStatusLabel(libraryState.filter).toLowerCase() }), copy: t("library.emptyFilterCopy"), reset: true };
+  return { title: t("library.emptyNoneTitle"), copy: t("library.emptyNoneCopy"), reset: false, reading: true };
 }
 
 function buildWordRow(item) {
@@ -821,14 +951,25 @@ function buildWordRow(item) {
   const enrichment = String(item.enrichment_status || "PENDING").toLowerCase();
   const meaning = item.custom_meaning || item.primary_meaning || (enrichment.includes("failed") ? t("library.meaningUnavailable") : t("library.findingMeaning"));
   const learning = String(item.learning_state || "NEW").toLowerCase();
-  const tags = Array.isArray(item.tags) ? item.tags : [];
+  const kind = String(item.part_of_speech || item.item_type || "").toLowerCase();
+  const reviewContext = libraryReviewContext(item, learning);
   const enrichmentNote = enrichment === "ready" || enrichment === "partial" ? "" : `<span class="enrichment-inline${enrichment.includes("failed") ? " failed" : ""}">${escapeText(enrichment.includes("failed") ? t("library.wordDataAttention") : t("library.findingWordData"))}</span>`;
-  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span>${item.favorite ? `<span class="favorite-mark" aria-label="${escapeText(t("library.favoriteA11y"))}">${iconMarkup("star", "sm")}</span>` : ""}</span><span class="word-meaning"></span><span class="word-meta"><span>${escapeText(String(item.source_language || "").toUpperCase())} → ${escapeText(String(item.translation_language || "").toUpperCase())}</span><span>${escapeText(item.part_of_speech || item.item_type || "")}</span>${tags.slice(0, 3).map((tag) => `<span class="tag-chip">${escapeText(tag)}</span>`).join("")}${enrichmentNote}</span></span><span class="word-row-state"><span class="learning-state state-${escapeText(learning)}"><span class="state-dot" aria-hidden="true"></span>${escapeText(statusLabel(learning))}</span></span>`;
+  const meta = [kind, reviewContext].filter(Boolean).map((value) => `<span>${escapeText(value)}</span>`).join("");
+  button.innerHTML = `<span class="word-main"><span class="word-title-line"><span class="word-title"></span><span class="phonetic"></span>${item.favorite ? `<span class="favorite-mark" aria-label="${escapeText(t("library.favoriteA11y"))}">${iconMarkup("star", "sm")}</span>` : ""}</span><span class="word-meaning"></span>${meta || enrichmentNote ? `<span class="word-meta">${meta}${enrichmentNote}</span>` : ""}</span><span class="word-row-state"><span class="learning-state state-${escapeText(learning)}"><span class="state-dot" aria-hidden="true"></span>${escapeText(libraryStatusLabel(learning))}</span></span>`;
   button.querySelector(".word-title").textContent = item.display_text || t("word.vocabularyFallback");
   button.querySelector(".phonetic").textContent = item.phonetic || "";
   button.querySelector(".word-meaning").textContent = meaning;
   button.addEventListener("click", () => openDetail(item.id));
   return button;
+}
+
+function libraryReviewContext(item, learning) {
+  if (learning === "new") return "";
+  const due = item?.due_at ? Date.parse(item.due_at) : NaN;
+  if (!Number.isFinite(due)) return "";
+  if (due <= Date.now()) return t("library.dueNow");
+  const relative = formatDueRelativeInline(item.due_at);
+  return relative ? t("library.nextReview", { relative }) : "";
 }
 
 async function renderDetail(id, tab = "word") {
@@ -1309,7 +1450,10 @@ async function saveMeaningSelection(id, { rerender = true, silent = false } = {}
 
 function openDetail(id) {
   const returnTo = safeReturnRoute(location.hash, "#/library");
-  if (returnTo === "#/library") libraryState.scrollY = window.scrollY;
+  if (parseRoute(returnTo).name === "library") {
+    libraryState.scrollY = window.scrollY;
+    libraryState.restoreKey = libraryState.viewKey || libraryViewKey(libraryState);
+  }
   sessionStorage.setItem("vade.detail.returnTo", returnTo);
   history.pushState({ returnTo }, "", detailRoute(id, "word"));
   void render();

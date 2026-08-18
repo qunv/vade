@@ -1667,3 +1667,100 @@ body { font-size:15px; }
   .grammar-guide-anchor-strip > span { flex:0 0 150px; min-height:62px; }
   .grammar-guide-compact .grammar-guide-head p { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:3; }
 }
+
+/* Library v2 — retrieval first. Keep the learner's saved language visible before management controls. */
+.library-head { max-width:720px; margin-bottom:14px; }
+.library-head h1 { margin-bottom:5px; font-size:clamp(30px,4.2vw,42px); }
+.library-head .muted { margin-bottom:0; font-size:13.5px; }
+.library-controls { display:grid; gap:10px; margin:0 0 18px; padding:0; border:0; }
+.library-search-row { display:block; }
+.library-search-field { position:relative; display:block; min-width:0; }
+.library-search-field .ui-icon { left:15px; width:18px; height:18px; }
+.library-search-field .search { width:100%; min-height:52px; padding:11px 52px 11px 44px; border-radius:14px; font-size:16px; }
+.library-search-clear { position:absolute; top:4px; right:4px; width:44px; height:44px; display:grid; place-items:center; border:0; border-radius:11px; color:var(--muted); background:transparent; cursor:pointer; transition:color var(--motion-fast) ease,background-color var(--motion-fast) ease; }
+.library-search-clear:hover { color:var(--text); background:var(--surface-2); }
+.library-search-clear[hidden] { display:none; }
+.library-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.library-primary-filters,.library-control-actions { display:flex; align-items:center; gap:7px; }
+.library-primary-filters .filter-chip { border-color:transparent; background:transparent; }
+.library-primary-filters .filter-chip:hover { border-color:transparent; }
+.library-primary-filters .filter-chip.active { border-color:color-mix(in srgb,var(--primary) 24%,var(--border)); background:var(--primary-soft); }
+.library-more-filters { position:relative; margin:0; border:0; }
+.library-more-filters > summary { min-height:44px; display:flex; align-items:center; gap:7px; padding:7px 11px; border:1px solid var(--border); border-radius:12px; color:var(--muted); background:var(--surface); cursor:pointer; list-style:none; font-size:11.5px; font-weight:750; }
+.library-more-filters > summary::-webkit-details-marker { display:none; }
+.library-more-filters > summary > span { display:flex; align-items:center; gap:6px; }
+.library-more-filters > summary small { max-width:120px; overflow:hidden; color:var(--primary); font-size:10.5px; text-overflow:ellipsis; white-space:nowrap; }
+.library-more-filters.active > summary,.library-more-filters[open] > summary { color:var(--text); border-color:color-mix(in srgb,var(--primary) 24%,var(--border)); }
+.library-more-filters > summary .ui-icon { transition:transform var(--motion-fast) ease; }
+.library-more-filters[open] > summary .ui-icon { transform:rotate(180deg); }
+.library-filter-panel { position:absolute; z-index:12; top:calc(100% + 7px); right:0; width:min(330px,calc(100vw - 32px)); display:grid; gap:10px; padding:14px; border:1px solid var(--border); border-radius:14px; background:var(--surface); box-shadow:var(--shadow-lg); }
+.library-filter-panel .library-filters { gap:6px; padding:0; }
+.library-filter-panel .filter-chip { min-height:40px; padding:7px 11px; }
+.library-archived-link { min-height:40px; justify-self:start; border:0; padding:7px 2px; color:var(--muted); background:transparent; cursor:pointer; font-size:11.5px; font-weight:750; }
+.library-archived-link:hover,.library-archived-link.active { color:var(--primary); }
+.library-sort-field { min-height:44px; gap:6px; padding-left:2px; font-size:11px; }
+.library-sort-field .select-control { min-width:144px; min-height:44px; border-radius:12px; padding:8px 28px 8px 10px; font-size:11.5px; }
+.library-results-head { min-height:34px; align-items:center; margin-bottom:7px; }
+.library-results-head h2 { margin:0; font-size:15px; letter-spacing:-.015em; }
+.library-result-meta { padding:0; font-size:11.5px; }
+.library-word-list { border-radius:14px; }
+
+@media (max-width:780px) {
+  .library-head { margin-bottom:12px; }
+  .library-head h1 { font-size:30px; }
+  .library-head .muted { font-size:14px; line-height:1.5; }
+}
+@media (max-width:620px) {
+  .library-controls { margin-bottom:14px; }
+  .library-toolbar { align-items:flex-start; flex-wrap:wrap; }
+  .library-primary-filters { order:1; }
+  .library-control-actions { order:2; margin-left:auto; }
+  .library-sort-field > span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .library-sort-field .select-control { min-width:112px; max-width:134px; }
+  .library-results-head { margin-bottom:6px; }
+}
+
+/* Library rows — learner scanning order: term → meaning → learning timing. */
+.library-word-list .word-row { min-height:94px; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:start; padding:14px 16px; cursor:pointer; transition:background-color var(--motion-fast) ease; }
+.library-word-list .word-row:hover { background:var(--surface-2); }
+.library-word-list .word-main { display:grid; gap:0; }
+.library-word-list .word-title-line { align-items:center; gap:8px; }
+.library-word-list .word-title { font-size:17px; line-height:1.25; font-weight:800; letter-spacing:-.01em; }
+.library-word-list .phonetic { font-size:13px; line-height:1.35; }
+.library-word-list .word-meaning { margin:5px 0 0; color:var(--text); font-size:15px; line-height:1.45; font-weight:550; }
+.library-word-list .word-meta { gap:7px; margin-top:7px; color:var(--muted); font-size:12px; line-height:1.35; }
+.library-word-list .word-meta > span + span::before { content:"·"; margin-right:7px; color:var(--subtle); }
+.library-word-list .enrichment-inline { font-size:11.5px; }
+.library-word-list .word-row-state { align-self:start; padding-top:1px; }
+.library-word-list .learning-state { min-height:28px; padding:5px 9px; font-size:11px; }
+.library-word-list .favorite-mark .ui-icon { width:15px; height:15px; }
+
+@media (max-width:480px) {
+  .library-word-list .word-row { min-height:98px; grid-template-columns:minmax(0,1fr) auto; gap:9px; padding:13px 12px; }
+  .library-word-list .word-title { font-size:16.5px; }
+  .library-word-list .phonetic { font-size:13px; }
+  .library-word-list .word-meaning { font-size:15px; }
+  .library-word-list .word-meta { font-size:12px; }
+  .library-word-list .word-row-state { justify-content:flex-end; }
+  .library-word-list .learning-state { max-width:108px; white-space:normal; text-align:center; }
+}
+
+@media (max-width:620px) {
+  .library-toolbar { flex-wrap:nowrap; gap:7px; }
+  .library-primary-filters { flex:0 0 auto; gap:4px; }
+  .library-primary-filters .filter-chip { padding-left:9px; padding-right:9px; }
+  .library-control-actions { flex:1 1 auto; justify-content:flex-end; gap:5px; min-width:0; margin-left:0; }
+  .library-more-filters > summary { padding-left:9px; padding-right:9px; }
+  .library-more-filters > summary small { max-width:74px; }
+  .library-sort-field { flex:0 0 auto; min-width:0; }
+  .library-sort-field .select-control { width:104px; min-width:104px; max-width:104px; padding-left:8px; padding-right:22px; }
+}
+
+/* Library interaction polish and touch/a11y guardrails. */
+.library-toolbar { padding:0; }
+.library-filter-panel .filter-chip,.library-archived-link { min-height:44px; }
+.library-search-clear:focus-visible,.library-more-filters > summary:focus-visible,.library-archived-link:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.library-empty-reading { margin-top:4px; }
+.library-skeleton-row { min-height:94px; }
+@media (max-width:480px) { .library-skeleton-row { min-height:98px; } }
+.library-empty h2 { margin:0; font-size:18px; letter-spacing:-.02em; }
