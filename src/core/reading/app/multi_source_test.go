@@ -253,6 +253,37 @@ func TestTodayLocalFallbackSuggestsExpressionsWhenCuratedCatalogHasNoMatch(t *te
 	}
 }
 
+func TestEnrichArticleEnglishScoreIgnoresDynamicFallbackCount(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	raw := model.RawArticle{
+		CanonicalURL: "https://news.example.com/ranking",
+		Title:        "Factories see strong demand",
+		Summary:      "Margins remain under pressure as a new battery design changes production.",
+		PublishedAt:  now.Add(-time.Hour),
+	}
+	text := raw.Title + ". " + raw.Summary
+	trusted := recommendExpressions(text)
+	if len(trusted) != 1 || trusted[0].Text != "under pressure" {
+		t.Fatalf("fixture trusted expressions=%+v", trusted)
+	}
+
+	article := enrichArticle(raw, now, SourceCapabilities{DisplayExcerpt: true, LocalLearning: true})
+	if len(article.Expressions) < 3 {
+		t.Fatalf("fixture needs dynamic fallback to reach the old ranking threshold: %+v", article.Expressions)
+	}
+	expected := scoreEnglish(text, len(trusted))
+	inflated := scoreEnglish(text, len(article.Expressions))
+	if expected == inflated {
+		t.Fatalf("fixture does not exercise dynamic ranking inflation: trusted=%d all=%d score=%d", len(trusted), len(article.Expressions), expected)
+	}
+	if article.EnglishScore != expected {
+		t.Fatalf("dynamic fallback changed EnglishScore: got=%d want=%d expressions=%+v", article.EnglishScore, expected, article.Expressions)
+	}
+	if got := readingArticleSortScore(article, now); got != expected*6+article.NewsScore*4 {
+		t.Fatalf("pick ranking score used untrusted expression evidence: got=%d want=%d", got, expected*6+article.NewsScore*4)
+	}
+}
+
 func TestTodayPartialSourceFailureReturnsUsableDigest(t *testing.T) {
 	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
 	good := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "good", Type: "rss", Publisher: "Good"}, items: []model.RawArticle{testRawArticle("https://good.example/story", "Good story", now.Add(-time.Hour))}}
