@@ -98,6 +98,15 @@ func lexicalOverlayRequests(digest model.DailyDigest, sourceLanguage, translatio
 
 func lexicalExpressionRequestWithContext(expression model.Expression, sourceLanguage, translationLanguage, localContext string) (provider.LexicalExpressionRequest, bool) {
 	text := strings.TrimSpace(expression.Text)
+	if expression.Dynamic {
+		words := wordPattern.FindAllString(text, -1)
+		seed := expressionSeed{
+			text: text, kind: expression.Kind, wordCount: len(words), properName: likelyProperName(words),
+		}
+		if !passesDynamicExpressionQualityGate(seed) {
+			return provider.LexicalExpressionRequest{}, false
+		}
+	}
 	normalized := normalizeLearnerTerm(text)
 	if normalized == "" {
 		return provider.LexicalExpressionRequest{}, false
