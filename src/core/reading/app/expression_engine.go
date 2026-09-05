@@ -142,6 +142,18 @@ var dynamicExpressionScaffoldWords = map[string]struct{}{
 	"what": {}, "when": {}, "where": {}, "which": {}, "who": {}, "why": {}, "would": {},
 }
 
+// Dynamic suggestions are extracted from short RSS windows, so an auxiliary
+// contraction usually means the window is a clause fragment rather than a reusable
+// lexical expression. Curated expressions bypass this gate and can still opt in to
+// contractions deliberately when they are pedagogically useful.
+var dynamicExpressionContractionScaffolds = map[string]struct{}{
+	"aren't": {}, "can't": {}, "couldn't": {}, "didn't": {}, "doesn't": {}, "don't": {}, "hadn't": {}, "hasn't": {},
+	"haven't": {}, "isn't": {}, "mustn't": {}, "shouldn't": {}, "wasn't": {}, "weren't": {}, "won't": {}, "wouldn't": {},
+	"i'm": {}, "you're": {}, "he's": {}, "she's": {}, "it's": {}, "we're": {}, "they're": {},
+	"i've": {}, "you've": {}, "we've": {}, "they've": {}, "i'll": {}, "you'll": {}, "he'll": {}, "she'll": {}, "it'll": {},
+	"we'll": {}, "they'll": {}, "i'd": {}, "you'd": {}, "he'd": {}, "she'd": {}, "we'd": {}, "they'd": {},
+}
+
 var expressionBoilerplateMarkers = []string{
 	"click here", "read more", "sign up", "sign-up", "subscribe", "newsletter", "all rights reserved", "copyright", "terms of use",
 	"privacy policy", "cnbc pro", "watch live", "breaking news alerts", "advertisement", "sponsored content",
@@ -543,6 +555,9 @@ func passesDynamicExpressionQualityGate(seed expressionSeed) bool {
 	for _, raw := range words {
 		word := strings.Trim(raw, "'-")
 		if len([]rune(word)) < 2 {
+			return false
+		}
+		if _, contraction := dynamicExpressionContractionScaffolds[word]; contraction {
 			return false
 		}
 		if _, stop := expressionStopwords[word]; stop {
