@@ -91,10 +91,27 @@ func TestDynamicExpressionQualityGateRejectsHeadlineFragments(t *testing.T) {
 			t.Fatalf("reusable dynamic expression %q was rejected", good)
 		}
 	}
-	for _, bad := range []string{"back his", "ceuta demanding", "will tv", "key talking", "points heading", "oman if", "up after", "p is up", "s largest", "meta faces"} {
+	for _, bad := range []string{
+		"back his", "ceuta demanding", "will tv", "key talking", "points heading", "oman if", "up after", "p is up", "s largest", "meta faces",
+		"truckers don't", "don't feel", "drivers can't", "workers didn't", "companies won't",
+	} {
 		seed := expressionSeed{text: bad, kind: dynamicExpressionKind(len(wordPattern.FindAllString(bad, -1))), wordCount: len(wordPattern.FindAllString(bad, -1))}
 		if passesDynamicExpressionQualityGate(seed) {
 			t.Fatalf("headline fragment %q passed the dynamic expression quality gate", bad)
+		}
+	}
+}
+
+func TestFillLocalExpressionSuggestionsRejectsContractionFragments(t *testing.T) {
+	got := fillLocalExpressionSuggestions(
+		"Truckers don't feel heard",
+		"Drivers can't find enough work as demand slows.",
+		nil,
+		3,
+	)
+	for _, forbidden := range []string{"truckers don't", "don't feel", "drivers can't"} {
+		if containsExpression(got, forbidden) {
+			t.Fatalf("contraction fragment %q survived local fallback: %+v", forbidden, got)
 		}
 	}
 }
