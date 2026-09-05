@@ -99,7 +99,7 @@ func (e *TopicEngine) Build(ctx context.Context, articles []model.Article, event
 	if e == nil || len(articles) == 0 || len(events) == 0 {
 		return cloneArticles(articles), cloneEvents(events), nil
 	}
-	key := topicSnapshotKey(articles, events, e.modelVersion(), e.config, e.ranking)
+	key := topicSnapshotKey(articles, events, now, e.modelVersion(), e.config, e.ranking)
 	for {
 		e.mu.Lock()
 		if e.cacheKey == key {
@@ -516,6 +516,9 @@ func scoreTopic(topic model.Topic, articles []model.Article, now time.Time, w To
 		english += article.EnglishScore
 		fresh += topicFreshnessScore(now.Sub(article.PublishedAt))
 		for _, expression := range article.Expressions {
+			if expression.Dynamic {
+				continue
+			}
 			key := strings.ToLower(strings.TrimSpace(expression.Text))
 			if key != "" {
 				expressions[key] = struct{}{}
@@ -678,7 +681,7 @@ func (e *TopicEngine) modelVersion() string {
 	return e.semantic.modelVersion()
 }
 
-func topicSnapshotKey(articles []model.Article, events []model.Event, modelVersion string, cfg SemanticConfig, ranking TopicRankingConfig) string {
+func topicSnapshotKey(articles []model.Article, events []model.Event, now time.Time, modelVersion string, cfg SemanticConfig, ranking TopicRankingConfig) string {
 	parts := []string{
 		modelVersion, cfg.Mode, floatString(cfg.TopicSimilarityThreshold),
 		strconv.Itoa(ranking.EventWeight), strconv.Itoa(ranking.SourceWeight), strconv.Itoa(ranking.FreshnessWeight),
@@ -693,7 +696,8 @@ func topicSnapshotKey(articles []model.Article, events []model.Event, modelVersi
 			expressions = append(expressions, strings.ToLower(strings.TrimSpace(expression.Text)))
 		}
 		sort.Strings(expressions)
-		parts = append(parts, "article:"+stableArticleIdentity(article)+":"+semanticArticleText(article)+":"+strings.Join(article.Topics, ",")+":"+strings.Join(expressions, ","))
+		freshness := topicFreshnessScore(now.Sub(article.PublishedAt))
+		parts = append(parts, "article:"+stableArticleIdentity(article)+":"+semanticArticleText(article)+":"+strings.Join(article.Topics, ",")+":"+strings.Join(expressions, ",")+":fresh:"+strconv.Itoa(freshness))
 	}
 	sort.Strings(parts[9:])
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))

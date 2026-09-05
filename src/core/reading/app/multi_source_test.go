@@ -284,6 +284,46 @@ func TestEnrichArticleEnglishScoreIgnoresDynamicFallbackCount(t *testing.T) {
 	}
 }
 
+func TestSourceAggregatorRejectsMalformedItemsAtBoundary(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	source := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "wire", Type: "rss", Publisher: "Wire"}, items: []model.RawArticle{
+		testRawArticle("https://wire.example/good", "Good story", now.Add(-time.Hour)),
+		{CanonicalURL: "", Title: "Missing URL", PublishedAt: now.Add(-time.Hour)},
+		{CanonicalURL: "http://wire.example/insecure", Title: "Insecure URL", PublishedAt: now.Add(-time.Hour)},
+		{CanonicalURL: "https://wire.example/no-title", PublishedAt: now.Add(-time.Hour)},
+		{CanonicalURL: "https://wire.example/no-date", Title: "Missing date"},
+	}}
+	service := NewServiceWithSources([]SourceConfig{{Source: source}}, Config{MaxArticles: 10})
+	digest, err := service.Today(context.Background(), "UTC", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(digest.Articles) != 1 || digest.Articles[0].URL != "https://wire.example/good" {
+		t.Fatalf("malformed source items escaped boundary: %+v", digest.Articles)
+	}
+	stats := service.Stats()
+	if len(stats.Sources) != 1 || stats.Sources[0].ArticlesAccepted != 1 || stats.Sources[0].ArticlesRejected != 4 {
+		t.Fatalf("source normalization stats=%+v", stats.Sources)
+	}
+}
+
+func TestSourceAggregatorIgnoresDuplicateSourceIDsDeterministically(t *testing.T) {
+	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
+	first := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "wire", Type: "rss", Publisher: "First"}, items: []model.RawArticle{testRawArticle("https://first.example/story", "First story", now.Add(-time.Hour))}}
+	second := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "wire", Type: "rss", Publisher: "Second"}, items: []model.RawArticle{testRawArticle("https://second.example/story", "Second story", now.Add(-time.Hour))}}
+	service := NewServiceWithSources([]SourceConfig{{Source: first}, {Source: second}}, Config{MaxArticles: 10})
+	digest, err := service.Today(context.Background(), "UTC", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(digest.Sources) != 1 || digest.Sources[0].Publisher != "First" || len(digest.Articles) != 1 || digest.Articles[0].URL != "https://first.example/story" {
+		t.Fatalf("duplicate source identity was nondeterministic: sources=%+v articles=%+v", digest.Sources, digest.Articles)
+	}
+	if second.calls != 0 {
+		t.Fatalf("duplicate provider was fetched %d times", second.calls)
+	}
+}
+
 func TestTodayPartialSourceFailureReturnsUsableDigest(t *testing.T) {
 	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
 	good := &multiSourceFake{descriptor: model.SourceDescriptor{ID: "good", Type: "rss", Publisher: "Good"}, items: []model.RawArticle{testRawArticle("https://good.example/story", "Good story", now.Add(-time.Hour))}}
