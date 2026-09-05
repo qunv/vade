@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -131,6 +132,7 @@ type sourceLoad struct {
 func newSourceAggregator(configs []SourceConfig) *SourceAggregator {
 	sources := make([]*sourceState, 0, len(configs))
 	capabilities := make(map[model.SourceID]SourceCapabilities, len(configs))
+	seenSourceIDs := make(map[model.SourceID]struct{}, len(configs))
 	for _, cfg := range configs {
 		if cfg.Source == nil {
 			continue
@@ -140,6 +142,13 @@ func newSourceAggregator(configs []SourceConfig) *SourceAggregator {
 		if descriptor.ID == "" {
 			continue
 		}
+		if _, duplicate := seenSourceIDs[descriptor.ID]; duplicate {
+			// Source identity is the aggregation/cache key. Keeping the first
+			// configured source makes duplicate configuration deterministic instead
+			// of racing two providers into the same result slot.
+			continue
+		}
+		seenSourceIDs[descriptor.ID] = struct{}{}
 		cacheTTL := cfg.CacheTTL
 		if cacheTTL <= 0 {
 			cacheTTL = defaultSourceCacheTTL
@@ -381,10 +390,20 @@ func (s *sourceState) normalizeItems(items []model.RawArticle) ([]model.RawArtic
 			item.Language = "en"
 		}
 		item.CanonicalURL = strings.TrimSpace(item.CanonicalURL)
+		item.Title = strings.TrimSpace(item.Title)
+		if item.Title == "" || item.PublishedAt.IsZero() || !validReadingArticleURL(item.CanonicalURL) {
+			rejected++
+			continue
+		}
 		item.Categories = append([]string(nil), item.Categories...)
 		accepted = append(accepted, item)
 	}
 	return accepted, rejected
+}
+
+func validReadingArticleURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	return err == nil && parsed.Scheme == "https" && parsed.Host != ""
 }
 
 func (s *sourceState) statusLocked(stale, available bool, count int) model.SourceStatus {
