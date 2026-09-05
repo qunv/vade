@@ -253,15 +253,15 @@ func enrichArticle(raw model.RawArticle, now time.Time, capabilities SourceCapab
 		return article
 	}
 	text := strings.TrimSpace(raw.Title + ". " + raw.Summary)
-	expressions := recommendExpressions(text)
-	expressions = fillLocalExpressionSuggestions(raw.Title, raw.Summary, expressions, 3)
+	trustedExpressions := recommendExpressions(text)
+	expressions := fillLocalExpressionSuggestions(raw.Title, raw.Summary, trustedExpressions, 3)
 	difficulty := estimateDifficulty(text)
 	topics := articleTopics(raw.Categories, raw.Title, raw.Summary)
 	if len(topics) > 0 {
 		article.Topic = topics[0]
 		article.Topics = topics
 	}
-	article.EnglishScore = scoreEnglish(text, len(expressions))
+	article.EnglishScore = scoreEnglish(text, len(trustedExpressions))
 	article.NewsScore = scoreNews(text, raw.PublishedAt, now)
 	article.Difficulty = difficulty
 	article.ReadingMinutes = estimateReadingMinutes(text, difficulty)
