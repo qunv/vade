@@ -91,14 +91,18 @@ type Capture struct {
 }
 
 type CaptureResult struct {
-	VocabularyItemID uuid.UUID
-	UserVocabularyID uuid.UUID
-	CardID           uuid.UUID
-	ScheduleVersion  int64
-	DueAt            time.Time
-	SaveCount        int
-	CapturedAt       time.Time
-	IdempotentReplay bool
+	VocabularyItemID    uuid.UUID
+	UserVocabularyID    uuid.UUID
+	CardID              uuid.UUID
+	SourceLanguage      LanguageCode
+	TranslationLanguage LanguageCode
+	ItemType            VocabularyItemType
+	NormalizedText      string
+	ScheduleVersion     int64
+	DueAt               time.Time
+	SaveCount           int
+	CapturedAt          time.Time
+	IdempotentReplay    bool
 }
 
 type VocabularyCursor struct {

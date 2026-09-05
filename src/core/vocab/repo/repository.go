@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	ErrUnsupportedLanguage = errors.New("unsupported language")
-	ErrInvalidReference    = errors.New("invalid vocabulary reference")
+	ErrUnsupportedLanguage        = errors.New("unsupported language")
+	ErrInvalidReference           = errors.New("invalid vocabulary reference")
+	ErrCaptureIdempotencyConflict = errors.New("capture idempotency key reused for a different vocabulary item")
 )
 
 type VocabularyRepository interface {

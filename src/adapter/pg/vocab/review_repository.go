@@ -218,22 +218,26 @@ func (r *Repository) GetReviewContext(ctx context.Context, userID, cardID uuid.U
 
 func (r *Repository) GetReviewResult(ctx context.Context, userID, clientReviewID uuid.UUID) (model.ReviewResult, bool, error) {
 	type row struct {
-		CardID               uuid.UUID
-		ClientReviewID       uuid.UUID
-		ScheduleVersionAfter int64
-		NextState            string
-		NextDueAt            time.Time
-		NextDifficulty       float64
-		NextStability        float64
-		NextRepetitions      int
-		NextLapses           int
-		ScheduledDays        sql.NullInt64
+		CardID                uuid.UUID
+		ClientReviewID        uuid.UUID
+		Rating                int8
+		ScheduleVersionBefore int64
+		ScheduleVersionAfter  int64
+		NextState             string
+		NextDueAt             time.Time
+		NextDifficulty        float64
+		NextStability         float64
+		NextRepetitions       int
+		NextLapses            int
+		ScheduledDays         sql.NullInt64
 	}
 	var found row
 	result := r.db.WithContext(ctx).Raw(`
 		SELECT
 			card_id,
 			client_review_id,
+			rating,
+			schedule_version_before,
 			schedule_version_after,
 			next_state,
 			next_due_at,
@@ -252,16 +256,18 @@ func (r *Repository) GetReviewResult(ctx context.Context, userID, clientReviewID
 		return model.ReviewResult{}, false, nil
 	}
 	return model.ReviewResult{
-		CardID:          found.CardID,
-		ClientReviewID:  found.ClientReviewID,
-		ScheduleVersion: found.ScheduleVersionAfter,
-		State:           srs.State(found.NextState),
-		DueAt:           found.NextDueAt.UTC(),
-		Difficulty:      found.NextDifficulty,
-		Stability:       found.NextStability,
-		Repetitions:     found.NextRepetitions,
-		Lapses:          found.NextLapses,
-		ScheduledDays:   nullInt(found.ScheduledDays),
+		CardID:                found.CardID,
+		ClientReviewID:        found.ClientReviewID,
+		Rating:                srs.Rating(found.Rating),
+		ScheduleVersionBefore: found.ScheduleVersionBefore,
+		ScheduleVersion:       found.ScheduleVersionAfter,
+		State:                 srs.State(found.NextState),
+		DueAt:                 found.NextDueAt.UTC(),
+		Difficulty:            found.NextDifficulty,
+		Stability:             found.NextStability,
+		Repetitions:           found.NextRepetitions,
+		Lapses:                found.NextLapses,
+		ScheduledDays:         nullInt(found.ScheduledDays),
 	}, true, nil
 }
 
@@ -363,16 +369,18 @@ func (r *Repository) CommitReview(ctx context.Context, userID uuid.UUID, command
 	}
 
 	return model.ReviewResult{
-		CardID:          command.CardID,
-		ClientReviewID:  command.ClientReviewID,
-		ScheduleVersion: versionAfter,
-		State:           next.State,
-		DueAt:           next.DueAt.UTC(),
-		Difficulty:      next.Difficulty,
-		Stability:       next.Stability,
-		Repetitions:     next.Repetitions,
-		Lapses:          next.Lapses,
-		ScheduledDays:   next.ScheduledDays,
+		CardID:                command.CardID,
+		ClientReviewID:        command.ClientReviewID,
+		Rating:                command.Rating,
+		ScheduleVersionBefore: command.ScheduleVersion,
+		ScheduleVersion:       versionAfter,
+		State:                 next.State,
+		DueAt:                 next.DueAt.UTC(),
+		Difficulty:            next.Difficulty,
+		Stability:             next.Stability,
+		Repetitions:           next.Repetitions,
+		Lapses:                next.Lapses,
+		ScheduledDays:         next.ScheduledDays,
 	}, nil
 }
 

@@ -2,6 +2,7 @@ package vocab
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"vade.dev/core/vocab/model"
+	vocabrepo "vade.dev/core/vocab/repo"
 )
 
 func TestRepositoryCaptureIntegration(t *testing.T) {
@@ -70,6 +72,13 @@ func TestRepositoryCaptureIntegration(t *testing.T) {
 	}
 	if !retry.IdempotentReplay || retry.UserVocabularyID != first.UserVocabularyID || retry.CardID != first.CardID || retry.SaveCount != 1 {
 		t.Fatalf("idempotent retry changed logical state: first=%#v retry=%#v", first, retry)
+	}
+
+	conflictingReplay := capture
+	conflictingReplay.DisplayText = "Different"
+	conflictingReplay.NormalizedText = "different"
+	if _, err := repository.SaveCapture(ctx, user1, conflictingReplay); !errors.Is(err, vocabrepo.ErrCaptureIdempotencyConflict) {
+		t.Fatalf("reused capture id for a different term error=%v", err)
 	}
 
 	capture.ClientCaptureID = uuid.New()

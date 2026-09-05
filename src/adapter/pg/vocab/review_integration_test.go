@@ -81,8 +81,14 @@ func TestReviewFlowIntegration(t *testing.T) {
 	}
 
 	retry, err := service.Answer(ctx, user1, answer)
-	if err != nil || !retry.IdempotentReplay || retry.ScheduleVersion != 2 {
+	if err != nil || !retry.IdempotentReplay || retry.ScheduleVersion != 2 || retry.Rating != answer.Rating || retry.ScheduleVersionBefore != answer.ScheduleVersion {
 		t.Fatalf("immediate retry result=%#v err=%v", retry, err)
+	}
+	if _, err := service.Answer(ctx, user1, model.ReviewCommand{
+		CardID: first.CardID, ClientReviewID: firstReviewID, InstallationID: &client1.ID,
+		Rating: srs.RatingEasy, ReviewedAt: now, ScheduleVersion: 1, ResponseData: []byte(`{}`),
+	}); !errors.Is(err, vocabapp.ErrReviewIdempotencyConflict) {
+		t.Fatalf("reused review id with different rating error=%v", err)
 	}
 
 	answer2 := model.ReviewCommand{

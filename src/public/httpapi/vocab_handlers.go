@@ -14,22 +14,24 @@ import (
 )
 
 const (
-	errInvalidCapture       = "VOCAB_INVALID_CAPTURE"
-	errUnsupportedLanguage  = "VOCAB_UNSUPPORTED_LANGUAGE"
-	errInvalidClient        = "VOCAB_INVALID_CLIENT"
-	errInvalidReview        = "VOCAB_INVALID_REVIEW"
-	errReviewNotFound       = "VOCAB_REVIEW_NOT_FOUND"
-	errScheduleConflict     = "VOCAB_SCHEDULE_CONFLICT"
-	errInvalidReminder      = "VOCAB_INVALID_REMINDER_PREFERENCES"
-	errUnsupportedScheduler = "VOCAB_UNSUPPORTED_SCHEDULER"
-	errInvalidLexical       = "VOCAB_INVALID_LEXICAL_REQUEST"
-	errVocabularyNotFound   = "VOCAB_NOT_FOUND"
-	errInvalidLearning      = "VOCAB_INVALID_LEARNING_PREFERENCES"
-	errInvalidLibrary       = "VOCAB_INVALID_LIBRARY_REQUEST"
-	errLibraryConflict      = "VOCAB_LIBRARY_CONFLICT"
-	errInvalidProgress      = "VOCAB_INVALID_PROGRESS_REQUEST"
-	errInvalidTopic         = "VOCAB_INVALID_TOPIC_REQUEST"
-	errTopicNotFound        = "VOCAB_TOPIC_NOT_FOUND"
+	errInvalidCapture        = "VOCAB_INVALID_CAPTURE"
+	errCaptureReplayConflict = "VOCAB_CAPTURE_IDEMPOTENCY_CONFLICT"
+	errUnsupportedLanguage   = "VOCAB_UNSUPPORTED_LANGUAGE"
+	errInvalidClient         = "VOCAB_INVALID_CLIENT"
+	errInvalidReview         = "VOCAB_INVALID_REVIEW"
+	errReviewNotFound        = "VOCAB_REVIEW_NOT_FOUND"
+	errReviewReplayConflict  = "VOCAB_REVIEW_IDEMPOTENCY_CONFLICT"
+	errScheduleConflict      = "VOCAB_SCHEDULE_CONFLICT"
+	errInvalidReminder       = "VOCAB_INVALID_REMINDER_PREFERENCES"
+	errUnsupportedScheduler  = "VOCAB_UNSUPPORTED_SCHEDULER"
+	errInvalidLexical        = "VOCAB_INVALID_LEXICAL_REQUEST"
+	errVocabularyNotFound    = "VOCAB_NOT_FOUND"
+	errInvalidLearning       = "VOCAB_INVALID_LEARNING_PREFERENCES"
+	errInvalidLibrary        = "VOCAB_INVALID_LIBRARY_REQUEST"
+	errLibraryConflict       = "VOCAB_LIBRARY_CONFLICT"
+	errInvalidProgress       = "VOCAB_INVALID_PROGRESS_REQUEST"
+	errInvalidTopic          = "VOCAB_INVALID_TOPIC_REQUEST"
+	errTopicNotFound         = "VOCAB_TOPIC_NOT_FOUND"
 )
 
 type captureRequest struct {
@@ -304,6 +306,8 @@ func writeDomainError(c *gin.Context, err error) bool {
 	switch {
 	case errors.Is(err, vocabapp.ErrInvalidCapture), errors.Is(err, vocabrepo.ErrInvalidReference):
 		status, code = 400, errInvalidCapture
+	case errors.Is(err, vocabrepo.ErrCaptureIdempotencyConflict):
+		status, code = 409, errCaptureReplayConflict
 	case errors.Is(err, vocabapp.ErrInvalidLexicalRequest):
 		status, code = 400, errInvalidLexical
 	case errors.Is(err, vocabrepo.ErrVocabularyNotFound):
@@ -316,6 +320,8 @@ func writeDomainError(c *gin.Context, err error) bool {
 		status, code = 400, errInvalidReview
 	case errors.Is(err, vocabrepo.ErrReviewNotFound):
 		status, code = 404, errReviewNotFound
+	case errors.Is(err, vocabapp.ErrReviewIdempotencyConflict):
+		status, code = 409, errReviewReplayConflict
 	case errors.Is(err, vocabrepo.ErrScheduleConflict):
 		status, code = 409, errScheduleConflict
 	case errors.Is(err, vocabapp.ErrInvalidProgressRequest):
