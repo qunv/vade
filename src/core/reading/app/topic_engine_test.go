@@ -94,6 +94,45 @@ func TestTopicEngineIsDeterministicForFixedEmbeddingsThresholdAndInputSet(t *tes
 	}
 }
 
+func TestTopicScoreIgnoresDynamicFallbackExpressions(t *testing.T) {
+	now := time.Date(2026, 8, 16, 9, 0, 0, 0, time.UTC)
+	topic := model.Topic{ArticleIDs: []string{"a"}, EventCount: 1, SourceCount: 1}
+	base := model.Article{
+		ID: "a", PublishedAt: now.Add(-time.Hour), NewsScore: 8, EnglishScore: 8,
+		Expressions: []model.Expression{{Text: "under pressure", Kind: "COLLOCATION"}},
+	}
+	withFallback := base
+	withFallback.Expressions = append(append([]model.Expression(nil), base.Expressions...),
+		model.Expression{Text: "strong demand", Kind: "PHRASE", Dynamic: true},
+		model.Expression{Text: "battery design", Kind: "PHRASE", Dynamic: true},
+		model.Expression{Text: "market outlook", Kind: "PHRASE", Dynamic: true},
+	)
+	weights := TopicRankingConfig{EventWeight: 20, SourceWeight: 12, FreshnessWeight: 4, NewsWeight: 4, EnglishWeight: 4, ExpressionWeight: 2}
+	if got, want := scoreTopic(topic, []model.Article{withFallback}, now, weights), scoreTopic(topic, []model.Article{base}, now, weights); got != want {
+		t.Fatalf("dynamic fallback inflated topic score: got=%d want=%d", got, want)
+	}
+}
+
+func TestTopicCacheInvalidatesWhenFreshnessBucketChanges(t *testing.T) {
+	now := time.Date(2026, 8, 16, 9, 0, 0, 0, time.UTC)
+	articles := []model.Article{{
+		ID: "a", SourceID: "wire", PublishedAt: now.Add(-90 * time.Minute), Topics: []string{"Markets"}, NewsScore: 8, EnglishScore: 8,
+	}}
+	events := []model.Event{{ID: "event-a", ArticleIDs: []string{"a"}, RepresentativeArticleID: "a"}}
+	engine := newTopicEngine(nil, SemanticConfig{}, TopicRankingConfig{})
+	_, _, first := engine.Build(context.Background(), articles, events, now)
+	_, _, second := engine.Build(context.Background(), articles, events, now.Add(2*time.Hour))
+	if len(first) != 1 || len(second) != 1 {
+		t.Fatalf("topics first=%+v second=%+v", first, second)
+	}
+	if first[0].Score == second[0].Score {
+		t.Fatalf("freshness transition reused stale topic score: first=%d second=%d", first[0].Score, second[0].Score)
+	}
+	if hits := engine.Stats().ResultCacheHits; hits != 0 {
+		t.Fatalf("freshness transition unexpectedly hit result cache: hits=%d", hits)
+	}
+}
+
 func TestTopicEngineFallsBackToEditorialCategoriesWithoutSyntheticLatest(t *testing.T) {
 	now := time.Date(2026, 8, 16, 9, 0, 0, 0, time.UTC)
 	articles := []model.Article{

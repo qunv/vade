@@ -39,6 +39,10 @@ func (o *LexicalOverlay) Apply(ctx context.Context, digest model.DailyDigest, le
 
 	requests := lexicalOverlayRequests(out, sourceLanguage, translationLanguage)
 	if len(requests) == 0 {
+		// A non-empty digest can still yield zero requests when every dynamic
+		// suggestion is rejected by the lexical quality gate. Do not let those
+		// unresolved/rejected expressions escape through this early return.
+		stripLexicalExpressions(&out)
 		return out, nil
 	}
 	resolveCtx, cancel := context.WithTimeout(ctx, defaultLexicalOverlayTimeout)

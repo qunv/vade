@@ -107,6 +107,28 @@ func TestLexicalOverlayRejectsInvalidDynamicFragmentsBeforeResolve(t *testing.T)
 	}
 }
 
+func TestLexicalOverlayDropsAllRejectedDynamicExpressionsWithoutCallingLexicon(t *testing.T) {
+	lexicon := &sharedLexiconFake{}
+	digest := model.DailyDigest{
+		Articles: []model.Article{{ID: "a", Language: "en", Expressions: []model.Expression{
+			{Text: "truckers don't", Kind: "PHRASE", Dynamic: true},
+			{Text: "drivers can't", Kind: "PHRASE", Dynamic: true},
+		}}},
+		Topics: []model.Topic{{ID: "t", ExpressionCount: 1, Expressions: []model.Expression{{Text: "workers didn't", Kind: "PHRASE", Dynamic: true}}}},
+	}
+
+	got, err := newLexicalOverlay(lexicon).Apply(context.Background(), digest, LearnerContext{SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lexicon.requests) != 0 {
+		t.Fatalf("rejected expressions reached shared lexicon: %+v", lexicon.requests)
+	}
+	if len(got.Articles[0].Expressions) != 0 || len(got.Topics[0].Expressions) != 0 || got.Topics[0].ExpressionCount != 0 {
+		t.Fatalf("rejected expressions escaped zero-request path: articles=%+v topics=%+v", got.Articles, got.Topics)
+	}
+}
+
 func TestLexicalOverlayDeduplicatesWholeDigestBeforeResolve(t *testing.T) {
 	expressions := make([]model.Expression, 0, 40)
 	resolved := make(map[string]provider.LexicalExpressionResult, 40)
