@@ -67,6 +67,46 @@ func TestLexicalOverlayKeepsOnlyExpressionsWithResolvedMeanings(t *testing.T) {
 	}
 }
 
+func TestLexicalOverlayRejectsInvalidDynamicFragmentsBeforeResolve(t *testing.T) {
+	badKey := lexicalExpressionKey("en", "vi", "PHRASE", "truckers don't")
+	goodKey := lexicalExpressionKey("en", "vi", "PHRASE", "strong demand")
+	curatedKey := lexicalExpressionKey("en", "vi", "PHRASE", "don't give up")
+	lexicon := &sharedLexiconFake{resolved: map[string]provider.LexicalExpressionResult{
+		badKey:     {Meaning: "tài xế xe tải không", Status: "PARTIAL", TranslationLanguage: "vi"},
+		goodKey:    {Meaning: "nhu cầu mạnh", Status: "READY", TranslationLanguage: "vi"},
+		curatedKey: {Meaning: "đừng bỏ cuộc", Status: "READY", TranslationLanguage: "vi"},
+	}}
+	digest := model.DailyDigest{Articles: []model.Article{{
+		ID: "a", Language: "en", Title: "Truckers don't see strong demand", Expressions: []model.Expression{
+			{Text: "truckers don't", Kind: "PHRASE", Dynamic: true},
+			{Text: "strong demand", Kind: "PHRASE", Dynamic: true},
+			{Text: "don't give up", Kind: "PHRASE"},
+		},
+	}}}
+
+	got, err := newLexicalOverlay(lexicon).Apply(context.Background(), digest, LearnerContext{SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lexicon.requests) != 2 {
+		t.Fatalf("lexical boundary requests=%+v want only reusable dynamic + curated expression", lexicon.requests)
+	}
+	for _, request := range lexicon.requests {
+		if request.NormalizedText == "truckers don't" {
+			t.Fatalf("invalid dynamic fragment reached shared lexicon: %+v", request)
+		}
+	}
+	if len(got.Articles) != 1 || len(got.Articles[0].Expressions) != 2 {
+		t.Fatalf("materialized expressions=%+v", got.Articles)
+	}
+	if findExpression(got.Articles[0].Expressions, "truckers don't").Text != "" {
+		t.Fatalf("invalid translated fragment survived lexical materialization: %+v", got.Articles[0].Expressions)
+	}
+	if findExpression(got.Articles[0].Expressions, "strong demand").Meaning == "" || findExpression(got.Articles[0].Expressions, "don't give up").Meaning == "" {
+		t.Fatalf("valid dynamic/curated expressions were removed: %+v", got.Articles[0].Expressions)
+	}
+}
+
 func TestLexicalOverlayDeduplicatesWholeDigestBeforeResolve(t *testing.T) {
 	expressions := make([]model.Expression, 0, 40)
 	resolved := make(map[string]provider.LexicalExpressionResult, 40)
