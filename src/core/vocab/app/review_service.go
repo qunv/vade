@@ -14,7 +14,8 @@ import (
 )
 
 var (
-	ErrInvalidReview = errors.New("invalid review")
+	ErrInvalidReview             = errors.New("invalid review")
+	ErrReviewIdempotencyConflict = errors.New("review idempotency key reused for a different review")
 )
 
 const (
@@ -101,6 +102,9 @@ func (s *ReviewService) Answer(ctx context.Context, userID uuid.UUID, command mo
 	if existing, found, err := s.repository.GetReviewResult(ctx, userID, command.ClientReviewID); err != nil {
 		return model.ReviewResult{}, err
 	} else if found {
+		if !reviewReplayMatchesCommand(existing, command) {
+			return model.ReviewResult{}, ErrReviewIdempotencyConflict
+		}
 		existing.IdempotentReplay = true
 		return existing, nil
 	}
@@ -111,6 +115,9 @@ func (s *ReviewService) Answer(ctx context.Context, userID uuid.UUID, command mo
 	}
 	if current.Version != command.ScheduleVersion {
 		return model.ReviewResult{}, repo.ErrScheduleConflict
+	}
+	if current.Schedule.LastReviewAt != nil && command.ReviewedAt.Before(current.Schedule.LastReviewAt.UTC()) {
+		return model.ReviewResult{}, ErrInvalidReview
 	}
 
 	transition, err := s.scheduler.Next(ctx, srs.Input{
@@ -134,8 +141,17 @@ func (s *ReviewService) Answer(ctx context.Context, userID uuid.UUID, command mo
 	// Same idempotency key can race in another client/request. The losing
 	// transaction rolls back, then returns the committed winner.
 	if existing, found, lookupErr := s.repository.GetReviewResult(ctx, userID, command.ClientReviewID); lookupErr == nil && found {
+		if !reviewReplayMatchesCommand(existing, command) {
+			return model.ReviewResult{}, ErrReviewIdempotencyConflict
+		}
 		existing.IdempotentReplay = true
 		return existing, nil
 	}
 	return model.ReviewResult{}, err
+}
+
+func reviewReplayMatchesCommand(existing model.ReviewResult, command model.ReviewCommand) bool {
+	return existing.CardID == command.CardID &&
+		existing.Rating == command.Rating &&
+		existing.ScheduleVersionBefore == command.ScheduleVersion
 }
