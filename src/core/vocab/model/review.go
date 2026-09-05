@@ -62,15 +62,17 @@ type RatingPreview struct {
 }
 
 type ReviewResult struct {
-	CardID           uuid.UUID
-	ClientReviewID   uuid.UUID
-	ScheduleVersion  int64
-	State            srs.State
-	DueAt            time.Time
-	Difficulty       float64
-	Stability        float64
-	Repetitions      int
-	Lapses           int
-	ScheduledDays    int
-	IdempotentReplay bool
+	CardID                uuid.UUID
+	ClientReviewID        uuid.UUID
+	Rating                srs.Rating
+	ScheduleVersionBefore int64
+	ScheduleVersion       int64
+	State                 srs.State
+	DueAt                 time.Time
+	Difficulty            float64
+	Stability             float64
+	Repetitions           int
+	Lapses                int
+	ScheduledDays         int
+	IdempotentReplay      bool
 }

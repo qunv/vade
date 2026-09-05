@@ -19,6 +19,9 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 	if existing, found, err := r.findCapture(ctx, r.db, userID, capture.ClientCaptureID); err != nil {
 		return model.CaptureResult{}, err
 	} else if found {
+		if !captureReplayMatches(existing, capture) {
+			return model.CaptureResult{}, vocabrepo.ErrCaptureIdempotencyConflict
+		}
 		existing.IdempotentReplay = true
 		return existing, nil
 	}
@@ -169,13 +172,17 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 		}
 
 		result = model.CaptureResult{
-			VocabularyItemID: item.ID,
-			UserVocabularyID: owned.ID,
-			CardID:           card.ID,
-			ScheduleVersion:  schedule.Version,
-			DueAt:            schedule.DueAt.UTC(),
-			SaveCount:        owned.SaveCount,
-			CapturedAt:       capture.CapturedAt,
+			VocabularyItemID:    item.ID,
+			UserVocabularyID:    owned.ID,
+			CardID:              card.ID,
+			SourceLanguage:      capture.SourceLanguage,
+			TranslationLanguage: capture.TranslationLanguage,
+			ItemType:            capture.ItemType,
+			NormalizedText:      capture.NormalizedText,
+			ScheduleVersion:     schedule.Version,
+			DueAt:               schedule.DueAt.UTC(),
+			SaveCount:           owned.SaveCount,
+			CapturedAt:          capture.CapturedAt,
 		}
 		return nil
 	})
@@ -186,10 +193,20 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 	// A concurrent retry with the same idempotency key can lose the unique-key
 	// race. Its transaction is rolled back, so returning the winner is safe.
 	if existing, found, lookupErr := r.findCapture(ctx, r.db, userID, capture.ClientCaptureID); lookupErr == nil && found {
+		if !captureReplayMatches(existing, capture) {
+			return model.CaptureResult{}, vocabrepo.ErrCaptureIdempotencyConflict
+		}
 		existing.IdempotentReplay = true
 		return existing, nil
 	}
 	return model.CaptureResult{}, err
+}
+
+func captureReplayMatches(existing model.CaptureResult, capture model.Capture) bool {
+	return existing.SourceLanguage == capture.SourceLanguage &&
+		existing.TranslationLanguage == capture.TranslationLanguage &&
+		existing.ItemType == capture.ItemType &&
+		existing.NormalizedText == capture.NormalizedText
 }
 
 func (r *Repository) ensureLanguages(ctx context.Context, source, translation model.LanguageCode) error {
@@ -211,13 +228,17 @@ func (r *Repository) ensureLanguages(ctx context.Context, source, translation mo
 
 func (r *Repository) findCapture(ctx context.Context, db *gorm.DB, userID, clientCaptureID uuid.UUID) (model.CaptureResult, bool, error) {
 	type row struct {
-		VocabularyItemID uuid.UUID
-		UserVocabularyID uuid.UUID
-		CardID           uuid.UUID
-		ScheduleVersion  int64
-		DueAt            time.Time
-		SaveCount        int
-		CapturedAt       time.Time
+		VocabularyItemID    uuid.UUID
+		UserVocabularyID    uuid.UUID
+		CardID              uuid.UUID
+		SourceLanguage      string
+		TranslationLanguage string
+		ItemType            string
+		NormalizedText      string
+		ScheduleVersion     int64
+		DueAt               time.Time
+		SaveCount           int
+		CapturedAt          time.Time
 	}
 	var found row
 	result := db.WithContext(ctx).Raw(`
@@ -225,6 +246,10 @@ func (r *Repository) findCapture(ctx context.Context, db *gorm.DB, userID, clien
 			vi.id AS vocabulary_item_id,
 			uv.id AS user_vocabulary_id,
 			sc.id AS card_id,
+			vi.language_code AS source_language,
+			uv.translation_language_code AS translation_language,
+			vi.item_type,
+			vi.normalized_text,
 			rs.version AS schedule_version,
 			rs.due_at,
 			uv.save_count,
@@ -243,12 +268,16 @@ func (r *Repository) findCapture(ctx context.Context, db *gorm.DB, userID, clien
 		return model.CaptureResult{}, false, nil
 	}
 	return model.CaptureResult{
-		VocabularyItemID: found.VocabularyItemID,
-		UserVocabularyID: found.UserVocabularyID,
-		CardID:           found.CardID,
-		ScheduleVersion:  found.ScheduleVersion,
-		DueAt:            found.DueAt.UTC(),
-		SaveCount:        found.SaveCount,
-		CapturedAt:       found.CapturedAt.UTC(),
+		VocabularyItemID:    found.VocabularyItemID,
+		UserVocabularyID:    found.UserVocabularyID,
+		CardID:              found.CardID,
+		SourceLanguage:      model.LanguageCode(found.SourceLanguage),
+		TranslationLanguage: model.LanguageCode(found.TranslationLanguage),
+		ItemType:            model.VocabularyItemType(found.ItemType),
+		NormalizedText:      found.NormalizedText,
+		ScheduleVersion:     found.ScheduleVersion,
+		DueAt:               found.DueAt.UTC(),
+		SaveCount:           found.SaveCount,
+		CapturedAt:          found.CapturedAt.UTC(),
 	}, true, nil
 }
