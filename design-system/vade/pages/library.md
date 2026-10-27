@@ -1,5 +1,7 @@
 # Library — Page Override
 
+> Revamp target: [DESIGN.md](../../../DESIGN.md). Preserve the functional rules below; the new contract takes precedence over legacy palette, typography and visual restrictions. This page spec will be reconciled with implementation during P4 of the [revamp plan](../../../docs/product-design/UI_REVAMP_PLAN.md).
+
 **Stack:** Chrome extension · semantic HTML/CSS/vanilla JS
 
 This file overrides `design-system/vade/MASTER.md` only for the Library page.

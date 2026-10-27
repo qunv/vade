@@ -1,5 +1,7 @@
 # Vade Review Page Override
 
+> Revamp target: [DESIGN.md](../../../DESIGN.md). Preserve the functional rules below; the new contract takes precedence over legacy indigo and visual guidance. This page spec will be reconciled with implementation during P3 of the [revamp plan](../../../docs/product-design/UI_REVAMP_PLAN.md).
+
 > Inherits `design-system/vade/MASTER.md`. These rules override the Master only for the focused Review experience.
 
 **Product context:** spaced-repetition vocabulary review / focused study
@@ -43,7 +45,7 @@
 
 ## Accessibility acceptance
 
-- Normal text contrast ≥4.5:1 and secondary text ≥3:1 in both themes.
+- Normal text contrast, including small secondary text, is ≥4.5:1 in both themes; the 3:1 threshold applies only to large text.
 - Icon-only pronunciation control keeps a descriptive `aria-label`.
 - Inline rating feedback uses `aria-live="polite"` and does not steal focus.
 - Server/transport errors remain available in a separate live region with a recovery path where applicable.

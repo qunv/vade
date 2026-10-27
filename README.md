@@ -53,6 +53,10 @@ Important behavior:
 - Capture and review writes keep their offline outboxes, idempotency keys and multi-device optimistic conflict handling.
 - **Today’s Reading** aggregates source-neutral RSS feeds with per-source capabilities. CNBC, BBC World, Al Jazeera English, Federal Reserve and U.S. SEC are enabled as reading sources by default. All configured sources can provide bounded RSS excerpts plus local learning metadata and useful word/collocation suggestions; restricted/unverified publisher excerpts remain excluded from external semantic/embedding processing. Before the learner response is returned, useful expressions are deduplicated across the digest and synchronously materialized cache-first through the shared canonical lexicon. True cache misses are enriched with bounded concurrency and persisted to the shared lexicon; only expressions with a READY/PARTIAL meaning remain in the API response. This path creates no `user_vocabularies` row and sends only expression text plus the learner language pair to the lexical provider, never article headline/summary context. Rights-approved sources may additionally participate in the external semantic pipeline. Vade does not fetch or persist full article bodies.
 
+## Product design
+
+The UI revamp follows [DESIGN.md](DESIGN.md): a warm study-notebook direction inspired by the public AIO English homepage and adapted to Vade's learning flows. See the [UI revamp plan](docs/product-design/UI_REVAMP_PLAN.md) for phases, acceptance criteria and verification gates. These documents define the target; implementation is tracked separately.
+
 ## Architecture
 
 The backend uses one Go module rooted at `src/` (`module vade.dev`) while keeping the dependency layers as separate package trees:

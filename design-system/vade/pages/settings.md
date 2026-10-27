@@ -1,5 +1,7 @@
 # Vade Settings Page Override
 
+> Revamp target: [DESIGN.md](../../../DESIGN.md). Preserve the functional rules below; the new contract takes precedence over legacy indigo and visual guidance. This page spec will be reconciled with implementation during P5 of the [revamp plan](../../../docs/product-design/UI_REVAMP_PLAN.md).
+
 > Inherits `design-system/vade/MASTER.md`. These rules override the Master only for Settings.
 
 **Product context:** spaced-repetition vocabulary app / account and learning preferences

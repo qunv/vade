@@ -1,6 +1,6 @@
 # Vade UX Foundation
 
-Status: product-design source of truth for the Chrome extension UI.
+Status: existing UX foundation and functional reference. The UI revamp target is now [DESIGN.md](../../DESIGN.md), with implementation sequencing in [UI_REVAMP_PLAN.md](UI_REVAMP_PLAN.md). Its visual direction and navigation contract take precedence over the older indigo palette and three-item navigation below. Preserve compatible learning, capture, accessibility and state-continuity rules during migration. The new direction is not yet implemented by this documentation change.
 
 This document intentionally describes Vade from the user's point of view rather than from the domain model. API, FSRS scheduling, enrichment, card types, outboxes, and reminder delivery remain implementation details unless the user explicitly asks to inspect them.
 

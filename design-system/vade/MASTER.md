@@ -1,8 +1,8 @@
 # Design System Master File
 
-> **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
-> If that file exists, its rules **override** this Master file.
-> If not, strictly follow the rules below.
+> **Revamp status — 2026-10-27:** [DESIGN.md](../../DESIGN.md) is the target design contract for the UI revamp; [UI_REVAMP_PLAN.md](../../docs/product-design/UI_REVAMP_PLAN.md) defines the migration. The palette, typography and visual examples below describe the previous direction. Preserve compatible functional rules while migrating; this file does not override the new contract.
+>
+> For page behavior, also check `design-system/vade/pages/[page-name].md`. Page rules apply where compatible with `DESIGN.md`. The runtime UI is migrated incrementally; this notice does not imply implementation is complete.
 
 ---
 
