@@ -120,6 +120,8 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:2.25rem; letter-s
 @keyframes reading-prep-scan { 0%,100% { transform:translateY(0); opacity:0; } 12% { opacity:.7; } 82% { opacity:.7; } 90% { transform:translateY(206px); opacity:0; } }
 @media (max-width:780px) { .reading-prep { margin-top:3vh; } .reading-prep-grid { grid-template-columns:1fr; gap:26px; } .reading-prep-visual { width:min(300px,100%); min-height:250px; margin:0 auto; transform:scale(.88); transform-origin:top center; } }
 .signin-card { width:min(440px,100%); margin:9vh auto 0; padding:28px; }
+.auth-switch { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 8px; margin-top:12px; color:var(--muted); font-size:.875rem; }
+.auth-switch .text-button { min-height:44px; padding:8px 4px; border:0; color:var(--color-link); background:transparent; font-size:inherit; text-decoration:underline; text-underline-offset:3px; }
 .form { display:grid; gap:12px; } .form label { display:grid; gap:6px; color:var(--muted); font-size:0.8125rem; font-weight:700; }
 .form input { min-height:44px; border:1px solid var(--color-border-strong); border-radius:12px; padding:10px 12px; background:var(--surface-2); color:var(--text); }
 .sso-options { display:grid; gap:10px; margin-top:18px; }

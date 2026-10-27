@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ApiError, localizeAPIError } from "../lib/api.js";
-import { initializeI18n } from "../lib/i18n.js";
+import { createI18n, initializeI18n } from "../lib/i18n.js";
+
+test("background API errors use the chosen locale and preserve specific SSO failure copy", () => {
+  const i18n = createI18n({ preference: "vi", root: null });
+  assert.equal(localizeAPIError({ error_code: "AUTH_EMAIL_EXISTS" }, 409, i18n).message, "Email này đã có tài khoản.");
+  assert.equal(localizeAPIError({ error_code: "CLIENT_SSO_CANCELLED" }, 0, i18n).message, i18n.t("errors.ssoCancelled"));
+  assert.equal(localizeAPIError({ error_code: "CLIENT_NETWORK_ERROR" }, 0, i18n).message, i18n.t("errors.network"));
+});
 
 test("API error_code maps to localized copy while preserving server detail separately", async () => {
   await initializeI18n({ preference: "vi", browserLocales: [], root: null });

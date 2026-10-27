@@ -4,6 +4,18 @@ import { getI18n } from "./i18n.js";
 
 const t = (key) => getI18n().t(key);
 const API_ERROR_KEYS = Object.freeze({
+  CLIENT_NETWORK_ERROR: "errors.network",
+  CLIENT_AUTH_REQUIRED: "errors.signInRequired",
+  CLIENT_AUTH_INVALID_RESPONSE: "errors.authMissingTokens",
+  CLIENT_SSO_UNSUPPORTED_PROVIDER: "errors.ssoUnsupportedProvider",
+  CLIENT_SSO_BROWSER_UNAVAILABLE: "errors.ssoBrowserUnavailable",
+  CLIENT_SSO_INVALID_RESPONSE: "errors.ssoMissingAuthorizationUrl",
+  CLIENT_SSO_CANCELLED: "errors.ssoCancelled",
+  CLIENT_SSO_AUTHORIZATION_CANCELLED: "errors.ssoCancelled",
+  CLIENT_SSO_INVALID_REDIRECT: "errors.ssoInvalidRedirect",
+  CLIENT_SSO_UNEXPECTED_REDIRECT: "errors.ssoUnexpectedRedirect",
+  CLIENT_SSO_INVALID_CODE: "errors.ssoInvalidCode",
+  CLIENT_PASSWORD_TOO_LONG: "auth.passwordTooLong",
   AUTH_INVALID_SIGNUP: "errors.authInvalidSignup",
   AUTH_EMAIL_EXISTS: "errors.authEmailExists",
   AUTH_INVALID_SIGNIN: "errors.authInvalidSignin",
@@ -66,6 +78,23 @@ export async function signIn(email, password, { fetchImpl = fetch } = {}) {
     body: JSON.stringify({ email, password, idfa: installationKey, client_type: "CHROME_EXTENSION" })
   }, fetchImpl);
   return persistAuthPayload(unwrapResponse(payload));
+}
+
+export async function signUp(displayName, email, password, { fetchImpl = fetch } = {}) {
+  if (typeof displayName !== "string" || typeof email !== "string" || typeof password !== "string") {
+    throw new ApiError(t("errors.authInvalidSignup"), { retriable: false, code: "AUTH_INVALID_SIGNUP" });
+  }
+  if (new TextEncoder().encode(password).length > 72) {
+    throw new ApiError(t("auth.passwordTooLong"), { retriable: false, code: "CLIENT_PASSWORD_TOO_LONG" });
+  }
+  const settings = await loadSettings();
+  const payload = await requestJSON(`${settings.apiBaseUrl}/v1/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ display_name: displayName.trim(), email: email.trim(), password })
+  }, fetchImpl);
+  // Signup creates an account, not a session. The learner signs in explicitly.
+  return unwrapResponse(payload);
 }
 
 export async function getSSOProviders({ fetchImpl = fetch } = {}) {
@@ -464,11 +493,11 @@ export function unwrapResponse(payload) {
   return payload;
 }
 
-export function localizeAPIError(payload, status = 0) {
+export function localizeAPIError(payload, status = 0, i18n = getI18n()) {
   const code = extractErrorCode(payload) || (status ? `HTTP_${status}` : "UNKNOWN_ERROR");
   const serverMessage = extractErrorMessage(payload);
-  const key = API_ERROR_KEYS[code] || (status >= 500 ? "errors.serverUnavailable" : status === 401 ? "errors.authUnauthorized" : status === 429 ? "errors.rateLimited" : "errors.generic");
-  return { code, message: t(key), serverMessage };
+  const key = API_ERROR_KEYS[code] || (code.startsWith("CLIENT_SSO_") ? "errors.ssoProviderFailed" : status >= 500 ? "errors.serverUnavailable" : status === 401 ? "errors.authUnauthorized" : status === 429 ? "errors.rateLimited" : "errors.generic");
+  return { code, message: i18n.t(key), serverMessage };
 }
 
 function apiErrorFromResponse(payload, status) {

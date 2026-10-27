@@ -47,6 +47,22 @@ try {
   assert(defaultSSO.containerHidden === true && defaultSSO.visibleProviders.length === 0, `unconfigured SSO providers leaked into popup: ${JSON.stringify(defaultSSO)}`);
   console.log("popup_settings=PASS");
 
+  const signupEmail = `chrome-signup-${Date.now()}@example.test`;
+  await popup.click("#toggle-auth");
+  await popup.type("#display-name", "Chrome Signup Learner");
+  await popup.type("#email", signupEmail);
+  await popup.type("#password", credential);
+  await popup.click("#signin-form button[type=submit]");
+  await waitForMessage(popup, "Account created");
+  assert(await popup.$eval("#password", (element) => element.value === ""), "signup retained the password");
+  await popup.type("#password", credential);
+  await popup.click("#signin-form button[type=submit]");
+  await waitForMessage(popup, "Signed in");
+  await popup.click("#signout");
+  await waitForMessage(popup, "Signed out");
+  await popup.$eval("#email", (element) => { element.value = ""; });
+  console.log("popup_signup_and_signin=PASS");
+
   await popup.type("#email", email);
   await popup.type("#password", credential);
   await popup.click("#signin-form button[type=submit]");

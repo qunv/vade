@@ -26,6 +26,10 @@ h1,h2,h3,p { margin-top:0; }
 h2 { margin-bottom:8px; font-size:1.375rem; line-height:1.35; letter-spacing:-.025em; }
 .section-heading p,.muted { margin-bottom:0; color:var(--muted); font-size:.875rem; line-height:1.6; }
 .stack-form,.capture-extra-fields,.settings-advanced-body { display:grid; gap:12px; }
+.auth-switch { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 8px; margin-top:12px; color:var(--muted); font-size:.875rem; }
+/* Keep the three-field signup and its primary action inside Chrome's popup height. */
+.auth-card[data-auth-mode="signup"] #auth-eyebrow,
+.auth-card[data-auth-mode="signup"] #auth-description { display:none; }
 label { display:grid; gap:8px; color:var(--text); font-size:.875rem; font-weight:500; }
 input,textarea { width:100%; min-height:44px; border:1px solid var(--color-border-strong); border-radius:12px; padding:10px 12px; background:var(--surface); color:var(--text); font-size:1rem; }
 textarea { min-height:72px; resize:vertical; line-height:1.5; }

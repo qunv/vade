@@ -153,19 +153,21 @@ function renderReadingLoading(epoch) {
   }
 }
 
-async function renderSignIn() {
+async function renderSignIn(signup = false) {
   const providers = await send("auth.sso.providers").catch(() => ({}));
   const enabledProviders = ["google", "apple"].filter((provider) => providers?.[provider] === true);
   view.innerHTML = `
     <section class="card signin-card">
-      <span class="eyebrow">${t("auth.welcomeBack")}</span>
-      <h1>${t("auth.continueLearning")}</h1>
-      <p class="muted">${t("auth.continueDescription")}</p>
-      <form id="app-signin" class="form">
-        <label>${t("auth.email")}<input name="email" type="email" autocomplete="username" required></label>
-        <label>${t("auth.password")}<input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="primary" type="submit">${t("auth.signIn")}</button>
+      <span class="eyebrow">${t(signup ? "auth.getStarted" : "auth.welcomeBack")}</span>
+      <h1 id="app-auth-heading">${t(signup ? "auth.createAccount" : "auth.continueLearning")}</h1>
+      <p class="muted">${t(signup ? "auth.signupDescription" : "auth.continueDescription")}</p>
+      <form id="app-signin" class="form" aria-labelledby="app-auth-heading">
+        ${signup ? `<label>${t("auth.displayName")}<input name="displayName" autocomplete="name" maxlength="256" required></label>` : ""}
+        <label>${t("auth.email")}<input name="email" type="email" autocomplete="username" maxlength="320" required></label>
+        <label>${t("auth.password")}<input name="password" type="password" autocomplete="${signup ? "new-password" : "current-password"}" maxlength="72" ${signup ? 'minlength="6" aria-describedby="app-password-hint"' : ""} required>${signup ? `<small id="app-password-hint" class="muted">${t("auth.passwordHint")}</small>` : ""}</label>
+        <button class="primary" type="submit">${t(signup ? "auth.createAccount" : "auth.signIn")}</button>
       </form>
+      <div class="auth-switch"><span>${t(signup ? "auth.haveAccount" : "auth.newHere")}</span><button id="app-toggle-auth" type="button" class="text-button" aria-controls="app-signin">${t(signup ? "auth.signIn" : "auth.createAccount")}</button></div>
       ${enabledProviders.length ? `<div class="sso-options"><div class="auth-divider"><span>${t("auth.orContinueWith")}</span></div><div class="sso-buttons">${enabledProviders.map((provider) => `<button type="button" class="secondary sso-button" data-sso-provider="${provider}"><svg class="sso-brand-icon" aria-hidden="true"><use href="icons.svg#${provider}"></use></svg><span>${provider === "google" ? t("auth.continueGoogle") : t("auth.continueApple")}</span></button>`).join("")}</div></div>` : ""}
     </section>`;
   document.getElementById("app-signin").addEventListener("submit", async (event) => {
@@ -173,15 +175,37 @@ async function renderSignIn() {
     const form = event.currentTarget;
     const data = new FormData(form);
     const submit = form.querySelector('button[type="submit"]');
-    await withBusyButton(submit, t("auth.signingIn"), async () => {
+    await withBusyButton(submit, t(signup ? "auth.creatingAccount" : "auth.signingIn"), async () => {
+      const toggle = document.getElementById("app-toggle-auth");
+      toggle.disabled = true;
       try {
+        if (signup) {
+          await send("auth.signup", { displayName: data.get("displayName"), email: data.get("email"), password: data.get("password") });
+          form.reset();
+          await renderSignIn();
+          document.querySelector('#app-signin [name="email"]').value = data.get("email");
+          document.querySelector('#app-signin [name="password"]').focus();
+          showToast(t("auth.accountCreated"), "success");
+          return;
+        }
         await send("auth.signin", { email: data.get("email"), password: data.get("password") });
         showToast(t("auth.signedIn"), "success");
         await render();
       } catch (error) {
         showToast(error.message || String(error), "error");
+      } finally {
+        form.querySelector('[name="password"]').value = "";
+        toggle.disabled = false;
       }
     });
+  });
+  document.getElementById("app-toggle-auth").addEventListener("click", async (event) => {
+    event.currentTarget.disabled = true;
+    const email = document.querySelector('#app-signin [name="email"]').value;
+    document.getElementById("app-signin").reset();
+    await renderSignIn(!signup);
+    document.querySelector('#app-signin [name="email"]').value = email;
+    document.querySelector(`#app-signin [name="${signup ? "email" : "displayName"}"]`).focus();
   });
   for (const button of document.querySelectorAll("[data-sso-provider]")) {
     button.addEventListener("click", () => void withBusyButton(button, t("common.opening"), async () => {

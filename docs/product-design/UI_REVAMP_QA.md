@@ -41,9 +41,9 @@ Computed-style audit ghi nhận trong các mẫu đã đo:
 
 | Gate | Kết quả | Bằng chứng / giới hạn |
 | --- | --- | --- |
-| `make test` | PASS | Go tests + vet, dependency boundaries, 127 extension checks |
-| `make test-i18n` | PASS | 1.235 runtime keys, EN/VI parity và referenced keys |
-| `npm run test:e2e` | PASS | **28/28**: 21 bài cũ + 5 notebook regression tests + 2 bài mở toolbar popup thật, EN/light và VI/dark |
+| `make test` | PASS | Go tests + vet, dependency boundaries, 131 extension checks |
+| `make test-i18n` | PASS | 1.245 runtime keys, 947 referenced keys, EN/VI parity |
+| `npm run test:e2e` | PASS | **32/32**: 21 bài cũ + 5 notebook regression tests + 2 toolbar-popup tests + 4 signup tests cho app/popup và EN/VI |
 | `make test-db` | PASS | Migration, capture/review/reminder/MVP, model và backup/restore |
 | `make test-release-runtime` | PASS | API/PostgreSQL + real Chrome, capture/Study/Library/Reading/Grammar/IPA/Progress/Settings, locale/theme, SSO-disabled contract |
 | `make test-release-resilience` | PASS | Offline/reconnect, browser restart và two-profile conflict |
@@ -75,6 +75,14 @@ Không thay API/schema, thuật toán FSRS, cách chấm bài, quyền sở hữ
 - Đặt `html { width:404px }` và `body { width:100% }`, bỏ viewport cap. Toolbar popup thật mở ở **404px**, header/form đọc được, không tràn ngang. Màn cài đặt có thể được Chrome cộng thêm scrollbar gutter.
 - Hai regression tests dùng Puppeteer hiện có để gắn vào toolbar popup thật, không ép viewport như tab. Kiểm tra EN/light, VI/dark, chiều rộng form, header và chuyển sang Settings; lưu ảnh cả hai màn. CI cài thêm dependency set của extension từ lockfile để chạy các test này.
 - Bộ ảnh fixture ban đầu không đủ để xác nhận cơ chế autosize của toolbar popup; kết quả này bổ sung giới hạn đó.
+
+## Bổ sung lối tạo tài khoản
+
+- API signup đã có nhưng app/popup chỉ có form Sign in. Cả hai màn hiện có Create account / Tạo tài khoản và lối quay lại Sign in.
+- Signup gửi tên/email/mật khẩu tới endpoint hiện có; thành công chuyển về đăng nhập với email đã điền sẵn. Không tạo session ngầm, lưu mật khẩu hoặc ghi token vào local storage. Mật khẩu bị xóa khi chuyển mode hoặc sau khi gửi form, kể cả lúc lỗi.
+- Giữ Google/Apple SSO và điều kiện bật provider hiện có. Lỗi API trả qua service worker được dịch theo UI locale, gồm lỗi email trùng, kết nối và SSO.
+- `make test` PASS với 131 extension checks; E2E gồm lỗi email trùng, minlength, chuyển mode, tạo tài khoản và đăng nhập trên cả app/popup, EN/VI. Toolbar popup được kiểm tra ở cả hai mode; signup dùng bố cục gọn để nút chính hiện trong khung popup.
+- `make test-release-runtime` PASS: thêm signup → signin → signout bằng PostgreSQL/API/Chrome thật trước luồng capture/Study hiện có. `make test-security` chạy lại và vẫn dừng ở 18 vulnerability có sẵn trong Go/toolchain/module graph; dependency lockfiles không đổi.
 
 ## Dung lượng và thời gian mở
 

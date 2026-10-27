@@ -24,7 +24,7 @@ Defaults:
 
 Load `extension/chrome` as an unpacked extension in `chrome://extensions`. Its default API URL is `http://localhost:18081`. The popup is optimized for capture and quick actions; **Open learning app** launches the full Today / Today’s Reading / Library / Review / Progress / Settings experience.
 
-Create an account:
+Choose **Create account** below the sign-in form in the popup or learning app. Enter your name, email and password; after creation, sign in with the same email. The equivalent API request is:
 
 ```bash
 curl -X POST http://localhost:18081/v1/auth/signup \

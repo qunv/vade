@@ -14,6 +14,7 @@ let sensePreviewTimer = null;
 let sensePreviewGeneration = 0;
 let sensePreviewTerm = "";
 let selectedSense = null;
+let signupMode = false;
 
 await initialize();
 
@@ -44,8 +45,17 @@ settingsForm.addEventListener("submit", async (event) => {
 signinForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const password = $("password").value;
+  const email = $("email").value;
   await runUIAction(async () => {
-    await send("auth.signin", { email: $("email").value, password });
+    if (signupMode) {
+      await send("auth.signup", { displayName: $("display-name").value, email, password });
+      setAuthMode(false);
+      $("display-name").value = "";
+      showMessage(t("auth.accountCreated"), "success");
+      requestAnimationFrame(() => $("password")?.focus());
+      return;
+    }
+    await send("auth.signin", { email, password });
     $("password").value = "";
     const status = await refreshAuthUI();
     await refreshQueueStatus(status);
@@ -53,6 +63,30 @@ signinForm.addEventListener("submit", async (event) => {
     requestAnimationFrame(() => $("capture-text")?.focus());
   }, () => { $("password").value = ""; });
 });
+
+$("toggle-auth").addEventListener("click", () => {
+  setAuthMode(!signupMode);
+  showMessage("");
+  $(signupMode ? "display-name" : "email").focus();
+});
+
+function setAuthMode(signup) {
+  signupMode = signup;
+  $("signin-section").dataset.authMode = signup ? "signup" : "signin";
+  $("display-name-field").hidden = !signup;
+  $("display-name").required = signup;
+  $("password").value = "";
+  $("password").minLength = signup ? 6 : 1;
+  $("password").autocomplete = signup ? "new-password" : "current-password";
+  $("password").setAttribute("aria-describedby", signup ? "password-hint" : "");
+  $("password-hint").hidden = !signup;
+  $("auth-eyebrow").textContent = t(signup ? "auth.getStarted" : "auth.welcomeBack");
+  $("auth-heading").textContent = t(signup ? "auth.createAccount" : "auth.saveWhileReading");
+  $("auth-description").textContent = t(signup ? "auth.signupDescription" : "auth.popupDescription");
+  $("auth-submit").textContent = t(signup ? "auth.createAccount" : "auth.signIn");
+  $("auth-switch-copy").textContent = t(signup ? "auth.haveAccount" : "auth.newHere");
+  $("toggle-auth").textContent = t(signup ? "auth.signIn" : "auth.createAccount");
+}
 
 $("signout").addEventListener("click", () => runUIAction(async () => {
   await send("auth.signout");

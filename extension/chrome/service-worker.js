@@ -2,6 +2,7 @@ import { MENU_CAPTURE_SELECTION, STORAGE } from "./lib/constants.js";
 import { applyCapturePrivacy, buildCapturePayload, inferItemType, normalizeSelectedText } from "./lib/capture.js";
 import { prepareReadingExpressionCapture, readingCaptureProvenance } from "./lib/reading-capture.js";
 import {
+  ApiError,
   authStatus,
   changePassword,
   createPassword,
@@ -21,6 +22,7 @@ import {
   getVocabularyDetail,
   getVocabularyTopic,
   getVocabularyTopics,
+  localizeAPIError,
   previewVocabularySenses,
   registerClient,
   retryVocabularyEnrichment,
@@ -31,6 +33,7 @@ import {
   sendCapture,
   sendReview,
   signIn,
+  signUp,
   signInWithSSO,
   signOut,
   updateLearningPreferences,
@@ -110,12 +113,21 @@ chrome.notifications.onClicked.addListener((notificationId) => {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   handleMessage(message)
     .then((data) => sendResponse({ ok: true, data }))
-    .catch((error) => sendResponse({ ok: false, error: String(error?.message || error) }));
+    .catch(async (error) => {
+      let message = String(error?.message || error);
+      if (error instanceof ApiError) {
+        const settings = await loadSettings().catch(() => ({}));
+        message = localizeAPIError({ error_code: error.code }, error.status, runtimeI18n(settings)).message;
+      }
+      sendResponse({ ok: false, error: message });
+    });
   return true;
 });
 
 async function handleMessage(message) {
   switch (message?.type) {
+    case "auth.signup":
+      return signUp(message.displayName, message.email, message.password);
     case "auth.signin":
       return finishAuthentication(await signIn(message.email, message.password));
     case "auth.sso.providers":

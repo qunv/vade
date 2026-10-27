@@ -23,15 +23,17 @@
 
     <section id="signin-section" class="auth-card">
       <div class="section-heading">
-        <span class="eyebrow" data-i18n="auth.welcomeBack">Welcome back</span>
-        <h2 data-i18n="auth.saveWhileReading">Save words while you read.</h2>
-        <p data-i18n="auth.popupDescription">Sign in once, then capture vocabulary without breaking your reading flow.</p>
+        <span id="auth-eyebrow" class="eyebrow" data-i18n="auth.welcomeBack">Welcome back</span>
+        <h2 id="auth-heading" data-i18n="auth.saveWhileReading">Save words while you read.</h2>
+        <p id="auth-description" data-i18n="auth.popupDescription">Sign in once, then capture vocabulary without breaking your reading flow.</p>
       </div>
-      <form id="signin-form" class="stack-form">
-        <label><span data-i18n="auth.email">Email</span><input id="email" type="email" autocomplete="username" required></label>
-        <label><span data-i18n="auth.password">Password</span><input id="password" type="password" autocomplete="current-password" required></label>
-        <button type="submit" class="primary-button" data-i18n="auth.signIn">Sign in</button>
+      <form id="signin-form" class="stack-form" aria-labelledby="auth-heading">
+        <label id="display-name-field" hidden><span data-i18n="auth.displayName">Your name</span><input id="display-name" autocomplete="name" maxlength="256"></label>
+        <label><span data-i18n="auth.email">Email</span><input id="email" type="email" autocomplete="username" maxlength="320" required></label>
+        <label><span data-i18n="auth.password">Password</span><input id="password" type="password" autocomplete="current-password" maxlength="72" required><small id="password-hint" class="muted" hidden data-i18n="auth.passwordHint">Use at least 6 characters.</small></label>
+        <button id="auth-submit" type="submit" class="primary-button" data-i18n="auth.signIn">Sign in</button>
       </form>
+      <div class="auth-switch"><span id="auth-switch-copy" data-i18n="auth.newHere">New to Vade?</span><button id="toggle-auth" type="button" class="text-button" aria-controls="signin-form" data-i18n="auth.createAccount">Create account</button></div>
       <div id="popup-sso" class="sso-options" hidden>
         <div class="auth-divider"><span data-i18n="auth.orContinueWith">or continue with</span></div>
         <div class="sso-buttons">
