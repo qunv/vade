@@ -4,7 +4,9 @@
   --surface:var(--color-surface); --border:var(--color-border); --text:var(--color-text); --muted:var(--color-muted); --subtle:var(--color-subtle);
   --danger:var(--color-danger);
 }
-body { margin:0; width:404px; max-width:100vw; background:var(--color-page); color:var(--text); font-size:1rem; line-height:1.5; }
+/* Chrome sizes action popups from the root; viewport caps can trap the initial narrow width. */
+html { width:404px; }
+body { margin:0; width:100%; background:var(--color-page); color:var(--text); font-size:1rem; line-height:1.5; }
 .app-shell { padding:16px; }
 .topbar,.brand,.sync-bar,.sync-state,.top-actions { display:flex; align-items:center; }
 .topbar,.sync-bar { justify-content:space-between; gap:12px; }

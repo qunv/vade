@@ -12,6 +12,8 @@ Manifest V3 capture and learning client for the Vade API.
 
 For an unpacked development build, the default API URL is `http://localhost:18081`. Arbitrary insecure HTTP origins are rejected. HTTPS API origins are optional host permissions and are requested only when the user saves that origin in the popup.
 
+For browser layout tests, install both dependency sets (`npm ci` and `npm ci --prefix extension/chrome` from the repository root), then run `npm run test:e2e`. The toolbar-popup regression tests use a disposable Chrome profile and the real `chrome.action.openPopup()` surface, without a forced tab viewport.
+
 Production ZIPs are created by `scripts/build-release.py`: the requested HTTPS API URL becomes the default, its exact origin becomes the required host permission, localhost permissions are removed, runtime catalogs and Chrome `_locales` metadata are packaged, and tests/npm metadata are excluded. The ZIP is reproducible and checked by `make test-release-package`.
 
 ## Today’s Reading

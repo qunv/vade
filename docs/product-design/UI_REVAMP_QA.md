@@ -1,6 +1,6 @@
 # Vade — UI revamp verification
 
-Ngày kiểm tra: **27/10/2026**. Branch: `codex/warm-study-notebook`. Baseline: `642dc2c`.
+Ngày kiểm tra: **27/10/2026**. Revamp đã merge vào `main` tại `c46cbff`. Baseline: `642dc2c`.
 
 **Kết luận:** P0–P5 đã triển khai Warm Study Notebook trên các surface hiện có; UI và các luồng học đã qua kiểm tra tự động/runtime. **Chưa release-ready:** security dependency/toolchain gate còn lỗi có sẵn; Docker image build chưa chạy vì daemon không khả dụng; chưa có usability study với người học hoặc kiểm tra bằng screen reader thật.
 
@@ -21,7 +21,7 @@ Ngày kiểm tra: **27/10/2026**. Branch: `codex/warm-study-notebook`. Baseline:
 - Trước sửa UI: i18n + 127 extension checks + 21 Playwright tests đều PASS sau khi cài dependency từ lockfile.
 - Chụp bằng extension thật trong profile Chromium mới, API fixture chạy ở loopback trên cổng ngẫu nhiên. Không đọc profile, tài khoản hoặc API của người học.
 - Bộ ảnh đầy đủ: **151 ảnh**; **134 mẫu có computed-style audit**. Các ảnh khác gồm answer reveal, drawer, dirty form, offline receipt và Smart Capture, được review trực quan.
-- Phủ 320/375/768/1024/1440px, Light + VI và Dark + EN; popup 404px. Thêm kiểm tra 320×667 và text size 200% bằng Playwright.
+- Phủ 320/375/768/1024/1440px, Light + VI và Dark + EN; ảnh popup ban đầu được mở trong tab ở viewport 404px. Thêm kiểm tra 320×667 và text size 200% bằng Playwright. Kiểm tra toolbar popup thật được bổ sung sau lỗi autosize bên dưới.
 - Phủ Today, Library/Detail, Reading, Grammar index/group/lesson/practice/produce, IPA/listening/speaking, Progress, Mistakes, Settings, Study, popup, Smart Capture và signed-out.
 - Trạng thái bổ sung: first use, complete, empty/no results, loading/error, expression drawer, dirty settings, capture pending offline, saved/preview bubble.
 
@@ -43,7 +43,7 @@ Computed-style audit ghi nhận trong các mẫu đã đo:
 | --- | --- | --- |
 | `make test` | PASS | Go tests + vet, dependency boundaries, 127 extension checks |
 | `make test-i18n` | PASS | 1.235 runtime keys, EN/VI parity và referenced keys |
-| `npm run test:e2e` | PASS | **26/26**: 21 bài cũ + 5 regression tests cho first use, utility navigation/focus, font offline/theme, tab keyboard, workload reflow |
+| `npm run test:e2e` | PASS | **28/28**: 21 bài cũ + 5 notebook regression tests + 2 bài mở toolbar popup thật, EN/light và VI/dark |
 | `make test-db` | PASS | Migration, capture/review/reminder/MVP, model và backup/restore |
 | `make test-release-runtime` | PASS | API/PostgreSQL + real Chrome, capture/Study/Library/Reading/Grammar/IPA/Progress/Settings, locale/theme, SSO-disabled contract |
 | `make test-release-resilience` | PASS | Offline/reconnect, browser restart và two-profile conflict |
@@ -69,6 +69,13 @@ Những thay đổi nhỏ ngoài CSS được thực hiện để có bằng ch�
 
 Không thay API/schema, thuật toán FSRS, cách chấm bài, quyền sở hữu từ vựng, refresh token handling hoặc quyền extension.
 
+## Bản vá toolbar popup sau merge
+
+- Tái hiện ảnh lỗi của người dùng bằng `chrome.action.openPopup()` trong profile Chrome mới: popup chỉ rộng **146px**. `body { width:404px; max-width:100vw }` bị giới hạn bởi viewport nhỏ ban đầu trong quá trình Chrome tự tính kích thước.
+- Đặt `html { width:404px }` và `body { width:100% }`, bỏ viewport cap. Toolbar popup thật mở ở **404px**, header/form đọc được, không tràn ngang. Màn cài đặt có thể được Chrome cộng thêm scrollbar gutter.
+- Hai regression tests dùng Puppeteer hiện có để gắn vào toolbar popup thật, không ép viewport như tab. Kiểm tra EN/light, VI/dark, chiều rộng form, header và chuyển sang Settings; lưu ảnh cả hai màn. CI cài thêm dependency set của extension từ lockfile để chạy các test này.
+- Bộ ảnh fixture ban đầu không đủ để xác nhận cơ chế autosize của toolbar popup; kết quả này bổ sung giới hạn đó.
+
 ## Dung lượng và thời gian mở
 
 - Font WOFF2: **238.132 byte**, 15 subset files, 5 weights, dưới budget 300.000 byte; không có request font HTTP/CDN khi offline.
@@ -81,6 +88,7 @@ Không thay API/schema, thuật toán FSRS, cách chấm bài, quyền sở hữ
 
 ```bash
 npm ci
+npm ci --prefix extension/chrome
 npx playwright install chromium
 npm run ui:review -- --out .runtime/ui-review/candidate
 npm run test:e2e

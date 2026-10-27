@@ -1,0 +1,51 @@
+import { chromium, expect, test } from '@playwright/test';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
+// Playwright does not expose toolbar popup targets as context pages. Puppeteer
+// can attach without applying a tab viewport that masks Chrome's autosizing.
+const puppeteer = createRequire(resolve(__dirname, '../extension/chrome/package.json'))('puppeteer-core');
+
+for (const [themeMode, uiLocale] of [['light', 'en'], ['dark', 'vi']]) {
+  test(`toolbar popup sizes itself before opening settings (${themeMode}, ${uiLocale})`, async ({}, testInfo) => {
+    const browser = await puppeteer.launch({
+      executablePath: process.env.CHROME_BIN || chromium.executablePath(),
+      headless: true,
+      defaultViewport: null,
+      enableExtensions: [resolve(__dirname, '../extension/chrome')],
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    });
+    try {
+      const workerTarget = await browser.waitForTarget(target => target.type() === 'service_worker');
+      const worker = await workerTarget.worker();
+      await worker.evaluate(async ({ themeMode, uiLocale }) => {
+        await chrome.storage.local.set({ settings: {
+          apiBaseUrl: 'http://127.0.0.1:65534', themeMode, uiLocale,
+          sourceLanguage: 'en', translationLanguage: 'vi',
+        } });
+      }, { themeMode, uiLocale });
+      const popupOpened = browser.waitForTarget(target => target.url().endsWith('/popup.html'));
+      await worker.evaluate(() => chrome.action.openPopup());
+      const popup = await (await popupOpened).asPage();
+      await popup.waitForSelector('#signin-form', { visible: true });
+      await popup.waitForFunction(({ themeMode, uiLocale }) =>
+        document.documentElement.dataset.theme === themeMode && document.documentElement.lang === uiLocale,
+      {}, { themeMode, uiLocale });
+      await expect.poll(() => popup.evaluate(() => innerWidth)).toBe(404);
+      expect(await popup.$eval('.auth-card', el => el.getBoundingClientRect().width)).toBeGreaterThan(350);
+      expect(await popup.$eval('#email', el => el.getBoundingClientRect().width)).toBeGreaterThan(300);
+      expect(await popup.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await popup.$eval('.top-actions', el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(404);
+      await popup.screenshot({ path: testInfo.outputPath('toolbar-signin.png') });
+      await popup.click('#open-settings');
+      await popup.waitForSelector('#settings-panel', { visible: true });
+      // Chrome may reserve an extra scrollbar gutter for the taller settings view.
+      expect(await popup.evaluate(() => document.documentElement.getBoundingClientRect().width)).toBe(404);
+      expect(await popup.evaluate(() => innerWidth)).toBeLessThanOrEqual(419);
+      expect(await popup.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await popup.screenshot({ path: testInfo.outputPath('toolbar-settings.png') });
+    } finally {
+      await browser.close();
+    }
+  });
+}
