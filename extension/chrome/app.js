@@ -14,11 +14,13 @@ import { sentenceUseEvidence } from "./lib/production-practice.js";
 import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatReviewInterval, ratingLabel } from "./lib/review.js";
 import { estimateStudyMinutes } from "./lib/today.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
+import { initializeTabNavigation } from "./lib/tab-navigation.js";
 
 await initializeI18n({ onChange: () => location.reload() });
 await initializeTheme();
 
 const view = document.getElementById("view");
+initializeTabNavigation(view);
 const t = (key, params = {}) => getI18n().t(key, params);
 const tp = (key, count, params = {}) => getI18n().plural(key, count, params);
 const toast = document.getElementById("toast");
@@ -30,7 +32,20 @@ let libraryRequestEpoch = 0;
 let readingState = { topic: "all", digest: null, openedArticles: new Set(), readArticles: new Set(), savedExpressions: new Map() };
 let routeLoadingTimers = [];
 
-window.addEventListener("hashchange", () => void render().then(() => view.focus({ preventScroll: true })));
+window.addEventListener("hashchange", () => {
+  document.querySelector(".mobile-utilities")?.removeAttribute("open");
+  void render().then(() => view.focus({ preventScroll: true }));
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && document.querySelector(".mobile-utilities[open]")) {
+    document.querySelector(".mobile-utilities").removeAttribute("open");
+    document.querySelector(".mobile-utilities > summary")?.focus();
+  }
+});
+document.addEventListener("click", (event) => {
+  const menu = document.querySelector(".mobile-utilities[open]");
+  if (menu && !menu.contains(event.target)) menu.removeAttribute("open");
+});
 document.getElementById("skip-to-content")?.addEventListener("click", () => view.focus());
 if (!location.hash) location.hash = "#/home";
 await render();
@@ -96,11 +111,9 @@ function renderRouteLoading(routeName, epoch = renderEpoch) {
 
 function renderReadingLoading(epoch) {
   const phases = [
-    t("reading.prepPhaseStories"),
-    t("reading.prepPhaseTopics"),
-    t("reading.prepPhaseExpressions"),
-    t("reading.prepPhaseMeanings"),
-    t("reading.prepPhaseFinishing")
+    t("reading.prepLoading"),
+    t("reading.prepWaiting"),
+    t("reading.prepSlow")
   ];
   view.innerHTML = `
     <section class="route-loading reading-prep" data-route-loading="reading" role="status" aria-live="polite" aria-busy="true">
@@ -128,7 +141,9 @@ function renderReadingLoading(epoch) {
         </div>
       </div>
     </section>`;
-  const delays = [1300, 3000, 5000, 7000];
+  // The endpoint does not stream backend stages. Describe elapsed waiting,
+  // rather than claiming a particular enrichment step is happening.
+  const delays = [1300, 7000];
   for (let index = 1; index < phases.length; index += 1) {
     routeLoadingTimers.push(setTimeout(() => {
       if (epoch !== renderEpoch || parseRoute(location.hash).name !== "reading") return;
@@ -197,7 +212,8 @@ async function renderHome(epoch) {
   const introducedToday = Number(home?.introduced_today || 0);
   const dailyLimit = Number(home?.preferences?.new_cards_per_day || 0);
   const activeSession = sessionStatus && Number(sessionStatus.remaining || 0) > 0 && Number(sessionStatus.total || 0) > 0;
-  const coreMode = activeSession ? "resume" : due > 0 ? "due" : newAvailable > 0 ? "new" : "complete";
+  const firstUse = !activeSession && due === 0 && newAvailable === 0 && Number(home?.new_count || 0) === 0 && introducedToday === 0 && recent.length === 0 && !lastSummary;
+  const coreMode = activeSession ? "resume" : due > 0 ? "due" : newAvailable > 0 ? "new" : firstUse ? "empty" : "complete";
   const hasCoreAction = coreMode !== "complete";
   const sessionTotal = activeSession ? Number(sessionStatus.total || 0) : 0;
   const sessionRemaining = activeSession ? Number(sessionStatus.remaining || 0) : 0;
@@ -235,7 +251,7 @@ async function renderHome(epoch) {
         : introducedToday > 0
           ? [{ value: introducedToday, label: t("home.newStudiedToday") }]
           : [];
-  const headline = activeSession
+  const headline = firstUse ? t("home.firstHeadline") : activeSession
     ? t("home.resumeHeadline")
     : due
       ? tp("home.dueReady", due)
@@ -249,28 +265,28 @@ async function renderHome(epoch) {
       : newAvailable
         ? t("home.supportNew")
         : t("home.supportNone");
-  const focusEyebrow = coreMode === "complete" ? t("home.completeEyebrow") : t("home.nextStep");
-  const focusTitle = coreMode === "resume"
+  const focusEyebrow = firstUse ? t("home.firstEyebrow") : coreMode === "complete" ? t("home.completeEyebrow") : t("home.nextStep");
+  const focusTitle = firstUse ? t("home.firstTitle") : coreMode === "resume"
     ? t("home.resumeTitle")
     : coreMode === "complete"
       ? t("home.completeTitle")
       : coreMode === "new"
         ? t("home.newCoreTitle")
         : t("home.studyWhatMatters");
-  const focusCopy = coreMode === "resume"
+  const focusCopy = firstUse ? t("home.firstCopy") : coreMode === "resume"
     ? t("home.resumeCopy", { remaining: sessionRemaining, total: sessionTotal })
     : coreMode === "complete"
       ? t("home.completeCopy")
       : coreMode === "new"
         ? t("home.newCoreCopy")
         : t("home.studyCopy");
-  const primaryAction = coreMode === "resume" ? t("study.continue") : coreMode === "new" ? t("study.learnNew") : t("study.startReviews");
+  const primaryAction = firstUse ? t("home.firstAction") : coreMode === "resume" ? t("study.continue") : coreMode === "new" ? t("study.learnNew") : t("study.startReviews");
   view.innerHTML = `
-    <header class="today-head"><span class="eyebrow">${t("home.today")}</span><h1>${headline}</h1><p class="muted">${supporting}</p></header>
+    <header class="today-head"><span class="eyebrow">${t("home.today")}</span><h1>${headline}</h1>${coreMode === "complete" ? `<p class="muted">${supporting}</p>` : ""}</header>
     <section class="card today-focus${hasCoreAction ? "" : " caught-up"}" data-core-mode="${coreMode}">
       <div class="today-focus-main">
         <div class="today-focus-copy"><span class="eyebrow">${focusEyebrow}</span><h2>${focusTitle}</h2><p>${focusCopy}</p>${commitmentMeta ? `<div class="today-commitment">${escapeText(commitmentMeta)}</div>` : ""}</div>
-        ${hasCoreAction ? `<div class="hero-actions"><a class="primary" href="#/review"${coreMode === "due" ? ` data-start-study="due"` : ""}>${primaryAction}</a></div>` : ""}
+        ${hasCoreAction ? `<div class="hero-actions"><a class="primary" href="${firstUse ? "#/reading" : "#/review"}"${coreMode === "due" ? ` data-start-study="due"` : ""}>${primaryAction}</a></div>` : ""}
       </div>
       ${todayMetrics.length ? `<div class="today-numbers" aria-label="${escapeText(t("home.availabilityA11y"))}">${todayMetrics.map((metric) => `<span><strong>${escapeText(metric.value)}</strong><small>${escapeText(metric.label)}</small></span>`).join("")}</div>` : ""}
     </section>
@@ -305,7 +321,7 @@ async function renderHome(epoch) {
 function renderDailyCoach(plan, coreMode) {
   const root = document.getElementById("daily-coach");
   if (!root) return;
-  const cards = coreMode === "due" ? visibleCoachCards(plan) : completionCoachCards(plan);
+  const cards = (coreMode === "due" ? visibleCoachCards(plan) : completionCoachCards(plan)).slice(0, 2);
   if (!cards.length) {
     root.hidden = true;
     root.replaceChildren();
@@ -379,7 +395,7 @@ function renderReadingDigest(digest) {
     : tp("reading.storyCount", articles.length, { count: articles.length });
   view.innerHTML = `
     <header class="reading-head"><span class="eyebrow">${t("reading.eyebrow")}</span><h1>${t("reading.title")}</h1><p class="muted">${t("reading.description")}</p><div class="reading-head-context"><span>${escapeText(formatReadingDate(digest?.date))}</span><span aria-hidden="true">·</span><span>${escapeText(headerMeta)}</span></div></header>
-    <section class="reading-principle" aria-label="${escapeText(t("reading.principleTitle"))}">${iconMarkup("info", "sm")}<div><strong>${t("reading.principleTitle")}</strong><span>${t("reading.principleCopy")}</span></div></section>
+    <details class="reading-principle"><summary>${iconMarkup("info", "sm")}<strong>${t("reading.principleTitle")}</strong>${iconMarkup("chevron-down", "sm")}</summary><p>${t("reading.principleCopy")}</p></details>
     ${digest?.recent_fallback ? `<div class="reading-recent-fallback" role="status">${t("reading.recentFallback")}</div>` : ""}
     ${digest?.stale ? `<div class="reading-stale" role="status">${t("reading.stale")}</div>` : ""}
     ${articles.length ? `
@@ -426,9 +442,9 @@ function readingFeatureArticleHTML(article, pickLabel = t("reading.pickOfDay")) 
     <div class="reading-card-top"><div class="reading-card-meta">${readingSourceMetaHTML(article, true)}</div><span class="reading-rank">${escapeText(pickLabel)}</span></div>
     <h3>${escapeText(article?.title || "")}</h3>
     ${article?.summary ? `<p class="reading-summary">${escapeText(article.summary)}</p>` : ""}
+    <div class="reading-feature-actions"><a class="primary" data-reading-open href="${escapeText(article?.url || "#")}" target="_blank" rel="noopener noreferrer">${iconMarkup("external", "sm")}<span>${t("reading.readArticle")}</span></a>${readingStatusHTML(article)}</div>
     ${readingMetricsHTML(article)}
     ${expressions.length ? `<div class="reading-notice"><span class="reading-notice-label">${t("reading.noticeWhileReading")}</span><div class="reading-expression-preview" aria-label="${escapeText(tp("reading.expressionsToNotice", expressions.length, { count: expressions.length }))}">${expressions.slice(0, 3).map((expression) => `<span>${escapeText(expression?.text || "")}</span>`).join("")}</div><small>${t("reading.noticeCopy")}</small></div>` : ""}
-    <div class="reading-feature-actions"><a class="primary" data-reading-open href="${escapeText(article?.url || "#")}" target="_blank" rel="noopener noreferrer">${iconMarkup("external", "sm")}<span>${t("reading.readArticle")}</span></a>${readingStatusHTML(article)}</div>
     ${readingExpressionLauncherHTML(article, "feature")}
   </article>`;
 }
@@ -1481,7 +1497,13 @@ async function withBusyButton(button, pendingText, action) {
 }
 
 function setActiveNav(name) {
-  for (const link of document.querySelectorAll("[data-route]")) link.classList.toggle("active", link.dataset.route === name);
+  document.body.dataset.surface = name || "auth";
+  for (const link of document.querySelectorAll("[data-route]")) {
+    const active = link.dataset.route === name;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
 }
 
 function primaryPartOfSpeech(meanings = []) {

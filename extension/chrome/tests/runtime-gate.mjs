@@ -387,14 +387,14 @@ try {
   const ipaDesktop = await appPage.evaluate(() => ({
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     activeNav: document.querySelector('[data-route="ipa"]')?.classList.contains("active") === true,
-    primaryLabels: [...document.querySelectorAll(".nav a span")].map((el) => el.textContent || ""),
+    primaryLabels: [...document.querySelectorAll(".nav a")].map((el) => el.innerText.trim()),
     utilityLabels: [...document.querySelectorAll(".sidebar-utility .utility-link span")].map((el) => el.textContent || ""),
     groups: document.querySelectorAll(".ipa-group").length,
     sounds: document.querySelectorAll(".ipa-sound-card").length,
     filterTargets: [...document.querySelectorAll("[data-ipa-filter]")].map((el) => Math.round(el.getBoundingClientRect().height))
   }));
   assert(!ipaDesktop.overflow && ipaDesktop.activeNav && ipaDesktop.groups === 8 && ipaDesktop.sounds === 44, `IPA desktop map failed: ${JSON.stringify(ipaDesktop)}`);
-  assert(JSON.stringify(ipaDesktop.primaryLabels) === JSON.stringify(["Today", "Today’s Reading", "Grammar", "IPA", "Library"]), `IPA navigation broke the five-item primary IA: ${JSON.stringify(ipaDesktop)}`);
+  assert(JSON.stringify(ipaDesktop.primaryLabels) === JSON.stringify(["Today", "Today’s Reading", "Grammar", "IPA & pronunciation", "Library"]), `IPA navigation broke the five-item primary IA: ${JSON.stringify(ipaDesktop)}`);
   assert(ipaDesktop.utilityLabels.includes("Progress") && ipaDesktop.utilityLabels.includes("Settings") && ipaDesktop.filterTargets.every((height) => height >= 44), `IPA filters or utility navigation regressed: ${JSON.stringify(ipaDesktop)}`);
 
   await appPage.click('[data-ipa-filter="consonants"]');
@@ -442,16 +442,18 @@ try {
   await appPage.setViewport({ width: 375, height: 812 });
   await appPage.click('[data-ipa-section="explore"]');
   await appPage.waitForFunction(() => document.querySelectorAll(".ipa-sound-card").length === 44);
+  await appPage.click(".mobile-utilities > summary");
   const ipaMobile = await appPage.evaluate(() => ({
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     activeNav: document.querySelector('[data-route="ipa"]')?.classList.contains("active") === true,
     primaryCount: document.querySelectorAll(".nav a").length,
     soundColumns: (getComputedStyle(document.querySelector(".ipa-sound-grid"))?.gridTemplateColumns || "").split(" ").filter(Boolean).length,
     primaryTargets: [...document.querySelectorAll(".nav a")].map((el) => Math.round(el.getBoundingClientRect().height)),
-    utilityTargets: [...document.querySelectorAll(".sidebar-utility .utility-link")].map((el) => Math.round(el.getBoundingClientRect().height))
+    utilityTargets: [...document.querySelectorAll(".mobile-utilities nav a")].map((el) => Math.round(el.getBoundingClientRect().height))
   }));
   assert(!ipaMobile.overflow && ipaMobile.activeNav && ipaMobile.primaryCount === 5 && ipaMobile.soundColumns === 3, `IPA mobile layout failed: ${JSON.stringify(ipaMobile)}`);
-  assert(ipaMobile.primaryTargets.every((height) => height >= 44) && ipaMobile.utilityTargets.length === 2 && ipaMobile.utilityTargets.every((height) => height >= 44), `IPA mobile navigation targets failed: ${JSON.stringify(ipaMobile)}`);
+  assert(ipaMobile.primaryTargets.every((height) => height >= 44) && ipaMobile.utilityTargets.length === 3 && ipaMobile.utilityTargets.every((height) => height >= 44), `IPA mobile navigation targets failed: ${JSON.stringify(ipaMobile)}`);
+  await appPage.keyboard.press("Escape");
 
   await appPage.setViewport({ width: 1024, height: 768 });
   await appPage.click('[data-ipa-section="listening"]');
@@ -734,7 +736,7 @@ try {
     horizontalOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
   }));
   assert(reviewUi.pronunciationHeight >= 44, `pronunciation target below 44px: ${JSON.stringify(reviewUi)}`);
-  assert(reviewUi.cardKindVisible && reviewUi.promptSize >= 38 && reviewUi.horizontalOverflow <= 1, `review hierarchy/responsiveness regressed: ${JSON.stringify(reviewUi)}`);
+  assert(reviewUi.cardKindVisible && reviewUi.promptSize >= 30 && reviewUi.horizontalOverflow <= 1, `review hierarchy/responsiveness regressed: ${JSON.stringify(reviewUi)}`);
   await reviewPage.click("#reveal");
   assert(await reviewPage.$eval("#card-kind", (el) => el.hidden), "redundant review badge remained after first exposure");
   await reviewPage.click("#reveal");
@@ -865,7 +867,7 @@ try {
       navCount: document.querySelectorAll(".nav a").length,
       overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       primaryTargets: [...document.querySelectorAll(".nav a")].map((el) => Math.round(el.getBoundingClientRect().height)),
-      settingsTarget: Math.round(document.querySelector(".utility-link")?.getBoundingClientRect().height || 0)
+      settingsTarget: Math.round(document.querySelector(innerWidth <= 780 ? ".mobile-utilities > summary" : '.utility-link[href="#/settings"]')?.getBoundingClientRect().height || 0)
     }), { viewportWidth: viewport.width, viewportHeight: viewport.height }));
   }
   assert(responsiveStates.every((state) => state.navCount === 5 && !state.overflow && state.primaryTargets.every((height) => height >= 44) && state.settingsTarget >= 44), `responsive IA failed: ${JSON.stringify(responsiveStates)}`);

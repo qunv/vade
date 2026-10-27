@@ -55,7 +55,7 @@ Important behavior:
 
 ## Product design
 
-The UI revamp follows [DESIGN.md](DESIGN.md): a warm study-notebook direction inspired by the public AIO English homepage and adapted to Vade's learning flows. See the [UI revamp plan](docs/product-design/UI_REVAMP_PLAN.md) for phases, acceptance criteria and verification gates. These documents define the target; implementation is tracked separately.
+The UI revamp follows [DESIGN.md](DESIGN.md): a warm study-notebook direction inspired by the public AIO English homepage and adapted to Vade's learning flows. See the [UI revamp plan](docs/product-design/UI_REVAMP_PLAN.md) for phases, acceptance criteria and verification gates. The notebook UI is implemented across the extension surfaces. See the [verification report](docs/product-design/UI_REVAMP_QA.md) for test evidence and outstanding release gates. A local [component board](design-system/vade/preview.html) is available; run `npm run ui:review` after `npm ci` and `npx playwright install chromium` to generate real-extension fixture screenshots.
 
 ## Architecture
 

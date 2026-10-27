@@ -1,6 +1,6 @@
 # Vade Review Page Override
 
-> Revamp target: [DESIGN.md](../../../DESIGN.md). Preserve the functional rules below; the new contract takes precedence over legacy indigo and visual guidance. This page spec will be reconciled with implementation during P3 of the [revamp plan](../../../docs/product-design/UI_REVAMP_PLAN.md).
+> Implemented direction: [DESIGN.md](../../../DESIGN.md). Verification is tracked in [UI_REVAMP_QA.md](../../../docs/product-design/UI_REVAMP_QA.md).
 
 > Inherits `design-system/vade/MASTER.md`. These rules override the Master only for the focused Review experience.
 
@@ -19,7 +19,7 @@
 
 ## Visual rules
 
-- Keep the Master indigo interaction palette. Reserve green for completion/success, red/amber/blue/green rating semantics only inside rating controls.
+- Use the shared paper/ink palette and `--color-on-primary` for CTA text. Reserve green for completion/success, red/amber/blue/green rating semantics only inside rating controls.
 - Use semantic tokens from `design-system.css`; no page-specific raw brand colors.
 - Keep the main review surface visually quiet: one card, one answer surface, one action region.
 - Session state is tertiary plain text (`Review session · 2 of 5`), never a button-like pill competing with the rating controls.

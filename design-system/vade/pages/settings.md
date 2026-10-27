@@ -1,6 +1,6 @@
 # Vade Settings Page Override
 
-> Revamp target: [DESIGN.md](../../../DESIGN.md). Preserve the functional rules below; the new contract takes precedence over legacy indigo and visual guidance. This page spec will be reconciled with implementation during P5 of the [revamp plan](../../../docs/product-design/UI_REVAMP_PLAN.md).
+> Implemented direction: [DESIGN.md](../../../DESIGN.md). Verification is tracked in [UI_REVAMP_QA.md](../../../docs/product-design/UI_REVAMP_QA.md).
 
 > Inherits `design-system/vade/MASTER.md`. These rules override the Master only for Settings.
 
@@ -19,7 +19,7 @@
 ## Form hierarchy
 
 - Section title -> setting group -> field label/helper is the only typography hierarchy inside forms.
-- Normal helper/body copy is at least 12px and maintains readable line-height in both themes.
+- Normal helper copy is at least 13px and body copy is at least 16px and maintains readable line-height in both themes.
 - Inputs and selects are at least 44px high. Adjacent touch actions keep at least 8px separation.
 - Password-enabled state uses a compact status + explanatory line; do not duplicate it with a persistent success banner.
 - Password fields may share one desktop row but stack naturally on narrow screens.
@@ -35,8 +35,8 @@
 
 ## Visual rules
 
-- Keep Vade Master indigo and semantic tokens; do not adopt generic palette suggestions returned by database search.
-- Reserve green for success/healthy states, including password-enabled status. Indigo remains interaction/navigation.
+- Use the shared paper/ink and semantic tokens from `design-system.css`. Settings uses clean surfaces without a notebook grid.
+- Reserve green for success/healthy states, including password-enabled status. Ink remains the main action/navigation color; links and focus use their dedicated tokens.
 - Avoid card soup, heavy shadows, decorative gradients, or oversized marketing typography on Settings.
 - Use subtle surface contrast and 1px dividers for internal grouping.
 - Motion is functional only, 150-220ms, with `prefers-reduced-motion` respected.

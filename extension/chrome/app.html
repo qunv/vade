@@ -17,20 +17,41 @@
         <span class="brand-copy"><strong class="brand-wordmark">Vade</strong><small data-i18n="brand.tagline">Words that stick</small></span>
       </a>
       <nav class="nav" aria-label="Primary navigation" data-i18n-aria-label="nav.primary">
-        <a href="#/home" data-route="home"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#home"></use></svg><span data-i18n="nav.today">Today</span></a>
-        <a href="#/reading" data-route="reading"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#reading"></use></svg><span data-i18n="nav.reading">Today’s Reading</span></a>
-        <a href="#/grammar" data-route="grammar"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#grammar"></use></svg><span data-i18n="nav.grammar">Grammar</span></a>
-        <a href="#/ipa" data-route="ipa"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#ipa"></use></svg><span data-i18n="nav.ipa">IPA</span></a>
-        <a href="#/library" data-route="library"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#library"></use></svg><span data-i18n="nav.library">Library</span></a>
+        <div class="nav-group">
+          <span class="nav-group-title" data-i18n="nav.daily">Every day</span>
+          <a href="#/home" data-route="home"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#home"></use></svg><span data-i18n="nav.today">Today</span></a>
+          <a href="#/reading" data-route="reading"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#reading"></use></svg><span class="nav-label-full" data-i18n="nav.reading">Today’s Reading</span><span class="nav-label-short" data-i18n="nav.readingShort">Reading</span></a>
+        </div>
+        <div class="nav-group">
+          <span class="nav-group-title" data-i18n="nav.learn">Learn & practise</span>
+          <a href="#/grammar" data-route="grammar"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#grammar"></use></svg><span data-i18n="nav.grammar">Grammar</span></a>
+          <a href="#/ipa" data-route="ipa"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#ipa"></use></svg><span class="nav-label-full" data-i18n="nav.pronunciation">IPA & pronunciation</span><span class="nav-label-short" data-i18n="nav.ipaShort">IPA</span></a>
+        </div>
+        <div class="nav-group">
+          <span class="nav-group-title" data-i18n="nav.yourWords">Your words</span>
+          <a href="#/library" data-route="library"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#library"></use></svg><span class="nav-label-full" data-i18n="nav.library">Library</span><span class="nav-label-short" data-i18n="nav.libraryShort">Library</span></a>
+        </div>
       </nav>
       <div class="sidebar-utility">
         <a class="utility-link" href="#/progress" data-route="progress" aria-label="Progress" data-i18n-aria-label="nav.progress"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#progress"></use></svg><span data-i18n="nav.progress">Progress</span></a>
+        <a class="utility-link" href="#/mistakes" data-route="mistakes"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#review"></use></svg><span data-i18n="nav.mistakes">Practice again</span></a>
         <a class="utility-link" href="#/settings" data-route="settings" aria-label="Settings" data-i18n-aria-label="nav.settings"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#settings"></use></svg><span data-i18n="nav.settings">Settings</span></a>
         <div id="sidebar-sync" class="sidebar-note"><span class="sidebar-status-dot" aria-hidden="true"></span><span data-i18n="common.ready">Ready</span></div>
       </div>
     </aside>
+    <header class="mobile-topbar">
+      <a class="mobile-brand" href="#/home" aria-label="Vade today" data-i18n-aria-label="a11y.vadeToday"><img src="brand-mark.svg" width="28" height="28" alt=""><strong>Vade</strong></a>
+      <details class="mobile-utilities">
+        <summary aria-label="More navigation" data-i18n-aria-label="nav.utilities"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#more-horizontal"></use></svg></summary>
+        <nav aria-label="More navigation" data-i18n-aria-label="nav.utilities">
+          <a href="#/progress" data-route="progress"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#progress"></use></svg><span data-i18n="nav.progress">Progress</span></a>
+          <a href="#/mistakes" data-route="mistakes"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#review"></use></svg><span data-i18n="nav.mistakes">Practice again</span></a>
+          <a href="#/settings" data-route="settings"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg#settings"></use></svg><span data-i18n="nav.settings">Settings</span></a>
+        </nav>
+      </details>
+    </header>
     <main class="main-shell">
-      <div id="view" tabindex="-1" aria-live="polite"></div>
+      <div id="view" tabindex="-1"></div>
     </main>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

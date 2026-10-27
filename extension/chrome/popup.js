@@ -99,7 +99,7 @@ captureForm.addEventListener("submit", async (event) => {
     captureForm.reset();
     clearSensePreview();
     await refreshQueueStatus();
-    showMessage(result.pending ? t("capture.savedPending") : t("capture.saved"), "success");
+    showMessage(result.pending ? t("capture.savedPending") : t("capture.saved"), result.pending ? "pending" : "success");
     requestAnimationFrame(() => $("capture-text")?.focus());
   }, null, submit, t("common.saving"));
 });
@@ -108,7 +108,7 @@ $("retry-sync").addEventListener("click", () => runUIAction(async () => {
   const result = await send("outbox.flush");
   await refreshQueueStatus();
   const pending = result.capture.pending + result.review.pending;
-  showMessage(pending ? t("sync.pending") : t("sync.complete"), pending ? "" : "success");
+  showMessage(pending ? t("sync.pending") : t("sync.complete"), pending ? "pending" : "success");
 }));
 
 function scheduleSensePreview() {

@@ -1,0 +1,104 @@
+# Vade — UI revamp verification
+
+Ngày kiểm tra: **27/10/2026**. Branch: `codex/warm-study-notebook`. Baseline: `642dc2c`.
+
+**Kết luận:** P0–P5 đã triển khai Warm Study Notebook trên các surface hiện có; UI và các luồng học đã qua kiểm tra tự động/runtime. **Chưa release-ready:** security dependency/toolchain gate còn lỗi có sẵn; Docker image build chưa chạy vì daemon không khả dụng; chưa có usability study với người học hoặc kiểm tra bằng screen reader thật.
+
+## Thay đổi đã triển khai
+
+- Shared semantic palette light/dark, ink CTA, subject pastels, spacing/radius/motion/focus; Be Vietnam Pro local, đầy đủ license/checksum.
+- App shell nhóm điều hướng; năm mục ngắn trên màn hẹp; menu tiện ích có Progress/Mistakes/Settings, đóng bằng Escape và trả focus.
+- Today giữ resume → due → New, phân biệt first use với complete, một CTA chính và tối đa hai gợi ý phụ.
+- Popup/Smart Capture có chữ dễ đọc, style thống nhất, preview/saved/pending rõ; pending dùng warning thay vì thành công online.
+- Study có nền sạch, prompt/answer/rating rõ, bốn mức tự đánh giá cùng trọng lượng, phản hồi offline/conflict và keyboard guard khi nhập liệu.
+- Library/Detail giữ search/filter/sort/list/scroll, nghĩa và ngữ cảnh lên trước; Reading đưa Read lên trước phần gợi ý, dùng disclosure/drawer và trạng thái chờ trung thực.
+- Grammar, IPA/listening/speaking, Progress/Mistakes/Settings dùng chung component; giải thích nhóm Grammar tiết lộ dần; workload bảy ngày reflow ở 320px và text 200%.
+- Tab lists hỗ trợ arrows/Home/End để chuyển focus, Enter/Space để kích hoạt; không đổi route/data keys hay lịch học.
+- Đồng bộ Master, UX Foundation và page contracts; có bảng mẫu local `design-system/vade/preview.html`.
+
+## Baseline và phương pháp
+
+- Trước sửa UI: i18n + 127 extension checks + 21 Playwright tests đều PASS sau khi cài dependency từ lockfile.
+- Chụp bằng extension thật trong profile Chromium mới, API fixture chạy ở loopback trên cổng ngẫu nhiên. Không đọc profile, tài khoản hoặc API của người học.
+- Bộ ảnh đầy đủ: **151 ảnh**; **134 mẫu có computed-style audit**. Các ảnh khác gồm answer reveal, drawer, dirty form, offline receipt và Smart Capture, được review trực quan.
+- Phủ 320/375/768/1024/1440px, Light + VI và Dark + EN; popup 404px. Thêm kiểm tra 320×667 và text size 200% bằng Playwright.
+- Phủ Today, Library/Detail, Reading, Grammar index/group/lesson/practice/produce, IPA/listening/speaking, Progress, Mistakes, Settings, Study, popup, Smart Capture và signed-out.
+- Trạng thái bổ sung: first use, complete, empty/no results, loading/error, expression drawer, dirty settings, capture pending offline, saved/preview bubble.
+
+Computed-style audit ghi nhận trong các mẫu đã đo:
+
+| Mục | Kết quả |
+| --- | --- |
+| Horizontal page overflow | 0 |
+| Chữ có ý nghĩa dưới 13px | 0 |
+| Text contrast dưới ngưỡng theo cỡ chữ | 0 |
+| Standalone control dưới 44px | 0 |
+| Runtime page errors trong bộ chụp | 0 |
+
+Đây không phải chứng nhận WCAG: phép đo contrast tổng hợp màu chữ/nền solid từ computed style, có ngoại lệ control disabled và link inline. Gradient, focus, semantic correctness và trạng thái tương tác cần visual/keyboard review riêng. Không coi ảnh fixture là kết quả nghiên cứu người dùng.
+
+## Gate cuối
+
+| Gate | Kết quả | Bằng chứng / giới hạn |
+| --- | --- | --- |
+| `make test` | PASS | Go tests + vet, dependency boundaries, 127 extension checks |
+| `make test-i18n` | PASS | 1.235 runtime keys, EN/VI parity và referenced keys |
+| `npm run test:e2e` | PASS | **26/26**: 21 bài cũ + 5 regression tests cho first use, utility navigation/focus, font offline/theme, tab keyboard, workload reflow |
+| `make test-db` | PASS | Migration, capture/review/reminder/MVP, model và backup/restore |
+| `make test-release-runtime` | PASS | API/PostgreSQL + real Chrome, capture/Study/Library/Reading/Grammar/IPA/Progress/Settings, locale/theme, SSO-disabled contract |
+| `make test-release-resilience` | PASS | Offline/reconnect, browser restart và two-profile conflict |
+| `make test-release-package` | PASS | Hai lần build checksum giống nhau, local fonts/license/checksums có đủ trong ZIP; loại dev dependencies khỏi package |
+| `make test-container` | PASS phần contract/healthcheck | **Image build SKIP:** Docker daemon unavailable |
+| staticcheck + gosec | PASS | Đã sửa các lint issue có sẵn, không tắt rule |
+| govulncheck | FAIL | **18 vulnerabilities** được gọi từ Go standard library / module graph hiện có |
+| `npm audit --prefix extension/chrome --audit-level=high` | FAIL | **3 high** qua chuỗi dev dependency puppeteer-core → chromium-bidi → zod; không được bundle vào runtime ZIP |
+| `make test-release` tổng hợp | FAIL | Dừng ở security gate; không suy diễn PASS từ các gate thành phần |
+
+`go.mod`, `go.sum` và dependency lockfiles không đổi trong revamp. Govulncheck cũng được chạy trực tiếp trên source baseline `642dc2c` với cùng Go 1.26.5 và xác nhận cùng 18 vulnerabilities. Npm report nằm trong dependency chain đã có, không phải font/runtime asset mới.
+
+Các phát hiện gồm `GO-2026-6809` trong x509, `GO-2026-6629` trong x/text và nhóm HTTP/2/TLS trong báo cáo govulncheck. Npm report nêu `GHSA-mrhx-c7xc-m3w5`. Việc khắc phục cần rà và nâng toolchain/module/npm version phù hợp, đồng bộ Docker pin và chạy lại toàn bộ gate; không dùng ignore, hạ ngưỡng audit hoặc `audit fix --force` để coi là đạt.
+
+## Dọn blocker cũ của gate
+
+Những thay đổi nhỏ ngoài CSS được thực hiện để có bằng chứng kiểm thử đầy đủ:
+
+- Xóa hai private helper Go không được gọi (`lexicalExpressionRequest`, `uniqueMemorySnapshotDays`).
+- Chỉ cộng rejected-article counter khi số đếm dương, tránh chuyển số âm sang unsigned.
+- Perf report writer dùng `os.Root` giới hạn output trong thư mục đã chọn, directory 0750 và file 0600, kể cả file đã tồn tại. Giữ toàn bộ tests cũ và thêm ba test quyền file/symlink escape.
+- Backup/restore đối chiếu danh sách bảng của auth/vocab/reading và **toàn bộ ledger row, gồm checksum**, giữa database nguồn và bản restore. Thay số đếm lỗi thời bằng kiểm chứng chính xác hơn; không sửa migration hay bỏ qua checksum ledger.
+
+Không thay API/schema, thuật toán FSRS, cách chấm bài, quyền sở hữu từ vựng, refresh token handling hoặc quyền extension.
+
+## Dung lượng và thời gian mở
+
+- Font WOFF2: **238.132 byte**, 15 subset files, 5 weights, dưới budget 300.000 byte; không có request font HTTP/CDN khi offline.
+- ZIP fixture build: baseline **333.608 byte**, candidate **578.896 byte**; tăng **245.288 byte**, chủ yếu do font local. Runtime assets chưa nén: 1.229.655 → 1.486.952 byte.
+- Đo opening bằng navigation/reload thật, không dùng fragment navigation cùng URL làm phép đo. Cùng profile mới, Light/EN, fixture, viewport 1440×960, 5 mẫu mỗi phiên bản.
+- Dedicated timing run: baseline useful `[185,189,199,145,131]ms`, median **185ms**; candidate `[192,157,147,124,125]ms`, median **147ms**. Median sau `document.fonts.ready`: **190ms / 151ms**.
+- Đạt mục tiêu không tăng 10% trong lần đo local này. Mẫu nhỏ và dao động giữa các lần chạy khá lớn; **không kết luận app nhanh hơn hoặc quy đổi sang latency production**. Timing trong gallery là diagnostic tại thời điểm chụp, không thay cho phép so sánh viewport cố định.
+
+## Tái tạo và xem kết quả
+
+```bash
+npm ci
+npx playwright install chromium
+npm run ui:review -- --out .runtime/ui-review/candidate
+npm run test:e2e
+make test-i18n
+make test
+```
+
+Máy hiện tại cần thêm `/usr/local/go/bin` vào `PATH` khi chạy make vì Go 1.26.5 đã cài nhưng không nằm trong PATH mặc định. Không cần thay đổi cấu hình shell toàn cục.
+
+- Gallery/report: `.runtime/ui-review/candidate/index.html`, `report.json`.
+- Bảng mẫu thiết kế: `design-system/vade/preview.html`.
+- Timing-only: thêm `--timing-only`; có thể dùng `--extension <path>` để đối chiếu một checkout/asset tree khác.
+- State-only: thêm `--states-only` để chụp nhanh các trạng thái lỗi/rỗng/pending/dialog.
+- Artefact sinh tự động nằm trong `.runtime/` (gitignored). Font nguồn, license và checksums được commit cùng source, không phụ thuộc artefact local.
+
+## Điều kiện còn lại trước phát hành
+
+1. Khắc phục security findings trên toolchain/module graph/dev test dependencies; chạy lại `make test-security` và `make test-release` để PASS tổng hợp.
+2. Build/inspect container image khi Docker daemon sẵn sàng.
+3. Review bản UI với chủ sản phẩm/người học, kiểm tra screen reader thật và hành vi font fallback trên hệ điều hành đích. Mục tiêu Today trong 5 giây chưa được xác nhận bằng nghiên cứu với người học.
+4. Commit/review và phát hành theo workflow được yêu cầu; không coi branch local hoặc ZIP fixture là bản đã deploy.

@@ -55,6 +55,23 @@ manifest="$TMP_DIR/chrome/manifest.json"
 for runtime_asset in design-system.css theme-init.js icons.svg brand-mark.svg; do
   [[ -f "$TMP_DIR/chrome/$runtime_asset" ]] || { echo "missing Chrome runtime asset: $runtime_asset" >&2; exit 1; }
 done
+python3 - "$TMP_DIR/chrome/fonts" <<'PY'
+import hashlib, json, re, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+assert (root / 'OFL.txt').is_file(), 'missing bundled-font license'
+css = (root / 'fonts.css').read_text()
+assert not re.search(r'https?://', css), 'font stylesheet makes a runtime network request'
+manifest = json.loads((root / 'manifest.json').read_text())
+assert manifest, 'empty font manifest'
+for asset in manifest:
+    font = root / asset['file']
+    assert font.is_file(), f'missing packaged font: {font.name}'
+    assert hashlib.sha256(font.read_bytes()).hexdigest() == asset['sha256'], font.name
+for reference in re.findall(r'url\(([^)]+)\)', css):
+    assert (root / reference).is_file(), f'broken packaged font URL: {reference}'
+assert sum(asset['bytes'] for asset in manifest) <= 300_000, 'font budget exceeded'
+PY
 for locale_asset in en.js vi.js; do
   [[ -f "$TMP_DIR/chrome/locales/$locale_asset" ]] || { echo "missing Chrome runtime locale: $locale_asset" >&2; exit 1; }
 done

@@ -70,8 +70,8 @@ test('Today’s Reading turns a cold request into an honest preparation experien
 
   await expect(reading.locator('[data-route-loading="reading"]')).toBeVisible();
   await expect(reading.getByRole('heading', { name: 'Building your reading map' })).toBeVisible();
-  await expect(reading.locator('#reading-prep-phase')).toHaveText('Gathering fresh stories');
-  await expect.poll(async () => reading.locator('#reading-prep-phase').textContent(), { timeout: 2200 }).toBe('Connecting related stories');
+  await expect(reading.locator('#reading-prep-phase')).toHaveText('Preparing your reading');
+  await expect.poll(async () => reading.locator('#reading-prep-phase').textContent(), { timeout: 2200 }).toBe('Still preparing your reading');
 
   await expect(reading.getByRole('heading', { name: 'Today’s Reading' })).toBeVisible({ timeout: 5000 });
   await expect(reading.locator('[data-route-loading="reading"]')).toHaveCount(0);

@@ -164,9 +164,9 @@ function renderGroupDetail(content, t) {
 function groupGuideHTML(guide, t) {
   const locale = getI18n().locale;
   return `<section class="grammar-guide grammar-guide-compact" aria-labelledby="grammar-guide-title">
-    <div class="grammar-guide-head"><span class="eyebrow">${t("grammar.mentalModel")}</span><h3 id="grammar-guide-title">${escapeText(localizeGrammarValue(guide.title, locale))}</h3><p>${escapeText(localizeGrammarValue(guide.copy, locale))}</p></div>
+    <div class="grammar-guide-head"><span class="eyebrow">${t("grammar.mentalModel")}</span><h3 id="grammar-guide-title">${escapeText(localizeGrammarValue(guide.title, locale))}</h3></div>
     <div class="grammar-guide-anchor-strip">${guide.rows.map((row) => `<span><strong>${escapeText(row.label)}</strong><small>${escapeText(localizeGrammarValue(row.cue, locale))}</small></span>`).join("")}</div>
-    <details class="grammar-guide-details"><summary>${t("grammar.seeFullMentalModel")}<svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><div class="grammar-guide-grid">${guide.rows.map((row) => `<article><strong>${escapeText(row.label)}</strong><span>${escapeText(localizeGrammarValue(row.cue, locale))}</span><code>${escapeText(row.formula)}</code></article>`).join("")}</div></details>
+    <details class="grammar-guide-details"><summary>${t("grammar.seeFullMentalModel")}<svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary><p class="grammar-guide-copy">${escapeText(localizeGrammarValue(guide.copy, locale))}</p><div class="grammar-guide-grid">${guide.rows.map((row) => `<article><strong>${escapeText(row.label)}</strong><span>${escapeText(localizeGrammarValue(row.cue, locale))}</span><code>${escapeText(row.formula)}</code></article>`).join("")}</div></details>
   </section>`;
 }
 

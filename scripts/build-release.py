@@ -114,6 +114,10 @@ def stage_chrome(stage: Path, version: str, api_url: str, api_origin: str) -> Pa
         copy_file(source, root / "_locales" / source.relative_to(metadata_locales))
     for source in sorted((CHROME_ROOT / "icons").glob("*.png")):
         copy_file(source, root / "icons" / source.name)
+    # Fonts and their license are runtime assets, just like the local SVG icons.
+    for source in sorted((CHROME_ROOT / "fonts").iterdir()):
+        if source.suffix == ".woff2" or source.name in {"fonts.css", "OFL.txt", "manifest.json"}:
+            copy_file(source, root / "fonts" / source.name)
 
     manifest = json.loads((CHROME_ROOT / "manifest.json").read_text(encoding="utf-8"))
     manifest["version"] = version

@@ -44,6 +44,7 @@ $("sync").addEventListener("click", async () => {
 
 document.addEventListener("keydown", (event) => {
   if (event.repeat) return;
+  if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable='true']")) return;
   if (event.key === "Escape") { event.preventDefault(); goHome(); return; }
   if (event.key.toLowerCase() === "p" && !$("speak").hidden) { event.preventDefault(); speakCurrentWord(); return; }
   if (!$("review-card").hidden && event.key.toLowerCase() === "h" && !$("hint").disabled) {
@@ -77,7 +78,7 @@ for (const button of document.querySelectorAll("[data-rating]")) {
           : result.queued
             ? t("review.savedOffline")
             : formatNextReviewFeedback(result.review, rating);
-      showRatingFeedback(feedback, result.failed ? "error" : "success", rating);
+      showRatingFeedback(feedback, result.failed ? "error" : result.queued || result.conflict ? "pending" : "success", rating);
       await holdActionReceipt();
       if (result.sessionCompleted) {
         await showSummary();

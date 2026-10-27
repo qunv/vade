@@ -7,6 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
+    "ui:review": "node scripts/ui-review.mjs",
     "test:e2e": "playwright test",
     "test:e2e:headed": "PW_HEADFUL=1 playwright test"
   },

@@ -1,236 +1,56 @@
-# Design System Master File
+# Vade — Implementation reference
 
-> **Revamp status — 2026-10-27:** [DESIGN.md](../../DESIGN.md) is the target design contract for the UI revamp; [UI_REVAMP_PLAN.md](../../docs/product-design/UI_REVAMP_PLAN.md) defines the migration. The palette, typography and visual examples below describe the previous direction. Preserve compatible functional rules while migrating; this file does not override the new contract.
->
-> For page behavior, also check `design-system/vade/pages/[page-name].md`. Page rules apply where compatible with `DESIGN.md`. The runtime UI is migrated incrementally; this notice does not imply implementation is complete.
+Updated 2026-10-27 for **Warm Study Notebook**. [DESIGN.md](../../DESIGN.md) is the design contract; [UI_REVAMP_PLAN.md](../../docs/product-design/UI_REVAMP_PLAN.md) tracks verification and release readiness.
 
----
+## Runtime ownership
 
-**Project:** Vade
-**Generated:** 2026-08-11 23:35:37
-**Category:** Flashcard & Study Tool
-**Design Dials:** Variance 3/10 (Centered / Minimal) | Motion 2/10 (Subtle) | Density 4/10 (Standard)
+| Concern | Source |
+| --- | --- |
+| Semantic light/dark palette, subject colors, spacing, radius, focus, motion | `extension/chrome/design-system.css` |
+| Local font faces, provenance, license, checksums | `extension/chrome/fonts/` |
+| App shell and learning surfaces | `extension/chrome/app.css` |
+| Capture popup | `extension/chrome/popup.css` |
+| Focused Study | `extension/chrome/review.css` |
+| Website-isolated Smart Capture host | Tokenized shadow stylesheet in `extension/chrome/smart-capture.js` |
+| Theme resolution and early paint | `lib/theme.js`, `theme-init.js` |
+| Locale and presentation | `lib/i18n.js`, `locales/en.js`, `locales/vi.js` |
+| Tab keyboard interaction | `lib/tab-navigation.js` |
 
----
+Use existing semantic tokens in components. `--color-primary` is the ink CTA; `--color-on-primary` is its text. Use `--color-link` for inline links and `--color-focus` for focus. Never assume CTA text is white in dark mode.
 
-## Global Rules
+## Visual rules
 
-### Color Palette
+- Paper background, clean content surfaces, restrained subject pastels. Decorative notebook grid is restricted to Today’s action panel.
+- Be Vietnam Pro, weights 400/500/600/700/800, served locally. IPA allows Noto Sans/DejaVu Sans/system fallback. No remote font import or runtime asset CDN.
+- Body/control 16px, learning content 17–18px, meaningful metadata at least 13px; use rem. Avoid fake font weights.
+- Controls at least 44×44px; primary CTA at least 48px high. Use a stronger token for control boundaries, a subtle token for decorative dividers.
+- Radius 12px controls / 20px panels / 24px main panels. Offset paper shadow only on emphasized panels/CTA. Lists stay quiet.
+- Functional transitions 140–200ms; reduced motion removes transitions and animation. Do not hide content behind scroll-triggered effects.
+- One dominant task per step. Four Study ratings form one equal-weight decision group.
+- System theme follows OS; explicit Light/Dark overrides it across every surface. Theme/locale never changes learning state.
 
-| Role | Hex | CSS Variable |
-|------|-----|--------------|
-| Primary | `#4F46E5` | `--color-primary` |
-| On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#818CF8` | `--color-secondary` |
-| Success/Progress | `#16A34A` | `--color-success` |
-| Background | `#EEF2FF` | `--color-background` |
-| Foreground | `#312E81` | `--color-foreground` |
-| Muted | `#EBEEF8` | `--color-muted` |
-| Border | `#C7D2FE` | `--color-border` |
-| Destructive | `#DC2626` | `--color-destructive` |
-| Ring | `#4F46E5` | `--color-ring` |
+## Navigation and continuity
 
-**Color Notes:** Learning indigo + progress green. In the Vade application shell, indigo is the primary interaction/navigation color; green is reserved for success, completion, healthy progress, and other positive semantic states. Do not use green as a competing generic CTA color.
+Desktop: grouped Today/Reading, Grammar/IPA, Library; Progress/Mistakes/Settings are utilities. Narrow windows: five short, labeled bottom destinations and a named top utility disclosure. Keep existing route contracts and `aria-current`.
 
-### Theme contract
+Study is focused mode without primary navigation. Popup is a capture tool. Library is owned vocabulary; Reading is discovery. Back restores Library query, filters, sort, loaded pages and scroll.
 
-- `System` is the default and resolves from `prefers-color-scheme`.
-- `Light` and `Dark` are explicit user overrides and must win over the operating-system preference.
-- Full app, popup, focused Study, and Smart Capture share the same preference and semantic color system.
-- The resolved theme is exposed as `data-theme="light|dark"` on the relevant document root or Smart Capture host; component CSS must key dark-specific treatment from that resolved state instead of page-local OS media queries.
-- Theme is appearance-only: it must not change information architecture, density, learning semantics, FSRS behavior, or action hierarchy.
-- Normal text must retain WCAG AA 4.5:1 contrast in both themes, focus states remain visible, and interactive targets remain at least 44×44px.
+## Component and page references
 
-### Typography
+Read the relevant file under [pages/](pages/) for task behavior. Page rules cannot override `DESIGN.md` or data/security contracts. Keep component ownership in its existing stylesheet rather than adding repeated override sheets.
 
-- **Heading Font:** Lexend
-- **Body Font:** Source Sans 3
-- **Mood:** corporate, trustworthy, accessible, readable, professional, clean
-- **Google Fonts:** [Lexend + Source Sans 3](https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&family=Source+Sans+3:wght@300;400;500;600;700&display=swap)
+The [local component board](preview.html) uses the same shared tokens and bundled font. It contains demonstration controls only. Generate real-extension screenshots and computed-style reports with:
 
-**CSS Import:**
-```css
-@import url('https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&family=Source+Sans+3:wght@300;400;500;600;700&display=swap');
+```bash
+npm run ui:review -- --out .runtime/ui-review/candidate
 ```
 
-### Spacing Variables
+The report uses disposable fixture data, a new Chrome profile and a local HTTP server. It never reads the learner’s profile/API. Its contrast calculation covers text on computed solid backgrounds; visual review remains necessary for gradients, focus, interaction and content quality.
 
-*Density: 4/10 — Standard*
+## Delivery checks
 
-| Token | Value | Usage |
-|-------|-------|-------|
-| `--space-xs` | `4px` / `0.25rem` | Tight gaps |
-| `--space-sm` | `8px` / `0.5rem` | Icon gaps, inline spacing |
-| `--space-md` | `16px` / `1rem` | Standard padding |
-| `--space-lg` | `24px` / `1.5rem` | Section padding |
-| `--space-xl` | `32px` / `2rem` | Large gaps |
-| `--space-2xl` | `48px` / `3rem` | Section margins |
-| `--space-3xl` | `64px` / `4rem` | Hero padding |
-
-### Shadow Depths
-
-| Level | Value | Usage |
-|-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
-| `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
-
----
-
-## Component Specs
-
-### Buttons
-
-```css
-/* Primary Button — one dominant action per screen */
-.btn-primary {
-  background: #4F46E5;
-  color: white;
-  padding: 12px 24px;
-  border-radius: 10px;
-  font-weight: 600;
-  transition: background-color 200ms ease, box-shadow 200ms ease;
-  cursor: pointer;
-}
-
-.btn-primary:hover {
-  background: #4338CA;
-}
-
-/* Secondary Button */
-.btn-secondary {
-  background: transparent;
-  color: #4F46E5;
-  border: 2px solid #4F46E5;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-```
-
-### Cards
-
-```css
-.card {
-  background: var(--color-surface, #FFFFFF);
-  border: 1px solid var(--color-border, #C7D2FE);
-  border-radius: 14px;
-  padding: 24px;
-  box-shadow: var(--shadow-sm);
-}
-
-/* Passive cards stay visually stable. Only genuinely interactive cards receive
-   cursor/hover treatment, and hover must not change surrounding layout bounds. */
-.card[data-interactive="true"] {
-  cursor: pointer;
-  transition: border-color 200ms ease, box-shadow 200ms ease;
-}
-```
-
-### Inputs
-
-```css
-.input {
-  padding: 12px 16px;
-  border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  font-size: 16px;
-  transition: border-color 200ms ease;
-}
-
-.input:focus {
-  border-color: #4F46E5;
-  outline: none;
-  box-shadow: 0 0 0 3px #4F46E520;
-}
-```
-
-### Modals
-
-```css
-.modal-overlay {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-}
-
-.modal {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: var(--shadow-xl);
-  max-width: 500px;
-  width: 90%;
-}
-```
-
----
-
-## Style Guidelines
-
-**Style:** Exaggerated Minimalism
-
-**Keywords:** Bold minimalism, oversized typography, high contrast, negative space, loud minimal, statement design
-
-**Best For:** Fashion, architecture, portfolios, agency landing pages, luxury brands, editorial
-
-**Key Effects:** font-size: clamp(3rem 10vw 12rem), font-weight: 900, letter-spacing: -0.05em, massive whitespace
-
-### Page Pattern
-
-**Pattern Name:** Minimal Single Column
-
-- **Conversion Strategy:** Single CTA focus. Large typography. Lots of whitespace. No nav clutter. Mobile-first.
-- **CTA Placement:** Center, large CTA button
-- **Section Order:** 1. Hero headline, 2. Short description, 3. Benefit bullets (3 max), 4. CTA, 5. Footer
-
----
-
-## Motion
-
-**Scroll Reveal** (Subtle) — Trigger: scroll (viewport enter) | Duration: 300-400ms | Easing: `power1.out`
-
-```js
-gsap.from(el, { opacity: 0, y: 12, duration: 0.35, ease: 'power1.out', scrollTrigger: { trigger: el, start: 'top 90%', toggleActions: 'play none none reverse' } });
-```
-
-**Framework notes:** Requires the ScrollTrigger plugin registered once via gsap.registerPlugin(ScrollTrigger)
-
-- ✅ Keep the y offset small (8-16px) so it reads as a fade, not a slide
-- ❌ Don't reveal below-the-fold content needed for SEO/crawlers as invisible-by-default without a no-JS fallback
-- ⚡ toggleActions 'play none none reverse' avoids re-triggering on every scroll direction change
-
----
-
-## Anti-Patterns (Do NOT Use)
-
-- ❌ Inconsistent styling
-- ❌ Poor contrast ratios
-
-### Additional Forbidden Patterns
-
-- ❌ **Emojis as icons** — Use SVG icons (Heroicons, Lucide, Simple Icons)
-- ❌ **Missing cursor:pointer** — All clickable elements must have cursor:pointer
-- ❌ **Layout-shifting hovers** — Avoid scale transforms that shift layout
-- ❌ **Low contrast text** — Maintain 4.5:1 minimum contrast ratio
-- ❌ **Instant state changes** — Always use transitions (150-300ms)
-- ❌ **Invisible focus states** — Focus states must be visible for a11y
-
----
-
-## Pre-Delivery Checklist
-
-Before delivering any UI code, verify:
-
-- [ ] No emojis used as icons (use SVG instead)
-- [ ] All icons from consistent icon set (Heroicons/Lucide)
-- [ ] `cursor-pointer` on all clickable elements
-- [ ] Hover states with smooth transitions (150-300ms)
-- [ ] Light mode: text contrast 4.5:1 minimum
-- [ ] Focus states visible for keyboard navigation
-- [ ] `prefers-reduced-motion` respected
-- [ ] Responsive: 375px, 768px, 1024px, 1440px
-- [ ] No content hidden behind fixed navbars
-- [ ] No horizontal scroll on mobile
+- Light/dark, EN/VI, 320/375/768/1024/1440px; no accidental horizontal page overflow.
+- Normal text ≥4.5:1, large text ≥3:1, meaningful control/indicator contrast ≥3:1.
+- Keyboard, visible unobscured focus, manual-activation tabs, disclosure/dialog recovery and reduced motion.
+- Actual loading/empty/error/pending/conflict/success states; no invented backend progress or schedule.
+- Unit/i18n, Playwright, real API/Chrome runtime, resilience, deterministic packaging and release gates appropriate to the change.

@@ -1,6 +1,6 @@
 # Vade UX Foundation
 
-Status: existing UX foundation and functional reference. The UI revamp target is now [DESIGN.md](../../DESIGN.md), with implementation sequencing in [UI_REVAMP_PLAN.md](UI_REVAMP_PLAN.md). Its visual direction and navigation contract take precedence over the older indigo palette and three-item navigation below. Preserve compatible learning, capture, accessibility and state-continuity rules during migration. The new direction is not yet implemented by this documentation change.
+Status: functional UX reference, reconciled with the Warm Study Notebook implementation on 2026-10-27. [DESIGN.md](../../DESIGN.md) defines the design contract; [UI_REVAMP_PLAN.md](UI_REVAMP_PLAN.md) and [UI_REVAMP_QA.md](UI_REVAMP_QA.md) track delivery and verification.
 
 This document intentionally describes Vade from the user's point of view rather than from the domain model. API, FSRS scheduling, enrichment, card types, outboxes, and reminder delivery remain implementation details unless the user explicitly asks to inspect them.
 
@@ -20,7 +20,7 @@ The product should feel like a quiet learning companion, not a flashcard adminis
 6. **Predictable navigation.** Back restores scroll/filter state; study is a focused mode; settings are a utility, not a peer to daily learning.
 7. **Accessible by default.** 44px+ targets, visible focus, semantic controls, readable contrast, reduced motion, useful loading/error/empty states.
 
-These principles align with the local `ui-ux-pro-max` skill: primary-action discipline, progressive disclosure, state preservation, 44×44 targets, explicit loading feedback, consistent SVG icons, mobile-first adaptive navigation, and semantic color tokens.
+These principles are implemented through shared semantic tokens, 44×44 targets, SVG icons, progressive disclosure, explicit feedback and adaptive navigation. No external design skill is required to apply this reference.
 
 ---
 
@@ -254,6 +254,10 @@ Vade
 │   ├── Study now                 # launches focus mode
 │   └── Recent saves              # lightweight secondary entry
 │
+├── Reading                       # Top-level discovery, explicit Save only
+├── Grammar                       # Top-level lessons and optional practice
+├── IPA                           # Top-level pronunciation/listening/speaking
+│
 ├── Library                       # Top-level
 │   ├── Search
 │   ├── Filters
@@ -269,7 +273,7 @@ Vade
 │       └── Practice
 │           └── Unscored exercises
 │
-├── Progress                      # Top-level
+├── Progress                      # Utility destination
 │   ├── Today / due / streak / remembered
 │   ├── 7-day workload
 │   └── Vocabulary health         # secondary
@@ -295,15 +299,7 @@ Vade
 
 ### Primary navigation
 
-Desktop sidebar / mobile bottom navigation contains exactly:
-
-1. **Today**
-2. **Library**
-3. **Progress**
-
-Settings lives in the utility area of the sidebar/top bar. `Study` is entered through a CTA or notification.
-
-This follows the skill's `nav-hierarchy`, `bottom-nav-top-level`, `avoid-mixed-patterns`, and `primary-action` guidance.
+Desktop sidebar groups **Today / Reading**, **Grammar / IPA**, and **Library**. Narrow windows retain these five destinations using short labels. **Progress / Mistakes / Settings** live in the sidebar utility area or top disclosure menu. `Study` is entered through a CTA or notification. Utility destinations remain reachable by keyboard and keep their route identity.
 
 ---
 
@@ -422,6 +418,10 @@ One card, one primary recall/reveal action, then one rating decision. Technical 
 
 Target routes:
 
+- `#/reading` — Reading
+- `#/grammar` — Grammar, group/topic deep links and learn/practice/produce
+- `#/ipa` — IPA, explore/practice/listening/speaking
+- `#/mistakes` — focused recovery utility
 - `#/home` — Today
 - `#/library` — Library
 - `#/library/:id?tab=word` — Word default
@@ -435,22 +435,11 @@ The active detail tab is encoded in the URL to satisfy deep-linking and back-sta
 
 ---
 
-## 9. Visual system guidance from UI/UX Pro Max
+## 9. Visual system implementation
 
-Applied direction:
-- minimal/task-focused layout, variance 3/10;
-- subtle motion, motion 2/10;
-- moderate density, density 4/10;
-- learning indigo `#4F46E5` and progress/success green `#16A34A`;
-- semantic tokens rather than page-specific colors;
-- consistent outline SVG icon language;
-- 44×44 minimum interactive targets;
-- one primary CTA per screen;
-- 150–300ms state transitions and reduced-motion support;
-- adaptive navigation: sidebar on large screens, bottom navigation on small screens;
-- explicit loading, empty, success, offline and retry states.
+Use [DESIGN.md](../../DESIGN.md) and [MASTER.md](../../design-system/vade/MASTER.md): paper/ink foundations, Be Vietnam Pro served locally, restrained subject colors, and clean focused Study. Token and component ownership is documented in the Master reference. UI language remains independent of learning language.
 
-The skill's landing-oriented recommendation for oversized 3–12rem display typography is **not** applied to the application shell because it would reduce information usability. We preserve its minimal hierarchy principle while using an app-appropriate type scale.
+Functional hierarchy takes precedence over decoration. Today can use a notebook grid; Reading, Library, lessons and forms retain clean reading surfaces. The local [component board](../../design-system/vade/preview.html) demonstrates both themes without touching learning data.
 
 ---
 
@@ -458,7 +447,7 @@ The skill's landing-oriented recommendation for oversized 3–12rem display typo
 
 A redesign is not complete unless all are true:
 
-- Top-level primary navigation has only Today / Library / Progress.
+- Primary navigation has Today / Reading / Grammar / IPA / Library. Progress / Mistakes / Settings remain accessible utilities on every viewport.
 - Popup opens directly into capture and has no embedded library list.
 - Today can be understood in under one glance: study now or caught up.
 - Word Detail defaults to Word content and does not render Learning/Practice information until that subview is selected.

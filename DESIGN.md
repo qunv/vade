@@ -1,7 +1,7 @@
 # Vade — Định hướng UI/UX & Design
 
 > Phiên bản 1.0 · 27/10/2026 · Đích thiết kế cho đợt revamp lớn.
-> Trạng thái: đặc tả đề xuất, sẵn sàng làm cơ sở triển khai; không mô tả UI đã được chuyển đổi.
+> Trạng thái: đã áp dụng Warm Study Notebook cho UI hiện có. Kiểm chứng và các điểm chặn phát hành: [UI_REVAMP_QA.md](docs/product-design/UI_REVAMP_QA.md).
 > Kế hoạch thực hiện: [UI_REVAMP_PLAN.md](docs/product-design/UI_REVAMP_PLAN.md).
 
 ## 1. Ý tưởng chủ đạo
@@ -170,7 +170,7 @@ Kiểm tra tính toán sRGB ban đầu: text trên page light ≈14.01:1; muted 
 
 ### 5.2. Chữ và nội dung học
 
-- Font UI đề xuất: **Be Vietnam Pro**, self-host WOFF2, kèm giấy phép trong repo. Kiểm tra glyph tiếng Việt và dung lượng trước khi đưa vào gói extension.
+- Font UI: **Be Vietnam Pro**, self-host WOFF2, kèm giấy phép và checksum trong `extension/chrome/fonts/`. Năm weight cùng Latin/Latin Extended/Vietnamese có tổng dung lượng 238.132 byte. Smart Capture dùng font hệ thống trong shadow root để không cần mở quyền truy cập font cho trang web.
 - Fallback: `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`. Không gọi Google Fonts/CDN lúc chạy.
 - Nội dung IPA cần font có đủ glyph, ưu tiên `"Noto Sans", "DejaVu Sans", sans-serif`; đóng gói subset cần thiết nếu font UI không đáp ứng. Không subset đến mức mất dấu phiên âm/combining marks.
 - Font weight chuẩn: 400 body, 500 label, 600 control, 700 heading, 800 chỉ cho điểm nhấn lớn. Không ép nhiều weight giả.

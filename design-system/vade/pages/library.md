@@ -1,6 +1,6 @@
 # Library — Page Override
 
-> Revamp target: [DESIGN.md](../../../DESIGN.md). Preserve the functional rules below; the new contract takes precedence over legacy palette, typography and visual restrictions. This page spec will be reconciled with implementation during P4 of the [revamp plan](../../../docs/product-design/UI_REVAMP_PLAN.md).
+> Implemented direction: [DESIGN.md](../../../DESIGN.md). Verification is tracked in [UI_REVAMP_QA.md](../../../docs/product-design/UI_REVAMP_QA.md).
 
 **Stack:** Chrome extension · semantic HTML/CSS/vanilla JS
 
@@ -62,7 +62,7 @@ Avoid judgmental or scheduler-internal terminology where a clearer learner phras
 
 ## Visual / interaction rules
 
-- Follow Vade’s minimal/low-variance system; avoid dashboard density, claymorphism, card grids, and decorative gamification here.
+- Use the quiet side of Warm Study Notebook: clean list surfaces, vocabulary tint at the header, clear meanings and restrained borders. Avoid dashboard density, card grids and decorative gamification here.
 - Use spacing, typography, and subtle surfaces before extra dividers/borders.
 - All interactive targets ≥44×44px, visible keyboard focus, WCAG AA text contrast, no horizontal page overflow at 375/768/1024/1440 widths.
 - Motion stays subtle (150–300ms) and must respect `prefers-reduced-motion`.

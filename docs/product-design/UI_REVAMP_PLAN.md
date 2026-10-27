@@ -1,6 +1,6 @@
 # Vade — Kế hoạch UI revamp
 
-> Ngày lập: 27/10/2026 · Trạng thái: planned.
+> Ngày lập: 27/10/2026 · Cập nhật: 27/10/2026. P0–P5 đã triển khai; P6 đã có bằng chứng UI/runtime/package, còn bị chặn phát hành bởi vulnerability scan và chưa build image Docker. Chi tiết: [UI_REVAMP_QA.md](UI_REVAMP_QA.md).
 > Hợp đồng thiết kế: [DESIGN.md](../../DESIGN.md).
 > Mục tiêu: đưa toàn bộ Chrome extension sang hướng Warm Study Notebook, bảo toàn luồng học và dữ liệu hiện có.
 
@@ -29,7 +29,7 @@ Phạm vi triển khai bao gồm app shell, các màn học hiện có, auth/sig
 - Chuyển theo lát cắt có thể kiểm tra được: style, markup, interaction state, i18n, tests và page spec cùng hoàn thành.
 - Dùng cùng một bộ fixture để chụp trước/sau. Tách visual baseline khỏi smoke test dữ liệu/API.
 - Khi đổi token toàn cục, phải rà cả popup/review/Smart Capture ngay trong PR đó; không để surface phụ tạm thời mất contrast hoặc sai CTA.
-- Giữ branch/worktree và commit theo workflow repo; chưa commit/push/deploy chỉ từ việc lập tài liệu này.
+- Giữ branch/worktree và commit theo workflow repo; thực hiện commit/push/deploy theo phạm vi người dùng yêu cầu; việc triển khai UI không tự đồng nghĩa đã phát hành.
 
 ## 3. Các giai đoạn và điểm hoàn thành
 
@@ -137,7 +137,7 @@ Phạm vi triển khai bao gồm app shell, các màn học hiện có, auth/sig
 
 | PR | Nội dung có thể review độc lập | Phụ thuộc |
 | --- | --- | --- |
-| 0 | Tài liệu định hướng và kế hoạch — đợt hiện tại | Không |
+| 0 | Tài liệu định hướng và kế hoạch — đã commit `642dc2c` | Không |
 | 1 | Baseline, fixture/state inventory, mẫu thiết kế local | PR 0 |
 | 2 | Tokens, font/assets, shared component + compatibility toàn bộ surface | PR 1 |
 | 3 | App shell, navigation, Today | PR 2 |
@@ -172,7 +172,7 @@ Không cần chạy mọi tổ hợp cho mọi màn. Dùng matrix đại diện 
 - Capture/review/storage/API orchestration: `make test-release-runtime`; khi đụng outbox/session/reconnect/conflict thêm `make test-release-resilience`.
 - Nếu thay auth, permission, dependency hoặc có thay đổi nhạy cảm bảo mật: `make test-security` theo quy định repo. Go thay đổi thì `gofmt` và `go vet` cho package tương ứng.
 - Trước release candidate: `make test` + toàn bộ Playwright. Trước phát hành: `make test-release` gồm security/DB/runtime/resilience/package/container; báo rõ gate bị chặn bởi môi trường, không ghi là pass.
-- UI có thay đổi: review ảnh trước/sau và thao tác thật; tests tự động không thay cho visual QA. Đợt chỉ thay tài liệu hiện tại không cần chạy runtime suite.
+- UI có thay đổi: review ảnh trước/sau và thao tác thật; tests tự động không thay cho visual QA. Đợt tài liệu ban đầu không chạy runtime suite; đợt triển khai này phải kiểm chứng theo các gate bên trên.
 
 Chỉ bổ sung tests cho hành vi/khả năng sử dụng quan trọng: state continuity, focus, tránh double submit, offline/conflict, theme/locale và responsive lỗi đã phát hiện. Không viết unit test để xác nhận từng mã màu hoặc sao chép CSS. Visual regression baseline phải được review trước khi cập nhật, không tự chấp nhận mọi diff.
 
@@ -214,10 +214,19 @@ Do không thay schema/data keys, rollback UI ưu tiên phát hành lại code gi
 
 - [x] Khảo sát trang tham chiếu công khai và source/tài liệu repo.
 - [x] Viết `DESIGN.md` và kế hoạch thực hiện; chỉ rõ thứ tự ưu tiên với tài liệu cũ.
-- [ ] P0 · Baseline và mẫu thiết kế.
-- [ ] P1 · Tokens/component.
-- [ ] P2 · Shell/Today.
-- [ ] P3 · Capture/Study.
-- [ ] P4 · Library/Reading.
-- [ ] P5 · Các màn học và tiện ích còn lại.
-- [ ] P6 · Nghiệm thu và release candidate.
+- [x] P0 · Baseline và mẫu thiết kế.
+- [x] P1 · Tokens/component.
+- [x] P2 · Shell/Today.
+- [x] P3 · Capture/Study.
+- [x] P4 · Library/Reading.
+- [x] P5 · Các màn học và tiện ích còn lại.
+- [ ] P6 · Hoàn tất điều kiện phát hành: UI/runtime/resilience/DB/package đã đạt; cần xử lý các dependency/toolchain vulnerabilities có sẵn và build Docker image khi có daemon. Usability hiện là walkthrough có fixture, chưa phải nghiên cứu với người học thật.
+
+## 9. Kết quả triển khai 27/10/2026
+
+- Branch làm việc: `codex/warm-study-notebook`; UI giữ stack vanilla và route/data contracts.
+- Bộ component local: `design-system/vade/preview.html`; bộ chụp/đo extension thật: `npm run ui:review`.
+- 151 ảnh fixture; 134 mẫu có audit computed style tại 320/375/768/1024/1440px. Không phát hiện page overflow, chữ dưới 13px, text contrast dưới ngưỡng hoặc standalone control dưới 44px trong các mẫu đã audit.
+- 26 Playwright tests; Go/vet, 127 extension checks, real API/Chrome runtime, resilience, DB và deterministic packaging đạt. Trạng thái chi tiết và giới hạn phép đo nằm trong [QA report](UI_REVAMP_QA.md).
+- Dọn các blocker cũ của gate: hai helper không dùng; counter conversion được chặn âm; report writer giới hạn trong output directory với quyền riêng tư; backup/restore đối chiếu schema inventory và toàn bộ migration ledger thay vì số đếm lỗi thời. Không đổi migration đã áp dụng, API hay thuật toán học.
+- `make test-release` còn FAIL ở security scan; không đánh dấu release-ready. Dependency upgrades và toolchain/Docker pin cần một đợt hardening riêng.
