@@ -475,21 +475,6 @@ func memorySeenDays(snapshots []provider.TopicMemorySnapshot, day time.Time) int
 	return len(seen)
 }
 
-func uniqueMemorySnapshotDays(snapshots []provider.TopicMemorySnapshot) []string {
-	seen := map[string]struct{}{}
-	for _, snapshot := range snapshots {
-		if !snapshot.Date.IsZero() {
-			seen[snapshot.Date.Format("2006-01-02")] = struct{}{}
-		}
-	}
-	out := make([]string, 0, len(seen))
-	for day := range seen {
-		out = append(out, day)
-	}
-	sort.Strings(out)
-	return out
-}
-
 func publicTopicMemoryID(id uuid.UUID) string {
 	return "topic_mem_" + strings.ReplaceAll(id.String(), "-", "")
 }

@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -98,3 +101,51 @@ func TestSummarizeCountsHTTPAndTransportErrors(t *testing.T) {
 type assertError struct{}
 
 func (assertError) Error() string { return "boom" }
+
+func TestReportOutputIsPrivateAndCreatesParent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reports", "load.json")
+	if err := writeJSON(path, report{}); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || !json.Valid(content) {
+		t.Fatalf("report must be readable JSON: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("report must not grant group/other access: %v", err)
+	}
+}
+
+func TestReportOutputDoesNotFollowSymlinkOutsideDirectory(t *testing.T) {
+	directory := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "existing.json")
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, "report.json")
+	if err := os.Symlink(outside, path); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := writeJSON(path, report{}); err == nil {
+		t.Fatal("report output followed a symlink outside its directory")
+	}
+	content, err := os.ReadFile(outside)
+	if err != nil || string(content) != "keep" {
+		t.Fatalf("outside file was modified: %q, %v", content, err)
+	}
+}
+
+func TestReportOutputRestrictsAnExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(path, []byte("previous report"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(path, report{}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("existing report retained group/other access: %v", err)
+	}
+}

@@ -96,10 +96,6 @@ func lexicalOverlayRequests(digest model.DailyDigest, sourceLanguage, translatio
 	return out
 }
 
-func lexicalExpressionRequest(expression model.Expression, sourceLanguage, translationLanguage string) (provider.LexicalExpressionRequest, bool) {
-	return lexicalExpressionRequestWithContext(expression, sourceLanguage, translationLanguage, "")
-}
-
 func lexicalExpressionRequestWithContext(expression model.Expression, sourceLanguage, translationLanguage, localContext string) (provider.LexicalExpressionRequest, bool) {
 	text := strings.TrimSpace(expression.Text)
 	normalized := normalizeLearnerTerm(text)

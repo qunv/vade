@@ -336,7 +336,9 @@ func (s *sourceState) runRefresh(ctx context.Context, now time.Time, refresh *so
 		var rejected int
 		items, rejected = s.normalizeItems(items)
 		s.stats.articlesAccepted.Add(uint64(len(items)))
-		s.stats.articlesRejected.Add(uint64(rejected))
+		if rejected > 0 {
+			s.stats.articlesRejected.Add(uint64(rejected))
+		}
 	} else {
 		s.stats.fetchFailures.Add(1)
 	}

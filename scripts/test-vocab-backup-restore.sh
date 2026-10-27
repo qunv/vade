@@ -29,15 +29,22 @@ INSERT INTO vocab.vocabulary_items(language_code,item_type,display_text,normaliz
 VALUES ('en','WORD','Backup','backup');
 SQL
 pg_dump -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" --format=custom --file="$DUMP_FILE"
+# Compare the restored schema inventory and complete checksum ledger with the
+# source. Hardcoded table/migration counts drift as forward migrations evolve.
+INVENTORY_SQL="SELECT table_schema || '.' || table_name FROM information_schema.tables WHERE table_schema IN ('auth','vocab','reading') ORDER BY table_schema, table_name;"
+LEDGER_SQL="SELECT row_to_json(ledger)::text FROM public.vade_schema_migrations ledger ORDER BY row_to_json(ledger)::text;"
+psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" -c "$INVENTORY_SQL" > "$TMP_DIR/source-tables.txt"
+psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$SOURCE_DB" -c "$LEDGER_SQL" > "$TMP_DIR/source-ledger.txt"
+[[ -s "$TMP_DIR/source-tables.txt" && -s "$TMP_DIR/source-ledger.txt" ]]
 createdb -h "$SOCKET_DIR" -p "$PORT" "$RESTORE_DB"
 psql -X -v ON_ERROR_STOP=1 -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' >/dev/null
 pg_restore -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" --no-owner --no-privileges "$DUMP_FILE"
-TABLES="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='vocab';")"
+psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "$INVENTORY_SQL" > "$TMP_DIR/restored-tables.txt"
+psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "$LEDGER_SQL" > "$TMP_DIR/restored-ledger.txt"
+diff -u "$TMP_DIR/source-tables.txt" "$TMP_DIR/restored-tables.txt"
+diff -u "$TMP_DIR/source-ledger.txt" "$TMP_DIR/restored-ledger.txt"
 ITEMS="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM vocab.vocabulary_items WHERE normalized_text='backup';")"
 USERS="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM auth.users WHERE email='backup@example.com';")"
-LEDGER="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$RESTORE_DB" -c "SELECT count(*) FROM public.vade_schema_migrations;")"
-[[ "$TABLES" == "26" ]] || { echo "restored table count=$TABLES" >&2; exit 1; }
 [[ "$ITEMS" == "1" ]] || { echo "restored vocabulary fixture count=$ITEMS" >&2; exit 1; }
 [[ "$USERS" == "1" ]] || { echo "restored auth fixture count=$USERS" >&2; exit 1; }
-[[ "$LEDGER" == "18" ]] || { echo "restored migration ledger count=$LEDGER" >&2; exit 1; }
 echo "full database backup/restore smoke: ok"

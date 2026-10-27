@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -355,28 +356,26 @@ func printResult(result workloadResult) {
 }
 
 func writeJSON(path string, value report) error {
-	if err := os.MkdirAll(parentDir(path), 0o755); err != nil {
+	directory := filepath.Dir(path)
+	if err := os.MkdirAll(directory, 0o750); err != nil {
 		return err
 	}
-	file, err := os.Create(path)
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	file, err := root.OpenFile(filepath.Base(path), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
+	if err := file.Chmod(0o600); err != nil {
+		return err
+	}
 	encoder := json.NewEncoder(file)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(value)
-}
-
-func parentDir(path string) string {
-	index := strings.LastIndexAny(path, `/\\`)
-	if index < 0 {
-		return "."
-	}
-	if index == 0 {
-		return path[:1]
-	}
-	return path[:index]
 }
 
 func fatal(err error) {
