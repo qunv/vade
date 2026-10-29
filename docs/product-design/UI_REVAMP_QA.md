@@ -41,9 +41,9 @@ Computed-style audit ghi nhận trong các mẫu đã đo:
 
 | Gate | Kết quả | Bằng chứng / giới hạn |
 | --- | --- | --- |
-| `make test` | PASS | Go tests + vet, dependency boundaries, 131 extension checks |
-| `make test-i18n` | PASS | 1.245 runtime keys, 947 referenced keys, EN/VI parity |
-| `npm run test:e2e` | PASS | **32/32**: 21 bài cũ + 5 notebook regression tests + 2 toolbar-popup tests + 4 signup tests cho app/popup và EN/VI |
+| `make test` | PASS | Go tests + vet, dependency boundaries, 134 extension checks (bản vá 29/10) |
+| `make test-i18n` | PASS | 1.248 runtime keys, 949 referenced keys, EN/VI parity (29/10) |
+| `npm run test:e2e` | PASS | **34/34**: 32 bài hiện có + 2 recovery tests với worker cũ thật (29/10) |
 | `make test-db` | PASS | Migration, capture/review/reminder/MVP, model và backup/restore |
 | `make test-release-runtime` | PASS | API/PostgreSQL + real Chrome, capture/Study/Library/Reading/Grammar/IPA/Progress/Settings, locale/theme, SSO-disabled contract |
 | `make test-release-resilience` | PASS | Offline/reconnect, browser restart và two-profile conflict |
@@ -83,6 +83,14 @@ Không thay API/schema, thuật toán FSRS, cách chấm bài, quyền sở hữ
 - Giữ Google/Apple SSO và điều kiện bật provider hiện có. Lỗi API trả qua service worker được dịch theo UI locale, gồm lỗi email trùng, kết nối và SSO.
 - `make test` PASS với 131 extension checks; E2E gồm lỗi email trùng, minlength, chuyển mode, tạo tài khoản và đăng nhập trên cả app/popup, EN/VI. Toolbar popup được kiểm tra ở cả hai mode; signup dùng bố cục gọn để nút chính hiện trong khung popup.
 - `make test-release-runtime` PASS: thêm signup → signin → signout bằng PostgreSQL/API/Chrome thật trước luồng capture/Study hiện có. `make test-security` chạy lại và vẫn dừng ở 18 vulnerability có sẵn trong Go/toolchain/module graph; dependency lockfiles không đổi.
+
+## Phục hồi khi service worker cũ — 29/10/2026
+
+- Tái hiện `Unsupported extension message` bằng extension thật: worker được load khi chưa có handler `auth.signup`; sau đó cập nhật source trên đĩa trong khi worker cũ vẫn chạy. Signup bị worker từ chối trước khi có request tới API.
+- Popup/app hiện thông báo tải lại bằng EN/VI và nút **Reload Vade / Tải lại Vade**, đưa focus tới nút sau khi thao tác kết thúc. Người dùng chủ động tải lại extension rồi mở lại; không tự retry signup hoặc lưu/gửi lại mật khẩu.
+- Hai E2E tests dùng profile Chromium riêng với Developer mode bật: bấm nút tải lại thật, mở lại UI, xác nhận settings/local sentinel còn nguyên, không có request signup tự động và lần submit mới thành công đúng một lần. Không thao tác profile Chrome của người dùng.
+- `make test` PASS (134 extension checks); toàn bộ E2E PASS 34/34, gồm cả các luồng đăng ký hiện có. Kiểm tra API local `/actuator/ready` trả UP sau khi bật lại Docker/database/API.
+- Security/container/runtime release gate ngoài các kiểm tra trên giữ nguyên kết quả có ngày kiểm tra trước; bản vá này không cập nhật dependency, migration hay giao thức auth của server.
 
 ## Dung lượng và thời gian mở
 

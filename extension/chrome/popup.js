@@ -1,6 +1,7 @@
 import { permissionPatternForBaseUrl } from "./lib/settings.js";
 import { initializeTheme } from "./lib/theme.js";
 import { getI18n, initializeI18n } from "./lib/i18n.js";
+import { initializeExtensionReload, sendExtensionMessage } from "./lib/extension-messages.js";
 
 await initializeI18n({ onChange: () => location.reload() });
 await initializeTheme();
@@ -10,6 +11,7 @@ const t = (key, params = {}) => getI18n().t(key, params);
 const settingsForm = $("settings-form");
 const signinForm = $("signin-form");
 const captureForm = $("capture-form");
+const notifyExtensionUpdate = initializeExtensionReload($("extension-update-notice"));
 let sensePreviewTimer = null;
 let sensePreviewGeneration = 0;
 let sensePreviewTerm = "";
@@ -324,11 +326,7 @@ async function ensureSmartCapturePermission(enabled) {
 }
 
 function send(type, payload = {}) {
-  return new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
-    if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-    if (!response?.ok) return reject(new Error(response?.error || "Extension request failed"));
-    resolve(response.data);
-  }));
+  return sendExtensionMessage(type, payload, { onUpdateRequired: notifyExtensionUpdate });
 }
 
 async function runUIAction(action, finallyAction = null, activeButton = null, busyText = "") {
@@ -339,7 +337,7 @@ async function runUIAction(action, finallyAction = null, activeButton = null, bu
   try {
     await action();
   } catch (error) {
-    showMessage(error.message || String(error), "error");
+    if (error.code !== "EXTENSION_UPDATE_REQUIRED") showMessage(error.message || String(error), "error");
   } finally {
     finallyAction?.();
     if (activeButton?.isConnected && busyText) activeButton.textContent = originalText;

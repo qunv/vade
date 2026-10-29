@@ -15,6 +15,7 @@ import { formatDueRelative, formatDueRelativeInline, formatReviewDate, formatRev
 import { estimateStudyMinutes } from "./lib/today.js";
 import { senseSynonyms } from "./lib/vocabulary-ui.js";
 import { initializeTabNavigation } from "./lib/tab-navigation.js";
+import { initializeExtensionReload, sendExtensionMessage } from "./lib/extension-messages.js";
 
 await initializeI18n({ onChange: () => location.reload() });
 await initializeTheme();
@@ -24,6 +25,7 @@ initializeTabNavigation(view);
 const t = (key, params = {}) => getI18n().t(key, params);
 const tp = (key, count, params = {}) => getI18n().plural(key, count, params);
 const toast = document.getElementById("toast");
+const notifyExtensionUpdate = initializeExtensionReload(document.getElementById("extension-update-notice"));
 let toastTimer = null;
 let renderEpoch = 0;
 let libraryState = { query: "", filter: "all", sort: "recent", total: 0, nextCursor: "", items: [], scrollY: 0, viewKey: "", restoreKey: "" };
@@ -192,7 +194,7 @@ async function renderSignIn(signup = false) {
         showToast(t("auth.signedIn"), "success");
         await render();
       } catch (error) {
-        showToast(error.message || String(error), "error");
+        if (error.code !== "EXTENSION_UPDATE_REQUIRED") showToast(error.message || String(error), "error");
       } finally {
         form.querySelector('[name="password"]').value = "";
         toggle.disabled = false;
@@ -1567,9 +1569,5 @@ function showToast(message, kind = "") {
 }
 
 function send(type, payload = {}) {
-  return new Promise((resolve, reject) => chrome.runtime.sendMessage({ type, ...payload }, (response) => {
-    if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-    if (!response?.ok) return reject(new Error(response?.error || "Extension request failed"));
-    resolve(response.data);
-  }));
+  return sendExtensionMessage(type, payload, { onUpdateRequired: notifyExtensionUpdate });
 }

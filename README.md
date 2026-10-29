@@ -24,6 +24,8 @@ Defaults:
 
 Load `extension/chrome` as an unpacked extension in `chrome://extensions`. Its default API URL is `http://localhost:18081`. The popup is optimized for capture and quick actions; **Open learning app** launches the full Today / Today’s Reading / Library / Review / Progress / Settings experience.
 
+After pulling extension changes, click **Reload** on Vade's card in `chrome://extensions`, then reopen Vade. Refreshing the learning-app tab alone can leave the old service worker running. If Vade detects this mismatch, use its **Reload Vade** action and reopen it before trying again. Failed signup passwords are cleared and never retried automatically.
+
 Choose **Create account** below the sign-in form in the popup or learning app. Enter your name, email and password; after creation, sign in with the same email. The equivalent API request is:
 
 ```bash
