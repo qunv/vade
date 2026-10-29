@@ -81,16 +81,36 @@
 
     <section id="settings-panel" class="settings-card settings-view" hidden>
       <div class="settings-header">
-        <div><span class="eyebrow" data-i18n="settings.browser">Browser</span><h2 data-i18n="settings.capture.title">Capture settings</h2><p data-i18n="settings.capture.description">Connection and source-data choices for this browser.</p></div>
+        <div><span class="eyebrow" data-i18n="settings.browser">Browser</span><h2 data-i18n="settings.capture.title">Capture settings</h2><p data-i18n="settings.capture.description">Choose your languages and what to save when capturing words.</p></div>
         <button id="close-settings" type="button" class="text-button" data-i18n="common.done">Done</button>
       </div>
       <form id="settings-form" class="stack-form settings-form">
-        <details class="settings-advanced" open>
-          <summary data-i18n="settings.connectionLanguage">Connection & language</summary>
-          <div class="settings-advanced-body"><label><span data-i18n="settings.apiUrl">API URL</span><input id="api-base-url" type="url" placeholder="http://localhost:18081" required></label><div class="two-col"><label><span data-i18n="settings.learningLanguage">Learning language</span><input id="source-language" maxlength="35" placeholder="en" required></label><label><span data-i18n="settings.meaningLanguage">Meaning language</span><input id="translation-language" maxlength="35" placeholder="vi" required></label></div></div>
-        </details>
+        <fieldset class="privacy-options">
+          <legend data-i18n="settings.captureLanguages">Languages</legend>
+          <div class="two-col">
+            <label><span data-i18n="settings.learningLanguage">Learning language</span><span class="language-select">
+              <svg class="language-flag" aria-hidden="true"><use href="icons.svg#flag-en"></use></svg>
+              <select id="source-language" aria-describedby="capture-languages-help" required><option value="en" data-i18n="settings.languageEnglish">English</option></select>
+              <svg class="ui-icon language-chevron" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg>
+            </span></label>
+            <label><span data-i18n="settings.meaningLanguage">Meaning language</span><span class="language-select">
+              <svg class="language-flag" aria-hidden="true"><use href="icons.svg#flag-vi"></use></svg>
+              <select id="translation-language" aria-describedby="capture-languages-help" required><option value="vi" data-i18n="settings.languageVietnamese">Tiếng Việt</option></select>
+              <svg class="ui-icon language-chevron" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg>
+            </span></label>
+          </div>
+          <p id="capture-languages-help" class="muted" data-i18n="settings.captureLanguagesCopy">Word lookup currently supports English to Vietnamese.</p>
+        </fieldset>
         <fieldset class="privacy-options"><legend data-i18n="settings.smartCapture">Smart Capture</legend><label><input id="smart-capture-enabled" type="checkbox"><span><strong data-i18n="settings.selectionBubble">Selection bubble</strong><small data-i18n="settings.selectionBubbleCopy">Show Vade after highlighting text.</small></span></label></fieldset>
         <details class="settings-advanced"><summary data-i18n="settings.capturePrivacy">Capture privacy</summary><div class="settings-advanced-body"><fieldset class="privacy-options plain-fieldset"><label><input id="save-page-url" type="checkbox"><span><strong data-i18n="settings.savePageUrl">Save page URL</strong><small data-i18n="settings.savePageUrlCopy">Keep the source link with web captures.</small></span></label><label><input id="save-page-title" type="checkbox"><span><strong data-i18n="settings.savePageTitle">Save page title</strong><small data-i18n="settings.savePageTitleCopy">Keep the source page title.</small></span></label><label><input id="save-context" type="checkbox"><span><strong data-i18n="settings.saveContext">Save surrounding context</strong><small data-i18n="settings.saveContextCopy">Store nearby text and selection offsets.</small></span></label></fieldset></div></details>
+        <details id="connection-settings" class="settings-advanced">
+          <summary><span data-i18n="settings.advanced">Advanced</span><svg class="ui-icon sm" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg></summary>
+          <div class="settings-advanced-body">
+            <h3 data-i18n="settings.serverConnection">Server connection</h3>
+            <p id="api-url-help" class="muted" data-i18n="settings.serverConnectionCopy">Vade uses a preconfigured server. Only change this for development or a self-hosted server.</p>
+            <label><span data-i18n="settings.apiUrl">API URL</span><input id="api-base-url" type="url" aria-describedby="api-url-help" required></label>
+          </div>
+        </details>
         <button type="submit" class="primary-button" data-i18n="settings.saveSettings">Save settings</button>
       </form>
     </section>

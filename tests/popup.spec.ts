@@ -52,7 +52,19 @@ for (const [themeMode, uiLocale] of [['light', 'en'], ['dark', 'vi']]) {
       expect(await popup.evaluate(() => document.documentElement.getBoundingClientRect().width)).toBe(404);
       expect(await popup.evaluate(() => innerWidth)).toBeLessThanOrEqual(419);
       expect(await popup.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await popup.$eval('#api-base-url', el => el.checkVisibility())).toBe(false);
+      expect(await popup.$eval('#source-language', el => el.getClientRects().length)).toBeGreaterThan(0);
+      expect(await popup.$eval('#translation-language', el => el.getClientRects().length)).toBeGreaterThan(0);
       await popup.screenshot({ path: testInfo.outputPath('toolbar-settings.png') });
+      await popup.click('#settings-form button[type="submit"]');
+      await popup.waitForFunction(expected => document.querySelector('#message')?.textContent === expected, {}, uiLocale === 'vi' ? 'Đã lưu cài đặt' : 'Settings saved');
+      expect(await worker.evaluate(async () => (await chrome.storage.local.get('settings')).settings.apiBaseUrl)).toBe('http://127.0.0.1:65534');
+      await popup.click('#connection-settings > summary');
+      await popup.waitForSelector('#api-base-url', { visible: true });
+      expect(await popup.$eval('#api-base-url', el => el.checkVisibility())).toBe(true);
+      expect(await popup.$eval('#api-base-url', el => el.value)).toBe('http://127.0.0.1:65534');
+      expect(await popup.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await popup.screenshot({ path: testInfo.outputPath('toolbar-settings-advanced.png') });
     } finally {
       await browser.close();
     }

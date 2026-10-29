@@ -86,6 +86,7 @@ test('signed-out popup keeps sync state relevant and discards unsaved browser se
 
   await page.locator('#open-settings').click();
   const savedApiUrl = await page.locator('#api-base-url').inputValue();
+  await page.locator('#connection-settings > summary').click();
   await page.locator('#api-base-url').fill('http://localhost:19999');
   await page.locator('#close-settings').click();
   await page.locator('#open-settings').click();
