@@ -212,7 +212,7 @@ Do không thay schema/data keys, rollback UI ưu tiên phát hành lại code gi
 
 ### Theo dõi
 
-- [x] Khảo sát trang tham chiếu công khai và source/tài liệu repo.
+- [x] Khảo sát source, tài liệu repo và xác lập định hướng thiết kế Vade.
 - [x] Viết `DESIGN.md` và kế hoạch thực hiện; chỉ rõ thứ tự ưu tiên với tài liệu cũ.
 - [x] P0 · Baseline và mẫu thiết kế.
 - [x] P1 · Tokens/component.

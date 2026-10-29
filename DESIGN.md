@@ -1,6 +1,6 @@
 # Vade — Định hướng UI/UX & Design
 
-> Phiên bản 1.0 · 27/10/2026 · Đích thiết kế cho đợt revamp lớn.
+> Phiên bản 1.1 · 29/10/2026 · Đích thiết kế cho đợt revamp lớn.
 > Trạng thái: đã áp dụng Warm Study Notebook cho UI hiện có. Kiểm chứng và các điểm chặn phát hành: [UI_REVAMP_QA.md](docs/product-design/UI_REVAMP_QA.md).
 > Kế hoạch thực hiện: [UI_REVAMP_PLAN.md](docs/product-design/UI_REVAMP_PLAN.md).
 
@@ -33,23 +33,23 @@ Khi triển khai revamp, thứ tự ưu tiên là:
 
 Palette indigo, kiểu chữ và quy tắc ba mục điều hướng của tài liệu cũ không ràng buộc UI revamp. Code hiện tại vẫn là bằng chứng cho hành vi đang chạy; mỗi đợt triển khai phải kiểm tra và cập nhật cả tài liệu lẫn code tương ứng.
 
-## 2. Học gì từ AIO English
+## 2. Bản sắc thiết kế Vade
 
-Tham chiếu: [trang chủ AIO English](https://aioenglish.com/), quan sát trực tiếp ngày 27/10/2026. Phạm vi đã xem: hero, bài tập mẫu trên trang công khai và dải thẻ tính năng. Chưa khảo sát sản phẩm sau đăng nhập, dark mode hay toàn bộ hành vi responsive của AIO.
+Vade dùng ngôn ngữ thị giác của một cuốn sổ học: nền giấy ấm, chữ rõ, thẻ nội dung gọn và dấu nhấn giúp người học tập trung. Mỗi yếu tố phải phục vụ việc đọc, lưu từ hoặc luyện tập.
 
-| Quan sát trên AIO | Chuyển thành nguyên tắc cho Vade |
+| Yếu tố thiết kế | Quy tắc áp dụng |
 | --- | --- |
-| Nền ngà và lưới giấy; hero vàng nhạt | Nền ấm xuyên suốt; lưới chỉ xuất hiện ở khu vực định hướng và khám phá |
-| Viền rõ, góc bo, bóng lệch màu giấy | Khối chính có cảm giác thẻ giấy; danh sách và bài học dùng ít hiệu ứng hơn |
-| Tiêu đề đậm và CTA tối màu | Tiêu đề dễ quét; một CTA màu mực nổi bật tại mỗi bước |
-| Mỗi nhóm tính năng có màu riêng | Dùng pastel nhận diện Reading, Vocabulary, Grammar và Pronunciation |
-| Highlight như bút đánh dấu | Làm nổi bật từ/cấu trúc cần chú ý, với văn bản vẫn chọn và đọc được |
-| Bài tập mẫu có câu, âm thanh, chú giải | Cho người học thao tác trên nội dung; giải thích gần nơi vừa trả lời |
-| Mascot và lời nhắc thân thiện | Dành sự vui vẻ cho bắt đầu, trạng thái rỗng và hoàn thành |
+| Nền giấy ấm và lưới nhẹ | Nền ấm xuyên suốt; lưới chỉ xuất hiện ở khu vực định hướng và khám phá |
+| Viền rõ, góc bo, bóng giấy | Khối chính có cảm giác thẻ giấy; danh sách và bài học dùng ít hiệu ứng hơn |
+| Tiêu đề đậm và CTA màu mực | Tiêu đề dễ quét; một CTA chính nổi bật tại mỗi bước |
+| Màu nhận diện nhóm học | Dùng pastel phân biệt Reading, Vocabulary, Grammar và Pronunciation |
+| Dấu nhấn như bút đánh dấu | Làm nổi bật từ/cấu trúc cần chú ý, với văn bản vẫn chọn và đọc được |
+| Câu, âm thanh và chú giải trong bài tập | Cho người học thao tác trên nội dung; giải thích gần nơi vừa trả lời |
+| Lời nhắc và minh họa thân thiện | Dành sự vui vẻ cho bắt đầu, trạng thái rỗng và hoàn thành |
 
-Đây là diễn giải thiết kế cho Vade. Các mã màu, token, bố cục và component bên dưới là đề xuất riêng, không phải trích xuất thông số của AIO.
+Mã màu, token, bố cục và component bên dưới quy định cách thể hiện nhất quán trên các màn của Vade.
 
-Giữ bản sắc tên Vade và brand mark hiện có trong revamp đầu. Không dùng logo, mascot, hình minh họa, số liệu hoặc nội dung thương mại của AIO. Nếu cần mascot Vade, thiết kế như một hạng mục riêng sau khi luồng học cốt lõi đã ổn định; mascot không phải điều kiện ra mắt.
+Giữ bản sắc tên Vade và brand mark hiện có trong revamp đầu. Nếu cần mascot Vade, thiết kế như một hạng mục riêng sau khi luồng học cốt lõi đã ổn định; mascot không phải điều kiện ra mắt.
 
 ## 3. Những nguyên tắc UX bắt buộc
 
