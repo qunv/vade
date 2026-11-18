@@ -12,7 +12,8 @@
 - `src/public/httpapi`: Gin HTTP transport and SSO flow/redirect orchestration.
 - `src/public/cmd/api`: API composition root and process lifecycle wiring.
 - `src/public/config`: runtime configuration loading and validation.
-- `extension/chrome`: Manifest V3 client.
+- `extension/chrome`: Manifest V3 client (vanilla JS; feature-frozen, bug fixes only until the React extension replaces it).
+- `frontend`: React + TypeScript + Vite source for the web app and the next Chrome extension; layer rules in `frontend/README.md`.
 - `src/migrations/auth` and `src/migrations/vocab`: database migrations.
 
 ## Independence
@@ -22,7 +23,9 @@ vade must not depend on private sibling repositories or organization-specific Go
 - `make db-up`: start the local PostgreSQL container on port `55432`.
 - `make db-init`: apply auth and vocabulary schemas.
 - `make run-public`: run the API on port `18081` by default.
-- `make test`: run Go and Chrome extension unit/static gates.
+- `make test`: run Go, Chrome extension and frontend unit/static gates.
+- `make dev-web`: run the React web app on port `5173`, proxying `/v1` to the API.
+- `make test-frontend-runtime`: load the React web and extension builds in real Chrome.
 - `make test-security`: run pinned staticcheck, gosec, govulncheck and npm audit security gates.
 - `make test-release-runtime`: run disposable PostgreSQL + real HTTP + real Chrome runtime gate.
 - `make test-release`: run the complete DB/runtime/resilience/package/container go-no-go gate.

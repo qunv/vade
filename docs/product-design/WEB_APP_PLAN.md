@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **đã chốt quyết định P0 (mục 6), chưa triển khai**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0 xong (khung `frontend/`), P1 tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -28,10 +28,10 @@ Nguyên tắc: **ít dependency, pin chính xác version** (bản phát hành đ
 
 | Lớp | Chọn | Lý do | Đã cân nhắc và loại |
 | --- | --- | --- | --- |
-| Ngôn ngữ | **TypeScript** (`strict: true`) | Port/adapter và payload API có kiểu rõ; refactor lớn an toàn hơn | JS + JSDoc: không chặn lỗi khi build |
+| Ngôn ngữ | **TypeScript 6.0** (`strict: true`; chưa lên 7 vì `typescript-eslint` 8 chỉ hỗ trợ `<6.1`) | Port/adapter và payload API có kiểu rõ; refactor lớn an toàn hơn | JS + JSDoc: không chặn lỗi khi build |
 | UI | **React 19** | Component model, hệ sinh thái lớn, dễ tuyển người | Vue/Svelte: tương đương về kỹ thuật, chọn React theo yêu cầu |
 | Build | **Vite** (một config, nhiều mode: `web`, `extension`) | Nhanh, output là file tĩnh hợp MV3, có proxy dev | CRXJS và các plugin extension: thêm dependency, tự cấu hình multi-entry là đủ |
-| Router | **React Router 7** (chế độ thư viện, không framework mode), `createBrowserRouter` (`/home`, `/library/:id`) | Chỉ web có màn học (mục 6), link chia sẻ được | TanStack Router: tốt nhưng ít người quen hơn |
+| Router | **React Router 8** (chế độ thư viện, không framework mode), `createBrowserRouter` (`/home`, `/library/:id`) | Chỉ web có màn học (mục 6), link chia sẻ được | TanStack Router: tốt nhưng ít người quen hơn |
 | Server state | **TanStack Query 5** | Cache, retry, invalidate sau capture/review, trạng thái offline | Redux/RTK Query: nặng hơn cho nhu cầu này |
 | Client state | React state + context nhỏ (auth, settings, i18n, theme) | Đủ dùng | Redux/Zustand: chưa cần |
 | Styling | **CSS Modules** + token từ `design-system.css` | Giữ nguyên hệ thiết kế đang có, scope class theo component, không cần runtime | Tailwind: trùng hệ token; CSS-in-JS: tốn runtime, vướng CSP |
@@ -151,6 +151,8 @@ Thứ tự là **web trước, extension sau**. Web là sản phẩm mới nên 
 - Tạo `frontend/` với hai mode build, ESLint luật ranh giới, Vitest, `tsc --noEmit`.
 - Make target: `dev-web`, `build-web`, `build-extension-react`, `test-frontend`; thêm `test-frontend` vào `make test`, thêm `npm audit` của `frontend/` vào `make test-security`.
 - **Xong khi:** trang "hello" build ra cả web và extension (load unpacked được), mọi gate xanh.
+
+- **Kết quả P0 (18/11/2026):** React 19.3.1, React Router 8.5.1, TanStack Query 5.105.3, Vite 8.3.5, TypeScript 6.0.3, Vitest 5.1.0, ESLint 10.14.0; tất cả pin chính xác. Hai bản build chạy trong Chrome thật (`make test-frontend-runtime`). Chính sách audit: dependency runtime không được có lỗ hổng high/critical; tooling chỉ chặn critical, vì cảnh báo high của `picomatch` (ReDoS, nằm trong Vite/Vitest) chưa có bản vá.
 
 ### P1 — Server: auth web, handoff, static · 3–4 ngày
 - `/v1/auth/web/*`, middleware Origin/CSRF, rate limit, redirect SSO Google cho web.
