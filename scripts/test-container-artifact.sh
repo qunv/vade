@@ -10,7 +10,7 @@ cleanup() {
 trap cleanup EXIT
 
 for pattern in \
-  '^FROM golang:1\.26\.5-bookworm AS build$' \
+  '^FROM golang:1\.26\.11-bookworm AS build$' \
   '^FROM scratch$' \
   '^USER 65532:65532$' \
   'HEALTHCHECK .*vade-healthcheck' \
