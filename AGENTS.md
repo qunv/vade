@@ -12,6 +12,7 @@
 - `src/public/httpapi`: Gin HTTP transport and SSO flow/redirect orchestration.
 - `src/public/cmd/api`: API composition root and process lifecycle wiring.
 - `src/public/config`: runtime configuration loading and validation.
+- `src/public/webui`: serves the React web build (disk in development, `go:embed` in release) with SPA fallback and security headers.
 - `extension/chrome`: Manifest V3 client (vanilla JS; feature-frozen, bug fixes only until the React extension replaces it).
 - `frontend`: React + TypeScript + Vite source for the web app and the next Chrome extension; layer rules in `frontend/README.md`.
 - `src/migrations/auth` and `src/migrations/vocab`: database migrations.
@@ -37,5 +38,6 @@ vade must not depend on private sibling repositories or organization-specific Go
 - Keep the server authoritative for FSRS scheduling.
 - Preserve capture/review idempotency and schedule-version conflict handling.
 - Do not persist access/refresh tokens in Chrome local storage.
+- Web auth keeps the refresh token only in the HttpOnly `vade_rt` cookie behind `webGuard`; never return it in a web response body or add `X-Vade-Client` to the CORS allow-list.
 - Never commit production credentials. Values in `config/default.yaml` and `docker-compose.yml` are local-development defaults only.
 - Production migrations are forward-only through `vade-migrate`; do not edit an applied migration or bypass the checksum ledger in tests/scripts.

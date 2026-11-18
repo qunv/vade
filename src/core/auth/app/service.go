@@ -27,6 +27,8 @@ var (
 	ErrPasswordAlreadySet     = errors.New("password already set")
 	ErrPasswordNotSet         = errors.New("password not set")
 	ErrInvalidCurrentPassword = errors.New("invalid current password")
+	ErrInvalidHandoff         = errors.New("invalid web handoff code")
+	ErrUserNotFound           = errors.New("user not found")
 )
 
 type Config struct {
@@ -205,8 +207,21 @@ func (s *Service) Refresh(ctx context.Context, raw, userAgentValue string) (mode
 	}
 	return model.SessionResult{
 		AccessToken: access, RefreshToken: rotatedRefresh, SessionID: sessionID,
-		RefreshExpiresAt: session.ExpiresAt.UTC(),
+		RefreshExpiresAt: session.ExpiresAt.UTC(), User: model.User{ID: claims.UserID},
 	}, nil
+}
+
+// ActiveUser loads the profile of an active account, e.g. to restore a web
+// session after a refresh. Deactivated or deleted accounts return ErrUserNotFound.
+func (s *Service) ActiveUser(ctx context.Context, userID uuid.UUID) (model.User, error) {
+	user, found, err := s.repository.FindActiveUser(ctx, userID)
+	if err != nil {
+		return model.User{}, err
+	}
+	if !found {
+		return model.User{}, ErrUserNotFound
+	}
+	return user, nil
 }
 
 // Logout intentionally remains best-effort so an invalid/already-expired refresh token is idempotently signed out client-side.
@@ -288,6 +303,21 @@ func (s *Service) ResolveProviderIdentity(ctx context.Context, identity model.Pr
 
 func (s *Service) CreateSSOExchangeCode(ctx context.Context, code model.SSOExchangeCode) error {
 	return s.repository.CreateSSOExchangeCode(ctx, code)
+}
+
+func (s *Service) CreateWebHandoffCode(ctx context.Context, code model.WebHandoffCode) error {
+	if code.UserID == uuid.Nil || code.SourceSessionID == uuid.Nil {
+		return ErrInvalidHandoff
+	}
+	return s.repository.CreateWebHandoffCode(ctx, code)
+}
+
+func (s *Service) ConsumeWebHandoffCode(ctx context.Context, codeHash string, now time.Time) (model.User, error) {
+	user, err := s.repository.ConsumeWebHandoffCode(ctx, codeHash, now)
+	if errors.Is(err, authrepo.ErrInvalidHandoff) {
+		return model.User{}, ErrInvalidHandoff
+	}
+	return user, err
 }
 
 func (s *Service) ConsumeSSOExchangeCode(ctx context.Context, codeHash string, now time.Time) (model.User, error) {

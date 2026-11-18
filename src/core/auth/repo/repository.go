@@ -16,6 +16,7 @@ var (
 	ErrSessionNotFound   = errors.New("auth session not found")
 	ErrInvalidSSOAttempt = errors.New("invalid sso attempt")
 	ErrSSOLinkConflict   = errors.New("sso identity link conflict")
+	ErrInvalidHandoff    = errors.New("invalid web handoff code")
 )
 
 type Repository interface {
@@ -32,6 +33,7 @@ type Repository interface {
 	RevokeAllSessions(ctx context.Context, userID uuid.UUID, now time.Time, reason string) error
 	ListSessions(ctx context.Context, userID uuid.UUID, limit int) ([]model.Session, error)
 	RevokeUserSession(ctx context.Context, userID, sessionID uuid.UUID, now time.Time, reason string) (bool, error)
+	FindActiveUser(ctx context.Context, userID uuid.UUID) (model.User, bool, error)
 
 	DeleteExpiredSSO(ctx context.Context, before time.Time) error
 	CreateOAuthAttempt(ctx context.Context, attempt model.OAuthAttempt) error
@@ -40,4 +42,9 @@ type Repository interface {
 	LinkOrCreateProviderIdentity(ctx context.Context, identity model.ProviderIdentity) (model.User, error)
 	CreateSSOExchangeCode(ctx context.Context, code model.SSOExchangeCode) error
 	ConsumeSSOExchangeCode(ctx context.Context, codeHash string, now time.Time) (model.User, error)
+
+	CreateWebHandoffCode(ctx context.Context, code model.WebHandoffCode) error
+	// ConsumeWebHandoffCode marks the code used and returns its user only while the
+	// code is unexpired and its source session is still active.
+	ConsumeWebHandoffCode(ctx context.Context, codeHash string, now time.Time) (model.User, error)
 }

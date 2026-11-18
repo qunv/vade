@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"database/sql"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -13,6 +15,7 @@ import (
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/enrich"
 	appconfig "vade.dev/public/config"
+	"vade.dev/public/webui"
 )
 
 const maxRequestBodyBytes int64 = 128 * 1024
@@ -91,7 +94,7 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	if server.metrics == nil {
 		server.metrics = newHTTPMetrics()
 	}
-	engine.Use(requestIDMiddleware(), observabilityMiddleware(server.metrics), gin.Recovery(), corsMiddleware(cfg.App.HTTP.AllowedOrigins))
+	engine.Use(requestIDMiddleware(), observabilityMiddleware(server.metrics), gin.Recovery(), corsMiddleware(append(append([]string{}, cfg.App.HTTP.AllowedOrigins...), cfg.App.Web.EffectiveOrigins()...)))
 	engine.GET("/actuator/live", server.liveness)
 	engine.GET("/actuator/ready", server.readiness)
 	engine.GET("/actuator/health", server.readiness)
@@ -110,6 +113,13 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	v1.GET("/auth/refresh", rateLimitMiddleware(authLimiter), server.auth.refresh) // backward compatibility for pre-V2 clients
 	v1.POST("/auth/logout", rateLimitMiddleware(authLimiter), server.auth.logout)
 
+	web := v1.Group("/auth/web", noStore(), server.auth.webGuard(), rateLimitMiddleware(authLimiter))
+	web.POST("/signin", limitBody(), server.auth.webSignin)
+	web.POST("/refresh", server.auth.webRefresh)
+	web.POST("/logout", server.auth.webLogout)
+	web.POST("/handoff/exchange", limitBody(), server.auth.webHandoffExchange)
+	web.POST("/sso/exchange", limitBody(), server.auth.webSSOExchange)
+
 	protected := v1.Group("")
 	protected.Use(server.auth.middleware())
 	protected.GET("/auth/sessions", server.auth.sessions)
@@ -118,6 +128,7 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	protected.GET("/auth/password", server.auth.passwordStatus)
 	protected.POST("/auth/password", limitBody(), rateLimitMiddleware(authLimiter), server.auth.createPassword)
 	protected.PATCH("/auth/password", limitBody(), rateLimitMiddleware(authLimiter), server.auth.changePassword)
+	protected.POST("/auth/web/handoff", limitBody(), noStore(), rateLimitMiddleware(authLimiter), server.auth.webHandoffCreate)
 	protected.POST("/clients/register", limitBody(), server.registerClient)
 	protected.POST("/vocabulary/captures", limitBody(), server.captureVocabulary)
 	protected.POST("/vocabulary/senses/preview", limitBody(), server.previewVocabularySenses)
@@ -144,7 +155,32 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	protected.PATCH("/learning-preferences", limitBody(), server.updateLearningPreferences)
 	protected.GET("/reminder-preferences", server.getReminderPreferences)
 	protected.PATCH("/reminder-preferences", limitBody(), server.updateReminderPreferences)
+
+	if cfg.App.Web.Enabled {
+		web := webui.New(cfg.App.Web.Dir)
+		if !web.Available() {
+			slog.Warn("web_build_missing", "dir", cfg.App.Web.Dir, "hint", "run make build-web")
+		}
+		engine.NoRoute(webFallback(web))
+	}
 	return engine, nil
+}
+
+// webFallback serves the web app for every unmatched route except the API and
+// actuator namespaces, which keep returning JSON 404s.
+func webFallback(web http.Handler) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		path := c.Request.URL.Path
+		if isAPIPath(path, "/v1") || isAPIPath(path, "/actuator") {
+			writeError(c, http.StatusNotFound, "Not found")
+			return
+		}
+		web.ServeHTTP(c.Writer, c.Request)
+	}
+}
+
+func isAPIPath(path, prefix string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
 func (s *apiServer) liveness(c *gin.Context) {

@@ -8,6 +8,10 @@ extension/chrome/node_modules/
 src/public/config/local.yaml
 *.log
 dist/
+# webui embeds the web build; only the placeholder is committed.
+!src/public/webui/dist/
+src/public/webui/dist/*
+!src/public/webui/dist/.keep
 __pycache__/
 
 .codegraph

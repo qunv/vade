@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0 xong (khung `frontend/`), P1 tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0, P1 xong; P2 tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -95,14 +95,14 @@ Config server mới:
 app:
   web:
     enabled: true
-    origins: ["http://localhost:18081", "http://localhost:5173"]  # kiểm Origin, redirect SSO; production chỉ một origin
     publicUrl: "http://localhost:18081"   # link handoff/SSO quay về
-    dir: "../frontend/dist/web"           # dev: đọc từ đĩa; rỗng = dùng bản embed
-    cookieSecure: true                    # false chỉ khi test Safari trên http://localhost
+    origins: ["http://localhost:18081", "http://localhost:5173"]  # kiểm Origin; rỗng = [publicUrl]
+    dir: "../../frontend/dist/web"        # tương đối với src/public; rỗng = dùng bản embed
 ```
 
 - Cookie không phân biệt cổng nên phiên dùng chung giữa `:5173` (qua proxy) và `:18081`.
-- Extension biết URL web qua biến build `VADE_WEB_URL`. Dev mặc định `http://localhost:18081`, production mặc định bằng `apiBaseUrl` (cùng origin). Đây là hằng số build, không thêm ô setting cho người dùng.
+- Extension không cần biết URL web từ trước: `POST /v1/auth/web/handoff` trả về `handoff_url` lấy từ `app.web.publicUrl`. Không thêm ô setting hay hằng số build.
+- Env override: `VADE_WEB_ENABLED`, `VADE_WEB_PUBLIC_URL`, `VADE_WEB_ORIGINS`, `VADE_WEB_DIR`.
 - `localhost` là secure context: cookie `Secure`, microphone, Web Speech chạy được mà không cần TLS.
 - **SSO trên localhost:** Google chạy được (callback provider vẫn về server). Apple cần domain HTTPS công khai nên dời sang P6.
 
@@ -112,7 +112,8 @@ Endpoint mới dưới `/v1/auth/web/*`. Hợp đồng của extension giữ ngu
 
 | Endpoint | Hành vi |
 | --- | --- |
-| `POST /v1/auth/web/signin`, `/signup` | Refresh token vào cookie `vade_rt` (`HttpOnly; SameSite=Strict; Path=/v1/auth/web`; `Secure` theo config); body trả `access_token` + user |
+| `POST /v1/auth/web/signin` | Refresh token vào cookie `vade_rt` (`HttpOnly; Secure; SameSite=Strict; Path=/v1/auth/web`); body trả `access_token` + user |
+| `POST /v1/auth/signup` (có sẵn) | Web dùng chung endpoint đăng ký hiện tại; đăng ký không tạo phiên nên không cần cookie |
 | `POST /v1/auth/web/refresh` | Đọc cookie, xoay vòng (`service.Refresh`, có replay detection), set cookie mới, trả access token |
 | `POST /v1/auth/web/logout` | Thu hồi phiên, xoá cookie |
 | `POST /v1/auth/web/handoff` | (Bearer của extension) tạo handoff code |
@@ -128,7 +129,7 @@ Endpoint mới dưới `/v1/auth/web/*`. Hợp đồng của extension giữ ngu
 ### 3.4 Extension → web đã đăng nhập (handoff)
 
 1. Popup gọi `POST /v1/auth/web/handoff` bằng Bearer của extension. Server tạo code ngẫu nhiên, TTL 60 giây, dùng một lần, lưu hash (tái dùng mẫu `createSSOExchangeCode`).
-2. Extension mở `${VADE_WEB_URL}/auth/handoff#code=…&next=/home`. Code nằm trong fragment, không vào log hay `Referer`.
+2. Extension mở `${handoff_url}#code=…&next=/home` (`handoff_url` do server trả về). Code nằm trong fragment, không vào log hay `Referer`.
 3. Web đổi code → cookie của phiên **riêng** (thu hồi độc lập), rồi `navigate(next, { replace: true })`. Chỉ chấp nhận path nội bộ (`safeReturnRoute`).
 4. Web đã có phiên thì bỏ qua exchange. Extension chưa đăng nhập hoặc handoff lỗi thì vẫn mở `/home`, web tự hiện màn đăng nhập.
 
@@ -160,6 +161,15 @@ Thứ tự là **web trước, extension sau**. Web là sản phẩm mới nên 
 - `src/public/webui`: đọc từ `app.web.dir` hoặc embed (`//go:embed all:dist` + `dist/.keep`); SPA fallback trừ `/v1`, `/actuator`, `/assets`; header cache (`/assets/*` immutable vì Vite đã băm tên file, `index.html` no-cache) và CSP.
 - Khối config `app.web` + validate + test.
 - **Test:** cờ cookie, xoay vòng, replay, thiếu header/sai Origin, handoff hết hạn hoặc dùng lại, redirect SSO lạ bị từ chối, SPA fallback không nuốt `/v1`. Chạy `make test-public`, `make test-boundaries`, `make test-security`.
+
+- **Kết quả P1 (18/11/2026):**
+  - Config `app.web` (`publicUrl`, `origins`, `dir`) có validate và test; production bắt buộc HTTPS domain công khai. `production.example.yaml` để `enabled: false` tới P6 vì release chưa nhúng bản build.
+  - `/v1/auth/web/{signin,refresh,logout,handoff/exchange,sso/exchange}` sau `webGuard` (Origin nằm trong allow-list, header `X-Vade-Client: web`, `Sec-Fetch-Site` nếu có phải là `same-origin`, `Cache-Control: no-store`). `X-Vade-Client` cố ý không nằm trong CORS allow-headers.
+  - Handoff: migration `auth/000004_web_handoff_codes` (TTL 60 giây, tối đa 5 phút theo CHECK, gắn với session extension; session đó bị thu hồi thì code mất hiệu lực). Readiness yêu cầu `000004`. Model pgModeler đã cập nhật.
+  - SSO web: chỉ chấp nhận đúng `${publicUrl}/auth/sso/callback`; code trả về qua fragment.
+  - `src/public/webui`: SPA fallback, `/v1` và `/actuator` vẫn trả JSON 404, asset trong `assets/` immutable, CSP và các header bảo mật.
+  - Đã kiểm tra trong Chrome thật trên localhost: cookie HttpOnly/Secure/SameSite=Strict, JS không đọc được, phiên giữ qua reload, logout xoá phiên.
+  - Còn lại cho P4/P6: `build-release.py` chưa copy `frontend/dist/web` vào `src/public/webui/dist`.
 
 ### P2 — Nền tảng React · 4–5 ngày
 - `core`: API client TS (port `lib/api.js` gồm retry, 401, refresh tuần tự, `localizeAPIError`), chuyển logic thuần và dữ liệu bài học sang TS, chạy lại test cũ bằng Vitest.
@@ -196,7 +206,7 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
 
 ### P6 — Deploy (làm sau, khi có domain) · 2–3 ngày
 - Chọn domain. Khuyến nghị cùng origin: `https://<domain>/` + `/v1`.
-- TLS/reverse proxy, `trustedProxies`, `app.web.origins` chỉ còn origin production, `cookieSecure: true`, cân nhắc tiền tố `__Host-` (yêu cầu `Path=/`).
+- TLS/reverse proxy, `trustedProxies`, `app.web.origins` chỉ còn origin production, cân nhắc tiền tố `__Host-` (yêu cầu `Path=/`).
 - SSO Apple trên web; đăng ký redirect production cho Google.
 - `make release` nhận `VADE_RELEASE_WEB_URL` (mặc định bằng `VADE_RELEASE_API_URL`); `allowedOrigins` cho extension đã publish; HSTS.
 - Smoke test trên staging trước production.
@@ -214,7 +224,7 @@ Web Push nhắc ôn cho người không cài extension, PWA offline đầy đủ
 | Dependency npm có lỗ hổng | Pin version, `npm audit` trong `make test-security`, hạn chế plugin |
 | CSRF/XSS khi dùng cookie | `SameSite=Strict` + kiểm Origin + header tự định nghĩa; CSP không inline; access token chỉ trong bộ nhớ; test âm tính |
 | Lộ handoff code | Fragment URL, TTL 60 giây, dùng một lần, lưu hash, rate limit, phiên web riêng |
-| Khác biệt localhost và production | `cookieSecure` cấu hình được; liệt kê ở P6; staging smoke test |
+| Khác biệt localhost và production | Cookie luôn `Secure` (Chrome/Firefox chấp nhận trên `http://localhost`; Safari cần HTTPS khi test local); liệt kê ở P6; staging smoke test |
 
 ## 6. Quyết định đã chốt (18/11/2026)
 

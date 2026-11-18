@@ -9,6 +9,12 @@ app:
     authRateLimitPerMinute: 30
   observability:
     opsToken: ""
+  # React web app. Stays disabled until the release embeds the web build (plan P6).
+  web:
+    enabled: false
+    publicUrl: "https://REPLACE_WITH_WEB_DOMAIN"
+    origins: []
+    dir: ""
   enrichment:
     dictionaryBaseUrl: "https://api.dictionaryapi.dev/api/v2/entries/en/"
     translationBaseUrl: "https://api.mymemory.translated.net/get"

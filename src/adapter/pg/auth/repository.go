@@ -220,6 +220,64 @@ func (r *Repository) RevokeAllSessions(ctx context.Context, userID uuid.UUID, no
 		WHERE user_id=? AND revoked_at IS NULL`, now, reason, userID).Error
 }
 
+func (r *Repository) FindActiveUser(ctx context.Context, userID uuid.UUID) (model.User, bool, error) {
+	var user model.User
+	result := r.db.WithContext(ctx).Raw(activeUserQuery, userID).Scan(&user)
+	if result.Error != nil {
+		return model.User{}, false, result.Error
+	}
+	return user, result.RowsAffected > 0, nil
+}
+
+// activeUserQuery returns an active user with their primary (else oldest) live email.
+const activeUserQuery = `
+	SELECT u.id,e.address AS email,u.display_name
+	FROM auth.users u JOIN auth.email e ON e.user_id=u.id AND e.deleted=false
+	WHERE u.id=? AND u.active=true ORDER BY e."primary" DESC,e.created_at ASC LIMIT 1`
+
+func (r *Repository) CreateWebHandoffCode(ctx context.Context, code model.WebHandoffCode) error {
+	return r.db.WithContext(ctx).Exec(`
+		INSERT INTO auth.web_handoff_codes(code_hash,user_id,source_session_id,created_at,expires_at)
+		VALUES (?,?,?,?,?)`, code.CodeHash, code.UserID, code.SourceSessionID, code.CreatedAt, code.ExpiresAt).Error
+}
+
+func (r *Repository) ConsumeWebHandoffCode(ctx context.Context, codeHash string, now time.Time) (model.User, error) {
+	var user model.User
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var record struct {
+			UserID          uuid.UUID
+			SourceSessionID uuid.UUID
+			ExpiresAt       time.Time
+			UsedAt          *time.Time
+		}
+		result := tx.Raw(`SELECT user_id,source_session_id,expires_at,used_at FROM auth.web_handoff_codes WHERE code_hash=? FOR UPDATE`, codeHash).Scan(&record)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 || record.UsedAt != nil || !now.Before(record.ExpiresAt) {
+			return authrepo.ErrInvalidHandoff
+		}
+		var activeSessions int64
+		if err := tx.Raw(`
+			SELECT count(*) FROM auth.sessions
+			WHERE id=? AND user_id=? AND revoked_at IS NULL AND expires_at > ?`, record.SourceSessionID, record.UserID, now).Scan(&activeSessions).Error; err != nil {
+			return err
+		}
+		if activeSessions == 0 {
+			return authrepo.ErrInvalidHandoff
+		}
+		result = tx.Raw(activeUserQuery, record.UserID).Scan(&user)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return authrepo.ErrInvalidHandoff
+		}
+		return tx.Exec(`UPDATE auth.web_handoff_codes SET used_at=? WHERE code_hash=?`, now, codeHash).Error
+	})
+	return user, err
+}
+
 func (r *Repository) ListSessions(ctx context.Context, userID uuid.UUID, limit int) ([]model.Session, error) {
 	var sessions []model.Session
 	err := r.db.WithContext(ctx).Raw(`
@@ -240,7 +298,10 @@ func (r *Repository) DeleteExpiredSSO(ctx context.Context, before time.Time) err
 		if err := tx.Exec(`DELETE FROM auth.oauth_attempts WHERE expires_at < ?`, before).Error; err != nil {
 			return err
 		}
-		return tx.Exec(`DELETE FROM auth.sso_exchange_codes WHERE expires_at < ?`, before).Error
+		if err := tx.Exec(`DELETE FROM auth.sso_exchange_codes WHERE expires_at < ?`, before).Error; err != nil {
+			return err
+		}
+		return tx.Exec(`DELETE FROM auth.web_handoff_codes WHERE expires_at < ?`, before).Error
 	})
 }
 

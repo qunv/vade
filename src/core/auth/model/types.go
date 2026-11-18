@@ -90,6 +90,18 @@ type ProviderIdentity struct {
 	AuthTime      time.Time
 }
 
+// WebHandoffCode is a single-use code that lets a signed-in extension session open
+// the web app already signed in. It is bound to the extension session that minted
+// it, so revoking that session also invalidates any unused code.
+type WebHandoffCode struct {
+	CodeHash        string
+	UserID          uuid.UUID
+	SourceSessionID uuid.UUID
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	UsedAt          *time.Time
+}
+
 type SSOExchangeCode struct {
 	CodeHash  string
 	UserID    uuid.UUID
