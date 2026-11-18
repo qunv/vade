@@ -56,6 +56,22 @@ test-i18n:
 test-extension:
 	bash scripts/test-chrome-extension.sh
 
+test-frontend:
+	npm --prefix frontend run check
+
+test-frontend-runtime:
+	npm --prefix frontend run build
+	npm --prefix frontend run smoke:chrome
+
+dev-web:
+	npm --prefix frontend run dev
+
+build-web:
+	npm --prefix frontend run build:web
+
+build-extension-react:
+	npm --prefix frontend run build:extension
+
 test-extension-e2e:
 	npm run test:e2e
 
@@ -69,6 +85,7 @@ test:
 	$(MAKE) test-go
 	$(MAKE) test-boundaries
 	$(MAKE) test-extension
+	$(MAKE) test-frontend
 
 test-release-runtime:
 	bash scripts/test-release-runtime.sh
@@ -105,6 +122,7 @@ test-release:
 	$(MAKE) test-security
 	$(MAKE) test-db
 	$(MAKE) test-release-runtime
+	$(MAKE) test-frontend-runtime
 	$(MAKE) test-release-resilience
 	$(MAKE) test-release-package
 	$(MAKE) test-container

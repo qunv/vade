@@ -21,4 +21,12 @@ run_module_security
 npm ci --prefix "$ROOT_DIR/extension/chrome" --ignore-scripts --no-fund >/dev/null
 npm audit --prefix "$ROOT_DIR/extension/chrome" --audit-level=high
 
+# frontend: shipped (runtime) dependencies must have no high/critical advisories.
+# Build/test tooling is held to critical only: some high advisories in the
+# Vite/ESLint toolchain (e.g. picomatch ReDoS) have no patched release and only
+# see developer-controlled glob patterns. Revisit when fixes ship.
+npm ci --prefix "$ROOT_DIR/frontend" --ignore-scripts --no-fund >/dev/null
+npm audit --prefix "$ROOT_DIR/frontend" --omit=dev --audit-level=high
+npm audit --prefix "$ROOT_DIR/frontend" --audit-level=critical
+
 echo "SECURITY_STATIC_GATE=PASS"
