@@ -84,6 +84,33 @@ type ReadingMemoryConfig struct {
 	TimeoutMS           int     `yaml:"timeoutMs"`
 }
 
+// WebConfig controls the React web app served by the API process (see
+// docs/product-design/WEB_APP_PLAN.md). It is disabled unless explicitly enabled.
+type WebConfig struct {
+	Enabled bool `yaml:"enabled"`
+	// PublicURL is the origin users load the web app from; handoff and SSO
+	// redirects return here. It must be a bare origin (scheme, host, optional port).
+	PublicURL string `yaml:"publicUrl"`
+	// Origins are the browser origins allowed to call the cookie-based
+	// /v1/auth/web endpoints. Empty means [PublicURL]. Local development adds
+	// the Vite dev server, which proxies /v1 and keeps its own Origin header.
+	Origins []string `yaml:"origins"`
+	// Dir serves the web build from disk (development). Empty uses the build
+	// embedded in the binary.
+	Dir string `yaml:"dir"`
+}
+
+// EffectiveOrigins returns the origins allowed to use cookie-based web auth.
+func (w WebConfig) EffectiveOrigins() []string {
+	if !w.Enabled {
+		return nil
+	}
+	if len(w.Origins) > 0 {
+		return w.Origins
+	}
+	return []string{strings.TrimRight(strings.TrimSpace(w.PublicURL), "/")}
+}
+
 type Config struct {
 	App struct {
 		Name        string `yaml:"name"`
@@ -97,6 +124,7 @@ type Config struct {
 		Observability struct {
 			OpsToken string `yaml:"opsToken"`
 		} `yaml:"observability"`
+		Web        WebConfig `yaml:"web"`
 		Enrichment struct {
 			DictionaryBaseURL     string `yaml:"dictionaryBaseUrl"`
 			TranslationBaseURL    string `yaml:"translationBaseUrl"`
@@ -504,6 +532,22 @@ func applyEnv(cfg *Config) error {
 	}
 	if v := os.Getenv("VADE_OPS_TOKEN"); v != "" {
 		cfg.App.Observability.OpsToken = strings.TrimSpace(v)
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_WEB_ENABLED")); v != "" {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid VADE_WEB_ENABLED: %w", err)
+		}
+		cfg.App.Web.Enabled = enabled
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_WEB_PUBLIC_URL")); v != "" {
+		cfg.App.Web.PublicURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("VADE_WEB_ORIGINS")); v != "" {
+		cfg.App.Web.Origins = splitCSV(v)
+	}
+	if v, ok := os.LookupEnv("VADE_WEB_DIR"); ok {
+		cfg.App.Web.Dir = strings.TrimSpace(v)
 	}
 	if v := strings.TrimSpace(os.Getenv("VADE_CORS_ORIGINS")); v != "" {
 		cfg.App.HTTP.AllowedOrigins = splitCSV(v)
@@ -916,6 +960,9 @@ func validateConfig(cfg Config) error {
 			return err
 		}
 	}
+	if err := validateWebConfig(cfg); err != nil {
+		return err
+	}
 	for _, proxy := range cfg.App.HTTP.TrustedProxies {
 		if net.ParseIP(proxy) != nil {
 			continue
@@ -998,6 +1045,50 @@ func validateSSOConfig(cfg Config) error {
 			if err := validateSSOURL(endpoint, cfg.App.Environment == "production"); err != nil {
 				return fmt.Errorf("invalid %s SSO endpoint: %w", provider.name, err)
 			}
+		}
+	}
+	return nil
+}
+
+func validateWebConfig(cfg Config) error {
+	web := cfg.App.Web
+	if !web.Enabled {
+		return nil
+	}
+	production := cfg.App.Environment == "production"
+	if err := validateWebOrigin(web.PublicURL, production); err != nil {
+		return fmt.Errorf("invalid web public URL: %w", err)
+	}
+	seen := map[string]struct{}{}
+	for _, origin := range web.EffectiveOrigins() {
+		if err := validateWebOrigin(origin, production); err != nil {
+			return fmt.Errorf("invalid web origin: %w", err)
+		}
+		if _, exists := seen[origin]; exists {
+			return fmt.Errorf("duplicate web origin %q", origin)
+		}
+		seen[origin] = struct{}{}
+	}
+	return nil
+}
+
+// validateWebOrigin accepts a bare http(s) origin exactly as browsers send it in
+// the Origin header: no path, query, fragment, credentials or trailing slash.
+func validateWebOrigin(raw string, production bool) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return fmt.Errorf("%q must be a bare origin such as https://vade.example", raw)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("%q must use http or https", raw)
+	}
+	if u.String() != raw || strings.ToLower(u.Host) != u.Host {
+		return fmt.Errorf("%q must be lower-case and canonical", raw)
+	}
+	if production {
+		host := u.Hostname()
+		if u.Scheme != "https" || strings.EqualFold(host, "localhost") || net.ParseIP(host) != nil {
+			return fmt.Errorf("%q must be an HTTPS public domain in production", raw)
 		}
 	}
 	return nil

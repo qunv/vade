@@ -207,12 +207,24 @@ func (a *authAPI) redirectSSOResult(c *gin.Context, redirectURI, code, errorCode
 		writeError(c, http.StatusBadRequest, "Invalid SSO redirect")
 		return
 	}
-	query := u.Query()
+	result := url.Values{}
 	if code != "" {
-		query.Set("code", code)
+		result.Set("code", code)
 	}
 	if errorCode != "" {
-		query.Set("error", errorCode)
+		result.Set("error", errorCode)
+	}
+	if a.isWebSSORedirect(redirectURI) {
+		// The web callback reads the code from the fragment, which never reaches
+		// server logs or the Referer header.
+		u.Fragment = ""
+		u.RawFragment = ""
+		c.Redirect(http.StatusSeeOther, u.String()+"#"+result.Encode())
+		return
+	}
+	query := u.Query()
+	for key, values := range result {
+		query[key] = values
 	}
 	u.RawQuery = query.Encode()
 	c.Redirect(http.StatusSeeOther, u.String())
@@ -232,6 +244,9 @@ func clientRedirectExtensionID(raw string) (string, error) {
 }
 
 func (a *authAPI) validateClientRedirectURI(raw string) error {
+	if a.isWebSSORedirect(raw) {
+		return nil
+	}
 	id, err := clientRedirectExtensionID(raw)
 	if err != nil {
 		return err

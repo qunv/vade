@@ -404,6 +404,56 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<predicate> <![CDATA[used_at IS NULL]]> </predicate>
 </index>
 
+<table name="web_handoff_codes" layers="0" collapse-mode="2" max-obj-count="7" z-value="0">
+	<schema name="auth"/>
+	<comment> <![CDATA[Single-use short-lived codes that open the web app signed in from an active extension session]]> </comment>
+	<position x="-950" y="520"/>
+	<column name="code_hash" not-null="true">
+		<type name="character" length="64"/>
+	</column>
+	<column name="user_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="source_session_id" not-null="true">
+		<type name="uuid" length="0"/>
+	</column>
+	<column name="created_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="expires_at" not-null="true">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="used_at">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="auth_web_handoff_hash_length" type="ck-constr" table="auth.web_handoff_codes">
+			<expression> <![CDATA[(length(code_hash) = 64)]]> </expression>
+	</constraint>
+	<constraint name="auth_web_handoff_expiry_check" type="ck-constr" table="auth.web_handoff_codes">
+			<expression> <![CDATA[((expires_at > created_at) AND (expires_at <= (created_at + '00:05:00'::interval)))]]> </expression>
+	</constraint>
+	<constraint name="web_handoff_codes_pkey" type="pk-constr" table="auth.web_handoff_codes">
+		<columns names="code_hash" ref-type="src-columns"/>
+	</constraint>
+</table>
+
+<index name="auth_web_handoff_expiry_idx" table="auth.web_handoff_codes"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="expires_at"/>
+		</idxelement>
+	<predicate> <![CDATA[used_at IS NULL]]> </predicate>
+</index>
+
+<index name="auth_web_handoff_source_session_idx" table="auth.web_handoff_codes"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="90">
+		<idxelement use-sorting="false">
+			<column name="source_session_id"/>
+		</idxelement>
+</index>
+
 <table name="languages" layers="0" collapse-mode="2" max-obj-count="4" z-value="0">
 	<schema name="vocab"/>
 	<position x="2200" y="-750"/>
@@ -1950,6 +2000,18 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<columns names="id" ref-type="dst-columns"/>
 </constraint>
 
+<constraint name="web_handoff_codes_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="auth.web_handoff_codes">
+	<columns names="user_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
+<constraint name="web_handoff_codes_source_session_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
+	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.sessions" table="auth.web_handoff_codes">
+	<columns names="source_session_id" ref-type="src-columns"/>
+	<columns names="id" ref-type="dst-columns"/>
+</constraint>
+
 <constraint name="user_vocabularies_user_id_fkey" type="fk-constr" comparison-type="MATCH SIMPLE"
 	 upd-action="NO ACTION" del-action="CASCADE" ref-table="auth.users" table="vocab.user_vocabularies">
 	<columns names="user_id" ref-type="src-columns"/>
@@ -2466,6 +2528,18 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	 custom-color="#9941e4"
 	 src-table="vocab.practice_events"
 	 dst-table="auth.users" reference-fk="practice_events_user_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_web_handoff_codes_users" type="relfk" layers="0"
+	 custom-color="#b736e9"
+	 src-table="auth.web_handoff_codes"
+	 dst-table="auth.users" reference-fk="web_handoff_codes_user_id_fkey"
+	 src-required="false" dst-required="true"/>
+
+<relationship name="rel_web_handoff_codes_sessions" type="relfk" layers="0"
+	 custom-color="#b736e9"
+	 src-table="auth.web_handoff_codes"
+	 dst-table="auth.sessions" reference-fk="web_handoff_codes_source_session_id_fkey"
 	 src-required="false" dst-required="true"/>
 
 </dbmodel>

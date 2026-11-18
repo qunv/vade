@@ -9,6 +9,15 @@ app:
     authRateLimitPerMinute: 30
   observability:
     opsToken: ""
+  # React web app (frontend/). Local: Go serves the Vite build from disk on this
+  # origin; `make dev-web` runs Vite on :5173 and proxies /v1 here.
+  web:
+    enabled: true
+    publicUrl: "http://localhost:18081"
+    origins:
+      - "http://localhost:18081"
+      - "http://localhost:5173"
+    dir: "../../frontend/dist/web"
   enrichment:
     dictionaryBaseUrl: "https://api.dictionaryapi.dev/api/v2/entries/en/"
     translationBaseUrl: "https://api.mymemory.translated.net/get"
