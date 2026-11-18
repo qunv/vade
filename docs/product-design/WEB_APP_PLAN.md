@@ -1,0 +1,227 @@
+# Vade — Kế hoạch web app (React)
+
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **đã chốt quyết định P0 (mục 6), chưa triển khai**.
+> Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
+> Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
+> Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
+
+## 1. Điểm xuất phát đã kiểm tra
+
+| Bằng chứng | Hiện trạng | Hệ quả |
+| --- | --- | --- |
+| `extension/chrome/popup.js:318` `openAppRoute` | Mở `chrome.runtime.getURL("app.html#/home")` | Sau khi chuyển: handoff + mở URL web |
+| `extension/chrome/app.js` (~1,6k dòng) + `lib/*` (~8k dòng) | Vanilla JS, ES module, không bundler. App không gọi API trực tiếp: mọi thao tác qua `send(type, payload)` → service worker | Màn hình viết lại bằng React; ranh giới `send`/port giữ làm hợp đồng giữa UI và nền tảng |
+| `lib/router.js`, `lib/study-session.js`, `lib/review.js`, `lib/practice.js`, `lib/daily-coach.js`, `lib/reading-ui.js`, `lib/grammar-*.js`, `lib/ipa-map.js`, `lib/learning-signals.js` | Logic thuần và dữ liệu bài học (~3k dòng), có test `node --test` | **Chuyển sang TypeScript gần như nguyên vẹn**, giữ test (chạy bằng Vitest) |
+| `lib/*-view.js`, `app.js` | Render DOM thủ công | Viết lại thành component React |
+| `extension/chrome/service-worker.js` | ~55 message type; nhóm `review.session.*` giữ state trong `chrome.storage.session`; alarm, notification, context menu, Smart Capture | Chuyển sang TypeScript, không dùng React; logic nghiệp vụ tách ra `core` dùng chung |
+| `lib/api.js` | Token ở `chrome.storage.session`; refresh xoay vòng, tuần tự hoá; SSO qua `chrome.identity` | Viết lại thành API client TS, auth là port có hai cài đặt (extension/web) |
+| `lib/outbox.js`, `lib/review-outbox.js` | `chrome.storage.local`; idempotency, ghi-trước-gửi | Port `outboxStore`: extension giữ `chrome.storage.local`, web dùng IndexedDB |
+| `locales/en.js`, `locales/vi.js`, `lib/i18n.js` | Catalog riêng, chọn locale độc lập với Chrome | Giữ catalog, bọc bằng React context (không đổi sang i18next) |
+| `design-system.css`, `DESIGN.md` | Token màu/khoảng cách/motion, light/dark | Giữ nguyên token, component dùng CSS Modules |
+| `src/public/httpapi/server.go:192`, `sso.go:221-244`, `auth.go` | CORS allow-list; SSO redirect chỉ cho `chromiumapp.org`; token trả trong JSON | Thêm auth cookie cho web, redirect SSO web, handoff |
+| `scripts/build-release.py`, `Makefile` | Release copy từng file extension; nhiều gate test | Release gọi `npm run build`, copy output |
+| `package.json` (root) | Playwright 1.62, CommonJS | Giữ Playwright cho E2E; frontend có package riêng |
+
+## 2. Lựa chọn công nghệ
+
+Nguyên tắc: **ít dependency, pin chính xác version** (bản phát hành đã ra ít nhất 2 tuần, chốt ở P0), mọi dependency đi qua `make test-security` (npm audit, govulncheck). Không dùng plugin chỉ để tiện tay.
+
+| Lớp | Chọn | Lý do | Đã cân nhắc và loại |
+| --- | --- | --- | --- |
+| Ngôn ngữ | **TypeScript** (`strict: true`) | Port/adapter và payload API có kiểu rõ; refactor lớn an toàn hơn | JS + JSDoc: không chặn lỗi khi build |
+| UI | **React 19** | Component model, hệ sinh thái lớn, dễ tuyển người | Vue/Svelte: tương đương về kỹ thuật, chọn React theo yêu cầu |
+| Build | **Vite** (một config, nhiều mode: `web`, `extension`) | Nhanh, output là file tĩnh hợp MV3, có proxy dev | CRXJS và các plugin extension: thêm dependency, tự cấu hình multi-entry là đủ |
+| Router | **React Router 7** (chế độ thư viện, không framework mode), `createBrowserRouter` (`/home`, `/library/:id`) | Chỉ web có màn học (mục 6), link chia sẻ được | TanStack Router: tốt nhưng ít người quen hơn |
+| Server state | **TanStack Query 5** | Cache, retry, invalidate sau capture/review, trạng thái offline | Redux/RTK Query: nặng hơn cho nhu cầu này |
+| Client state | React state + context nhỏ (auth, settings, i18n, theme) | Đủ dùng | Redux/Zustand: chưa cần |
+| Styling | **CSS Modules** + token từ `design-system.css` | Giữ nguyên hệ thiết kế đang có, scope class theo component, không cần runtime | Tailwind: trùng hệ token; CSS-in-JS: tốn runtime, vướng CSP |
+| Form | Form HTML + state có kiểm soát | Form ít và đơn giản (đăng nhập, settings, capture) | React Hook Form: chưa cần |
+| i18n | Giữ catalog `locales/*` + `I18nProvider`/`useT()` | Không phải dịch lại, giữ quy tắc trong I18N_ARCHITECTURE.md | i18next: thêm dependency, phải chuyển format |
+| Lưu trữ web | IndexedDB qua wrapper tự viết (~60 dòng) cho outbox; `sessionStorage` cho study session; `localStorage` cho settings | Không lưu token ở bất kỳ storage nào | Thư viện `idb`: thêm dependency cho phần nhỏ |
+| Auth web | Refresh token trong cookie `HttpOnly; SameSite=Strict`, access token trong bộ nhớ | Tái dùng refresh rotation + replay detection có sẵn | JWT trong localStorage: lộ khi XSS |
+| Extension nền | Service worker và Smart Capture viết bằng **TypeScript, không React** | Content script chạy trên mọi trang, phải nhỏ | React trong content script: nặng, xung đột style trang |
+| Backend | **Go 1.26 + Gin 1.11** (có sẵn); static qua `go:embed` | Một binary/container | Server Node riêng: thêm runtime |
+| Unit/component test | **Vitest** + **Testing Library** (`@testing-library/react`) | Dùng chung config Vite | Jest: phải cấu hình transform riêng |
+| E2E | **Playwright** (đã có ở root) cho web; runtime gate Chrome thật cho extension | Đã có trong repo | Cypress: trùng chức năng |
+| Chất lượng code | `tsc --noEmit`, ESLint (`typescript-eslint`, `eslint-plugin-react-hooks`), Prettier | Chặn lỗi hook và kiểu khi CI | — |
+| Package manager | **npm** + `package-lock.json` | Repo đang dùng npm | pnpm/yarn: đổi công cụ không cần thiết |
+
+## 3. Thiết kế
+
+### 3.1 Cấu trúc mã nguồn
+
+```
+frontend/
+  package.json, vite.config.ts, tsconfig.json
+  src/
+    core/                 # TS thuần, không React, không chrome.*
+      api/                # API client (port từ lib/api.js)
+      study/, review/, practice/, grammar/, ipa/, reading/   # logic + dữ liệu bài học
+      router/             # định nghĩa route, safeReturnRoute
+      ports.ts            # AuthStore, KvStore, OutboxStore, Platform (mở tab, quyền, thông báo)
+    ui/                   # React: components, screens, hooks, i18n, theme
+    platform/
+      web/                # cookie auth, IndexedDB, sessionStorage, localStorage
+      extension/          # chrome.storage, chrome.runtime messaging, chrome.identity
+    entries/
+      web/main.tsx                  # → dist/web
+      extension/popup.tsx
+      extension/service-worker.ts   # TS, không React
+      extension/smart-capture.ts    # TS, build IIFE một file
+    extension/manifest.json, _locales/, icons/
+  public/                 # fonts, icons dùng chung
+```
+
+- **Ranh giới phụ thuộc:** `core` không import `ui` hay `platform`; `ui` chỉ dùng `core` và port; chỉ `platform/extension` được dùng `chrome.*`. ESLint `no-restricted-imports` + `no-restricted-globals` (`chrome`) thực thi luật này, tương tự `test-go-boundaries.sh` bên Go.
+- **Hai lệnh build:**
+  - `npm run build:web` → `frontend/dist/web`. Script release copy vào `src/public/webui/dist` để `go:embed`.
+  - `npm run build:extension` → `frontend/dist/extension`, gồm manifest. Dùng để load unpacked và zip release.
+- **Bẫy MV3 cần xử lý trong config:**
+  - Content script không chạy được ES module: `smart-capture.ts` build riêng dạng IIFE một file.
+  - Service worker build ES module (`"type": "module"` như manifest hiện tại), không code-splitting động.
+  - Không inline script, không tải code từ xa: Vite đã gom hết thành file tĩnh. Đặt `build.modulePreload.polyfill: false` để không sinh inline script.
+- Thư mục `extension/chrome/` hiện tại (vanilla) **giữ nguyên và chạy song song** cho tới P5. Không sửa tính năng ở đó ngoài bug fix.
+
+### 3.2 Topology localhost
+
+| Chế độ | Lệnh | URL | Dùng khi |
+| --- | --- | --- | --- |
+| Phát triển UI | `make run-public` + `make dev-web` (Vite) | `http://localhost:5173`, Vite proxy `/v1` → `:18081` | Sửa UI, có HMR |
+| Tích hợp | `npm run build:web -- --watch` + `make run-public` | `http://localhost:18081` (Go phục vụ `dist/web` từ đĩa) | Test handoff từ extension, cookie, SPA fallback như production |
+
+Config server mới:
+
+```yaml
+app:
+  web:
+    enabled: true
+    origins: ["http://localhost:18081", "http://localhost:5173"]  # kiểm Origin, redirect SSO; production chỉ một origin
+    publicUrl: "http://localhost:18081"   # link handoff/SSO quay về
+    dir: "../frontend/dist/web"           # dev: đọc từ đĩa; rỗng = dùng bản embed
+    cookieSecure: true                    # false chỉ khi test Safari trên http://localhost
+```
+
+- Cookie không phân biệt cổng nên phiên dùng chung giữa `:5173` (qua proxy) và `:18081`.
+- Extension biết URL web qua biến build `VADE_WEB_URL`. Dev mặc định `http://localhost:18081`, production mặc định bằng `apiBaseUrl` (cùng origin). Đây là hằng số build, không thêm ô setting cho người dùng.
+- `localhost` là secure context: cookie `Secure`, microphone, Web Speech chạy được mà không cần TLS.
+- **SSO trên localhost:** Google chạy được (callback provider vẫn về server). Apple cần domain HTTPS công khai nên dời sang P6.
+
+### 3.3 Đăng nhập trên web
+
+Endpoint mới dưới `/v1/auth/web/*`. Hợp đồng của extension giữ nguyên.
+
+| Endpoint | Hành vi |
+| --- | --- |
+| `POST /v1/auth/web/signin`, `/signup` | Refresh token vào cookie `vade_rt` (`HttpOnly; SameSite=Strict; Path=/v1/auth/web`; `Secure` theo config); body trả `access_token` + user |
+| `POST /v1/auth/web/refresh` | Đọc cookie, xoay vòng (`service.Refresh`, có replay detection), set cookie mới, trả access token |
+| `POST /v1/auth/web/logout` | Thu hồi phiên, xoá cookie |
+| `POST /v1/auth/web/handoff` | (Bearer của extension) tạo handoff code |
+| `POST /v1/auth/web/handoff/exchange` | Đổi handoff code lấy phiên web |
+| `POST /v1/auth/web/sso/exchange` | Bản web của `sso/exchange`, set cookie |
+
+- Access token chỉ giữ trong bộ nhớ (module `platform/web/auth`). Khi tải lại trang, web gọi `refresh`. Nhiều request cùng gặp 401 thì dùng chung một promise refresh, giống `lib/api.js` hiện tại.
+- Chống CSRF, kể cả login CSRF: `SameSite=Strict`; `Origin` phải nằm trong `app.web.origins`; bắt buộc header `X-Vade-Client: web`; rate limit `authRateLimitPerMinute`, kể cả cho handoff.
+- API `/v1/*` khác vẫn dùng Bearer, handler nghiệp vụ không đổi.
+- Web đăng ký client qua `/v1/clients/register` với `client: "web"`. Kiểm tra server không giả định client là extension (việc của P1).
+- Header trang: CSP `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'`, `Referrer-Policy: same-origin`, `X-Content-Type-Options: nosniff`. CSS Modules sinh file CSS tĩnh nên không cần `unsafe-inline`.
+
+### 3.4 Extension → web đã đăng nhập (handoff)
+
+1. Popup gọi `POST /v1/auth/web/handoff` bằng Bearer của extension. Server tạo code ngẫu nhiên, TTL 60 giây, dùng một lần, lưu hash (tái dùng mẫu `createSSOExchangeCode`).
+2. Extension mở `${VADE_WEB_URL}/auth/handoff#code=…&next=/home`. Code nằm trong fragment, không vào log hay `Referer`.
+3. Web đổi code → cookie của phiên **riêng** (thu hồi độc lập), rồi `navigate(next, { replace: true })`. Chỉ chấp nhận path nội bộ (`safeReturnRoute`).
+4. Web đã có phiên thì bỏ qua exchange. Extension chưa đăng nhập hoặc handoff lỗi thì vẫn mở `/home`, web tự hiện màn đăng nhập.
+
+### 3.5 Offline, nhắc ôn, dữ liệu cục bộ
+
+- **Outbox:** giữ `client_review_id`, idempotency key, ghi-trước-gửi, xử lý xung đột `schedule_version`. Server vẫn là nơi duy nhất tính lịch FSRS. Logic outbox ở `core`, chỉ phần lưu trữ khác nhau theo nền tảng.
+- **TanStack Query:** mutation capture/review luôn đi qua outbox trước, Query chỉ dùng để đọc và invalidate. Không dùng optimistic update để tự đoán lịch ôn.
+- **Study session:** state machine chuyển sang `core/study`, lưu qua `KvStore` (extension: `chrome.storage.session`, web: `sessionStorage`).
+- **Settings:** theme, locale, cặp ngôn ngữ trong `localStorage` (web) / `chrome.storage.local` (extension, như hiện tại). Đồng bộ qua server để sau.
+- **Nhắc ôn:** alarm và notification vẫn do service worker extension lo. Click notification sẽ chạy handoff rồi mở `/review?source=notification` trên web.
+
+## 4. Các giai đoạn
+
+**P0–P5 chạy hoàn toàn trên localhost**, ước lượng **25–33 ngày làm việc** cho một người full-stack. P6 tách riêng.
+
+Thứ tự là **web trước, extension sau**. Web là sản phẩm mới nên lỗi không ảnh hưởng người đang dùng extension. Extension vanilla chạy bình thường tới P5.
+
+### P0 — Chốt quyết định và dựng khung · 1–2 ngày
+- Trả lời mục 6. Pin version React, Vite, TS, React Router, TanStack Query, Vitest, Testing Library, ESLint.
+- Tạo `frontend/` với hai mode build, ESLint luật ranh giới, Vitest, `tsc --noEmit`.
+- Make target: `dev-web`, `build-web`, `build-extension-react`, `test-frontend`; thêm `test-frontend` vào `make test`, thêm `npm audit` của `frontend/` vào `make test-security`.
+- **Xong khi:** trang "hello" build ra cả web và extension (load unpacked được), mọi gate xanh.
+
+### P1 — Server: auth web, handoff, static · 3–4 ngày
+- `/v1/auth/web/*`, middleware Origin/CSRF, rate limit, redirect SSO Google cho web.
+- Handoff: tái dùng bảng exchange code của SSO nếu phân biệt được mục đích. Nếu không, thêm migration mới (forward-only qua `vade-migrate`, không sửa migration đã áp dụng).
+- `src/public/webui`: đọc từ `app.web.dir` hoặc embed (`//go:embed all:dist` + `dist/.keep`); SPA fallback trừ `/v1`, `/actuator`, `/assets`; header cache (`/assets/*` immutable vì Vite đã băm tên file, `index.html` no-cache) và CSP.
+- Khối config `app.web` + validate + test.
+- **Test:** cờ cookie, xoay vòng, replay, thiếu header/sai Origin, handoff hết hạn hoặc dùng lại, redirect SSO lạ bị từ chối, SPA fallback không nuốt `/v1`. Chạy `make test-public`, `make test-boundaries`, `make test-security`.
+
+### P2 — Nền tảng React · 4–5 ngày
+- `core`: API client TS (port `lib/api.js` gồm retry, 401, refresh tuần tự, `localizeAPIError`), chuyển logic thuần và dữ liệu bài học sang TS, chạy lại test cũ bằng Vitest.
+- `platform/web`: cookie auth, IndexedDB outbox, KvStore, settings.
+- `ui`: `I18nProvider`, `ThemeProvider` (light/dark/system, giữ `theme-init` chống nháy), QueryClient, app shell + điều hướng theo DESIGN.md, component cơ bản (Button, Card, Field, Tabs, EmptyState, Toast).
+- Màn đăng nhập/đăng ký/SSO Google, `/auth/handoff`, `/auth/sso/callback`.
+- **Xong khi:** đăng nhập trên web, reload giữ phiên, đăng xuất được; Vitest + Playwright smoke xanh.
+
+### P3 — Chuyển các màn sang React · 10–14 ngày
+Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile 375px, test Vitest và một luồng Playwright.
+
+| Thứ tự | Lát cắt | Ghi chú |
+| --- | --- | --- |
+| 1 | Today + Study/Review + Summary | Luồng mẫu; outbox, `schedule_version`, interval preview từ server |
+| 2 | Library + Word Detail | Tìm kiếm/lọc qua cursor, chọn nghĩa, retry enrich, lịch sử review |
+| 3 | Capture thủ công trên web | Capture không cần tab nguồn; giữ tuỳ chọn privacy |
+| 4 | Reading | Today's Reading, lưu expression |
+| 5 | Grammar | Map, lesson, practice, produce |
+| 6 | IPA | Explore, practice, listening, speaking (microphone, Web Speech) |
+| 7 | Progress, Mistakes, Settings | Settings web không có ô `apiBaseUrl` |
+
+### P4 — Parity QA web trên localhost · 2–3 ngày
+- Checklist từng route × light/dark × en/vi × desktop/mobile, so với extension vanilla.
+- Playwright đầy đủ trên `:18081` với Postgres tạm (`make db-up`, `make db-init`): signin → Today → Study → Summary; capture offline → online sync; reload giữ phiên; deep link; mobile.
+- `make test-web-e2e` vào `make test-release`.
+
+### P5 — Chuyển extension sang bản build React · 4–5 ngày
+- Service worker và Smart Capture sang TS trong `frontend/`, giữ nguyên hành vi (alarm, notification, context menu, Smart Capture opt-in, `setAccessLevel`).
+- Popup bằng React. Open Today → handoff + mở web. Click notification và `smart.open` → web.
+- Bỏ `app.html`/`review.html` khỏi extension (mục 6).
+- Cập nhật `build-release.py` (gọi `npm ci && npm run build:*`, build ra giống hệt nhau giữa các lần build), runtime gate và resilience gate trỏ vào `frontend/dist/extension`.
+- Xoá `extension/chrome/` vanilla, cập nhật AGENTS.md (mục Architecture) và README.
+- **Xong khi:** `make test-release` toàn bộ xanh; popup → Open Today → web đã đăng nhập; notification → web review.
+
+### P6 — Deploy (làm sau, khi có domain) · 2–3 ngày
+- Chọn domain. Khuyến nghị cùng origin: `https://<domain>/` + `/v1`.
+- TLS/reverse proxy, `trustedProxies`, `app.web.origins` chỉ còn origin production, `cookieSecure: true`, cân nhắc tiền tố `__Host-` (yêu cầu `Path=/`).
+- SSO Apple trên web; đăng ký redirect production cho Google.
+- `make release` nhận `VADE_RELEASE_WEB_URL` (mặc định bằng `VADE_RELEASE_API_URL`); `allowedOrigins` cho extension đã publish; HSTS.
+- Smoke test trên staging trước production.
+
+### Sau đó (ngoài phạm vi)
+Web Push nhắc ôn cho người không cài extension, PWA offline đầy đủ, đồng bộ settings qua server, landing page/SEO.
+
+## 5. Rủi ro và cách giảm
+
+| Rủi ro | Giảm thiểu |
+| --- | --- |
+| Viết lại UI làm mất hành vi tinh tế (outbox, xung đột lịch, ẩn gợi ý khi lộ đáp án) | Logic chuyển sang TS gần như nguyên vẹn kèm test cũ; React chỉ thay lớp hiển thị; checklist parity ở P4 |
+| Thời gian kéo dài, hai bản UI cùng tồn tại | Đóng băng tính năng mới ở extension vanilla từ P0 (chỉ fix bug); chuyển extension ngay sau parity |
+| Bẫy build MV3 (content script module, inline script, code-splitting trong service worker) | Có test ở P0: load unpacked, chạy runtime gate với trang "hello" trước khi làm màn thật |
+| Dependency npm có lỗ hổng | Pin version, `npm audit` trong `make test-security`, hạn chế plugin |
+| CSRF/XSS khi dùng cookie | `SameSite=Strict` + kiểm Origin + header tự định nghĩa; CSP không inline; access token chỉ trong bộ nhớ; test âm tính |
+| Lộ handoff code | Fragment URL, TTL 60 giây, dùng một lần, lưu hash, rate limit, phiên web riêng |
+| Khác biệt localhost và production | `cookieSecure` cấu hình được; liệt kê ở P6; staging smoke test |
+
+## 6. Quyết định đã chốt (18/11/2026)
+
+| # | Câu hỏi | Quyết định | Lý do |
+| --- | --- | --- | --- |
+| 1 | Sau P5, extension có giữ màn app học bên trong không? | **Không.** Bỏ `app.html` và `review.html`; Open Today, click notification và `smart.open` luôn mở web. Extension chỉ còn popup (capture, đăng nhập, settings), service worker (nhắc ôn, outbox capture) và Smart Capture | Một nơi học duy nhất, không phải giữ hai cách định tuyến; extension nhỏ hơn, ít quyền hơn. Ôn offline trên web đã có outbox IndexedDB |
+| 2 | Đóng băng tính năng ở extension vanilla từ P0? | **Có.** Chỉ sửa bug và lỗ hổng bảo mật cho tới khi P5 xong | Tránh phải làm mỗi tính năng hai lần |
+| 3 | TTL phiên web tạo từ handoff | **Giống refresh token hiện tại** (`refreshTokenTtlMinutes: 7200`, ~5 ngày), là phiên riêng, xoay vòng và thu hồi độc lập | Không thêm cấu hình mới; rủi ro được giới hạn vì phiên web tách khỏi phiên extension |
+| 4 | Web Push trong đợt đầu? | **Không.** Nhắc ôn vẫn do extension lo; Web Push để sau | Web Push cần service worker web, VAPID và lưu subscription ở server, không cần cho mục tiêu đợt này |
+| 5 | Topology khi deploy (P6) | **Cùng origin:** `https://<domain>/` cho web, `/v1` cho API | Cookie first-party, không cần CORS cho web, một deployment |
+
+Hệ quả cho P5: không build `app.html`/`review.html` từ bản React; extension không cần hash router. React Router chỉ dùng `createBrowserRouter` cho web.
