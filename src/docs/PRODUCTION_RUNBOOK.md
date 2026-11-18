@@ -32,7 +32,7 @@ VADE_RELEASE_API_URL=https://api.example.com VADE_RELEASE_VERSION=0.2.0 make rel
 
 ## Container artifact
 
-`Dockerfile` provides a production-oriented multi-stage image built with the patched Go 1.26.5 toolchain. The final image is `scratch`, runs as numeric non-root user `65532:65532`, and contains only the API, migrator, healthcheck binary, CA certificates, timezone data, config examples, and numbered migrations. The healthcheck binary accepts only `VADE_PORT` and always calls the fixed loopback `/actuator/live` path; it does not accept an arbitrary healthcheck URL.
+`Dockerfile` provides a production-oriented multi-stage image built with the patched Go 1.26.11 toolchain. The final image is `scratch`, runs as numeric non-root user `65532:65532`, and contains only the API, migrator, healthcheck binary, CA certificates, timezone data, config examples, and numbered migrations. The healthcheck binary accepts only `VADE_PORT` and always calls the fixed loopback `/actuator/live` path; it does not accept an arbitrary healthcheck URL.
 
 Build and inspect it where a Docker daemon is available:
 
