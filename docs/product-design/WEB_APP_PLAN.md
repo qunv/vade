@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1–4 xong, lát cắt 5 (Grammar) tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1–5 xong, lát cắt 6 (IPA) tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -223,6 +223,8 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
   - `CaptureService.captureReading`: port `queueReadingCaptures`; chỉ giữ link bài (không lưu tiêu đề/đoạn trích), trả về cụm từ nào đã lưu và cụm từ nào bị server từ chối, để ngăn kéo không báo sai.
   - Màn Reading (`/reading`, worker port): digest, bài nổi bật + bài phụ, thông báo "đủ cho hôm nay", chủ đề lọc theo `?topic=`, nhóm bài, trạng thái đã mở/đã đọc giữ theo ngày (`sessionStorage`), ngăn kéo lưu cụm từ (`<dialog>`), màn chờ chuẩn bị bài.
   - Gate E2E có feed RSS giả lập cục bộ (`scripts/fixtures/reading/feed.xml`), nên Reading được kiểm tra với API thật mà không cần internet. Ngăn kéo cụm từ chỉ được phủ bằng test UI vì cần phân tích ngữ nghĩa (tắt trong runtime tạm).
+
+- **Kết quả P3 lát cắt 5 (19/11/2026) — Grammar (worker port):** `/grammar`, `/grammar/group/:id`, `/grammar/:topicId` với `?tab=learn|practice|produce`; danh sách nhóm, gợi ý bắt đầu (theo lỗi gần đây và bài đã mở), tìm kiếm, chi tiết nhóm, bài học + quick check, luyện trắc nghiệm và viết lại câu (chỉ ghi practice event, không gọi review), ghi nhớ bài đang học trong `localStorage`. E2E thật đi từ danh sách → nhóm → bài → luyện tập.
 
 ### P4 — Parity QA web trên localhost · 2–3 ngày
 - Checklist từng route × light/dark × en/vi × desktop/mobile, so với extension vanilla.

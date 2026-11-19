@@ -11,17 +11,17 @@ const submit = () => {
 describe("auth flows", () => {
   it("sends signed-out visitors to sign-in and returns them afterwards", async () => {
     const { auth } = fakeAuth("signedOut");
-    const { router } = renderApp("/grammar/abc?tab=learn", auth);
+    const { router } = renderApp("/progress?range=week", auth);
     expect(await screen.findByRole("heading", { name: "Continue learning" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/signin");
-    expect(router.state.location.search).toBe("?next=%2Fgrammar%2Fabc%3Ftab%3Dlearn");
+    expect(router.state.location.search).toBe("?next=%2Fprogress%3Frange%3Dweek");
 
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ann@example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret-1" } });
     submit();
-    await waitFor(() => expect(router.state.location.pathname).toBe("/grammar/abc"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/progress"));
     expect(auth.signIn).toHaveBeenCalledWith("ann@example.com", "secret-1");
-    expect(await screen.findByRole("heading", { name: "Grammar", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Progress", level: 1 })).toBeInTheDocument();
   });
 
   it("shows a localized error and clears the password on failure", async () => {
