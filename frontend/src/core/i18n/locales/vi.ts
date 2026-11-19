@@ -1367,6 +1367,8 @@ export const VI_LOCALE: LocaleCatalog = Object.freeze({
     "web.comingSoon.copy":
       "Trang đang được chuyển sang bản web. Trong lúc chờ, bạn dùng extension Chrome của Vade nhé.",
     "web.signedOutNotice": "Bạn đã đăng xuất.",
+    "web.settings.remindersViaExtension":
+      "Nhắc ôn hiện được gửi qua extension Chrome của Vade. Bản web chưa gửi thông báo.",
     "web.nav.more": "Thêm",
   }),
 });

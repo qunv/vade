@@ -105,8 +105,9 @@ export async function getLearningPreferences(api: ApiClient): Promise<LearningPr
   return record(await api.request("/v1/learning-preferences")) as LearningPreferences;
 }
 
-export async function getPracticeMistakes(api: ApiClient, limit = 20): Promise<MistakeItem[]> {
+export async function getPracticeMistakes(api: ApiClient, limit = 20, domain = ""): Promise<MistakeItem[]> {
   const params = new URLSearchParams({ limit: String(Math.max(1, Math.min(100, limit))) });
+  if (domain) params.set("domain", domain);
   return list<MistakeItem>(record(await api.request(`/v1/practice/mistakes?${params.toString()}`)).items);
 }
 
@@ -120,4 +121,41 @@ export async function getTodaysReading(api: ApiClient): Promise<ReadingDigest> {
     stale: data.stale === true,
     recent_fallback: data.recent_fallback === true,
   };
+}
+
+export async function updateLearningPreferences(
+  api: ApiClient,
+  patch: Partial<LearningPreferences>,
+): Promise<LearningPreferences> {
+  return record(
+    await api.request("/v1/learning-preferences", { method: "PATCH", body: JSON.stringify(patch) }),
+  ) as LearningPreferences;
+}
+
+/** Review reminder delivery settings (delivered by the Chrome extension; the web has no push yet). */
+export interface ReminderPreferences {
+  readonly enabled?: boolean;
+  readonly timezone?: string;
+  readonly quiet_hours_start?: string | null;
+  readonly quiet_hours_end?: string | null;
+  readonly max_notifications_per_day?: number;
+  readonly min_interval_minutes?: number;
+}
+
+export async function getReminderPreferences(api: ApiClient): Promise<ReminderPreferences> {
+  return record(await api.request("/v1/reminder-preferences")) as ReminderPreferences;
+}
+
+export async function updateReminderPreferences(
+  api: ApiClient,
+  patch: ReminderPreferences,
+): Promise<ReminderPreferences> {
+  return record(
+    await api.request("/v1/reminder-preferences", { method: "PATCH", body: JSON.stringify(patch) }),
+  ) as ReminderPreferences;
+}
+
+/** GET /v1/progress/overview. The shape is rendered as-is by the Progress screen. */
+export async function getProgressOverview(api: ApiClient): Promise<Record<string, unknown>> {
+  return record(await api.request("/v1/progress/overview"));
 }

@@ -11,17 +11,17 @@ const submit = () => {
 describe("auth flows", () => {
   it("sends signed-out visitors to sign-in and returns them afterwards", async () => {
     const { auth } = fakeAuth("signedOut");
-    const { router } = renderApp("/progress?range=week", auth);
+    const { router } = renderApp("/library?sort=alpha", auth);
     expect(await screen.findByRole("heading", { name: "Continue learning" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/signin");
-    expect(router.state.location.search).toBe("?next=%2Fprogress%3Frange%3Dweek");
+    expect(router.state.location.search).toBe("?next=%2Flibrary%3Fsort%3Dalpha");
 
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ann@example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret-1" } });
     submit();
-    await waitFor(() => expect(router.state.location.pathname).toBe("/progress"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
     expect(auth.signIn).toHaveBeenCalledWith("ann@example.com", "secret-1");
-    expect(await screen.findByRole("heading", { name: "Progress", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your vocabulary", level: 1 })).toBeInTheDocument();
   });
 
   it("shows a localized error and clears the password on failure", async () => {
@@ -62,11 +62,11 @@ describe("auth flows", () => {
     const { router } = renderApp("/settings", auth);
     await screen.findByRole("heading", { name: "Settings", level: 1 });
 
-    fireEvent.click(screen.getByRole("button", { name: "Dark" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Dark/ }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(window.localStorage.getItem("vade.theme")).toBe("dark");
 
-    fireEvent.click(screen.getByRole("button", { name: "Tiếng Việt" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "App language" }), { target: { value: "vi" } });
     expect(await screen.findByRole("heading", { name: "Cài đặt", level: 1 })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("vi");
 

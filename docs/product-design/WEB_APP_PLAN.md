@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1–6 xong, lát cắt 7 (Progress, Mistakes, Settings) tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 xong (lát cắt 1–7); P4 (parity QA) tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -229,6 +229,14 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
 - **Kết quả P3 lát cắt 6 (19/11/2026) — IPA & pronunciation:**
   - `core/ipa/listening.ts`, `core/ipa/speaking.ts`: dữ liệu bài nghe (cặp âm, chép chính tả, shadowing) và đề bài nói cùng các hàm thuần, chép nguyên văn từ extension (đã so khớp một lần với JS gốc). Daily coach giờ có nhãn đúng cho lỗi nghe/nói.
   - Màn IPA (`/ipa?tab=explore|practice|listening|speaking`, worker port): bản đồ 44 âm với bảng chi tiết, luyện nghe chọn/đọc IPA, phòng nghe (cặp âm, chép chính tả có so từng từ, shadowing có phát chậm), luyện nói 45 giây tự đánh giá (không ghi âm). Mọi bài chỉ ghi practice event.
+
+- **Kết quả P3 lát cắt 7 (19/11/2026) — Progress, Mistakes, Settings (hết P3):**
+  - `core/progress/progress.ts`: view model thuần cho Progress (kế hoạch hôm nay, tải 7 ngày, chiều cao cột), mọi số lấy từ `/v1/progress`, không tự xếp lịch. Màn `/progress` (worker port): thẻ bước tiếp theo, chỉ số, lịch 7 ngày có mốc Today, sức khoẻ từ vựng.
+  - Màn `/mistakes`: gom lỗi practice theo kỹ năng, sắp theo độ ưu tiên, nút "Practice again" dẫn về đúng tab Grammar/IPA (`mistakePracticePath`).
+  - Màn `/settings` (worker port), bản web: Account (mật khẩu tạo/đổi qua `core/api/account.ts`, đăng xuất), Appearance (theme, ngôn ngữ lưu cục bộ, áp ngay), Study + Reminders + Advanced (lưu server qua thanh "Save changes", chỉ gửi nhóm đã đổi). Bỏ API URL, Smart Capture, quyền capture (chỉ có ở extension). Reminders ghi rõ thông báo do extension gửi.
+  - Bỏ màn "sắp có": mọi mục điều hướng giờ đều là màn thật.
+  - Kiểm thử: Vitest 264/264; E2E 32/32 (thêm `e2e/insights.spec.ts`: progress, mistakes, lưu cài đặt rồi đổi mật khẩu và đăng nhập lại); `make test`, `make test-frontend-runtime` PASS.
+  - Còn lại: "1 focus areas" chưa có số ít (giống extension, để P4); bundle ~525KB (lazy-load locale).
 
 ### P4 — Parity QA web trên localhost · 2–3 ngày
 - Checklist từng route × light/dark × en/vi × desktop/mobile, so với extension vanilla.
