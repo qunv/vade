@@ -18,7 +18,13 @@ export type IconName =
   | "moon"
   | "monitor"
   | "check"
-  | "volume";
+  | "volume"
+  | "star"
+  | "search"
+  | "x"
+  | "chevron-down"
+  | "arrow-left"
+  | "archive";
 
 export function Icon({ name, size }: { name: IconName; size?: "sm" | "lg" }) {
   return (
