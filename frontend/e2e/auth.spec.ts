@@ -18,9 +18,19 @@ async function signUpAndSignIn(page: Page, email: string) {
 }
 
 test("sign up, sign in, keep the session across reloads, sign out", async ({ page, context }) => {
+  // Script/CSP errors fail the test. Failed resource loads are judged by their
+  // response instead: 401s are expected while signed out, and Today's reading
+  // suggestions are optional (the disposable runtime has no feed access → 503).
   const consoleErrors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error" && !/status of 401/.test(message.text())) consoleErrors.push(message.text());
+    if (message.type() === "error" && !message.text().startsWith("Failed to load resource"))
+      consoleErrors.push(message.text());
+  });
+  page.on("response", (response) => {
+    const path = new URL(response.url()).pathname;
+    if (response.status() >= 500 && !path.startsWith("/v1/reading/"))
+      consoleErrors.push(`${response.status()} ${path}`);
+    if (response.status() === 404) consoleErrors.push(`404 ${path}`);
   });
 
   await page.goto("/library");
@@ -29,7 +39,7 @@ test("sign up, sign in, keep the session across reloads, sign out", async ({ pag
   const email = uniqueEmail("flow");
   await signUpAndSignIn(page, email);
   await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.locator("[data-core-mode]")).toBeVisible();
 
   // The refresh token is an HttpOnly cookie that page scripts cannot read.
   const [cookie] = (await context.cookies()).filter((c) => c.name === "vade_rt");
@@ -62,7 +72,7 @@ test("tabs refreshing at the same time stay signed in", async ({ page, context }
     await expect(tab.getByRole("heading", { level: 1, name: "Progress" })).toBeVisible();
   }
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.locator("[data-core-mode]")).toBeVisible();
 });
 
 test("language and theme preferences apply and persist", async ({ page }) => {

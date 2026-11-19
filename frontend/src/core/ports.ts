@@ -3,6 +3,7 @@
 import type { ApiClient } from "./api/client";
 import type { AuthSession } from "./auth/types";
 import type { AppSettings } from "./settings/settings";
+import type { StorageArea } from "./storage-area";
 
 export type PlatformKind = "web" | "extension";
 
@@ -28,6 +29,11 @@ export interface Platform extends PlatformInfo {
   readonly auth: AuthSession;
   readonly api: ApiClient;
   readonly settings: SettingsStore;
+  /**
+   * Per-user stores for study state: `session` holds the current study session,
+   * `outbox` the durable queue of review answers waiting to sync.
+   */
+  studyStorage(userId: string): { readonly session: StorageArea; readonly outbox: StorageArea };
   /** Browser languages used to resolve the "system" UI locale. */
   readonly browserLocales: readonly string[];
 }

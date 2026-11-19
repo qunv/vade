@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { ApiError } from "../core/api/errors";
 import type { AuthSession, AuthState, AuthUser } from "../core/auth/types";
 import type { Platform } from "../core/ports";
+import { createMemoryStorageArea } from "../core/storage-area";
 import { createWebKvStore } from "../platform/web/kv";
 import { createWebSettingsStore } from "../platform/web/settings";
 import { Root } from "../ui/Root";
@@ -50,14 +51,23 @@ export function rejectWith(code: string, status = 401) {
   return () => Promise.reject(new ApiError({ code, status }));
 }
 
-export function renderApp(path: string, auth: AuthSession, locales: readonly string[] = ["en-US"]) {
+export type ApiHandler = (path: string, init?: RequestInit) => unknown;
+
+export function renderApp(
+  path: string,
+  auth: AuthSession,
+  locales: readonly string[] = ["en-US"],
+  apiHandler: ApiHandler = () => ({}),
+) {
   window.localStorage.clear();
+  const studyAreas = { session: createMemoryStorageArea(), outbox: createMemoryStorageArea() };
   const platform: Platform = {
     kind: "web",
     version: "test",
     auth,
-    api: { request: vi.fn() },
+    api: { request: vi.fn(async (p: string, init?: RequestInit) => apiHandler(p, init)) as Platform["api"]["request"] },
     settings: createWebSettingsStore(createWebKvStore(window.localStorage), window.localStorage),
+    studyStorage: () => studyAreas,
     browserLocales: locales,
   };
   const router = createMemoryRouter(webRoutes, { initialEntries: [path] });
