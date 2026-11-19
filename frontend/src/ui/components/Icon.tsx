@@ -24,7 +24,8 @@ export type IconName =
   | "x"
   | "chevron-down"
   | "arrow-left"
-  | "archive";
+  | "archive"
+  | "plus";
 
 export function Icon({ name, size }: { name: IconName; size?: "sm" | "lg" }) {
   return (

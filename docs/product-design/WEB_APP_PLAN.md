@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1–2 xong, lát cắt 3 tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1–3 xong, lát cắt 4 (Reading) tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -213,6 +213,11 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
   - Library (`/library`): tìm kiếm debounce, chip All/Favorites, bảng lọc trạng thái học + Archived, sắp xếp, "Tải thêm" theo cursor, trạng thái rỗng/lỗi; Back từ chi tiết về đúng view và vị trí cuộn (`ScrollRestoration`).
   - Word Detail (`/library/:id?tab=word|learning|practice`, worker port): nghĩa (chọn/primary tự lưu), ngữ cảnh, ghi nhớ cá nhân, từ điển + thử lại, yêu thích, lưu trữ/khôi phục; tab Learning (lịch, FSRS, lịch sử); tab Practice chỉ ghi practice event, không gọi review. Xung đột `VOCAB_LIBRARY_CONFLICT` → toast + tải lại.
   - E2E thật bắt được lỗi bảng bộ lọc tràn ngoài màn hình trên mobile (đã sửa).
+
+- **Kết quả P3 lát cắt 3 (19/11/2026) — Capture thủ công:**
+  - `core/capture`: port outbox capture (cùng `StorageArea` với outbox review), `CaptureService` (gợi ý nghĩa, lưu thủ công). Kết quả trả về theo đúng capture vừa gửi (đã gửi / chờ / bị từ chối), nên không còn báo "đã lưu" khi server từ chối như popup cũ.
+  - Hộp thoại "Lưu từ" (`<dialog>` gốc) mở từ Library và Today: gợi ý nghĩa sau khi ngừng gõ (chỉ với một từ), chọn nghĩa, nghĩa/ghi chú cá nhân; giữ mở để lưu từ tiếp theo. Lưu từ không bắt đầu học.
+  - Capture offline được giữ trong IndexedDB và tự gửi khi có mạng; danh sách tự cập nhật sau khi gửi bù.
 
 ### P4 — Parity QA web trên localhost · 2–3 ngày
 - Checklist từng route × light/dark × en/vi × desktop/mobile, so với extension vanilla.
