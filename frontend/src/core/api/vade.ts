@@ -2,6 +2,7 @@
 // the UI does not read are omitted on purpose.
 import type { ReviewCard, ReviewSchedulePoint, ReviewSubmission } from "../study/review";
 import type { MistakeSummary } from "../learning/signals";
+import type { ReadingArticle, ReadingServerTopic } from "../reading/reading-ui";
 import type { ApiClient } from "./client";
 
 export interface LearningPreferences {
@@ -45,12 +46,13 @@ export interface MistakeItem extends MistakeSummary {
   readonly contrast_key?: string;
 }
 
-export interface ReadingArticle {
-  readonly id?: string;
-  readonly title?: string;
-  readonly publisher?: string;
-  readonly recommended_rank?: number;
-  readonly [field: string]: unknown;
+/** GET /v1/reading/today. Article and topic shapes live in core/reading/reading-ui.ts. */
+export interface ReadingDigest {
+  readonly date?: string;
+  readonly articles: ReadingArticle[];
+  readonly topics: ReadingServerTopic[];
+  readonly stale?: boolean;
+  readonly recent_fallback?: boolean;
 }
 
 const num = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
@@ -108,8 +110,14 @@ export async function getPracticeMistakes(api: ApiClient, limit = 20): Promise<M
   return list<MistakeItem>(record(await api.request(`/v1/practice/mistakes?${params.toString()}`)).items);
 }
 
-export async function getTodaysReading(api: ApiClient): Promise<{ articles: ReadingArticle[] }> {
+export async function getTodaysReading(api: ApiClient): Promise<ReadingDigest> {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const data = record(await api.request(`/v1/reading/today?${new URLSearchParams({ timezone }).toString()}`));
-  return { ...data, articles: list<ReadingArticle>(data.articles) };
+  return {
+    date: typeof data.date === "string" ? data.date : undefined,
+    articles: list<ReadingArticle>(data.articles),
+    topics: list<ReadingServerTopic>(data.topics),
+    stale: data.stale === true,
+    recent_fallback: data.recent_fallback === true,
+  };
 }

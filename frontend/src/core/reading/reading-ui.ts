@@ -5,6 +5,8 @@ export interface ReadingExpression {
   readonly saved?: boolean;
   readonly cefr_level?: string;
   readonly dynamic?: boolean;
+  readonly meaning?: string;
+  readonly meaning_language?: string;
 }
 
 export interface ReadingArticle {
@@ -21,6 +23,16 @@ export interface ReadingArticle {
   readonly english_score?: number;
   readonly reading_minutes?: number;
   readonly expressions?: readonly ReadingExpression[];
+  readonly source_id?: string;
+  readonly source_article_id?: string;
+  readonly event_id?: string;
+  readonly topic_label?: string;
+  readonly publisher?: string;
+  readonly news_score?: number;
+  readonly published_at?: string;
+  readonly difficulty?: string;
+  /** Rights-gated features (e.g. "local-learning-analysis"); absent means all allowed. */
+  readonly capabilities?: readonly string[];
 }
 
 export interface ReadingServerTopic {
