@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0, P1, P2 xong; P3 tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1 xong, lát cắt 2 tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -199,6 +199,14 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
 | 5 | Grammar | Map, lesson, practice, produce |
 | 6 | IPA | Explore, practice, listening, speaking (microphone, Web Speech) |
 | 7 | Progress, Mistakes, Settings | Settings web không có ô `apiBaseUrl` |
+
+- **Kết quả P3 lát cắt 1 (19/11/2026) — Today + Study + Summary:**
+  - `core/study`: port `review.js` (nhận `I18n` thay vì global), outbox review dùng chung qua port `StorageArea` (đúng shape `chrome.storage`, P5 cắm thẳng vào được), `StudyService` thay cho các handler `review.*` của service worker. Giữ ghi-trước-gửi, `client_review_id`, xử lý 409 `schedule_version`.
+  - `core/today/today-model.ts`: logic chọn resume/due/new/empty/complete của `renderHome`, trả về khoá i18n.
+  - `platform/web`: outbox trên IndexedDB, phiên học trong `sessionStorage`, cả hai tách theo user (`user:<id>:`). Outbox được gửi lại khi mở app và khi có mạng trở lại.
+  - `ui`: Today (thẻ trọng tâm, chỉ số, daily coach, từ mới lưu) ở `/home`; Study ở `/review` không có sidebar (phím tắt Space/H/P/1–4/Esc, thẻ mới giới thiệu trước rồi mới nhớ lại, recall-term/cloze không lộ đáp án, khoảng ôn từ server), màn tổng kết.
+  - E2E thật: học từ mới từ Today tới tổng kết; trả lời khi offline được giữ trong IndexedDB và gửi khi online lại.
+  - Còn lại: nhãn coach cho LISTENING/SPEAKING hiện dùng key thô, sẽ đủ khi chuyển IPA (lát cắt 6). Link từ Today tới Library/Reading vẫn là trang "sắp có".
 
 ### P4 — Parity QA web trên localhost · 2–3 ngày
 - Checklist từng route × light/dark × en/vi × desktop/mobile, so với extension vanilla.

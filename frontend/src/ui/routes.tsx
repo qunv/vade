@@ -5,9 +5,10 @@ import { CodeExchangeScreen } from "./screens/CodeExchangeScreen";
 import { ComingSoon } from "./screens/ComingSoon";
 import { RequireAuth } from "./screens/RequireAuth";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { StudyScreen } from "./study/StudyScreen";
+import { TodayScreen } from "./today/TodayScreen";
 
 const SECTION_TITLES: Readonly<Record<string, string>> = {
-  home: "nav.today",
   reading: "nav.reading",
   grammar: "nav.grammar",
   ipa: "nav.pronunciation",
@@ -23,6 +24,15 @@ export const webRoutes: RouteObject[] = [
   { path: "/signup", element: <AuthScreen mode="signup" /> },
   { path: "/auth/handoff", element: <CodeExchangeScreen kind="handoff" /> },
   { path: "/auth/sso/callback", element: <CodeExchangeScreen kind="sso" /> },
+  // Focused study has no navigation chrome, like the extension's review page.
+  {
+    path: "/review",
+    element: (
+      <RequireAuth>
+        <StudyScreen />
+      </RequireAuth>
+    ),
+  },
   {
     element: (
       <RequireAuth>
@@ -34,6 +44,7 @@ export const webRoutes: RouteObject[] = [
         path: `/${section}/*`,
         element: <ComingSoon titleKey={titleKey} />,
       })),
+      { path: "/home", element: <TodayScreen /> },
       { path: "/settings", element: <SettingsScreen /> },
     ],
   },
