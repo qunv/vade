@@ -264,6 +264,12 @@
   margin-bottom: 3px;
 }
 
+.recentActions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .recentHead a {
   color: var(--color-primary);
   font-weight: 800;

@@ -13,6 +13,7 @@ import {
 import { mistakeTargetLabel } from "../../core/coach/mistake-label";
 import { webPathFromHash } from "../../core/navigation/legacy-href";
 import { buildTodayModel, type TodayMode } from "../../core/today/today-model";
+import { SaveWordButton } from "../capture/SaveWordButton";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../components/Toast";
@@ -143,7 +144,10 @@ export function TodayScreen() {
             <span className="eyebrow">{t("library.title")}</span>
             <h2>{t("library.recentlySaved")}</h2>
           </div>
-          <Link to="/library">{t("common.seeAll")}</Link>
+          <div className={styles.recentActions}>
+            <SaveWordButton />
+            <Link to="/library">{t("common.seeAll")}</Link>
+          </div>
         </div>
         <div className={styles.recentList}>
           {home.data.recent.length ? (

@@ -12,6 +12,7 @@ import {
   type LibraryFilter,
   type LibraryView,
 } from "../../core/library/view";
+import { SaveWordButton } from "../capture/SaveWordButton";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
@@ -99,9 +100,12 @@ export function LibraryScreen() {
   return (
     <>
       <header className={styles.head}>
-        <span className={`eyebrow ${styles.eyebrowChip}`}>{t("library.title")}</span>
-        <h1>{t("library.headerTitle")}</h1>
-        <p className="muted">{t("library.headerCopy")}</p>
+        <div>
+          <span className={`eyebrow ${styles.eyebrowChip}`}>{t("library.title")}</span>
+          <h1>{t("library.headerTitle")}</h1>
+          <p className="muted">{t("library.headerCopy")}</p>
+        </div>
+        <SaveWordButton />
       </header>
 
       <section className={styles.controls} aria-label={t("library.controlsA11y")}>
