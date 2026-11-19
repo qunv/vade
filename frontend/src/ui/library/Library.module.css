@@ -1,0 +1,346 @@
+.head {
+  max-width: 720px;
+  margin-bottom: 14px;
+}
+
+.head h1 {
+  margin-bottom: 5px;
+  font-size: clamp(1.875rem, 4.2vw, 2.625rem);
+}
+
+.head p {
+  margin-bottom: 0;
+  font-size: 0.875rem;
+}
+
+.eyebrowChip {
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--color-text);
+  background: var(--subject-vocabulary);
+}
+
+.controls {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.search {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.search > :global(.ui-icon) {
+  position: absolute;
+  z-index: 1;
+  left: 15px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  color: var(--color-subtle);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.search input {
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 52px 11px 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  font-size: 1rem;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 11px;
+  color: var(--color-muted);
+  background: transparent;
+}
+
+.clear:hover {
+  color: var(--color-text);
+  background: var(--color-surface-subtle);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.primaryFilters,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chip {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-muted);
+  background: var(--color-surface);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.chip:hover {
+  color: var(--color-text);
+  background: var(--color-surface-subtle);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-primary) 32%, var(--color-border));
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.primaryFilters .chip {
+  border-color: transparent;
+  background: transparent;
+}
+
+.primaryFilters .chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+  background: var(--color-primary-soft);
+}
+
+.more {
+  position: relative;
+}
+
+.more > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  color: var(--color-muted);
+  background: var(--color-surface);
+  list-style: none;
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more > summary small {
+  max-width: 120px;
+  overflow: hidden;
+  color: var(--color-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moreActive > summary,
+.more[open] > summary {
+  color: var(--color-text);
+  border-color: color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+}
+
+.more[open] > summary :global(.ui-icon) {
+  transform: rotate(180deg);
+}
+
+.panel {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 7px);
+  right: 0;
+  width: min(330px, calc(100vw - 32px));
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.panelLabel {
+  color: var(--color-subtle);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.stateChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.archived {
+  min-height: 44px;
+  justify-self: start;
+  padding: 7px 2px;
+  border: 0;
+  color: var(--color-muted);
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.archived:hover,
+.archived[aria-pressed="true"] {
+  color: var(--color-primary);
+}
+
+.sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sort select {
+  min-width: 144px;
+  min-height: 44px;
+  padding: 8px 28px 8px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 12px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  font-size: 0.8125rem;
+}
+
+.resultsHead {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 7px;
+}
+
+.resultsHead h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.count {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  transition: opacity var(--motion-fast) ease;
+}
+
+.list[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.skeletonRow {
+  min-height: 94px;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.skeletonRow:first-child {
+  border-top: 0;
+}
+
+.skeletonRow i {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-surface-subtle), var(--color-surface), var(--color-surface-subtle));
+  background-size: 220% 100%;
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+
+.skeletonRow i:nth-child(1) {
+  width: 28%;
+  height: 13px;
+}
+
+.skeletonRow i:nth-child(2) {
+  width: 52%;
+}
+
+.skeletonRow i:nth-child(3) {
+  width: 34%;
+  height: 8px;
+}
+
+.empty {
+  min-height: 270px;
+  display: grid;
+  align-content: center;
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 14px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (max-width: 680px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .sort select {
+    min-width: 0;
+  }
+
+  /* The Filters button sits at the left edge here, so open the panel rightwards. */
+  .panel {
+    left: 0;
+    right: auto;
+  }
+}

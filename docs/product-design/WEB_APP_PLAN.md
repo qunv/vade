@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1 xong, lát cắt 2 tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1–2 xong, lát cắt 3 tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -207,6 +207,12 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
   - `ui`: Today (thẻ trọng tâm, chỉ số, daily coach, từ mới lưu) ở `/home`; Study ở `/review` không có sidebar (phím tắt Space/H/P/1–4/Esc, thẻ mới giới thiệu trước rồi mới nhớ lại, recall-term/cloze không lộ đáp án, khoảng ôn từ server), màn tổng kết.
   - E2E thật: học từ mới từ Today tới tổng kết; trả lời khi offline được giữ trong IndexedDB và gửi khi online lại.
   - Còn lại: nhãn coach cho LISTENING/SPEAKING hiện dùng key thô, sẽ đủ khi chuyển IPA (lát cắt 6). Link từ Today tới Library/Reading vẫn là trang "sắp có".
+
+- **Kết quả P3 lát cắt 2 (19/11/2026) — Library + Word Detail:**
+  - `core/api/library.ts` (tìm kiếm cursor, chi tiết, PATCH có `version`, chọn nghĩa, thử lại enrich, practice event), `core/library/view.ts` (trạng thái Library trên URL `?q=&state=&sort=`), `core/library/vocabulary.ts`.
+  - Library (`/library`): tìm kiếm debounce, chip All/Favorites, bảng lọc trạng thái học + Archived, sắp xếp, "Tải thêm" theo cursor, trạng thái rỗng/lỗi; Back từ chi tiết về đúng view và vị trí cuộn (`ScrollRestoration`).
+  - Word Detail (`/library/:id?tab=word|learning|practice`, worker port): nghĩa (chọn/primary tự lưu), ngữ cảnh, ghi nhớ cá nhân, từ điển + thử lại, yêu thích, lưu trữ/khôi phục; tab Learning (lịch, FSRS, lịch sử); tab Practice chỉ ghi practice event, không gọi review. Xung đột `VOCAB_LIBRARY_CONFLICT` → toast + tải lại.
+  - E2E thật bắt được lỗi bảng bộ lọc tràn ngoài màn hình trên mobile (đã sửa).
 
 ### P4 — Parity QA web trên localhost · 2–3 ngày
 - Checklist từng route × light/dark × en/vi × desktop/mobile, so với extension vanilla.

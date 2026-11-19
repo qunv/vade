@@ -5,6 +5,8 @@ import { CodeExchangeScreen } from "./screens/CodeExchangeScreen";
 import { ComingSoon } from "./screens/ComingSoon";
 import { RequireAuth } from "./screens/RequireAuth";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { DetailScreen } from "./library/DetailScreen";
+import { LibraryScreen } from "./library/LibraryScreen";
 import { StudyScreen } from "./study/StudyScreen";
 import { TodayScreen } from "./today/TodayScreen";
 
@@ -12,7 +14,6 @@ const SECTION_TITLES: Readonly<Record<string, string>> = {
   reading: "nav.reading",
   grammar: "nav.grammar",
   ipa: "nav.pronunciation",
-  library: "nav.library",
   progress: "nav.progress",
   mistakes: "nav.mistakes",
 };
@@ -45,6 +46,8 @@ export const webRoutes: RouteObject[] = [
         element: <ComingSoon titleKey={titleKey} />,
       })),
       { path: "/home", element: <TodayScreen /> },
+      { path: "/library", element: <LibraryScreen /> },
+      { path: "/library/:id", element: <DetailScreen /> },
       { path: "/settings", element: <SettingsScreen /> },
     ],
   },

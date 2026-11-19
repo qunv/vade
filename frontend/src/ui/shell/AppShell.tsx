@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import brandMarkUrl from "../assets/brand-mark.svg";
 import { Icon, type IconName } from "../components/Icon";
 import { useI18n } from "../i18n";
@@ -144,6 +144,8 @@ export function AppShell() {
         <main id="main" className={styles.main} ref={mainRef} tabIndex={-1}>
           <Outlet />
         </main>
+        {/* Restores scroll on Back (e.g. Library → word → Library). */}
+        <ScrollRestoration />
       </div>
     </>
   );
