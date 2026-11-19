@@ -32,6 +32,7 @@ export async function learnerWithWords(page: Page, request: APIRequestContext, w
   await page.getByLabel("Password").fill(password);
   await page.locator("form").getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/home$/);
+  return { email, password, token };
 }
 
 export const outboxSize = (page: Page) =>

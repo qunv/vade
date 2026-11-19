@@ -1411,6 +1411,8 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "web.comingSoon.title": "This page is on its way",
     "web.comingSoon.copy": "It is still moving to the web app. Use the Vade Chrome extension in the meantime.",
     "web.signedOutNotice": "You’re signed out.",
+    "web.settings.remindersViaExtension":
+      "Reminders are delivered by the Vade Chrome extension. The web app does not send notifications yet.",
     "web.nav.more": "More",
   }),
 });

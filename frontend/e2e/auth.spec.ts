@@ -47,10 +47,10 @@ test("sign up, sign in, keep the session across reloads, sign out", async ({ pag
   expect(await page.evaluate(() => document.cookie)).not.toContain("vade_rt");
   expect(await page.evaluate(() => JSON.stringify(window.localStorage))).not.toMatch(/token|vade_rt/i);
 
-  await page.goto("/progress?range=week");
+  await page.goto("/library?sort=alpha");
   await page.reload();
-  await expect(page).toHaveURL(/\/progress\?range=week$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Progress" })).toBeVisible();
+  await expect(page).toHaveURL(/\/library\?sort=alpha$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Your vocabulary" })).toBeVisible();
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -67,9 +67,9 @@ test("tabs refreshing at the same time stay signed in", async ({ page, context }
   // Every load refreshes with the rotating cookie. Without the cross-tab lock the
   // server would see the same refresh token twice and revoke the session.
   const tabs = await Promise.all([context.newPage(), context.newPage(), context.newPage()]);
-  await Promise.all(tabs.map((tab) => tab.goto("/progress")));
+  await Promise.all(tabs.map((tab) => tab.goto("/library")));
   for (const tab of tabs) {
-    await expect(tab.getByRole("heading", { level: 1, name: "Progress" })).toBeVisible();
+    await expect(tab.getByRole("heading", { level: 1, name: "Your vocabulary" })).toBeVisible();
   }
   await page.reload();
   await expect(page.locator("[data-core-mode]")).toBeVisible();
@@ -78,8 +78,12 @@ test("tabs refreshing at the same time stay signed in", async ({ page, context }
 test("language and theme preferences apply and persist", async ({ page }) => {
   await signUpAndSignIn(page, uniqueEmail("prefs"));
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Dark" }).click();
-  await page.getByRole("button", { name: "Tiếng Việt" }).click();
+  await page
+    .locator("label")
+    .filter({ has: page.getByRole("radio", { name: /Dark/ }) })
+    .click();
+  await expect(page.getByRole("radio", { name: /Dark/ })).toBeChecked();
+  await page.getByRole("combobox", { name: "App language" }).selectOption("vi");
   await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

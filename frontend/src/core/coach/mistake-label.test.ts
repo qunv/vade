@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mistakeTargetLabel } from "./mistake-label";
+import { mistakeContrastLabel, mistakePracticePath, mistakeTargetLabel } from "./mistake-label";
 
 describe("mistakeTargetLabel", () => {
   it("names listening and speaking targets the way the extension does", () => {
@@ -15,5 +15,15 @@ describe("mistakeTargetLabel", () => {
   it("names grammar and pronunciation targets and falls back to the key", () => {
     expect(mistakeTargetLabel({ domain: "PRONUNCIATION", target_key: "unknown-sound" })).toBe("unknown-sound");
     expect(mistakeTargetLabel({ domain: "OTHER", target_key: "x" })).toBe("x");
+  });
+
+  it("maps mistakes to web practice paths and contrast labels", () => {
+    expect(mistakePracticePath({ domain: "GRAMMAR", target_key: "present-perfect" })).toBe("/grammar?tab=practice");
+    expect(mistakePracticePath({ domain: "WRITING", target_key: "transform:x" })).toBe("/grammar?tab=produce");
+    expect(mistakePracticePath({ domain: "LISTENING" })).toBe("/ipa?tab=listening");
+    expect(mistakePracticePath({ domain: "SPEAKING" })).toBe("/ipa?tab=speaking");
+    expect(mistakePracticePath("VOCABULARY")).toBe("/library");
+    expect(mistakeContrastLabel({ domain: "PRONUNCIATION", contrast_key: "nope" })).toBe("nope");
+    expect(mistakeContrastLabel({ domain: "GRAMMAR" })).toBe("");
   });
 });
