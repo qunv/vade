@@ -7,13 +7,13 @@ import { RequireAuth } from "./screens/RequireAuth";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { DetailScreen } from "./library/DetailScreen";
 import { GrammarScreen } from "./grammar/GrammarScreen";
+import { IpaScreen } from "./ipa/IpaScreen";
 import { LibraryScreen } from "./library/LibraryScreen";
 import { ReadingScreen } from "./reading/ReadingScreen";
 import { StudyScreen } from "./study/StudyScreen";
 import { TodayScreen } from "./today/TodayScreen";
 
 const SECTION_TITLES: Readonly<Record<string, string>> = {
-  ipa: "nav.pronunciation",
   progress: "nav.progress",
   mistakes: "nav.mistakes",
 };
@@ -48,6 +48,7 @@ export const webRoutes: RouteObject[] = [
       { path: "/home", element: <TodayScreen /> },
       { path: "/library", element: <LibraryScreen /> },
       { path: "/reading", element: <ReadingScreen /> },
+      { path: "/ipa", element: <IpaScreen /> },
       { path: "/grammar", element: <GrammarScreen /> },
       { path: "/grammar/group/:groupId", element: <GrammarScreen /> },
       { path: "/grammar/:topicId", element: <GrammarScreen /> },

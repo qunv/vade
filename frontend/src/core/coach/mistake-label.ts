@@ -1,9 +1,9 @@
 // Port of mistakeTargetLabel from extension/chrome/lib/mistake-view.js.
-// Listening and speaking labels need drill data that moves over with the IPA
-// slice (P3 #6); until then they fall back to the raw target key.
 import type { MistakeSummary } from "../learning/signals";
 import { grammarTopic } from "../grammar/map";
+import { listeningTargetLabel } from "../ipa/listening";
 import { ipaSound } from "../ipa/map";
+import { speakingTargetLabel } from "../ipa/speaking";
 import { productionTargetLabel } from "../practice/production";
 
 export function mistakeTargetLabel(item: MistakeSummary): string {
@@ -16,7 +16,9 @@ export function mistakeTargetLabel(item: MistakeSummary): string {
       return sound ? `${sound.symbol} · ${sound.examples[0]?.word ?? ""}` : key;
     }
     case "LISTENING":
-      return key.startsWith("dictation:") ? `Dictation · ${key.slice("dictation:".length).replaceAll("-", " ")}` : key;
+      return listeningTargetLabel(key);
+    case "SPEAKING":
+      return speakingTargetLabel(key);
     case "VOCABULARY":
     case "WRITING":
       return productionTargetLabel(key);
