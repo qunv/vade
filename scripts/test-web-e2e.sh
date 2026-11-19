@@ -10,9 +10,13 @@ PGDATA="$RUNTIME_DIR/pg"
 # Unix socket paths are limited to ~107 bytes, so keep the socket dir short.
 PGSOCKET="$(mktemp -d /tmp/vade-web-e2e.XXXXXX)"
 API_PID=""
+FEED_PID=""
 
 cleanup() {
   set +e
+  if [[ -n "$FEED_PID" ]]; then
+    kill "$FEED_PID" >/dev/null 2>&1 || true
+  fi
   if [[ -n "$API_PID" ]]; then
     kill "$API_PID" >/dev/null 2>&1 || true
     wait "$API_PID" >/dev/null 2>&1 || true
@@ -46,6 +50,13 @@ mkdir -p "$RUNTIME_DIR/config" "$RUNTIME_DIR/bin"
 npm --prefix "$ROOT_DIR/frontend" run build:web >/dev/null
 (cd "$ROOT_DIR/src" && go build -o "$RUNTIME_DIR/bin/vade-public" ./public/cmd/api && go build -o "$RUNTIME_DIR/bin/vade-migrate" ./public/cmd/migrate)
 
+# Today's Reading reads a local fixture feed (fresh pubDate each run) instead of the internet.
+FEED_PORT="$(free_port)"
+mkdir -p "$RUNTIME_DIR/feed"
+sed "s|__PUBDATE__|$(date -u -R)|g" "$ROOT_DIR/scripts/fixtures/reading/feed.xml" > "$RUNTIME_DIR/feed/feed.xml"
+python3 -m http.server "$FEED_PORT" --bind 127.0.0.1 --directory "$RUNTIME_DIR/feed" >"$RUNTIME_DIR/feed.log" 2>&1 &
+FEED_PID=$!
+
 PG_PORT="$(free_port)"
 API_PORT="$(free_port)"
 DB_USER="$(id -un)"
@@ -63,6 +74,25 @@ app:
   port: $API_PORT
   http:
     authRateLimitPerMinute: 1000
+  reading:
+    enabled: true
+    timeoutMs: 3000
+    cacheTtlMinutes: 1
+    maxArticles: 24
+    sources:
+      - id: e2e-wire
+        type: rss
+        enabled: true
+        publisher: Vade E2E Wire
+        feedUrl: "http://127.0.0.1:$FEED_PORT/feed.xml"
+        allowedArticleHosts: ["news.vade-e2e.test"]
+        language: en
+        rightsStatus: public-domain
+        rightsReference: "https://news.vade-e2e.test/terms"
+        capabilities: ["display-excerpt", "local-learning-analysis"]
+        timeoutMs: 3000
+        cacheTtlMinutes: 1
+        maxItems: 24
   web:
     enabled: true
     publicUrl: "$WEB_ORIGIN"

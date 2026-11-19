@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1–3 xong, lát cắt 4 (Reading) tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 lát cắt 1–4 xong, lát cắt 5 (Grammar) tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -218,6 +218,11 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
   - `core/capture`: port outbox capture (cùng `StorageArea` với outbox review), `CaptureService` (gợi ý nghĩa, lưu thủ công). Kết quả trả về theo đúng capture vừa gửi (đã gửi / chờ / bị từ chối), nên không còn báo "đã lưu" khi server từ chối như popup cũ.
   - Hộp thoại "Lưu từ" (`<dialog>` gốc) mở từ Library và Today: gợi ý nghĩa sau khi ngừng gõ (chỉ với một từ), chọn nghĩa, nghĩa/ghi chú cá nhân; giữ mở để lưu từ tiếp theo. Lưu từ không bắt đầu học.
   - Capture offline được giữ trong IndexedDB và tự gửi khi có mạng; danh sách tự cập nhật sau khi gửi bù.
+
+- **Kết quả P3 lát cắt 4 (19/11/2026) — Today's Reading:**
+  - `CaptureService.captureReading`: port `queueReadingCaptures`; chỉ giữ link bài (không lưu tiêu đề/đoạn trích), trả về cụm từ nào đã lưu và cụm từ nào bị server từ chối, để ngăn kéo không báo sai.
+  - Màn Reading (`/reading`, worker port): digest, bài nổi bật + bài phụ, thông báo "đủ cho hôm nay", chủ đề lọc theo `?topic=`, nhóm bài, trạng thái đã mở/đã đọc giữ theo ngày (`sessionStorage`), ngăn kéo lưu cụm từ (`<dialog>`), màn chờ chuẩn bị bài.
+  - Gate E2E có feed RSS giả lập cục bộ (`scripts/fixtures/reading/feed.xml`), nên Reading được kiểm tra với API thật mà không cần internet. Ngăn kéo cụm từ chỉ được phủ bằng test UI vì cần phân tích ngữ nghĩa (tắt trong runtime tạm).
 
 ### P4 — Parity QA web trên localhost · 2–3 ngày
 - Checklist từng route × light/dark × en/vi × desktop/mobile, so với extension vanilla.

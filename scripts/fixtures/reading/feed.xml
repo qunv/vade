@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fixture feed for scripts/test-web-e2e.sh. Article links are never fetched. -->
+<rss version="2.0">
+  <channel>
+    <title>Vade E2E Wire</title>
+    <link>https://news.vade-e2e.test/</link>
+    <description>Deterministic stories for the web E2E gate.</description>
+    <item>
+      <title>Central bank keeps interest rates steady as inflation cools</title>
+      <link>https://news.vade-e2e.test/economy/rates-steady</link>
+      <description>Policymakers said they would remain cautious and watch the labour market closely before making any further changes to borrowing costs.</description>
+      <category>Economy</category>
+      <pubDate>__PUBDATE__</pubDate>
+    </item>
+    <item>
+      <title>City council approves new cycling lanes across the old town</title>
+      <link>https://news.vade-e2e.test/cities/cycling-lanes</link>
+      <description>The plan aims to reduce traffic and make short journeys safer, although some shop owners worry about deliveries during construction.</description>
+      <category>Cities</category>
+      <pubDate>__PUBDATE__</pubDate>
+    </item>
+    <item>
+      <title>Researchers develop cheaper battery for storing solar power</title>
+      <link>https://news.vade-e2e.test/science/cheaper-battery</link>
+      <description>The new design uses common materials and could help households store energy generated during the day for use in the evening.</description>
+      <category>Science</category>
+      <pubDate>__PUBDATE__</pubDate>
+    </item>
+    <item>
+      <title>Export growth slows as global demand weakens</title>
+      <link>https://news.vade-e2e.test/economy/export-growth</link>
+      <description>Manufacturers reported fewer new orders from abroad, prompting economists to lower their forecasts for the rest of the year.</description>
+      <category>Economy</category>
+      <pubDate>__PUBDATE__</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -92,3 +92,64 @@ describe("capture service", () => {
     expect(shouldPreviewSenses("take off")).toBe(false);
   });
 });
+
+describe("reading capture", () => {
+  it("saves picked expressions with link-only provenance and reading metadata", async () => {
+    const { service, bodies } = setup((path) =>
+      path.endsWith("/senses/preview")
+        ? { meanings: [{ position: 1, meaning_text: "thận trọng", recommended: true }] }
+        : {},
+    );
+    const article = {
+      id: "a1",
+      title: "Headline that must not be stored",
+      summary: "Excerpt used only for disambiguation.",
+      url: "https://news.example/a1",
+      publisher: "Example News",
+      topic: "Economy",
+      topic_ids: ["t1"],
+      expressions: [],
+    };
+    const result = await service.captureReading(article, [
+      { id: "e1", text: "cautious", kind: "WORD" },
+      { id: "e2", text: "rein in", kind: "PHRASE" },
+    ]);
+    expect(result).toEqual({ requested: 2, saved: ["e1", "e2"], rejected: [] });
+    const captures = bodies.filter((b) => b.path === "/v1/vocabulary/captures").map((b) => b.body);
+    expect(captures).toHaveLength(2);
+    expect(captures[0]).toMatchObject({
+      text: "cautious",
+      source_type: "WEB",
+      page_url: "https://news.example/a1",
+      page_title: null,
+      context_sentence: null,
+      metadata: {
+        origin: "TODAYS_READING",
+        capture_surface: "todays_reading",
+        reading_article_id: "a1",
+        reading_publisher: "Example News",
+      },
+    });
+    expect(JSON.stringify(captures)).not.toContain("Headline that must not be stored");
+    expect(JSON.stringify(captures)).not.toContain("Excerpt used only");
+  });
+
+  it("separates rejected expressions from saved ones", async () => {
+    const { service } = setup((path, body) => {
+      if (path.endsWith("/senses/preview")) return { meanings: [] };
+      if (body.text === "bad") throw new ApiError({ code: "VOCAB_INVALID_CAPTURE", status: 400 });
+      return {};
+    });
+    const result = await service.captureReading({ id: "a" }, [
+      { id: "ok", text: "fine" },
+      { id: "no", text: "bad" },
+    ]);
+    expect(result).toEqual({ requested: 2, saved: ["ok"], rejected: ["no"] });
+  });
+
+  it("does nothing for an empty selection", async () => {
+    const { service, bodies } = setup(() => ({}));
+    expect(await service.captureReading({ id: "a" }, [])).toEqual({ requested: 0, saved: [], rejected: [] });
+    expect(bodies).toHaveLength(0);
+  });
+});
