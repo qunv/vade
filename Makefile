@@ -59,6 +59,9 @@ test-extension:
 test-frontend:
 	npm --prefix frontend run check
 
+test-web-e2e:
+	bash scripts/test-web-e2e.sh
+
 test-frontend-runtime:
 	npm --prefix frontend run build
 	npm --prefix frontend run smoke:chrome
@@ -123,6 +126,7 @@ test-release:
 	$(MAKE) test-db
 	$(MAKE) test-release-runtime
 	$(MAKE) test-frontend-runtime
+	$(MAKE) test-web-e2e
 	$(MAKE) test-release-resilience
 	$(MAKE) test-release-package
 	$(MAKE) test-container

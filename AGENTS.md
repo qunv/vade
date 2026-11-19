@@ -27,6 +27,7 @@ vade must not depend on private sibling repositories or organization-specific Go
 - `make test`: run Go, Chrome extension and frontend unit/static gates.
 - `make dev-web`: run the React web app on port `5173`, proxying `/v1` to the API.
 - `make test-frontend-runtime`: load the React web and extension builds in real Chrome.
+- `make test-web-e2e`: disposable PostgreSQL + real API serving the web build + Playwright (desktop and mobile).
 - `make test-security`: run pinned staticcheck, gosec, govulncheck and npm audit security gates.
 - `make test-release-runtime`: run disposable PostgreSQL + real HTTP + real Chrome runtime gate.
 - `make test-release`: run the complete DB/runtime/resilience/package/container go-no-go gate.
@@ -38,6 +39,7 @@ vade must not depend on private sibling repositories or organization-specific Go
 - Keep the server authoritative for FSRS scheduling.
 - Preserve capture/review idempotency and schedule-version conflict handling.
 - Do not persist access/refresh tokens in Chrome local storage.
+- Refresh tokens rotate on every use; only the immediately previous token is accepted again within `authapp.DefaultRefreshReuseGrace` (30s). Web refreshes are serialized across tabs with a Web Lock; keep both.
 - Web auth keeps the refresh token only in the HttpOnly `vade_rt` cookie behind `webGuard`; never return it in a web response body or add `X-Vade-Client` to the CORS allow-list.
 - Never commit production credentials. Values in `config/default.yaml` and `docker-compose.yml` are local-development defaults only.
 - Production migrations are forward-only through `vade-migrate`; do not edit an applied migration or bypass the checksum ledger in tests/scripts.

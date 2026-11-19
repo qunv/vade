@@ -62,7 +62,7 @@ createdb -h "$PGSOCKET" -p "$PG_PORT" "$DB_NAME"
 DATABASE_URL="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
   "$RUNTIME_DIR/bin/vade-migrate" -root "$ROOT_DIR/src/migrations" -scopes auth,vocab >/dev/null
 ledger_count="$(psql -X -At -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -c "SELECT count(*) FROM public.vade_schema_migrations;")"
-[[ "$ledger_count" == "19" ]] || { echo "runtime migration ledger count=$ledger_count" >&2; exit 1; }
+[[ "$ledger_count" == "20" ]] || { echo "runtime migration ledger count=$ledger_count" >&2; exit 1; }
 echo "migration_ledger=PASS rows=$ledger_count"
 (
   cd "$ROOT_DIR/src"
@@ -73,7 +73,7 @@ echo "enrichment_claim_lease_and_library_pagination=PASS"
 (
   cd "$ROOT_DIR/src"
   VADE_AUTH_TEST_DSN="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
-    go test ./public/httpapi -run '^(TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession|TestSSOAccountLinkingAndExchangeCodes|TestWebCookieSessionRotatesAndDetectsReplay|TestWebHandoffOpensSeparateSessionOnce)$' -count=1
+    go test ./public/httpapi -run '^(TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession|TestSSOAccountLinkingAndExchangeCodes|TestWebCookieSessionRotatesAndDetectsReplay|TestWebHandoffOpensSeparateSessionOnce|TestRefreshGraceAcceptsOnlyTheLatestSupersededToken)$' -count=1
 )
 echo "auth_session_and_sso_linking=PASS"
 

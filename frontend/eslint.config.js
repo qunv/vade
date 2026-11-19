@@ -15,7 +15,7 @@ const noChrome = {
 const restrictImports = (patterns) => ({ "no-restricted-imports": ["error", { patterns }] });
 
 export default defineConfig([
-  globalIgnores(["dist", "node_modules"]),
+  globalIgnores(["dist", "node_modules", ".vitest", ".playwright"]),
   {
     files: ["**/*.{ts,tsx,js}"],
     extends: [js.configs.recommended, tseslint.configs.strict],

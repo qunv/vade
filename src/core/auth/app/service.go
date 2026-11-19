@@ -31,9 +31,16 @@ var (
 	ErrUserNotFound           = errors.New("user not found")
 )
 
+// DefaultRefreshReuseGrace matches common identity-provider practice (e.g. a
+// 30-second refresh-token grace period): long enough to absorb a lost response,
+// short enough that a stolen superseded token is still caught as reuse.
+const DefaultRefreshReuseGrace = 30 * time.Second
+
 type Config struct {
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
+	// RefreshReuseGrace: see model.RefreshSessionCommand.ReuseGrace.
+	RefreshReuseGrace time.Duration
 }
 
 type Service struct {
@@ -186,6 +193,7 @@ func (s *Service) Refresh(ctx context.Context, raw, userAgentValue string) (mode
 	command := model.RefreshSessionCommand{
 		UserID: claims.UserID, SessionID: sessionID, CurrentHash: refreshTokenHash(raw),
 		Legacy: legacy, LegacyExpiresAt: claims.ExpiresAt.UTC(), LegacyUserAgent: nullableMetadata(userAgentValue, 512), Now: now,
+		ReuseGrace: s.config.RefreshReuseGrace,
 	}
 	var access, rotatedRefresh string
 	session, err := s.repository.RotateRefreshSession(ctx, command, func(session model.Session) (string, error) {

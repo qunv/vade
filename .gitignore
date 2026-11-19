@@ -22,3 +22,8 @@ __pycache__/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Vitest local cache
+frontend/.vitest/
+frontend/.playwright/
+.runtime-web-e2e/

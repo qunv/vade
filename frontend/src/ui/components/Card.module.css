@@ -1,0 +1,15 @@
+.card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.padded {
+  padding: 28px;
+}
+
+@media (max-width: 480px) {
+  .padded {
+    padding: 20px;
+  }
+}

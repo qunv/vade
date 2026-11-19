@@ -18,14 +18,20 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     define: { __APP_VERSION__: JSON.stringify(pkg.version) },
     // Vite's module-preload polyfill is an inline script; MV3 and the web CSP forbid inline scripts.
-    build: { modulePreload: { polyfill: false }, sourcemap: false, target: "es2022" },
+    build: {
+      modulePreload: { polyfill: false },
+      sourcemap: false,
+      target: "es2022",
+      // SVG sprites are referenced as `<use href="icons.svg#id">`, which does not work with data: URIs.
+      assetsInlineLimit: (file: string) => (file.endsWith(".svg") ? false : undefined),
+    },
   };
 
   if (mode === "web") {
     return {
       ...shared,
       root: here("./src/entries/web"),
-      publicDir: false,
+      publicDir: here("./public"),
       envDir: here("."),
       build: { ...shared.build, outDir: here("./dist/web"), emptyOutDir: true },
       server: {

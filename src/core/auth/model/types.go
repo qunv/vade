@@ -27,13 +27,17 @@ type Session struct {
 	ClientType       *string
 	UserAgent        *string
 	RefreshTokenHash string
-	RotationCount    int
-	CreatedAt        time.Time
-	LastUsedAt       time.Time
-	ExpiresAt        time.Time
-	RevokedAt        *time.Time
-	RevokeReason     *string
-	UserActive       bool
+	// PreviousRefreshTokenHash and RotatedAt identify the token replaced by the
+	// last rotation, which stays usable for a short grace window (see Config).
+	PreviousRefreshTokenHash *string
+	RotatedAt                *time.Time
+	RotationCount            int
+	CreatedAt                time.Time
+	LastUsedAt               time.Time
+	ExpiresAt                time.Time
+	RevokedAt                *time.Time
+	RevokeReason             *string
+	UserActive               bool
 }
 
 type SessionMetadata struct {
@@ -67,6 +71,10 @@ type RefreshSessionCommand struct {
 	LegacyExpiresAt time.Time
 	LegacyUserAgent *string
 	Now             time.Time
+	// ReuseGrace accepts the immediately previous refresh token for this long
+	// after a rotation, so a response lost in transit (reload, tab closed,
+	// network drop) does not look like token theft. Zero disables it.
+	ReuseGrace time.Duration
 }
 
 type OAuthAttempt struct {

@@ -1,0 +1,212 @@
+/* Copied from extension/chrome/design-system.css (Warm Study Notebook tokens). */
+@import "./fonts.css";
+
+/* Warm Study Notebook — semantic foundation shared by every extension page. */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  font-family:
+    "Be Vietnam Pro",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  --color-page: #f5f2e9;
+  --color-surface: #fffefa;
+  --color-surface-subtle: #ede9de;
+  --color-text: #25231f;
+  --color-muted: #656052;
+  --color-subtle: #656052;
+  --color-border: #d9d3c5;
+  --color-border-strong: #898171;
+  --color-primary: #25231f;
+  --color-primary-hover: #3d3932;
+  --color-on-primary: #fffefa;
+  --color-primary-soft: #ede9de;
+  --color-primary-border: #898171;
+  --color-link: #5050a4;
+  --color-focus: #5050a4;
+  --color-success: #356044;
+  --color-success-soft: #e4eddc;
+  --color-warning: #7b4b12;
+  --color-warning-soft: #fae8b4;
+  --color-danger: #a8343a;
+  --color-danger-soft: #f9dfdc;
+  --subject-today: #faedbe;
+  --subject-vocabulary: #e4eddc;
+  --subject-reading: #dcede8;
+  --subject-grammar: #f4ddd4;
+  --subject-pronunciation: #e8e2f5;
+  --paper-shadow-color: #dad1bb;
+  --paper-shadow: 3px 3px 0 var(--paper-shadow-color);
+  --shadow-sm: 0 1px 3px rgb(37 35 31 / 0.04);
+  --shadow-md: 0 12px 32px rgb(37 35 31 / 0.12);
+  --shadow-lg: 0 20px 48px rgb(37 35 31 / 0.16);
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --motion-fast: 140ms;
+  --motion-normal: 200ms;
+  --focus-ring: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-focus);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-page: #1d1e1b;
+  --color-surface: #272925;
+  --color-surface-subtle: #30332d;
+  --color-text: #f3f0e5;
+  --color-muted: #bfbbae;
+  --color-subtle: #bfbbae;
+  --color-border: #494c43;
+  --color-border-strong: #898e7c;
+  --color-primary: #f3f0e5;
+  --color-primary-hover: #e0dccf;
+  --color-on-primary: #25231f;
+  --color-primary-soft: #36392f;
+  --color-primary-border: #898e7c;
+  --color-link: #bdb8ff;
+  --color-focus: #bdb8ff;
+  --color-success: #b5d4ac;
+  --color-success-soft: #2a3a29;
+  --color-warning: #f1d084;
+  --color-warning-soft: #3b321e;
+  --color-danger: #ffb2aa;
+  --color-danger-soft: #432d2b;
+  --subject-today: #3a3424;
+  --subject-vocabulary: #2d382a;
+  --subject-reading: #263a34;
+  --subject-grammar: #402e29;
+  --subject-pronunciation: #343044;
+  --paper-shadow-color: #11130f;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.12);
+  --shadow-md: 0 12px 32px rgb(0 0 0 / 0.24);
+  --shadow-lg: 0 20px 48px rgb(0 0 0 / 0.3);
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+button,
+a,
+input,
+textarea,
+select,
+summary {
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
+    opacity var(--motion-fast) ease;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+input,
+textarea,
+select {
+  accent-color: var(--color-primary);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+a:not([class]) {
+  color: var(--color-link);
+  text-underline-offset: 0.2em;
+}
+:where(button, input, textarea, select, summary, a) {
+  scroll-margin-block: 6rem;
+}
+:where(h1, h2, h3) {
+  text-wrap: balance;
+}
+:where(p, li) {
+  overflow-wrap: break-word;
+}
+:where(.phonetic, #phonetic, .ipa-symbol, .ipa-sound-symbol) {
+  font-family: "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
+}
+.ui-icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: inline-block;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+}
+.ui-icon.sm {
+  width: 16px;
+  height: 16px;
+  flex-basis: 16px;
+}
+.ui-icon.lg {
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+[hidden] {
+  display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}

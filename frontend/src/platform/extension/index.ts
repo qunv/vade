@@ -1,5 +1,6 @@
-import type { Platform } from "../../core/ports";
+import type { PlatformInfo } from "../../core/ports";
 
-export function createExtensionPlatform(runtime: typeof chrome.runtime = chrome.runtime): Platform {
+// The full extension platform (chrome.storage session auth, messaging) arrives in P5.
+export function createExtensionPlatformInfo(runtime: typeof chrome.runtime = chrome.runtime): PlatformInfo {
   return { kind: "extension", version: runtime.getManifest().version };
 }
