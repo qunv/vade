@@ -47,10 +47,10 @@ test("sign up, sign in, keep the session across reloads, sign out", async ({ pag
   expect(await page.evaluate(() => document.cookie)).not.toContain("vade_rt");
   expect(await page.evaluate(() => JSON.stringify(window.localStorage))).not.toMatch(/token|vade_rt/i);
 
-  await page.goto("/grammar/some-topic?tab=learn");
+  await page.goto("/progress?range=week");
   await page.reload();
-  await expect(page).toHaveURL(/\/grammar\/some-topic\?tab=learn$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Grammar" })).toBeVisible();
+  await expect(page).toHaveURL(/\/progress\?range=week$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Progress" })).toBeVisible();
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Sign out" }).click();
