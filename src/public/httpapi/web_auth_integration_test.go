@@ -59,13 +59,23 @@ func TestWebCookieSessionRotatesAndDetectsReplay(t *testing.T) {
 		t.Fatal("refresh must rotate the cookie")
 	}
 
-	replay := serve(router, withCookie(webJSON(http.MethodPost, "/v1/auth/web/refresh", ""), first))
+	// A response lost in transit (e.g. the user reloads mid-refresh) leaves the
+	// browser with the previous cookie. Within the grace window it still works once.
+	lost := serve(router, withCookie(webJSON(http.MethodPost, "/v1/auth/web/refresh", ""), first))
+	if lost.Code != http.StatusOK {
+		t.Fatalf("previous cookie within grace code=%d body=%s", lost.Code, lost.Body.String())
+	}
+	third := parseSetCookie(t, lost)
+
+	// Reusing a superseded cookie after the grace window is treated as theft.
+	ageLastRotation(t, db, body.Data.SessionID, time.Minute)
+	replay := serve(router, withCookie(webJSON(http.MethodPost, "/v1/auth/web/refresh", ""), second))
 	if replay.Code != http.StatusUnauthorized {
 		t.Fatalf("replayed cookie code=%d", replay.Code)
 	}
 	assertClearedRefreshCookie(t, replay)
 	// Replay detection revokes the whole session, including the newest cookie.
-	if after := serve(router, withCookie(webJSON(http.MethodPost, "/v1/auth/web/refresh", ""), second)); after.Code != http.StatusUnauthorized {
+	if after := serve(router, withCookie(webJSON(http.MethodPost, "/v1/auth/web/refresh", ""), third)); after.Code != http.StatusUnauthorized {
 		t.Fatalf("session must be revoked after replay, code=%d", after.Code)
 	}
 
@@ -135,6 +145,45 @@ func TestWebHandoffOpensSeparateSessionOnce(t *testing.T) {
 	webCookie := parseSetCookie(t, exchange)
 	if still := serve(router, withCookie(webJSON(http.MethodPost, "/v1/auth/web/refresh", ""), webCookie)); still.Code != http.StatusOK {
 		t.Fatalf("web session should survive extension logout, code=%d", still.Code)
+	}
+}
+
+func TestRefreshGraceAcceptsOnlyTheLatestSupersededToken(t *testing.T) {
+	router, _, db, email := webIntegrationSetup(t)
+	ext := extensionSignin(t, router, email)
+	refresh := func(token string) (int, string) {
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/refresh", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := serve(router, req)
+		return rec.Code, decodeWebSession(t, rec).Data.RefreshToken
+	}
+	t0 := ext.Data.RefreshToken
+	code, t1 := refresh(t0)
+	if code != http.StatusOK {
+		t.Fatalf("first rotation code=%d", code)
+	}
+	// t1's response was "lost": t0 is accepted once more within the grace window.
+	code, t2 := refresh(t0)
+	if code != http.StatusOK || t2 == "" || t2 == t1 {
+		t.Fatalf("grace reuse code=%d", code)
+	}
+	// t0 is now two rotations old: reuse revokes the session, even inside the window.
+	if code, _ := refresh(t0); code != http.StatusUnauthorized {
+		t.Fatalf("older token code=%d", code)
+	}
+	if code, _ := refresh(t2); code != http.StatusUnauthorized {
+		t.Fatalf("session must be revoked after reuse, code=%d", code)
+	}
+	var reason string
+	if err := db.Raw(`SELECT revoke_reason FROM auth.sessions WHERE id=?`, ext.Data.SessionID).Scan(&reason).Error; err != nil || reason != "REFRESH_REUSE" {
+		t.Fatalf("revoke_reason=%q err=%v", reason, err)
+	}
+}
+
+func ageLastRotation(t *testing.T, db *gorm.DB, sessionID string, by time.Duration) {
+	t.Helper()
+	if err := db.Exec(`UPDATE auth.sessions SET rotated_at = rotated_at - make_interval(secs => ?) WHERE id=?`, by.Seconds(), sessionID).Error; err != nil {
+		t.Fatal(err)
 	}
 }
 

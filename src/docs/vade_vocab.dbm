@@ -68,7 +68,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 		</idxelement>
 </index>
 
-<table name="sessions" layers="0" collapse-mode="1" max-obj-count="14" z-value="0">
+<table name="sessions" layers="0" collapse-mode="1" max-obj-count="17" z-value="0">
 	<schema name="auth"/>
 	<comment> <![CDATA[Server-side refresh-token sessions; only SHA-256 refresh token hashes are persisted]]> </comment>
 	<position x="-450" y="450"/>
@@ -109,6 +109,15 @@ CAUTION: Do not modify this file unless you know what you are doing.
 	<column name="revoke_reason">
 		<type name="character varying" length="64"/>
 	</column>
+	<column name="previous_refresh_token_hash">
+		<type name="character varying" length="64"/>
+	</column>
+	<column name="rotated_at">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<constraint name="auth_sessions_previous_hash_length" type="ck-constr" table="auth.sessions">
+			<expression> <![CDATA[((previous_refresh_token_hash IS NULL) OR (length((previous_refresh_token_hash)::text) = 64))]]> </expression>
+	</constraint>
 	<constraint name="auth_sessions_refresh_hash_length" type="ck-constr" table="auth.sessions">
 			<expression> <![CDATA[(length((refresh_token_hash)::text) = 64)]]> </expression>
 	</constraint>

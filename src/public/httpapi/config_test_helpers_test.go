@@ -51,8 +51,9 @@ func newAuthAPIForTest(db *gorm.DB, cfg Config) *authAPI {
 		authlocal.NewPasswordHasher(),
 		authlocal.NewTokenManager(cfg.App.Auth.JWTSecret),
 		authapp.Config{
-			AccessTTL:  time.Duration(cfg.App.Auth.AccessTokenTTLMinutes) * time.Minute,
-			RefreshTTL: time.Duration(cfg.App.Auth.RefreshTokenTTLMinutes) * time.Minute,
+			AccessTTL:         time.Duration(cfg.App.Auth.AccessTokenTTLMinutes) * time.Minute,
+			RefreshTTL:        time.Duration(cfg.App.Auth.RefreshTokenTTLMinutes) * time.Minute,
+			RefreshReuseGrace: authapp.DefaultRefreshReuseGrace,
 		},
 	)
 	return newAuthAPI(service, cfg, nil)

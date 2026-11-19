@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0, P1 xong; P2 tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0, P1, P2 xong; P3 tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -177,6 +177,15 @@ Thứ tự là **web trước, extension sau**. Web là sản phẩm mới nên 
 - `ui`: `I18nProvider`, `ThemeProvider` (light/dark/system, giữ `theme-init` chống nháy), QueryClient, app shell + điều hướng theo DESIGN.md, component cơ bản (Button, Card, Field, Tabs, EmptyState, Toast).
 - Màn đăng nhập/đăng ký/SSO Google, `/auth/handoff`, `/auth/sso/callback`.
 - **Xong khi:** đăng nhập trên web, reload giữ phiên, đăng xuất được; Vitest + Playwright smoke xanh.
+
+- **Kết quả P2 (19/11/2026):**
+  - `core`: API client (lỗi có mã → khoá i18n, retry một lần sau 401), `AuthSession` port, i18n (catalog en/vi copy từ extension thành nguồn chính, test khớp key/placeholder), theme, settings, `safeNextPath`. 21 module logic/dữ liệu bài học đã chuyển sang TS (worker), có test so khớp dữ liệu export với bản JS gốc.
+  - `platform/web`: phiên cookie với refresh tuần tự qua **Web Locks** giữa các tab (server xoay vòng refresh token, hai tab refresh cùng lúc sẽ bị coi là replay), settings trong `localStorage`.
+  - `ui`: provider i18n/theme/auth/toast, shell (sidebar desktop, thanh dưới mobile), Button/Card/Field/Tabs/EmptyState/Toast, màn đăng nhập/đăng ký/SSO, `/auth/handoff`, `/auth/sso/callback`, Settings tối thiểu (theme, ngôn ngữ, đăng xuất). Các mục khác hiện trang "sắp có".
+  - **Server: grace window cho refresh token** (migration `auth/000005`, 30 giây). E2E phát hiện reload giữa lúc refresh làm mất response chứa cookie mới, lần sau gửi cookie cũ và cả phiên bị thu hồi. Giờ token liền trước được chấp nhận thêm một lần trong 30 giây; token cũ hơn hoặc ngoài cửa sổ vẫn bị coi là đánh cắp. Luồng legacy không có grace. Áp dụng cho cả extension.
+  - Gate mới `make test-web-e2e`: Postgres tạm + API thật + Playwright (desktop và mobile).
+  - Lệch so với plan: outbox IndexedDB dời sang P3 lát cắt 1 (nơi đầu tiên dùng nó). E2E dùng Playwright trong `frontend/` chạy Chrome hệ thống.
+  - Việc nhỏ còn lại: bundle JS ~525 KB do nạp cả hai catalog; lazy-load catalog không dùng.
 
 ### P3 — Chuyển các màn sang React · 10–14 ngày
 Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile 375px, test Vitest và một luồng Playwright.

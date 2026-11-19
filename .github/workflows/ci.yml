@@ -82,6 +82,7 @@ jobs:
       - run: make test-db
       - run: make test-release-runtime
       - run: make test-frontend-runtime
+      - run: make test-web-e2e
       - run: make test-release-resilience
       - run: make test-release-package
       - run: make test-container

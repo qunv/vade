@@ -298,3 +298,18 @@ func TestWebFallbackServesAppButNotAPINamespaces(t *testing.T) {
 		t.Fatalf("disabled web must not serve the app, code=%d", rec.Code)
 	}
 }
+
+func TestWebAuthMessagesHaveStableErrorCodes(t *testing.T) {
+	for message, want := range map[string]string{
+		"No web session":                           "AUTH_WEB_SESSION_MISSING",
+		"Invalid web session":                      "AUTH_WEB_SESSION_INVALID",
+		"Forbidden web request":                    "AUTH_WEB_FORBIDDEN",
+		"Web app is not enabled":                   "WEB_DISABLED",
+		"Invalid or expired handoff":               "AUTH_HANDOFF_EXPIRED",
+		"A session-bound access token is required": "AUTH_SESSION_REQUIRED",
+	} {
+		if got := stableErrorCode(http.StatusUnauthorized, message); got != want {
+			t.Errorf("%q => %q, want %q", message, got, want)
+		}
+	}
+}

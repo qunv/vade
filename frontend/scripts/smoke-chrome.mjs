@@ -17,6 +17,12 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 
 // Minimal stand-in for the Go SPA handler: real files are served, everything else gets index.html.
 const server = createServer((req, res) => {
+  if (req.url.startsWith("/v1/")) {
+    // No API here: every session request reports "no web session".
+    res.writeHead(401, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error_code: "AUTH_WEB_SESSION_MISSING", message: "No web session" }));
+    return;
+  }
   const path = normalize(join(webDir, decodeURIComponent(new URL(req.url, "http://x").pathname)));
   const file = path.startsWith(webDir) && extname(path) && existsSync(path) ? path : join(webDir, "index.html");
   res.setHeader("Content-Security-Policy", csp);
@@ -38,7 +44,11 @@ const browser = await puppeteer.launch({
 const errors = [];
 const watch = (page, label) => {
   page.on("pageerror", (error) => errors.push(`${label}: ${error.message}`));
-  page.on("console", (message) => message.type() === "error" && errors.push(`${label}: ${message.text()}`));
+  page.on("console", (message) => {
+    // A signed-out visit legitimately gets 401s from /v1; anything else (CSP, JS) is a failure.
+    if (message.type() !== "error" || /status of 401/.test(message.text())) return;
+    errors.push(`${label}: ${message.text()}`);
+  });
 };
 const expectText = async (page, expected) => {
   const text = await page.$eval("main", (el) => el.textContent);
@@ -61,11 +71,20 @@ try {
 
   const web = await browser.newPage();
   watch(web, "web");
-  await web.goto(`${origin}/`);
-  await web.waitForSelector("main h1");
-  await expectText(web, "web · v");
-  if (new URL(web.url()).pathname !== "/home") throw new Error(`expected redirect to /home, got ${web.url()}`);
-  console.log("web_home=PASS");
+  await web.goto(`${origin}/library`);
+  await web.waitForSelector("#auth-heading");
+  const signin = new URL(web.url());
+  if (signin.pathname !== "/signin" || signin.searchParams.get("next") !== "/library") {
+    throw new Error(`expected redirect to /signin?next=/library, got ${web.url()}`);
+  }
+  const theme = await web.evaluate(() => document.documentElement.dataset.theme);
+  if (theme !== "light" && theme !== "dark") throw new Error(`theme-init did not run: ${theme}`);
+  const fontLoaded = await web.evaluate(async () => {
+    await document.fonts.ready;
+    return document.fonts.check('16px "Be Vietnam Pro"');
+  });
+  if (!fontLoaded) throw new Error("Be Vietnam Pro did not load");
+  console.log("web_signin_redirect=PASS");
 
   if (errors.length) throw new Error(`runtime errors:\n${errors.join("\n")}`);
   console.log("FRONTEND_CHROME_SMOKE=PASS");

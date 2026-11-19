@@ -158,7 +158,7 @@ func (r *Repository) RotateRefreshSession(ctx context.Context, command model.Ref
 		}
 		result := tx.Raw(`
 			SELECT s.id,s.user_id,s.client_key,s.client_type,s.user_agent,s.refresh_token_hash,
-			       s.rotation_count,s.created_at,s.last_used_at,s.expires_at,s.revoked_at,s.revoke_reason,
+			       s.previous_refresh_token_hash,s.rotated_at,s.rotation_count,s.created_at,s.last_used_at,s.expires_at,s.revoked_at,s.revoke_reason,
 			       u.active AS user_active
 			FROM auth.sessions s
 			JOIN auth.users u ON u.id=s.user_id
@@ -170,7 +170,7 @@ func (r *Repository) RotateRefreshSession(ctx context.Context, command model.Ref
 		if result.RowsAffected == 0 || session.RevokedAt != nil || !session.UserActive || !command.Now.Before(session.ExpiresAt) {
 			return authrepo.ErrInvalidSession
 		}
-		if len(command.CurrentHash) != len(session.RefreshTokenHash) || subtle.ConstantTimeCompare([]byte(command.CurrentHash), []byte(session.RefreshTokenHash)) != 1 {
+		if !constantHashEqual(command.CurrentHash, session.RefreshTokenHash) && !withinReuseGrace(command, session) {
 			reuseDetected = true
 			return tx.Exec(`UPDATE auth.sessions SET revoked_at=?, revoke_reason='REFRESH_REUSE' WHERE id=? AND revoked_at IS NULL`, command.Now, command.SessionID).Error
 		}
@@ -178,12 +178,15 @@ func (r *Repository) RotateRefreshSession(ctx context.Context, command model.Ref
 		if err != nil {
 			return err
 		}
+		replaced := session.RefreshTokenHash
 		if err := tx.Exec(`
 			UPDATE auth.sessions
-			SET refresh_token_hash=?, last_used_at=?, rotation_count=rotation_count+1
-			WHERE id=?`, rotatedHash, command.Now, command.SessionID).Error; err != nil {
+			SET refresh_token_hash=?, previous_refresh_token_hash=?, rotated_at=?, last_used_at=?, rotation_count=rotation_count+1
+			WHERE id=?`, rotatedHash, replaced, command.Now, command.Now, command.SessionID).Error; err != nil {
 			return err
 		}
+		session.PreviousRefreshTokenHash = &replaced
+		session.RotatedAt = &command.Now
 		session.RefreshTokenHash = rotatedHash
 		session.LastUsedAt = command.Now
 		session.RotationCount++
@@ -196,6 +199,21 @@ func (r *Repository) RotateRefreshSession(ctx context.Context, command model.Ref
 		return model.Session{}, authrepo.ErrRefreshReuse
 	}
 	return session, nil
+}
+
+func constantHashEqual(left, right string) bool {
+	return len(left) == len(right) && subtle.ConstantTimeCompare([]byte(left), []byte(right)) == 1
+}
+
+// withinReuseGrace accepts the token replaced by the latest rotation, once more,
+// shortly after that rotation. Older tokens, or reuse after the window, still
+// count as theft and revoke the session. Legacy upgrades never get a grace.
+func withinReuseGrace(command model.RefreshSessionCommand, session model.Session) bool {
+	if command.Legacy || command.ReuseGrace <= 0 || session.PreviousRefreshTokenHash == nil || session.RotatedAt == nil {
+		return false
+	}
+	return constantHashEqual(command.CurrentHash, *session.PreviousRefreshTokenHash) &&
+		!command.Now.After(session.RotatedAt.Add(command.ReuseGrace))
 }
 
 func (r *Repository) RevokeSession(ctx context.Context, userID, sessionID uuid.UUID, now time.Time, reason string) error {

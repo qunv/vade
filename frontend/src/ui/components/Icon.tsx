@@ -1,0 +1,27 @@
+import iconsUrl from "../assets/icons.svg";
+
+export type IconName =
+  | "home"
+  | "reading"
+  | "grammar"
+  | "ipa"
+  | "library"
+  | "progress"
+  | "review"
+  | "settings"
+  | "more-horizontal"
+  | "logout"
+  | "google"
+  | "apple"
+  | "info"
+  | "sun"
+  | "moon"
+  | "monitor";
+
+export function Icon({ name, size }: { name: IconName; size?: "sm" | "lg" }) {
+  return (
+    <svg className={`ui-icon${size ? ` ${size}` : ""}`} aria-hidden="true" focusable="false">
+      <use href={`${iconsUrl}#${name}`} />
+    </svg>
+  );
+}

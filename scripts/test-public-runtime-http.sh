@@ -62,6 +62,13 @@ access=$(jq -r '.data.access_token' "$VADE_RUNTIME_DIR/refresh.json")
 refresh=$(jq -r '.data.refresh_token' "$VADE_RUNTIME_DIR/refresh.json")
 [[ -n "$access" && "$access" != null && -n "$refresh" && "$refresh" != null && "$refresh" != "$original_refresh" ]]
 
+# The token replaced by the latest rotation is accepted once more within the
+# grace window (a response lost in transit); that rotates again.
+grace_code=$(curl -sS -o "$VADE_RUNTIME_DIR/refresh_grace.json" -w '%{http_code}' -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $original_refresh")
+printf '%-18s http=%s\n' refresh_grace "$grace_code"
+[[ "$grace_code" == "200" ]]
+refresh=$(jq -r '.data.refresh_token' "$VADE_RUNTIME_DIR/refresh_grace.json")
+# Now two rotations old: reuse is theft and revokes the session.
 reuse_code=$(curl -sS -o "$VADE_RUNTIME_DIR/refresh_reuse.json" -w '%{http_code}' -X POST "$VADE_RUNTIME_BASE_URL/v1/auth/refresh" -H "Authorization: Bearer $original_refresh")
 printf '%-18s http=%s\n' refresh_reuse "$reuse_code"
 [[ "$reuse_code" == "401" ]]

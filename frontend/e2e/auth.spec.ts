@@ -1,0 +1,85 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const password = "e2e-pass-123";
+const uniqueEmail = (label: string) =>
+  `web-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+
+async function signUpAndSignIn(page: Page, email: string) {
+  await page.goto("/signup");
+  await page.getByLabel("Your name").fill("E2E Learner");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Create account" }).first().click();
+  await expect(page).toHaveURL(/\/signin$/);
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  await page.getByLabel("Password").fill(password);
+  await page.locator("form").getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/home$/);
+}
+
+test("sign up, sign in, keep the session across reloads, sign out", async ({ page, context }) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && !/status of 401/.test(message.text())) consoleErrors.push(message.text());
+  });
+
+  await page.goto("/library");
+  await expect(page).toHaveURL(/\/signin\?next=%2Flibrary$/);
+
+  const email = uniqueEmail("flow");
+  await signUpAndSignIn(page, email);
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+
+  // The refresh token is an HttpOnly cookie that page scripts cannot read.
+  const [cookie] = (await context.cookies()).filter((c) => c.name === "vade_rt");
+  expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict", path: "/v1/auth/web" });
+  expect(await page.evaluate(() => document.cookie)).not.toContain("vade_rt");
+  expect(await page.evaluate(() => JSON.stringify(window.localStorage))).not.toMatch(/token|vade_rt/i);
+
+  await page.goto("/library/some-id?tab=word");
+  await page.reload();
+  await expect(page).toHaveURL(/\/library\/some-id\?tab=word$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+  await page.goto("/home");
+  await expect(page).toHaveURL(/\/signin\?next=%2Fhome$/);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("tabs refreshing at the same time stay signed in", async ({ page, context }) => {
+  await signUpAndSignIn(page, uniqueEmail("tabs"));
+  await expect(page).toHaveURL(/\/home$/);
+
+  // Every load refreshes with the rotating cookie. Without the cross-tab lock the
+  // server would see the same refresh token twice and revoke the session.
+  const tabs = await Promise.all([context.newPage(), context.newPage(), context.newPage()]);
+  await Promise.all(tabs.map((tab) => tab.goto("/progress")));
+  for (const tab of tabs) {
+    await expect(tab.getByRole("heading", { level: 1, name: "Progress" })).toBeVisible();
+  }
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+});
+
+test("language and theme preferences apply and persist", async ({ page }) => {
+  await signUpAndSignIn(page, uniqueEmail("prefs"));
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Dark" }).click();
+  await page.getByRole("button", { name: "Tiếng Việt" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+});
+
+test("a bad handoff link explains itself and offers sign-in", async ({ page }) => {
+  await page.goto("/auth/handoff#code=not-a-real-code&next=%2Fgrammar");
+  await expect(page.getByRole("alert")).toContainText("expired");
+  expect(new URL(page.url()).hash).toBe("");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/signin\?next=%2Fgrammar$/);
+});
