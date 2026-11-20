@@ -219,6 +219,7 @@ export const VI_LOCALE: LocaleCatalog = Object.freeze({
     "settings.serverConnectionCopy":
       "Vade đã có sẵn cấu hình máy chủ. Chỉ thay đổi khi phát triển hoặc dùng máy chủ riêng.",
     "settings.apiUrl": "URL API",
+    "settings.apiUrlInvalid": "Hãy dùng URL API HTTPS. HTTP thường chỉ dùng được cho localhost khi phát triển.",
     "settings.learningLanguage": "Ngôn ngữ đang học",
     "settings.meaningLanguage": "Ngôn ngữ nghĩa",
     "settings.smartCapture": "Tra nhanh khi bôi đen",

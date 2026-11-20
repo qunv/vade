@@ -47,7 +47,7 @@ PY
 rm -rf "$RUNTIME_DIR"
 mkdir -p "$RUNTIME_DIR/config" "$RUNTIME_DIR/bin"
 
-npm --prefix "$ROOT_DIR/frontend" run build:web >/dev/null
+npm --prefix "$ROOT_DIR/frontend" run build >/dev/null
 (cd "$ROOT_DIR/src" && go build -o "$RUNTIME_DIR/bin/vade-public" ./public/cmd/api && go build -o "$RUNTIME_DIR/bin/vade-migrate" ./public/cmd/migrate)
 
 # Today's Reading reads a local fixture feed (fresh pubDate each run) instead of the internet.
@@ -123,6 +123,11 @@ done
 curl -fsS "$WEB_ORIGIN/actuator/ready" >/dev/null || { cat "$RUNTIME_DIR/api.log" >&2; exit 1; }
 
 if ! VADE_WEB_E2E_URL="$WEB_ORIGIN" npm --prefix "$ROOT_DIR/frontend" run test:e2e; then
+  echo "--- api.log ---" >&2
+  tail -50 "$RUNTIME_DIR/api.log" >&2
+  exit 1
+fi
+if ! VADE_WEB_E2E_URL="$WEB_ORIGIN" node "$ROOT_DIR/frontend/scripts/e2e-extension.mjs"; then
   echo "--- api.log ---" >&2
   tail -50 "$RUNTIME_DIR/api.log" >&2
   exit 1

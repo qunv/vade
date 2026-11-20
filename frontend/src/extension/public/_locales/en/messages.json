@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "Vade"
+  },
+  "appDescription": {
+    "message": "Capture vocabulary from the web and review it with spaced repetition."
+  },
+  "actionTitle": {
+    "message": "Vade"
+  }
+}

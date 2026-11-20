@@ -220,6 +220,7 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "settings.serverConnectionCopy":
       "Vade uses a preconfigured server. Only change this for development or a self-hosted server.",
     "settings.apiUrl": "API URL",
+    "settings.apiUrlInvalid": "Use an HTTPS API URL. Plain HTTP works only for localhost during development.",
     "settings.learningLanguage": "Learning language",
     "settings.meaningLanguage": "Meaning language",
     "settings.smartCapture": "Highlight lookup",
