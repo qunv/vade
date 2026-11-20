@@ -146,6 +146,22 @@ Revised B1–B3:
   (4.2 MB lexicon, 110k rows / 102k headwords / 165k Vietnamese senses; 0.25 MB irregular forms; gated by
   `make test-data`). It builds one embedded file from both editions: per (headword, POS), VI-edition senses (short meaning +
   full gloss, example if any) plus English-edition sense-tagged translations (English gloss → VI word).
+- **B2/B3 (done):** `core/vocab/lexicon` (port, regular-lemma rules mirrored from the builder, `Aligner`, `Meanings`,
+  `Mentions`), `adapter/lexicon/wiktionary` (`go:embed`, lazy raw-line index: ~0.4 s load, ~35 MB heap), and Today's
+  Reading resolving misses offline (`offlineReadingPreviewer`, no network).
+- **Offline-first enrichment (decided 2026-11-20):** when the lexicon knows a term, `free.Provider.enrichOffline` builds
+  every meaning from it and makes exactly **one** translation request, for the headword, used only to rank:
+  dictionaryapi senses that align keep their English definition; further offline meanings follow; the first
+  candidate confirmed by a phrase of MyMemory's *primary* translation becomes #1 (if the phrase is only in that
+  sense's gloss, it becomes the short meaning: outcome → *kết quả*). If nothing matches, the primary translation
+  (≤ 4 words) is inserted as #1. With the translator blocked, offline order is kept and the request still succeeds.
+  Definitions and examples are never translated on this path. Terms the lexicon lacks keep the old network path.
+- **Measured** on the 159 covered topic-catalog words against the editorial gloss (strict string match, synonyms
+  count as misses): offline order alone 52% #1 / 62% top-3; offline-first with headword ranking 55–57% #1 / 67–72%
+  top-3. Cost per word: 2 requests (dictionaryapi + 1 short MyMemory call) instead of 5–9. Remaining misses are mostly
+  acceptable synonyms (tiện lợi/thuận tiện, ước lượng/ước tính). The hard ones are old-dictionary senses (fare →
+  *thức ăn*, board → *tấm ván*) and MyMemory noise. MyMemory's primary output varies between calls and carries
+  translation-memory typos (afford → *cỏ thế*), which caps what the ranking signal can do.
 - **B3 sense ranking:** keep dictionaryapi senses as the ordered skeleton (modern usage first). Align each one to a
   VI-edition sense through the English-edition bridge: English gloss ≈ dictionaryapi definition, and its VI word
   appears in the VI sense. Senses that don't align are appended after the aligned ones, in source order. The headword

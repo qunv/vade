@@ -3,6 +3,7 @@ package free
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +23,7 @@ import (
 	"golang.org/x/sync/singleflight"
 	"vade.dev/core/vocab/enrich"
 	lexicalrank "vade.dev/core/vocab/lexical"
+	"vade.dev/core/vocab/lexicon"
 	"vade.dev/core/vocab/model"
 )
 
@@ -43,12 +46,17 @@ type Config struct {
 	CacheTTL              time.Duration
 	MaxRequestsPerMinute  int
 	MaxConcurrentRequests int
+	// Lexicon is the offline EN->VI lexicon. When it knows a term, meanings come
+	// from it and the translator is asked only for the headword, as a ranking
+	// signal (see enrichOffline). nil keeps the network-only behaviour.
+	Lexicon lexicon.Lookup
 }
 
 type Provider struct {
 	client            *http.Client
 	dictionaryBase    string
 	translateBase     string
+	lexicon           lexicon.Lookup
 	enrichmentTimeout time.Duration
 	cacheTTL          time.Duration
 	maxRequests       int
@@ -76,8 +84,9 @@ type Provider struct {
 }
 
 type cachedTranslation struct {
-	value     string
-	expiresAt time.Time
+	value        string
+	alternatives []string
+	expiresAt    time.Time
 }
 
 type cachedDictionary struct {
@@ -123,6 +132,7 @@ func newProvider(client *http.Client, config Config) *Provider {
 		client:            client,
 		dictionaryBase:    strings.TrimRight(config.DictionaryBaseURL, "/") + "/",
 		translateBase:     config.TranslationBaseURL,
+		lexicon:           config.Lexicon,
 		enrichmentTimeout: config.Timeout,
 		cacheTTL:          config.CacheTTL,
 		maxRequests:       config.MaxRequestsPerMinute,
@@ -185,8 +195,9 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 	}
 
 	type translationOutcome struct {
-		value string
-		err   error
+		value        string
+		alternatives []string
+		err          error
 	}
 	type dictionaryOutcome struct {
 		value dictionaryEntry
@@ -196,8 +207,8 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 	dictionaryCh := make(chan dictionaryOutcome, 1)
 	initialCtx, cancelInitial := context.WithCancel(ctx)
 	go func() {
-		value, translateErr := p.translate(initialCtx, term)
-		glossCh <- translationOutcome{value: value, err: translateErr}
+		value, translateErr := p.translateDetailed(initialCtx, term)
+		glossCh <- translationOutcome{value: value.value, alternatives: value.alternatives, err: translateErr}
 	}()
 	go func() {
 		value, dictionaryErr := p.dictionary(initialCtx, term)
@@ -222,24 +233,18 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		gloss = ""
 	}
 	entry, dictionaryErr := dictionaryResult.value, dictionaryResult.err
+	if offline := p.offlineEntries(term); len(offline) > 0 {
+		// Offline ranking uses every raw candidate, not the selected gloss: the
+		// selector trusts MyMemory's quality score, which often favours an odd
+		// memory match ("hesitate" -> "ngừng bơm") over the primary translation.
+		return p.enrichOffline(term, offline, entry, dictionaryErr, glossResult.alternatives), nil
+	}
 	properNameFallback := (dictionaryErr != nil || len(entry.Senses) == 0) && likelyProperNameTerm(term)
 	if glossResult.err != nil && (dictionaryErr != nil || len(entry.Senses) == 0) && !properNameFallback {
 		return model.EnrichmentResult{}, glossResult.err
 	}
-	result = model.EnrichmentResult{Provider: p.Name(), Partial: dictionaryErr != nil || glossResult.err != nil}
-	lemma := strings.ToLower(strings.TrimSpace(entry.Word))
-	if lemma == "" {
-		lemma = strings.ToLower(term)
-	}
-	result.Lemma = &lemma
-	if dictionaryErr == nil && entry.Phonetic != "" {
-		phonetic := entry.Phonetic
-		result.PrimaryPhonetic = &phonetic
-		result.Pronunciations = append(result.Pronunciations, model.EnrichedPronunciation{
-			Locale: "en-US", System: "IPA", Phonetic: phonetic,
-			SourceName: stringPtr("dictionaryapi.dev"), IsPrimary: true,
-		})
-	}
+	result = baseResult(term, entry, dictionaryErr)
+	result.Provider, result.Partial = p.Name(), dictionaryErr != nil || glossResult.err != nil
 	if dictionaryErr != nil || len(entry.Senses) == 0 {
 		if properNameFallback {
 			metadata, _ := json.Marshal(map[string]string{"proper_name": "true"})
@@ -333,6 +338,244 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		return model.EnrichmentResult{}, fmt.Errorf("%w: no trustworthy translated meaning", enrich.ErrUnavailable)
 	}
 	return result, nil
+}
+
+// baseResult carries the lemma and the dictionary pronunciation.
+func baseResult(term string, entry dictionaryEntry, dictionaryErr error) model.EnrichmentResult {
+	result := model.EnrichmentResult{}
+	lemma := strings.ToLower(strings.TrimSpace(entry.Word))
+	if lemma == "" {
+		lemma = strings.ToLower(term)
+	}
+	result.Lemma = &lemma
+	if dictionaryErr == nil && entry.Phonetic != "" {
+		phonetic := entry.Phonetic
+		result.PrimaryPhonetic = &phonetic
+		result.Pronunciations = append(result.Pronunciations, model.EnrichedPronunciation{
+			Locale: "en-US", System: "IPA", Phonetic: phonetic,
+			SourceName: stringPtr("dictionaryapi.dev"), IsPrimary: true,
+		})
+	}
+	return result
+}
+
+func (p *Provider) offlineEntries(term string) []lexicon.Entry {
+	if p.lexicon == nil {
+		return nil
+	}
+	return p.lexicon.Lookup(term)
+}
+
+// enrichOffline builds meanings for a term the offline lexicon knows. It makes
+// no translation request beyond the headword gloss the caller already fetched:
+//
+//  1. dictionary senses that align with an offline Vietnamese sense keep their
+//     English definition, position evidence and synonyms;
+//  2. further offline meanings follow (offline ranking: bridged senses first);
+//  3. the headword translation, when available, only reorders: the first
+//     candidate that matches it becomes #1. When none matches, the short
+//     translation itself becomes #1, because the offline order follows an old
+//     printed dictionary (clarify -> "lọc", outcome -> "hậu quả").
+//
+// Dictionary examples are not translated here; an aligned offline example
+// with a Vietnamese translation is preferred when there is one.
+func (p *Provider) enrichOffline(term string, offline []lexicon.Entry, entry dictionaryEntry, dictionaryErr error, alternatives []string) model.EnrichmentResult {
+	result := baseResult(term, entry, dictionaryErr)
+	haveDictionary := dictionaryErr == nil && len(entry.Senses) > 0
+	preferred := lexicalrank.PreferredPartOfSpeech(term)
+
+	candidates := make([]model.EnrichedMeaning, 0, maxCanonicalSenses*2)
+	seen := make(map[string]struct{})
+	add := func(meaning model.EnrichedMeaning) {
+		key := lexicon.NormalizeTerm(meaning.MeaningText)
+		if key == "" {
+			return
+		}
+		if _, duplicate := seen[key]; duplicate {
+			return
+		}
+		seen[key] = struct{}{}
+		candidates = append(candidates, meaning)
+	}
+	if haveDictionary {
+		if preferred == "" {
+			preferred = entry.Senses[0].PartOfSpeech
+		}
+		aligner := lexicon.NewAligner(offline)
+		for _, sense := range selectCanonicalDictionarySenses(term, entry.Senses, maxCanonicalSenses) {
+			if alignment, ok := aligner.Align(sense.Definition, sense.PartOfSpeech); ok {
+				add(alignedMeaning(sense, alignment))
+			}
+		}
+	}
+	for _, meaning := range lexicon.EnrichedMeanings(lexicon.Meanings(offline, preferred, maxCanonicalSenses*2)) {
+		add(meaning)
+	}
+
+	usedTranslator := false
+	// Only MyMemory's primary translation counts: its other candidates are
+	// memory matches from unrelated contexts ("fare" -> "thức ăn") and would
+	// confirm the wrong sense.
+	var primary []string
+	if len(alternatives) > 0 {
+		primary = glossPhrases(term, alternatives[:1], p.isEnglishWord)
+	}
+	if len(primary) > 0 && len(candidates) > 0 {
+		index, phrase, inDefinition := matchingGloss(candidates, primary)
+		if inDefinition {
+			// "outcome": the "hậu quả" sense's gloss reads "Hậu quả, kết quả";
+			// the confirmed phrase is the better short meaning for that sense.
+			candidates[index].MeaningText = phrase
+		}
+		gloss := primary[0]
+		if index > 0 {
+			promoted := candidates[index]
+			copy(candidates[1:index+1], candidates[:index])
+			candidates[0] = promoted
+		} else if index < 0 && len(strings.Fields(gloss)) <= maxSyntheticGlossWords {
+			metadata, _ := json.Marshal(map[string]string{"source": "mymemory", "role": "headword_translation"})
+			synthetic := model.EnrichedMeaning{MeaningText: gloss, SourceName: stringPtr(p.Name()), Metadata: metadata, Synonyms: []string{}}
+			if candidates[0].PartOfSpeech != nil {
+				partOfSpeech := *candidates[0].PartOfSpeech
+				synthetic.PartOfSpeech = &partOfSpeech
+			}
+			candidates = append([]model.EnrichedMeaning{synthetic}, candidates...)
+			usedTranslator = true
+		}
+	}
+	if len(candidates) > maxCanonicalSenses {
+		candidates = candidates[:maxCanonicalSenses]
+	}
+	for index := range candidates {
+		candidates[index].Position = index + 1
+	}
+	result.Meanings = candidates
+	// A dictionary miss (404) is normal for phrases; only a transient
+	// dictionary failure makes the result partial.
+	result.Partial = dictionaryErr != nil && !errors.Is(dictionaryErr, enrich.ErrRejected)
+	result.Provider = providerLabel(haveDictionary, usedTranslator)
+	return result
+}
+
+func alignedMeaning(sense dictionarySense, alignment lexicon.Alignment) model.EnrichedMeaning {
+	metadata, _ := json.Marshal(map[string]string{
+		"definition_en":       sense.Definition,
+		"example_en":          sense.Example,
+		"dictionary_position": strconv.Itoa(sense.SourcePosition),
+		"source":              lexicon.SourceName,
+	})
+	meaning := model.EnrichedMeaning{
+		MeaningText: strings.TrimSpace(alignment.Meaning), SourceName: stringPtr(lexicon.SourceName),
+		Metadata: metadata, Synonyms: append([]string{}, sense.Synonyms...),
+	}
+	if alignment.Definition != "" {
+		meaning.DefinitionText = stringPtr(alignment.Definition)
+	}
+	if sense.PartOfSpeech != "" {
+		meaning.PartOfSpeech = stringPtr(sense.PartOfSpeech)
+	}
+	switch {
+	case alignment.Example != nil && alignment.Example.Vietnamese != "":
+		meaning.ExampleSentence = stringPtr(alignment.Example.English)
+		meaning.ExampleTranslation = stringPtr(alignment.Example.Vietnamese)
+	case sense.Example != "":
+		meaning.ExampleSentence = stringPtr(sense.Example)
+	case alignment.Example != nil:
+		meaning.ExampleSentence = stringPtr(alignment.Example.English)
+	}
+	return meaning
+}
+
+// maxSyntheticGlossWords bounds an unconfirmed headword translation used as
+// meaning #1: longer outputs are sentence-like memory matches
+// ("tại hạ thấy rất an tâm"), not glosses.
+const maxSyntheticGlossWords = 4
+
+// matchingGloss finds the candidate the headword translation phrases confirm,
+// trying every phrase against short meanings before any definition. A meaning
+// matches when it contains the phrase, or when a multiword meaning is inside
+// the phrase ("phần" alone must not match "cổ phần"). It returns -1 when
+// nothing matches, and whether the match was only in the definition.
+func matchingGloss(candidates []model.EnrichedMeaning, phrases []string) (int, string, bool) {
+	for _, phrase := range phrases {
+		for index, candidate := range candidates {
+			meaning := candidate.MeaningText
+			if lexicon.Mentions(meaning, phrase) || (len(strings.Fields(meaning)) > 1 && lexicon.Mentions(phrase, meaning)) {
+				return index, phrase, false
+			}
+		}
+	}
+	for _, phrase := range phrases {
+		for index, candidate := range candidates {
+			if candidate.DefinitionText != nil && lexicon.Mentions(*candidate.DefinitionText, phrase) {
+				return index, phrase, true
+			}
+		}
+	}
+	return -1, "", false
+}
+
+// glossPhrases splits the headword translation candidates (primary first) into
+// clean Vietnamese phrases: "tự hào, kiêu hãnh" -> "tự hào", "kiêu hãnh".
+// Markup, untranslated echoes, English words and non-Vietnamese strings are dropped.
+func glossPhrases(term string, alternatives []string, isEnglish func(string) bool) []string {
+	out := make([]string, 0, len(alternatives)*2)
+	for _, alternative := range alternatives {
+		if strings.ContainsAny(alternative, "<>{}[]|") {
+			continue
+		}
+		for _, part := range strings.FieldsFunc(alternative, func(r rune) bool { return r == ',' || r == ';' || r == '/' }) {
+			phrase := normalizeGloss(part)
+			if phrase == "" || len([]rune(phrase)) > 60 || !isPlausibleVietnameseTranslation(term, phrase) || slices.Contains(out, phrase) ||
+				(isASCII(phrase) && isEnglish != nil && isEnglish(phrase)) {
+				continue
+			}
+			out = append(out, phrase)
+		}
+	}
+	return out
+}
+
+func isASCII(text string) bool {
+	for _, r := range text {
+		if r > unicode.MaxASCII {
+			return false
+		}
+	}
+	return true
+}
+
+// isEnglishWord reports whether the offline lexicon knows text as English.
+func (p *Provider) isEnglishWord(text string) bool {
+	return len(p.offlineEntries(text)) > 0
+}
+
+// normalizeGloss trims punctuation and lower-cases shouting ("GIÁ VÉ") and a
+// capitalized first word ("Làm rõ." -> "làm rõ"), keeping short acronyms.
+func normalizeGloss(gloss string) string {
+	gloss = strings.Trim(strings.TrimSpace(gloss), " .;,:?!\"'“”‘’()")
+	gloss = strings.Join(strings.Fields(gloss), " ")
+	runes := []rune(gloss)
+	if len(runes) > 4 && strings.ToUpper(gloss) == gloss && strings.ToLower(gloss) != gloss {
+		return strings.ToLower(gloss)
+	}
+	if len(runes) > 1 && unicode.IsUpper(runes[0]) && unicode.IsLower(runes[1]) {
+		runes[0] = unicode.ToLower(runes[0])
+	}
+	return string(runes)
+}
+
+// providerLabel names the backends whose content is in an offline-first result.
+func providerLabel(dictionary, translator bool) string {
+	parts := make([]string, 0, 3)
+	if dictionary {
+		parts = append(parts, "dictionaryapi")
+	}
+	parts = append(parts, lexicon.SourceName)
+	if translator {
+		parts = append(parts, "mymemory")
+	}
+	return strings.Join(parts, "+")
 }
 
 type dictionarySense struct {
@@ -657,7 +900,19 @@ func selectTranslationCandidate(source string, candidates []translationCandidate
 	return bestText, bestText != ""
 }
 
+// translation is the selected translation plus every raw candidate MyMemory
+// returned (primary first), used as ranking evidence by enrichOffline.
+type translation struct {
+	value        string
+	alternatives []string
+}
+
 func (p *Provider) translate(ctx context.Context, text string) (string, error) {
+	result, err := p.translateDetailed(ctx, text)
+	return result.value, err
+}
+
+func (p *Provider) translateDetailed(ctx context.Context, text string) (translation, error) {
 	cacheKey := strings.TrimSpace(text)
 	if cached, ok := p.getTranslation(cacheKey); ok {
 		p.cacheHits.Add(1)
@@ -738,16 +993,21 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: no plausible translation candidate", enrich.ErrUnavailable)
 		}
-		translated = normalizeDomainTranslation(text, translated)
-		p.putTranslation(cacheKey, translated)
-		return translated, nil
+		result := translation{value: normalizeDomainTranslation(text, translated)}
+		for _, candidate := range candidates {
+			if alternative := normalizeTranslationText(candidate.text); alternative != "" && !slices.Contains(result.alternatives, alternative) {
+				result.alternatives = append(result.alternatives, alternative)
+			}
+		}
+		p.putTranslation(cacheKey, result)
+		return result, nil
 	})
 	if err != nil {
-		return "", err
+		return translation{}, err
 	}
-	translated, ok := value.(string)
+	translated, ok := value.(translation)
 	if !ok {
-		return "", fmt.Errorf("%w: invalid translation result", enrich.ErrUnavailable)
+		return translation{}, fmt.Errorf("%w: invalid translation result", enrich.ErrUnavailable)
 	}
 	return translated, nil
 }
@@ -904,9 +1164,9 @@ func parseRetryAfter(value string, now time.Time) time.Duration {
 	return 0
 }
 
-func (p *Provider) getTranslation(key string) (string, bool) {
+func (p *Provider) getTranslation(key string) (translation, bool) {
 	if key == "" || p.cacheTTL <= 0 {
-		return "", false
+		return translation{}, false
 	}
 	now := p.now()
 	p.mu.Lock()
@@ -916,19 +1176,19 @@ func (p *Provider) getTranslation(key string) (string, bool) {
 		if ok {
 			delete(p.translations, key)
 		}
-		return "", false
+		return translation{}, false
 	}
-	return entry.value, true
+	return translation{value: entry.value, alternatives: entry.alternatives}, true
 }
 
-func (p *Provider) putTranslation(key, value string) {
-	if key == "" || value == "" || p.cacheTTL <= 0 {
+func (p *Provider) putTranslation(key string, value translation) {
+	if key == "" || value.value == "" || p.cacheTTL <= 0 {
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.pruneCachesLocked(p.now())
-	p.translations[key] = cachedTranslation{value: value, expiresAt: p.now().Add(p.cacheTTL)}
+	p.translations[key] = cachedTranslation{value: value.value, alternatives: value.alternatives, expiresAt: p.now().Add(p.cacheTTL)}
 }
 
 func (p *Provider) getDictionary(key string) (dictionaryEntry, bool) {
