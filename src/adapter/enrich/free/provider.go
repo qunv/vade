@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,16 +60,19 @@ type Provider struct {
 	dictionaryFlight  singleflight.Group
 	requestSlots      chan struct{}
 	quotaWindowStart  time.Time
-	quotaCount        int
-	enrichRequests    atomic.Uint64
-	successes         atomic.Uint64
-	partials          atomic.Uint64
-	failures          atomic.Uint64
-	externalRequests  atomic.Uint64
-	cacheHits         atomic.Uint64
-	rateLimited       atomic.Uint64
-	quotaRejected     atomic.Uint64
-	permanentRejected atomic.Uint64
+	// translationBlockedUntil is set from the translation provider's retry hint
+	// (quota/rate limit); until then translate fails fast without an HTTP request.
+	translationBlockedUntil time.Time
+	quotaCount              int
+	enrichRequests          atomic.Uint64
+	successes               atomic.Uint64
+	partials                atomic.Uint64
+	failures                atomic.Uint64
+	externalRequests        atomic.Uint64
+	cacheHits               atomic.Uint64
+	rateLimited             atomic.Uint64
+	quotaRejected           atomic.Uint64
+	permanentRejected       atomic.Uint64
 }
 
 type cachedTranslation struct {
@@ -203,6 +207,15 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 	glossResult := <-glossCh
 	dictionaryResult := <-dictionaryCh
 	cancelInitial()
+	// A quota/rate-limit error carries the provider's retry hint; keep it so the
+	// job waits for the quota instead of burning its attempts on a short backoff.
+	var translationMu sync.Mutex
+	translationErr := glossResult.err
+	noteTranslationErr := func(err error) {
+		translationMu.Lock()
+		defer translationMu.Unlock()
+		translationErr = preferRetryAfter(translationErr, err)
+	}
 	gloss := strings.TrimSpace(glossResult.value)
 	if glossResult.err == nil && !isPlausibleVietnameseTranslation(term, gloss) {
 		glossResult.err = fmt.Errorf("%w: implausible primary translation", enrich.ErrUnavailable)
@@ -259,6 +272,7 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 					translations[index].definition = stringPtr(translated)
 				} else {
 					translations[index].partial = true
+					noteTranslationErr(translateErr)
 				}
 			}
 			if sense.Example != "" {
@@ -266,6 +280,7 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 					translations[index].example = stringPtr(translated)
 				} else {
 					translations[index].partial = true
+					noteTranslationErr(translateErr)
 				}
 			}
 		}()
@@ -312,6 +327,9 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		result.Meanings = append(result.Meanings, meaning)
 	}
 	if len(result.Meanings) == 0 {
+		if _, ok := enrich.RetryAfter(translationErr); ok {
+			return model.EnrichmentResult{}, fmt.Errorf("no trustworthy translated meaning: %w", translationErr)
+		}
 		return model.EnrichmentResult{}, fmt.Errorf("%w: no trustworthy translated meaning", enrich.ErrUnavailable)
 	}
 	return result, nil
@@ -650,6 +668,9 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 			p.cacheHits.Add(1)
 			return cached, nil
 		}
+		if err := p.translationBlocked(); err != nil {
+			return nil, err
+		}
 		if err := p.acquireRequestSlot(ctx); err != nil {
 			return nil, err
 		}
@@ -675,11 +696,19 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 			return nil, fmt.Errorf("%w: translation request", enrich.ErrUnavailable)
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusTooManyRequests {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, maxProviderResponse))
+			return nil, p.translationQuotaError(resp.StatusCode, resp.Header.Get("Retry-After"), string(body))
+		}
 		if resp.StatusCode != http.StatusOK {
-			return nil, p.providerStatusError("translation", resp.StatusCode, resp.Header.Get("Retry-After"))
+			statusErr := p.providerStatusError("translation", resp.StatusCode, resp.Header.Get("Retry-After"))
+			p.blockTranslations(statusErr)
+			return nil, statusErr
 		}
 		var payload struct {
-			ResponseData struct {
+			ResponseStatus  json.RawMessage `json:"responseStatus"`
+			ResponseDetails string          `json:"responseDetails"`
+			ResponseData    struct {
 				TranslatedText string          `json:"translatedText"`
 				Match          json.RawMessage `json:"match"`
 			} `json:"responseData"`
@@ -691,6 +720,10 @@ func (p *Provider) translate(ctx context.Context, text string) (string, error) {
 		}
 		if err := json.NewDecoder(io.LimitReader(resp.Body, maxProviderResponse)).Decode(&payload); err != nil {
 			return nil, fmt.Errorf("%w: invalid translation response", enrich.ErrUnavailable)
+		}
+		// MyMemory may report an exhausted quota inside a 200 body instead of the status line.
+		if parseMyMemoryNumber(payload.ResponseStatus) == http.StatusTooManyRequests || isMyMemoryQuotaWarning(payload.ResponseData.TranslatedText) {
+			return nil, p.translationQuotaError(http.StatusTooManyRequests, resp.Header.Get("Retry-After"), payload.ResponseDetails+" "+payload.ResponseData.TranslatedText)
 		}
 		candidates := make([]translationCandidate, 0, len(payload.Matches)+1)
 		candidates = append(candidates, translationCandidate{
@@ -777,6 +810,84 @@ func (p *Provider) providerStatusError(component string, status int, retryAfterH
 		return fmt.Errorf("%w: %s status %d", enrich.ErrRejected, component, status)
 	}
 	return base
+}
+
+// translationQuotaError keeps the shorter of the Retry-After header and the
+// "NEXT AVAILABLE IN .. HOURS .. MINUTES .. SECONDS" hint in MyMemory's body; the two can disagree.
+func (p *Provider) translationQuotaError(status int, retryAfterHeader, body string) error {
+	after := parseRetryAfter(retryAfterHeader, p.now())
+	if hint := parseMyMemoryNextAvailable(body); hint > 0 && (after <= 0 || hint < after) {
+		after = hint
+	}
+	p.rateLimited.Add(1)
+	base := fmt.Errorf("%w: translation status %d", enrich.ErrUnavailable, status)
+	if after > 0 {
+		err := &enrich.RetryAfterError{After: after, Err: base}
+		p.blockTranslations(err)
+		return err
+	}
+	return base
+}
+
+// blockTranslations opens the translation circuit until the error's retry hint expires.
+func (p *Provider) blockTranslations(err error) {
+	after, ok := enrich.RetryAfter(err)
+	if !ok {
+		return
+	}
+	until := p.now().Add(after)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if until.After(p.translationBlockedUntil) {
+		p.translationBlockedUntil = until
+	}
+}
+
+func (p *Provider) translationBlocked() error {
+	now := p.now()
+	p.mu.Lock()
+	until := p.translationBlockedUntil
+	p.mu.Unlock()
+	if !now.Before(until) {
+		return nil
+	}
+	p.quotaRejected.Add(1)
+	return &enrich.RetryAfterError{After: until.Sub(now), Err: fmt.Errorf("%w: translation quota cooling down", enrich.ErrUnavailable)}
+}
+
+var myMemoryNextAvailable = regexp.MustCompile(`(?i)NEXT AVAILABLE IN\s+(\d+)\s+HOURS?\s+(\d+)\s+MINUTES?(?:\s+(\d+)\s+SECONDS?)?`)
+
+func parseMyMemoryNextAvailable(body string) time.Duration {
+	match := myMemoryNextAvailable.FindStringSubmatch(body)
+	if match == nil {
+		return 0
+	}
+	hours, _ := strconv.Atoi(match[1])
+	minutes, _ := strconv.Atoi(match[2])
+	seconds, _ := strconv.Atoi(match[3])
+	after := time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute + time.Duration(seconds)*time.Second
+	if after <= 0 {
+		return time.Second
+	}
+	return after
+}
+
+func isMyMemoryQuotaWarning(text string) bool {
+	return strings.HasPrefix(strings.ToUpper(strings.TrimSpace(text)), "MYMEMORY WARNING")
+}
+
+// preferRetryAfter keeps the first error that carries a retry hint, otherwise the first error.
+func preferRetryAfter(current, next error) error {
+	if current == nil {
+		return next
+	}
+	if _, ok := enrich.RetryAfter(current); ok {
+		return current
+	}
+	if _, ok := enrich.RetryAfter(next); ok {
+		return next
+	}
+	return current
 }
 
 func parseRetryAfter(value string, now time.Time) time.Duration {

@@ -140,7 +140,9 @@ func main() {
 				})
 			}
 		}
-		sharedLexicon := newReadingLexicon(repository, lexical, cfg.App.Enrichment.MaxConcurrentRequests)
+		// Cache-only: Today's Reading must not resolve misses through the network
+		// enrichment provider (see lexicalPreviewer).
+		sharedLexicon := newReadingLexicon(repository, nil, cfg.App.Enrichment.MaxConcurrentRequests)
 		reading = readingapp.NewServiceWithRuntimeDependencies(sources, embedder, repository, readingMemoryRepository, sharedLexicon, readingapp.Config{
 			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
 			Semantic: readingapp.SemanticConfig{

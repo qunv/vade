@@ -8,7 +8,6 @@ import (
 	"time"
 
 	readingprovider "vade.dev/core/reading/provider"
-	vocabapp "vade.dev/core/vocab/app"
 	lexicalrank "vade.dev/core/vocab/lexical"
 	vocabmodel "vade.dev/core/vocab/model"
 	vocabrepo "vade.dev/core/vocab/repo"
@@ -20,6 +19,10 @@ const (
 	readingLexiconPreviewLimit     = 5 * time.Second
 )
 
+// lexicalPreviewer resolves cache misses for Today's Reading. It must not spend
+// a network translation quota: an article load can carry dozens of misses, and
+// they are not persisted when they fail. Only a local resolver (for example an
+// offline dictionary) belongs here; with none, misses simply get no gloss.
 type lexicalPreviewer interface {
 	PreviewSenses(ctx context.Context, displayText string, sourceLanguage, translationLanguage vocabmodel.LanguageCode, itemType vocabmodel.VocabularyItemType, contextSentence *string) (vocabmodel.EnrichmentResult, int, error)
 }
@@ -31,7 +34,7 @@ type readingLexicon struct {
 }
 
 func newReadingLexicon(cache vocabrepo.LexicalGlossReader, preview lexicalPreviewer, concurrency int) *readingLexicon {
-	if cache == nil || preview == nil {
+	if cache == nil {
 		return nil
 	}
 	concurrency = max(concurrency, 1)
@@ -283,4 +286,3 @@ func readingExpressionItemType(kind, normalized string) vocabmodel.VocabularyIte
 }
 
 var _ readingprovider.SharedLexicon = (*readingLexicon)(nil)
-var _ lexicalPreviewer = (*vocabapp.LexicalService)(nil)
