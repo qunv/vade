@@ -8,7 +8,9 @@ import (
 	"time"
 
 	readingprovider "vade.dev/core/reading/provider"
+	"vade.dev/core/vocab/enrich"
 	lexicalrank "vade.dev/core/vocab/lexical"
+	"vade.dev/core/vocab/lexicon"
 	vocabmodel "vade.dev/core/vocab/model"
 	vocabrepo "vade.dev/core/vocab/repo"
 )
@@ -286,3 +288,23 @@ func readingExpressionItemType(kind, normalized string) vocabmodel.VocabularyIte
 }
 
 var _ readingprovider.SharedLexicon = (*readingLexicon)(nil)
+
+// offlineReadingPreviewer resolves Today's Reading misses from the embedded
+// offline lexicon only: no network, no quota, nothing persisted.
+type offlineReadingPreviewer struct {
+	lookup lexicon.Lookup
+}
+
+const offlineReadingMeaningLimit = 4
+
+func (o offlineReadingPreviewer) PreviewSenses(_ context.Context, displayText string, sourceLanguage, translationLanguage vocabmodel.LanguageCode, _ vocabmodel.VocabularyItemType, _ *string) (vocabmodel.EnrichmentResult, int, error) {
+	if o.lookup == nil || sourceLanguage != "en" || translationLanguage != "vi" {
+		return vocabmodel.EnrichmentResult{}, 0, enrich.ErrUnsupportedPair
+	}
+	entries := o.lookup.Lookup(displayText)
+	meanings := lexicon.EnrichedMeanings(lexicon.Meanings(entries, lexicalrank.PreferredPartOfSpeech(displayText), offlineReadingMeaningLimit))
+	if len(meanings) == 0 {
+		return vocabmodel.EnrichmentResult{}, 0, enrich.ErrUnavailable
+	}
+	return vocabmodel.EnrichmentResult{Provider: lexicon.SourceName, Meanings: meanings}, 1, nil
+}

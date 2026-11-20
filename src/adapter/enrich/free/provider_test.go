@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"vade.dev/core/vocab/enrich"
+	"vade.dev/core/vocab/lexicon"
+	"vade.dev/core/vocab/model"
 )
 
 func TestProviderBuildsEnglishVietnameseLexicalResult(t *testing.T) {
@@ -698,5 +701,245 @@ func TestProviderStopsCallingTranslatorUntilQuotaRetryAfterExpires(t *testing.T)
 	}
 	if got := requests.Load(); got <= 1 {
 		t.Fatalf("translator was not called again after the block expired")
+	}
+}
+
+type fakeLexicon map[string][]lexicon.Entry
+
+func (f fakeLexicon) Lookup(term string) []lexicon.Entry { return f[lexicon.NormalizeTerm(term)] }
+
+func offlineBank() fakeLexicon {
+	return fakeLexicon{"bank": {{
+		Headword: "bank", PartOfSpeech: "noun",
+		Senses: []lexicon.Sense{
+			{Meaning: "đê", Gloss: "Đê, gờ, ụ (đất, đá)."},
+			{Meaning: "nhà ngân hàng", Gloss: "Nhà ngân hàng.", Examples: []lexicon.Example{{English: "to break the bank", Vietnamese: "đánh cho nhà cái hết vốn"}}},
+			{Meaning: "bờ", Gloss: "Bờ (sông, hồ)."},
+		},
+		Bridges: []lexicon.Bridge{
+			{Gloss: "institution", Words: []string{"ngân hàng"}},
+			{Gloss: "edge of river or lake", Words: []string{"bờ"}},
+		},
+	}}}
+}
+
+// glossTranslator answers each query from glosses (default "bản dịch máy") and
+// records what it was asked.
+func glossTranslator(t *testing.T, glosses map[string]string, requests *atomic.Int32, seen *sync.Map) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		q := r.URL.Query().Get("q")
+		seen.Store(q, true)
+		translated, ok := glosses[q]
+		if !ok {
+			translated = "bản dịch máy"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + translated + `"}}`))
+	}))
+}
+
+func meaningTexts(result model.EnrichmentResult) []string {
+	out := make([]string, 0, len(result.Meanings))
+	for _, meaning := range result.Meanings {
+		out = append(out, meaning.MeaningText)
+	}
+	return out
+}
+
+const bankDictionary = `[{"word":"bank","phonetic":"/bæŋk/","meanings":[{"partOfSpeech":"noun","definitions":[
+	{"definition":"An institution where one can place and borrow money.","example":"She went to the bank."},
+	{"definition":"The edge of a river or lake."},
+	{"definition":"A row of oars or keys."}]}]}]`
+
+func TestProviderOfflineFirstTranslatesOnlyTheHeadword(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(bankDictionary))
+	}))
+	defer dictionary.Close()
+	var requests atomic.Int32
+	var seen sync.Map
+	translator := glossTranslator(t, map[string]string{"bank": "Ngân hàng"}, &requests, &seen)
+	defer translator.Close()
+	provider := newProvider(http.DefaultClient, Config{DictionaryBaseURL: dictionary.URL, TranslationBaseURL: translator.URL, Lexicon: offlineBank()})
+
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "bank", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("translator requests = %d, want only the headword", got)
+	}
+	if _, asked := seen.Load("bank"); !asked {
+		t.Fatal("the headword must be translated for ranking")
+	}
+	if got, want := meaningTexts(result), []string{"nhà ngân hàng", "bờ", "đê"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("meanings = %v, want %v", got, want)
+	}
+	institution := result.Meanings[0]
+	if institution.Position != 1 || *institution.SourceName != lexicon.SourceName || *institution.DefinitionText != "Nhà ngân hàng." ||
+		!strings.Contains(string(institution.Metadata), "An institution where one can place") {
+		t.Fatalf("institution = %+v metadata=%s", institution, institution.Metadata)
+	}
+	// The aligned offline example has a Vietnamese translation, so it wins over the untranslated dictionary example.
+	if *institution.ExampleTranslation != "đánh cho nhà cái hết vốn" {
+		t.Fatalf("example = %v / %v", *institution.ExampleSentence, institution.ExampleTranslation)
+	}
+	if result.Partial || result.Provider != "dictionaryapi+wiktionary" || result.PrimaryPhonetic == nil {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func clarifyLexicon() fakeLexicon {
+	return fakeLexicon{"clarify": {{
+		Headword: "clarify", PartOfSpeech: "verb",
+		Senses: []lexicon.Sense{
+			{Meaning: "lọc", Gloss: "Lọc, gạn (chất lỏng)."},
+			{Meaning: "làm sáng tỏ", Gloss: "Làm sáng tỏ, làm rõ ràng."},
+		},
+	}}}
+}
+
+func TestProviderOfflineFirstPromotesTheSenseTheHeadwordTranslationConfirms(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	defer dictionary.Close()
+	var requests atomic.Int32
+	var seen sync.Map
+	translator := glossTranslator(t, map[string]string{"clarify": "làm sáng tỏ"}, &requests, &seen)
+	defer translator.Close()
+	provider := newProvider(http.DefaultClient, Config{DictionaryBaseURL: dictionary.URL, TranslationBaseURL: translator.URL, Lexicon: clarifyLexicon()})
+
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "clarify", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := meaningTexts(result), []string{"làm sáng tỏ", "lọc"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("meanings = %v, want %v", got, want)
+	}
+	if result.Meanings[0].Position != 1 || result.Meanings[1].Position != 2 || result.Partial || result.Provider != lexicon.SourceName {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestProviderOfflineFirstPutsAnUnmatchedHeadwordTranslationFirst(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	defer dictionary.Close()
+	var requests atomic.Int32
+	var seen sync.Map
+	translator := glossTranslator(t, map[string]string{"clarify": "Giải thích."}, &requests, &seen)
+	defer translator.Close()
+	provider := newProvider(http.DefaultClient, Config{DictionaryBaseURL: dictionary.URL, TranslationBaseURL: translator.URL, Lexicon: clarifyLexicon()})
+
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "clarify", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := meaningTexts(result), []string{"giải thích", "lọc", "làm sáng tỏ"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("meanings = %v, want %v", got, want)
+	}
+	first := result.Meanings[0]
+	if *first.SourceName == lexicon.SourceName || first.PartOfSpeech == nil || *first.PartOfSpeech != "verb" || result.Provider != "wiktionary+mymemory" {
+		t.Fatalf("first = %+v provider=%q", first, result.Provider)
+	}
+}
+
+func TestProviderOfflineFirstKeepsOfflineOrderWhileTranslatorQuotaIsBlocked(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	defer dictionary.Close()
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "3600")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer translator.Close()
+	provider := newProvider(http.DefaultClient, Config{DictionaryBaseURL: dictionary.URL, TranslationBaseURL: translator.URL, Lexicon: clarifyLexicon()})
+
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "clarify", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatalf("an offline hit must not depend on the translator: %v", err)
+	}
+	if got, want := meaningTexts(result), []string{"lọc", "làm sáng tỏ"}; !reflect.DeepEqual(got, want) || result.Provider != lexicon.SourceName {
+		t.Fatalf("meanings = %v provider=%q", got, result.Provider)
+	}
+}
+
+func TestProviderOfflineFirstMarksOnlyTransientDictionaryFailuresPartial(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
+	defer dictionary.Close()
+	var requests atomic.Int32
+	var seen sync.Map
+	translator := glossTranslator(t, map[string]string{"bank": "ngân hàng"}, &requests, &seen)
+	defer translator.Close()
+	provider := newProvider(http.DefaultClient, Config{DictionaryBaseURL: dictionary.URL, TranslationBaseURL: translator.URL, Lexicon: offlineBank()})
+
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "bank", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Partial || result.Meanings[0].MeaningText != "nhà ngân hàng" {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestProviderOfflineFirstRanksWithThePrimaryTranslationOnly(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	defer dictionary.Close()
+	// MyMemory's selector would pick the quality-100 memory match "ngừng bơm".
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"ngập ngừng, do dự","match":1},"matches":[
+			{"translation":"ngập ngừng, do dự","quality":"74","match":1},
+			{"translation":"ngừng bơm","quality":"100","match":0.99},
+			{"translation":"<g id=\"1\">Do dự</g>","quality":"74","match":0.82}]}`))
+	}))
+	defer translator.Close()
+	offline := fakeLexicon{"hesitate": {{
+		Headword: "hesitate", PartOfSpeech: "verb",
+		Senses: []lexicon.Sense{{Meaning: "lưỡng lự", Gloss: "Lưỡng lự."}, {Meaning: "do dự", Gloss: "Do dự, ngập ngừng."}},
+	}}}
+	provider := newProvider(http.DefaultClient, Config{DictionaryBaseURL: dictionary.URL, TranslationBaseURL: translator.URL, Lexicon: offline})
+
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "hesitate", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// "ngập ngừng" (first phrase) is inside the "do dự" sense's gloss, so that sense is promoted.
+	if got, want := meaningTexts(result), []string{"do dự", "lưỡng lự"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("meanings = %v, want %v", got, want)
+	}
+}
+
+func TestGlossPhrasesCleansTranslationCandidates(t *testing.T) {
+	got := glossPhrases("approach", []string{"tự hào, kiêu hãnh", "GIÁ VÉ", "nhẹ nhõm?", "approach", `'<g id="1">Hổ thẹn'</g>`, "Tự hào", "research "}, func(text string) bool { return text == "research" })
+	want := []string{"tự hào", "kiêu hãnh", "giá vé", "nhẹ nhõm"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("phrases = %v, want %v", got, want)
+	}
+}
+
+func TestProviderOfflineFirstUsesTheConfirmedPhraseWhenItIsOnlyInTheGloss(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	defer dictionary.Close()
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"Kết quả"},"matches":[{"translation":"hậu quả","quality":"100","match":0.99}]}`))
+	}))
+	defer translator.Close()
+	offline := fakeLexicon{"outcome": {{
+		Headword: "outcome", PartOfSpeech: "noun",
+		Senses: []lexicon.Sense{{Meaning: "hậu quả", Gloss: "Hậu quả, kết quả."}, {Meaning: "lối ra", Gloss: "Lối ra."}},
+	}}}
+	provider := newProvider(http.DefaultClient, Config{DictionaryBaseURL: dictionary.URL, TranslationBaseURL: translator.URL, Lexicon: offline})
+
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "outcome", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := meaningTexts(result), []string{"kết quả", "lối ra"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("meanings = %v, want %v", got, want)
+	}
+	if *result.Meanings[0].DefinitionText != "Hậu quả, kết quả." || *result.Meanings[0].SourceName != lexicon.SourceName {
+		t.Fatalf("first = %+v", result.Meanings[0])
 	}
 }

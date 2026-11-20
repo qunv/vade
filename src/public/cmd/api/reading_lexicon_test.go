@@ -9,6 +9,7 @@ import (
 	"time"
 
 	readingprovider "vade.dev/core/reading/provider"
+	"vade.dev/core/vocab/lexicon"
 	vocabmodel "vade.dev/core/vocab/model"
 	vocabrepo "vade.dev/core/vocab/repo"
 )
@@ -234,5 +235,30 @@ func TestReadingLexiconWithoutPreviewerServesCacheAndLeavesMissesUnresolved(t *t
 	}
 	if got["a"].Meaning != "triển vọng" || len(got) != 1 {
 		t.Fatalf("results=%+v", got)
+	}
+}
+
+type readingLookupFake map[string][]lexicon.Entry
+
+func (f readingLookupFake) Lookup(term string) []lexicon.Entry { return f[lexicon.NormalizeTerm(term)] }
+
+func TestReadingLexiconResolvesMissesFromOfflineLexiconOnly(t *testing.T) {
+	offline := offlineReadingPreviewer{lookup: readingLookupFake{"outlook": {{
+		Headword: "outlook", PartOfSpeech: "noun",
+		Senses: []lexicon.Sense{{Meaning: "triển vọng", Gloss: "Triển vọng, kết quả có thể đưa đến."}},
+	}}}}
+	lexicon := newReadingLexicon(&lexicalGlossReaderFake{}, offline, 2)
+	got, err := lexicon.Resolve(context.Background(), []readingprovider.LexicalExpressionRequest{
+		{Key: "a", Text: "outlook", NormalizedText: "outlook", Kind: "WORD", SourceLanguage: "en", TranslationLanguage: "vi"},
+		{Key: "b", Text: "israel heads", NormalizedText: "israel heads", Kind: "PHRASE", SourceLanguage: "en", TranslationLanguage: "vi"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["a"].Meaning != "triển vọng" {
+		t.Fatalf("offline miss not resolved: %+v", got)
+	}
+	if _, exists := got["b"]; exists {
+		t.Fatalf("a term the offline lexicon lacks must stay unresolved: %+v", got["b"])
 	}
 }

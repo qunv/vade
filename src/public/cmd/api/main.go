@@ -18,6 +18,7 @@ import (
 	authlocal "vade.dev/adapter/auth/local"
 	authoidc "vade.dev/adapter/auth/oidc"
 	freeenrich "vade.dev/adapter/enrich/free"
+	wiktionarylexicon "vade.dev/adapter/lexicon/wiktionary"
 	pgauth "vade.dev/adapter/pg/auth"
 	readingpg "vade.dev/adapter/pg/reading"
 	pgvocab "vade.dev/adapter/pg/vocab"
@@ -84,7 +85,12 @@ func main() {
 	}
 	repository := pgvocab.NewRepository(db)
 	readingMemoryRepository := readingpg.NewRepository(db)
+	offlineLexicon := wiktionarylexicon.New()
+	if err := offlineLexicon.Load(); err != nil {
+		fatal("load offline lexicon", err)
+	}
 	enrichmentProvider := freeenrich.NewProviderWithConfig(freeenrich.Config{
+		Lexicon:           offlineLexicon,
 		DictionaryBaseURL: cfg.App.Enrichment.DictionaryBaseURL, TranslationBaseURL: cfg.App.Enrichment.TranslationBaseURL,
 		Timeout:               time.Duration(cfg.App.Enrichment.TimeoutMS) * time.Millisecond,
 		CacheTTL:              time.Duration(cfg.App.Enrichment.CacheTTLMinutes) * time.Minute,
@@ -140,9 +146,9 @@ func main() {
 				})
 			}
 		}
-		// Cache-only: Today's Reading must not resolve misses through the network
-		// enrichment provider (see lexicalPreviewer).
-		sharedLexicon := newReadingLexicon(repository, nil, cfg.App.Enrichment.MaxConcurrentRequests)
+		// Misses resolve only through the offline lexicon: Today's Reading must
+		// not spend the network translation quota (see lexicalPreviewer).
+		sharedLexicon := newReadingLexicon(repository, offlineReadingPreviewer{lookup: offlineLexicon}, cfg.App.Enrichment.MaxConcurrentRequests)
 		reading = readingapp.NewServiceWithRuntimeDependencies(sources, embedder, repository, readingMemoryRepository, sharedLexicon, readingapp.Config{
 			CacheTTL: time.Duration(cfg.App.Reading.CacheTTLMinutes) * time.Minute, MaxArticles: cfg.App.Reading.MaxArticles,
 			Semantic: readingapp.SemanticConfig{
