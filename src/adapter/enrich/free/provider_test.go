@@ -595,3 +595,108 @@ func TestProviderEnforcesOverallEnrichmentTimeout(t *testing.T) {
 		t.Fatalf("timeout err=%v duration=%s", err, time.Since(started))
 	}
 }
+
+// The dictionary still answers when MyMemory's daily quota is gone; the job must
+// get the quota's retry hint instead of a bare "no trustworthy translated meaning".
+func TestProviderKeepsTranslationQuotaRetryAfterWhenDictionaryAnswers(t *testing.T) {
+	const quotaText = "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY. NEXT AVAILABLE IN  00 HOURS 58 MINUTES 14 SECONDS VISIT HTTPS://MYMEMORY.TRANSLATED.NET/DOC/USAGELIMITS.PHP TO TRANSLATE MORE"
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"word":"content","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"That which is contained.","example":"The content of the box."}]},{"partOfSpeech":"adjective","definitions":[{"definition":"Satisfied, pleased."}]}]}]`))
+	}))
+	defer dictionary.Close()
+	for name, quota := range map[string]http.HandlerFunc{
+		"status 429": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", "57478")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + quotaText + `"},"responseDetails":"` + quotaText + `","responseStatus":429}`))
+		},
+		"status 200 with quota body": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"responseData":{"translatedText":"` + quotaText + `"},"responseDetails":"` + quotaText + `","responseStatus":"429"}`))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			translator := httptest.NewServer(quota)
+			defer translator.Close()
+			provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+			_, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "content", SourceLanguage: "en", TranslationLanguage: "vi"})
+			if !errors.Is(err, enrich.ErrUnavailable) {
+				t.Fatalf("expected unavailable error, got %v", err)
+			}
+			after, ok := enrich.RetryAfter(err)
+			if want := 58*time.Minute + 14*time.Second; !ok || after != want {
+				t.Fatalf("retry-after=%s ok=%v want %s", after, ok, want)
+			}
+		})
+	}
+}
+
+func TestParseMyMemoryNextAvailable(t *testing.T) {
+	for body, want := range map[string]time.Duration{
+		"NEXT AVAILABLE IN  02 HOURS 05 MINUTES 07 SECONDS": 2*time.Hour + 5*time.Minute + 7*time.Second,
+		"next available in 0 hours 0 minutes 0 seconds":     time.Second,
+		"NEXT AVAILABLE IN 1 HOUR 3 MINUTES":                time.Hour + 3*time.Minute,
+		"quota exceeded":                                    0,
+	} {
+		if got := parseMyMemoryNextAvailable(body); got != want {
+			t.Errorf("%q: got %s want %s", body, got, want)
+		}
+	}
+}
+
+func TestProviderStopsCallingTranslatorUntilQuotaRetryAfterExpires(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"first sense","example":"First example."}]},{"partOfSpeech":"verb","definitions":[{"definition":"second sense","example":"Second example."}]}]}]`))
+	}))
+	defer dictionary.Close()
+	var requests atomic.Int32
+	var limited atomic.Bool
+	limited.Store(true)
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if limited.Load() {
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"nghĩa"}}`))
+	}))
+	defer translator.Close()
+	provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+	now := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
+	provider.now = func() time.Time { return now }
+	request := func(term string) error {
+		_, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: term, SourceLanguage: "en", TranslationLanguage: "vi"})
+		return err
+	}
+
+	// The gloss hits the quota; the four sense translations must not reach the translator.
+	if err := request("first"); !errors.Is(err, enrich.ErrUnavailable) {
+		t.Fatalf("expected unavailable, got %v", err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("translator requests after quota=%d, want 1", got)
+	}
+
+	now = now.Add(30 * time.Second)
+	err := request("second")
+	if after, ok := enrich.RetryAfter(err); !ok || after != 90*time.Second {
+		t.Fatalf("retry-after=%s ok=%v err=%v", after, ok, err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("blocked translation still reached the translator: %d requests", got)
+	}
+
+	limited.Store(false)
+	now = now.Add(91 * time.Second)
+	if err := request("third"); err != nil {
+		t.Fatalf("after the block expires: %v", err)
+	}
+	if got := requests.Load(); got <= 1 {
+		t.Fatalf("translator was not called again after the block expired")
+	}
+}

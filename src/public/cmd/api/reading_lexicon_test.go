@@ -212,3 +212,27 @@ func TestReadingLexiconResolveReturnsCacheFailureInsteadOfBypassingLifecycle(t *
 		t.Fatalf("cache failure bypassed shared lifecycle with %d provider calls", calls)
 	}
 }
+
+// Production wiring passes no previewer: Today's Reading must never spend the
+// network translation quota on cache misses.
+func TestReadingLexiconWithoutPreviewerServesCacheAndLeavesMissesUnresolved(t *testing.T) {
+	cache := &lexicalGlossReaderFake{glosses: map[string]vocabrepo.LexicalGloss{
+		vocabrepo.LexicalGlossKey(vocabmodel.ItemTypeWord, "outlook"): {
+			NormalizedText: "outlook", ItemType: vocabmodel.ItemTypeWord, Status: vocabmodel.EnrichmentReady, Meaning: "triển vọng",
+		},
+	}}
+	lexicon := newReadingLexicon(cache, nil, 4)
+	if lexicon == nil {
+		t.Fatal("a cache-only lexicon must still be constructed")
+	}
+	got, err := lexicon.Resolve(context.Background(), []readingprovider.LexicalExpressionRequest{
+		{Key: "a", Text: "outlook", NormalizedText: "outlook", Kind: "WORD", SourceLanguage: "en", TranslationLanguage: "vi"},
+		{Key: "b", Text: "content", NormalizedText: "content", Kind: "WORD", SourceLanguage: "en", TranslationLanguage: "vi"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["a"].Meaning != "triển vọng" || len(got) != 1 {
+		t.Fatalf("results=%+v", got)
+	}
+}
