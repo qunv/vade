@@ -1,4 +1,11 @@
 # syntax=docker/dockerfile:1.7
+FROM node:24-bookworm-slim AS web
+WORKDIR /workspace/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build:web
+
 FROM golang:1.26.11-bookworm AS build
 WORKDIR /workspace
 
@@ -8,6 +15,7 @@ RUN cd src && go mod download
 COPY src/core ./src/core
 COPY src/adapter ./src/adapter
 COPY src/public ./src/public
+COPY --from=web /workspace/frontend/dist/web ./src/public/webui/dist
 RUN cd src \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-api ./public/cmd/api \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/vade-migrate ./public/cmd/migrate \

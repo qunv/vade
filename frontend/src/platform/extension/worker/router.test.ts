@@ -84,13 +84,35 @@ describe("message router", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it("limits content scripts to the explicit allow-list (empty for now)", async () => {
-    const { route, status } = setup();
-    expect(await route({ type: "auth.status", payload: {} }, contentScript)).toMatchObject({
-      ok: false,
-      error: { code: "CLIENT_FORBIDDEN_SENDER" },
+  it("limits content scripts to the four smart.* messages", async () => {
+    const lookup = vi.fn(async () => ({ authenticated: true }));
+    const status = vi.fn(async () => ({ authenticated: false, user: null }));
+    const request = vi.fn(async () => ({}));
+    const handlers = {
+      "auth.status": status,
+      "smart.lookup": lookup,
+      "smart.preview": lookup,
+      "smart.capture": lookup,
+      "smart.open": lookup,
+    } as unknown as MessageHandlers;
+    const route = createMessageRouter({
+      handlers,
+      api: { request } as unknown as ApiClient,
+      extensionId: EXTENSION_ID,
+      extensionUrl: EXTENSION_URL,
     });
+    for (const type of ["smart.lookup", "smart.preview", "smart.capture", "smart.open"]) {
+      expect(await route({ type, payload: {} }, contentScript)).toMatchObject({ ok: true });
+    }
+    expect(lookup).toHaveBeenCalledTimes(4);
+    for (const type of ["auth.status", "auth.signin", "outbox.flush", "web.open", "capture.manual", "api.request"]) {
+      expect(await route({ type, payload: {} }, contentScript)).toMatchObject({
+        ok: false,
+        error: { code: "CLIENT_FORBIDDEN_SENDER" },
+      });
+    }
     expect(status).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("rejects api.request paths outside /v1/ and unsupported methods", async () => {

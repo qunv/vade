@@ -44,6 +44,7 @@ describe("service worker", () => {
     expect(calls.map((call) => call.path)).toEqual([
       "/v1/auth/signin",
       "/v1/clients/register",
+      "/v1/vocabulary?limit=100",
       "/v1/reviews/due?limit=1",
       "/v1/reviews/next-due",
     ]);
@@ -57,6 +58,22 @@ describe("service worker", () => {
     expect(local.installationId).toBe("client-9");
     expect(JSON.stringify(local)).not.toContain("refresh");
     expect((await fake.session.get("auth.refresh"))["auth.refresh"]).toBe("r");
+  });
+
+  it("builds the Smart Capture index from the vocabulary list after sign-in", async () => {
+    const { fake, worker } = await setup((url) => {
+      if (url.endsWith("/v1/auth/signin")) return ok({ access_token: "a", refresh_token: "r", user: USER });
+      if (url.includes("/v1/vocabulary?")) {
+        return ok({
+          items: [{ id: "v1", display_text: "Resilient", source_language: "en", translation_language: "vi" }],
+        });
+      }
+      return ok({ items: [] });
+    });
+    await route(worker, "auth.signin", { email: "a@example.com", password: "pw" });
+    expect((await fake.local.get("smartCaptureIndex")).smartCaptureIndex).toMatchObject([
+      { normalized: "resilient", id: "v1" },
+    ]);
   });
 
   it("still signs in when client registration fails", async () => {
@@ -150,6 +167,32 @@ describe("service worker", () => {
     expect(fake.api.contextMenus.create).toHaveBeenCalledTimes(1);
   });
 
+  it("reconciles the Smart Capture registration on start-up and on settings changes only", async () => {
+    const { fake, worker } = await setup(() => ok({}));
+    await worker.onStartup();
+    expect(fake.api.scripting.unregisterContentScripts).toHaveBeenCalledTimes(1);
+    await worker.onStorageChanged({ other: {} }, "local");
+    await worker.onStorageChanged({ settings: {} }, "session");
+    expect(fake.api.scripting.unregisterContentScripts).toHaveBeenCalledTimes(1);
+    await fake.local.set({ settings: { ...baseSettings, smartCaptureEnabled: true } });
+    fake.api.permissions.contains.mockResolvedValue(true);
+    await worker.onStorageChanged({ settings: {} }, "local");
+    expect(fake.api.scripting.unregisterContentScripts).toHaveBeenCalledTimes(2);
+    expect(fake.api.scripting.registerContentScripts).toHaveBeenCalledTimes(1);
+  });
+
+  it("injects into an activated tab only when Smart Capture is enabled", async () => {
+    const { fake, worker } = await setup(() => ok({}));
+    await worker.onTabActivated({ tabId: 5 });
+    expect(fake.api.scripting.executeScript).not.toHaveBeenCalled();
+    await fake.local.set({ settings: { ...baseSettings, smartCaptureEnabled: true } });
+    await worker.onTabActivated({ tabId: 5 });
+    expect(fake.api.scripting.executeScript).toHaveBeenCalledWith({
+      target: { tabId: 5 },
+      files: ["smart-capture.js"],
+    });
+  });
+
   it("syncs reminders from the review and safety alarms only", async () => {
     const { calls, worker } = await setup(() => ok({}));
     await worker.onAlarm({ name: "unrelated", scheduledTime: 0, persistAcrossSessions: false });
@@ -180,6 +223,7 @@ describe("registerServiceWorker", () => {
       onClicked: event(),
       onContextMenuClicked: event(),
       onChanged: event(),
+      onActivated: event(),
     };
     const api = {
       ...fake.api,
@@ -193,6 +237,7 @@ describe("registerServiceWorker", () => {
       notifications: { ...fake.api.notifications, onClicked: events.onClicked },
       contextMenus: { ...fake.api.contextMenus, onClicked: events.onContextMenuClicked },
       storage: { ...fake.api.storage, onChanged: events.onChanged },
+      tabs: { ...fake.api.tabs, onActivated: events.onActivated },
     };
     registerServiceWorker(api as never);
     for (const [name, value] of Object.entries(events)) {

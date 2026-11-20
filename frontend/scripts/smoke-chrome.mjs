@@ -38,7 +38,8 @@ const browser = await puppeteer.launch({
   headless: true,
   userDataDir,
   enableExtensions: [extDir],
-  args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+  defaultViewport: null,
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--window-size=1280,900"],
 });
 
 const errors = [];
@@ -68,7 +69,48 @@ try {
   // Signed out (the worker has no session): the React popup renders its sign-in card.
   await popup.waitForSelector("#auth-heading");
   await expectText(popup, "Sign in");
+  const popupFont = await popup.evaluate(async () => {
+    await document.fonts.ready;
+    return getComputedStyle(document.querySelector("#auth-heading")).fontFamily;
+  });
+  if (!popupFont.includes("Be Vietnam Pro")) throw new Error(`popup does not use the app font: ${popupFont}`);
   console.log("extension_popup=PASS");
+
+  await popup.close();
+  // The real toolbar popup: Chrome sizes it from the page, so check the opened
+  // action popup (not a tab) in both themes and languages.
+  const workerHandle = await worker.worker();
+  for (const [themeMode, uiLocale] of [
+    ["light", "en"],
+    ["dark", "vi"],
+  ]) {
+    await workerHandle.evaluate((settings) => chrome.storage.local.set({ settings }), {
+      apiBaseUrl: "http://127.0.0.1:65534",
+      themeMode,
+      uiLocale,
+    });
+    const opened = browser.waitForTarget((target) => target.url().endsWith("/popup.html"), { timeout: 10000 });
+    await workerHandle.evaluate(() => chrome.action.openPopup());
+    const toolbar = await (await opened).asPage();
+    watch(toolbar, `toolbar-${themeMode}`);
+    await toolbar.waitForSelector("#auth-heading", { visible: true });
+    await toolbar.waitForFunction(
+      (theme, lang) => document.documentElement.dataset.theme === theme && document.documentElement.lang === lang,
+      {},
+      themeMode,
+      uiLocale,
+    );
+    const size = await toolbar.evaluate(() => ({
+      width: Math.round(document.documentElement.getBoundingClientRect().width),
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      email: Math.round(document.querySelector('input[name="email"]').getBoundingClientRect().width),
+    }));
+    if (size.width !== 404 || size.overflow || size.email < 300) {
+      throw new Error(`toolbar popup (${themeMode}, ${uiLocale}) sized wrongly: ${JSON.stringify(size)}`);
+    }
+    await toolbar.close();
+  }
+  console.log("extension_toolbar_popup=PASS");
 
   const web = await browser.newPage();
   watch(web, "web");

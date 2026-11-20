@@ -1,6 +1,6 @@
 # Vade
 
-Vade is a standalone English-to-Vietnamese vocabulary learning application. It captures words and source context from the web, enriches them with Vietnamese meanings and pronunciation, keeps newly saved words in a pressure-free Inbox, and uses server-authoritative FSRS-6 scheduling once the learner starts studying them. The first client is a Chrome extension backed by a Go API and PostgreSQL.
+Vade is a standalone English-to-Vietnamese vocabulary learning application. It captures words and source context from the web, enriches them with Vietnamese meanings and pronunciation, keeps newly saved words in a pressure-free Inbox, and uses server-authoritative FSRS-6 scheduling once the learner starts studying them. Learners study in a React web app served by the Go API; a Chrome extension captures words while reading and sends review reminders. Both are built from one React + TypeScript source in `frontend/` and backed by PostgreSQL.
 
 The Chrome client has a user-selectable multilingual interface with **System / English / Tiếng Việt**. UI language is independent from the language being learned, the meaning/translation language, pronunciation locale, review timezone and FSRS scheduling. Changing the interface language only changes presentation; it never rewrites vocabulary content or learning data.
 
@@ -22,11 +22,13 @@ Defaults:
 - PostgreSQL: `localhost:55432`
 - database/user/password: `vade` / `vade` / `12345678`
 
-Load `extension/chrome` as an unpacked extension in `chrome://extensions`. Its default API URL is `http://localhost:18081`. The popup is optimized for capture and quick actions; **Open learning app** launches the full Today / Today’s Reading / Library / Review / Progress / Settings experience.
+The web app is served by the API at `http://localhost:18081` from `frontend/dist/web`: run `make build-web` once (or `npm --prefix frontend run build:web -- --watch`), or use `make dev-web` for Vite on `:5173` with `/v1` proxied to the API.
 
-After pulling extension changes, click **Reload** on Vade's card in `chrome://extensions`, then reopen Vade. Refreshing the learning-app tab alone can leave the old service worker running. If Vade detects this mismatch, use its **Reload Vade** action and reopen it before trying again. Failed signup passwords are cleared and never retried automatically.
+Build the extension with `make build-extension` and load `frontend/dist/extension` as an unpacked extension in `chrome://extensions`. Its default API URL is `http://localhost:18081`. The popup is for capture and quick actions; **Open Vade Today**, Review and Your words open the web app already signed in through a one-time handoff, and so do reminder notifications and Smart Capture's **Open**.
 
-Choose **Create account** below the sign-in form in the popup or learning app. Enter your name, email and password; after creation, sign in with the same email. The equivalent API request is:
+After rebuilding the extension, click **Reload** on Vade's card in `chrome://extensions`, then reopen Vade. If Vade detects an outdated service worker, use its **Reload Vade** action and reopen it before trying again. Failed signup passwords are cleared and never retried automatically.
+
+Choose **Create account** below the sign-in form in the popup or on the web app's sign-in page. Enter your name, email and password; after creation, sign in with the same email. The equivalent API request is:
 
 ```bash
 curl -X POST http://localhost:18081/v1/auth/signup \
@@ -34,7 +36,7 @@ curl -X POST http://localhost:18081/v1/auth/signup \
   -d '{"display_name":"Local User","email":"local@example.com","password":"LocalPass123!"}'
 ```
 
-Google and Apple SSO are optional. When provider credentials are configured, the Chrome extension exposes `Continue with Google` / `Continue with Apple` beside the existing email/password flow. Provider setup, normalized `email`/`password`/connect tables, account-linking rules and environment variables are documented in `src/docs/AUTH_SSO.md`.
+Google and Apple SSO are optional. When provider credentials are configured, the web app and the Chrome extension expose `Continue with Google` / `Continue with Apple` beside the existing email/password flow. Provider setup, normalized `email`/`password`/connect tables, account-linking rules and environment variables are documented in `src/docs/AUTH_SSO.md`.
 
 ## Learning loop
 
@@ -57,7 +59,7 @@ Important behavior:
 
 ## Product design
 
-The UI revamp follows [DESIGN.md](DESIGN.md): a warm study-notebook direction inspired by the public AIO English homepage and adapted to Vade's learning flows. See the [UI revamp plan](docs/product-design/UI_REVAMP_PLAN.md) for phases, acceptance criteria and verification gates. The notebook UI is implemented across the extension surfaces. See the [verification report](docs/product-design/UI_REVAMP_QA.md) for test evidence and outstanding release gates. A local [component board](design-system/vade/preview.html) is available; run `npm run ui:review` after `npm ci` and `npx playwright install chromium` to generate real-extension fixture screenshots.
+The UI revamp follows [DESIGN.md](DESIGN.md): a warm study-notebook direction inspired by the public AIO English homepage and adapted to Vade's learning flows. See the [UI revamp plan](docs/product-design/UI_REVAMP_PLAN.md) for phases, acceptance criteria and verification gates. The notebook UI now lives in the React app (`frontend/`); see the [web app plan](docs/product-design/WEB_APP_PLAN.md) for the migration and its verification. A local [component board](design-system/vade/preview.html) is available.
 
 ## Architecture
 
@@ -77,13 +79,13 @@ make test
 make test-release-runtime
 ```
 
-`make test-i18n` enforces English/Vietnamese runtime-catalog parity, placeholder parity, referenced translation keys, Chrome `_locales` metadata parity and obvious untranslated literals. The real-Chrome runtime gate also switches the live UI to Vietnamese and back to English while asserting that `sourceLanguage=en` and `translationLanguage=vi` remain unchanged.
+`make test-i18n` checks that every translation key referenced in `frontend/src` exists and that the extension's `_locales` metadata matches in English and Vietnamese; English/Vietnamese catalog and placeholder parity are unit-tested. `make test-web-e2e` runs Playwright (desktop and mobile) against a disposable database and the real API serving the web build, including a route × theme × language QA matrix, plus a real-Chrome extension → web handoff check.
 
-The release runtime gate builds the Go module, boots disposable PostgreSQL, exercises auth, capture, enrichment-ready data contracts, New/Study behavior, Library edits/conflicts, review previews, Progress and preferences, then loads the real unpacked Chrome extension and verifies the end-to-end flow.
+The release runtime gate builds the Go module, boots disposable PostgreSQL, exercises auth, capture, enrichment-ready data contracts, New/Study behavior, Library edits/conflicts, review previews, Progress and preferences over HTTP, then loads the built React extension in real Chrome and verifies popup settings, sign-up/sign-in, session-only token storage, capture, privacy settings, reminders and Smart Capture on a real page.
 
 For repeatable latency/throughput measurements against a disposable database and the real protected API, use `make perf-quick`, `make perf-medium`, or the explicit large profile. The workload matrix, seed shape, p50/p95/p99 reports and PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` output are documented in `src/docs/PERFORMANCE.md`.
 
-For offline/reconnect, browser-restart and multi-profile schedule-conflict coverage:
+For extension offline capture/reconnect and browser-restart coverage (offline review answers and two-device schedule conflicts are covered by `make test-web-e2e`):
 
 ```bash
 make test-release-resilience

@@ -6,12 +6,12 @@ Updated 2026-10-27 for **Warm Study Notebook**. [DESIGN.md](../../DESIGN.md) is 
 
 | Concern | Source |
 | --- | --- |
-| Semantic light/dark palette, subject colors, spacing, radius, focus, motion | `extension/chrome/design-system.css` |
-| Local font faces, provenance, license, checksums | `extension/chrome/fonts/` |
-| App shell and learning surfaces | `extension/chrome/app.css` |
-| Capture popup | `extension/chrome/popup.css` |
-| Focused Study | `extension/chrome/review.css` |
-| Website-isolated Smart Capture host | Tokenized shadow stylesheet in `extension/chrome/smart-capture.js` |
+| Semantic light/dark palette, subject colors, spacing, radius, focus, motion | `frontend/src/ui/styles/tokens.css` |
+| Local font faces, provenance, license, checksums | `frontend/src/ui/styles/fonts/` |
+| Web app shell and learning surfaces | `frontend/src/ui/**/*.module.css` |
+| Capture popup | `frontend/src/ui/popup/Popup.module.css` |
+| Focused Study | `frontend/src/ui/study/*.module.css` |
+| Website-isolated Smart Capture host | Tokenized shadow stylesheet in `frontend/src/platform/extension/smart-capture/styles.ts` |
 | Theme resolution and early paint | `lib/theme.js`, `theme-init.js` |
 | Locale and presentation | `lib/i18n.js`, `locales/en.js`, `locales/vi.js` |
 | Tab keyboard interaction | `lib/tab-navigation.js` |

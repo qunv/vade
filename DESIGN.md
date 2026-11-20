@@ -134,7 +134,7 @@ STUDY
 
 Màu mực là CTA chính; tím dùng cho link/focus; pastel phân biệt khu vực học. Màu trạng thái thành công/cảnh báo/lỗi có vai trò riêng. Không dùng màu nhóm môn học để thông báo đúng/sai.
 
-Đây là token đích. Duy trì tên semantic hiện có khi phù hợp; giá trị được thay có kiểm soát trong `extension/chrome/design-system.css`.
+Đây là token đích. Duy trì tên semantic hiện có khi phù hợp; giá trị được thay có kiểm soát trong `frontend/src/ui/styles/tokens.css`.
 
 | Token | Light | Dark | Vai trò |
 | --- | --- | --- | --- |
@@ -170,7 +170,7 @@ Kiểm tra tính toán sRGB ban đầu: text trên page light ≈14.01:1; muted 
 
 ### 5.2. Chữ và nội dung học
 
-- Font UI: **Be Vietnam Pro**, self-host WOFF2, kèm giấy phép và checksum trong `extension/chrome/fonts/`. Năm weight cùng Latin/Latin Extended/Vietnamese có tổng dung lượng 238.132 byte. Smart Capture dùng font hệ thống trong shadow root để không cần mở quyền truy cập font cho trang web.
+- Font UI: **Be Vietnam Pro**, self-host WOFF2, kèm giấy phép và checksum trong `frontend/src/ui/styles/fonts/`. Năm weight cùng Latin/Latin Extended/Vietnamese có tổng dung lượng 238.132 byte. Smart Capture dùng font hệ thống trong shadow root để không cần mở quyền truy cập font cho trang web.
 - Fallback: `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`. Không gọi Google Fonts/CDN lúc chạy.
 - Nội dung IPA cần font có đủ glyph, ưu tiên `"Noto Sans", "DejaVu Sans", sans-serif`; đóng gói subset cần thiết nếu font UI không đáp ứng. Không subset đến mức mất dấu phiên âm/combining marks.
 - Font weight chuẩn: 400 body, 500 label, 600 control, 700 heading, 800 chỉ cho điểm nhấn lớn. Không ép nhiều weight giả.

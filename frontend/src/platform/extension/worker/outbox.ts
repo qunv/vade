@@ -39,10 +39,13 @@ export function createWorkerOutbox({
   api,
   local,
   action,
+  onCapturesSent,
 }: {
   api: ApiClient;
   local: StorageArea;
   action: Pick<typeof chrome.action, "setBadgeText" | "setBadgeBackgroundColor">;
+  /** Runs after a flush that sent captures (the Smart Capture index refresh); its failures never fail the flush. */
+  onCapturesSent?: () => Promise<unknown>;
 }): WorkerOutbox {
   async function updateBadge(counts?: { capture: CaptureOutboxStatus; review: { pending: number; failed: number } }) {
     const capture = counts?.capture ?? (await getCaptureOutboxStatus(local));
@@ -61,6 +64,7 @@ export function createWorkerOutbox({
       );
       const review = await flushReviewOutbox((cardId, payload) => sendReview(api, cardId, payload), local);
       await updateBadge({ capture, review });
+      if (capture.sent > 0) await onCapturesSent?.().catch(() => undefined);
       return { capture, review };
     },
     async status() {

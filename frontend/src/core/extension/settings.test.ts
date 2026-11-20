@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_API_BASE_URL,
   DEFAULT_EXTENSION_SETTINGS,
   InvalidApiBaseUrlError,
   mergeExtensionSettings,
@@ -26,7 +27,7 @@ describe("extension settings", () => {
   });
 
   it("falls back to the default API URL when the stored one is unsafe", () => {
-    expect(normalizeExtensionSettings({ apiBaseUrl: "http://evil.example" }).apiBaseUrl).toBe("http://localhost:18081");
+    expect(normalizeExtensionSettings({ apiBaseUrl: "http://evil.example" }).apiBaseUrl).toBe(DEFAULT_API_BASE_URL);
   });
 
   it("accepts HTTPS or local development API URLs only", () => {

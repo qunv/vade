@@ -16,18 +16,15 @@ from urllib.parse import urlparse
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CHROME_ROOT = ROOT / "extension" / "chrome"
+FRONTEND_ROOT = ROOT / "frontend"
+EXTENSION_MANIFEST = FRONTEND_ROOT / "src" / "extension" / "public" / "manifest.json"
+WEB_DIST = FRONTEND_ROOT / "dist" / "web"
+EXTENSION_DIST = FRONTEND_ROOT / "dist" / "extension"
+EMBED_ROOT = ROOT / "src" / "public" / "webui" / "dist"
 SRC_ROOT = ROOT / "src"
 PUBLIC_ROOT = SRC_ROOT / "public"
 MIGRATIONS_ROOT = ROOT / "src" / "migrations"
 CHROME_VERSION_RE = re.compile(r"^\d+(?:\.\d+){0,3}$")
-CHROME_RUNTIME_FILES = [
-    "app.css", "app.html", "app.js",
-    "popup.css", "popup.html", "popup.js",
-    "review.css", "review.html", "review.js",
-    "service-worker.js", "smart-capture.js",
-    "design-system.css", "theme-init.js", "icons.svg", "brand-mark.svg",
-]
 
 
 def command(*args: str, cwd: Path = ROOT, env: dict[str, str] | None = None) -> str:
@@ -84,10 +81,43 @@ def write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def build_frontend(api_url: str, epoch: int) -> None:
+    """Build the web app and the Chrome extension with the release API URL baked in."""
+    if shutil.which("npm") is None:
+        raise SystemExit("npm is required to build the frontend (Node >= 24); install it and retry")
+    env = os.environ.copy()
+    env.update({"VADE_DEFAULT_API_URL": api_url, "SOURCE_DATE_EPOCH": str(epoch)})
+    subprocess.run(["npm", "ci"], cwd=FRONTEND_ROOT, env=env, check=True)
+    subprocess.run(["npm", "run", "build"], cwd=FRONTEND_ROOT, env=env, check=True)
+    if not (WEB_DIST / "index.html").is_file():
+        raise SystemExit("frontend build did not produce dist/web/index.html")
+    if not (EXTENSION_DIST / "manifest.json").is_file():
+        raise SystemExit("frontend build did not produce dist/extension/manifest.json")
+    needle = api_url.encode("utf-8")
+    if not any(needle in path.read_bytes() for path in EXTENSION_DIST.rglob("*.js")):
+        raise SystemExit("built extension does not contain the release API URL")
+
+
+def clear_embed_dir() -> None:
+    """Leave only the committed .keep so the working tree is unchanged."""
+    for entry in EMBED_ROOT.iterdir():
+        if entry.name == ".keep":
+            continue
+        if entry.is_dir():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+
 def stage_server(stage: Path, version: str, commit: str, epoch: int, dirty: bool, goos: str, goarch: str) -> Path:
     root = stage / f"vade-server-{version}-{goos}-{goarch}"
     suffix = ".exe" if goos == "windows" else ""
-    build_go_binary("./public/cmd/api", root / "bin" / f"vade-api{suffix}", goos, goarch)
+    clear_embed_dir()
+    try:
+        shutil.copytree(WEB_DIST, EMBED_ROOT, dirs_exist_ok=True)
+        build_go_binary("./public/cmd/api", root / "bin" / f"vade-api{suffix}", goos, goarch)
+    finally:
+        clear_embed_dir()
     build_go_binary("./public/cmd/migrate", root / "bin" / f"vade-migrate{suffix}", goos, goarch)
     copy_file(PUBLIC_ROOT / "config" / "production.example.yaml", root / "config" / "production.example.yaml")
     for scope in ("auth", "vocab"):
@@ -95,41 +125,23 @@ def stage_server(stage: Path, version: str, commit: str, epoch: int, dirty: bool
             copy_file(migration, root / "migrations" / scope / migration.name)
     write_json(root / "BUILD.json", {
         "version": version, "git_commit": commit, "git_dirty": dirty,
-        "source_date_epoch": epoch, "goos": goos, "goarch": goarch,
+        "source_date_epoch": epoch, "goos": goos, "goarch": goarch, "web_embedded": True,
     })
     return root
 
 
-def stage_chrome(stage: Path, version: str, api_url: str, api_origin: str) -> Path:
+def stage_chrome(stage: Path, version: str, api_origin: str) -> Path:
     root = stage / "chrome"
     root.mkdir(parents=True, exist_ok=True)
-    for relative in CHROME_RUNTIME_FILES:
-        copy_file(CHROME_ROOT / relative, root / relative)
-    for source in sorted((CHROME_ROOT / "lib").glob("*.js")):
-        copy_file(source, root / "lib" / source.name)
-    for source in sorted((CHROME_ROOT / "locales").glob("*.js")):
-        copy_file(source, root / "locales" / source.name)
-    metadata_locales = CHROME_ROOT / "_locales"
-    for source in sorted(path for path in metadata_locales.rglob("*") if path.is_file()):
-        copy_file(source, root / "_locales" / source.relative_to(metadata_locales))
-    for source in sorted((CHROME_ROOT / "icons").glob("*.png")):
-        copy_file(source, root / "icons" / source.name)
-    # Fonts and their license are runtime assets, just like the local SVG icons.
-    for source in sorted((CHROME_ROOT / "fonts").iterdir()):
-        if source.suffix == ".woff2" or source.name in {"fonts.css", "OFL.txt", "manifest.json"}:
-            copy_file(source, root / "fonts" / source.name)
-
-    manifest = json.loads((CHROME_ROOT / "manifest.json").read_text(encoding="utf-8"))
+    for source in sorted(path for path in EXTENSION_DIST.rglob("*") if path.is_file()):
+        relative = source.relative_to(EXTENSION_DIST)
+        if relative.as_posix() == "manifest.json":
+            continue
+        copy_file(source, root / relative)
+    manifest = json.loads((EXTENSION_DIST / "manifest.json").read_text(encoding="utf-8"))
     manifest["version"] = version
     manifest["host_permissions"] = [f"{api_origin}/*"]
     write_json(root / "manifest.json", manifest)
-
-    constants = (root / "lib" / "constants.js").read_text(encoding="utf-8")
-    old = 'apiBaseUrl: "http://localhost:18081"'
-    if old not in constants:
-        raise SystemExit("could not locate default API URL in Chrome constants.js")
-    constants = constants.replace(old, f"apiBaseUrl: {json.dumps(api_url)}", 1)
-    (root / "lib" / "constants.js").write_text(constants, encoding="utf-8")
     return root
 
 
@@ -170,7 +182,7 @@ def sha256(path: Path) -> str:
 
 
 def main() -> None:
-    manifest_version = json.loads((CHROME_ROOT / "manifest.json").read_text(encoding="utf-8"))["version"]
+    manifest_version = json.loads(EXTENSION_MANIFEST.read_text(encoding="utf-8"))["version"]
     parser = argparse.ArgumentParser(description="Build reproducible vade server + Chrome release artifacts")
     parser.add_argument("--version", default=manifest_version)
     parser.add_argument("--api-url", required=True, help="production HTTPS API base URL embedded in Chrome package")
@@ -188,8 +200,9 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="vade-release-") as tmp:
         stage = Path(tmp)
+        build_frontend(api_url, epoch)
         server_root = stage_server(stage, version, commit, epoch, dirty, args.goos, args.goarch)
-        chrome_root = stage_chrome(stage, version, api_url, api_origin)
+        chrome_root = stage_chrome(stage, version, api_origin)
         server_artifact = output / f"vade-server-{version}-{args.goos}-{args.goarch}.tar.gz"
         chrome_artifact = output / f"vade-chrome-{version}.zip"
         tar_gz_directory(server_root, server_artifact, epoch)

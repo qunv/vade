@@ -5,6 +5,8 @@ import { ApiError } from "../api/errors";
 import type { AuthUser, SSOProvider } from "../auth/types";
 import type { CaptureOutboxStatus } from "../capture/capture-outbox";
 import type { ManualCaptureInput, SensePreview } from "../capture/capture-service";
+import type { PreferredSenseInput } from "../capture/capture";
+import type { SmartCaptureCopy, SmartIndexItem, SmartSensePreview } from "../capture/smart-capture";
 
 export interface ExtensionAuthStatus {
   readonly authenticated: boolean;
@@ -16,6 +18,33 @@ export interface ExtensionOutboxStatus {
   readonly review: { readonly pending: number; readonly failed: number };
   readonly pending: number;
   readonly failed: number;
+}
+
+/** What the Smart Capture bubble needs to render a selection. */
+export interface SmartLookupResult {
+  readonly authenticated: boolean;
+  readonly copy: SmartCaptureCopy;
+  readonly config: {
+    readonly savePageUrl: boolean;
+    readonly savePageTitle: boolean;
+    readonly saveContext: boolean;
+    readonly themeMode: string;
+    readonly uiLocale: string;
+  };
+  readonly item: SmartIndexItem | null;
+  readonly needsMeaningPreview: boolean;
+}
+
+/** A selection captured from a web page; the worker re-applies the privacy settings. */
+export interface SmartCaptureRequest {
+  readonly text: string;
+  readonly pageUrl?: string | null;
+  readonly pageTitle?: string | null;
+  readonly contextSentence?: string | null;
+  readonly contextBefore?: string | null;
+  readonly contextAfter?: string | null;
+  readonly anchorData?: Record<string, unknown>;
+  readonly preferredSense?: PreferredSenseInput | null;
 }
 
 /** Request and response payloads per message type. */
@@ -46,6 +75,18 @@ export interface ExtensionMessageMap {
    * through a one-time handoff; falls back to the plain URL when signed out or offline.
    */
   "web.open": { request: { next: string }; response: { url: string; handoff: boolean } };
+  /** Smart Capture (content script): look a selection up in the local index. */
+  "smart.lookup": { request: { text: string }; response: SmartLookupResult };
+  "smart.preview": {
+    request: { preview: { text: string; existingId?: string | null; contextSentence?: string | null } };
+    response: SmartSensePreview;
+  };
+  "smart.capture": {
+    request: { capture: SmartCaptureRequest };
+    response: { pending: number; failed: number; item: SmartIndexItem | null };
+  };
+  /** Opens the word (or the Library) in the web app. */
+  "smart.open": { request: { id?: string | null }; response: { url: string; handoff: boolean } };
 }
 
 export type ExtensionMessageType = keyof ExtensionMessageMap;
@@ -67,8 +108,13 @@ export type ExtensionReply<T extends ExtensionMessageType = ExtensionMessageType
   | { readonly ok: true; readonly data: ExtensionResponse<T> }
   | { readonly ok: false; readonly error: SerializedApiError };
 
-/** Messages a content script may send (Smart Capture adds its own in P5 slice 2). */
-export const CONTENT_SCRIPT_MESSAGES: ReadonlySet<ExtensionMessageType> = new Set<ExtensionMessageType>([]);
+/** The only messages a content script (Smart Capture, running inside web pages) may send. */
+export const CONTENT_SCRIPT_MESSAGES: ReadonlySet<ExtensionMessageType> = new Set<ExtensionMessageType>([
+  "smart.lookup",
+  "smart.preview",
+  "smart.capture",
+  "smart.open",
+]);
 
 const MESSAGE_TYPES: ReadonlySet<string> = new Set<ExtensionMessageType>([
   "auth.status",
@@ -83,6 +129,10 @@ const MESSAGE_TYPES: ReadonlySet<string> = new Set<ExtensionMessageType>([
   "outbox.status",
   "outbox.flush",
   "web.open",
+  "smart.lookup",
+  "smart.preview",
+  "smart.capture",
+  "smart.open",
 ]);
 
 export function isExtensionEnvelope(value: unknown): value is ExtensionEnvelope {

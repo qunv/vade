@@ -134,11 +134,15 @@ curl -fsS -X POST "$BASE_URL/v1/auth/signup" \
   -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg email "$VADE_CHROME_GATE_EMAIL" --arg credential "$VADE_CHROME_GATE_CREDENTIAL" '{display_name:"Chrome Runtime Gate",email:$email,password:$credential}')" >/dev/null
 
-npm ci --prefix "$ROOT_DIR/extension/chrome" --no-audit --no-fund >/dev/null
+npm --prefix "$ROOT_DIR/frontend" run build:extension >/dev/null
 export CHROME_BIN
 export VADE_CHROME_USER_DATA_DIR="$RUNTIME_DIR/chrome-profile"
-chrome_runtime_script="${VADE_CHROME_RUNTIME_SCRIPT:-test:runtime}"
-npm run --silent --prefix "$ROOT_DIR/extension/chrome" "$chrome_runtime_script"
+chrome_runtime_script="${VADE_CHROME_RUNTIME_SCRIPT:-runtime}"
+case "$chrome_runtime_script" in
+  runtime) node "$ROOT_DIR/frontend/scripts/runtime-extension-gate.mjs" ;;
+  resilience) node "$ROOT_DIR/frontend/scripts/runtime-extension-resilience.mjs" ;;
+  *) echo "unknown VADE_CHROME_RUNTIME_SCRIPT: $chrome_runtime_script" >&2; exit 1 ;;
+esac
 
 grep -q '"msg":"http_request"' "$RUNTIME_DIR/api.log" || { echo "structured request log missing" >&2; tail -n 120 "$RUNTIME_DIR/api.log" >&2; exit 1; }
 grep -q '"request_id":"' "$RUNTIME_DIR/api.log" || { echo "request_id missing from structured log" >&2; exit 1; }

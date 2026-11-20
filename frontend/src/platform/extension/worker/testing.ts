@@ -49,8 +49,17 @@ export function fakeChrome() {
     },
     action: { setBadgeText: vi.fn(async () => undefined), setBadgeBackgroundColor: vi.fn(async () => undefined) },
     contextMenus: { removeAll: vi.fn(async () => undefined), create: vi.fn() },
-    scripting: { executeScript: vi.fn(async () => []) },
-    tabs: { create: vi.fn(async () => ({}) as chrome.tabs.Tab) },
+    scripting: {
+      executeScript: vi.fn<(injection: unknown) => Promise<unknown[]>>(async () => []),
+      registerContentScripts: vi.fn(async () => undefined),
+      unregisterContentScripts: vi.fn(async () => undefined),
+    },
+    permissions: { contains: vi.fn<(query: { origins?: string[] }) => Promise<boolean>>(async () => false) },
+    tabs: {
+      create: vi.fn(async () => ({}) as chrome.tabs.Tab),
+      query: vi.fn(async () => [] as chrome.tabs.Tab[]),
+      onActivated: { addListener: vi.fn() },
+    },
     identity: {
       getRedirectURL: (path: string) => `https://${EXTENSION_ID}.chromiumapp.org/${path}`,
       launchWebAuthFlow: vi.fn(async () => undefined as string | undefined),

@@ -27,10 +27,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            extension/chrome/package-lock.json
-            frontend/package-lock.json
-      - run: npm ci --prefix extension/chrome --ignore-scripts --no-audit --no-fund
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
       - run: make test
       - run: git diff --check
@@ -49,9 +46,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            extension/chrome/package-lock.json
-            frontend/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - run: make test-security
 
   release-contract:
@@ -68,9 +63,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            extension/chrome/package-lock.json
-            frontend/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Install runtime dependencies
         run: |
           sudo apt-get update
@@ -79,7 +72,6 @@ jobs:
           pgmodeler-cli --version || true
           echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
           command -v google-chrome-stable || command -v google-chrome || command -v chromium
-      - run: npm ci --prefix extension/chrome --ignore-scripts --no-audit --no-fund
       - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
       - run: make test-db
       - run: make test-release-runtime

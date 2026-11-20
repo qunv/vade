@@ -12,11 +12,16 @@ import react from "@vitejs/plugin-react";
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const pkg = JSON.parse(readFileSync(here("./package.json"), "utf8")) as { version: string };
 const apiTarget = process.env.VADE_API_URL ?? "http://localhost:18081";
+// Release builds bake the production API URL into the extension (scripts/build-release.py).
+const defaultApiUrl = process.env.VADE_DEFAULT_API_URL ?? "http://localhost:18081";
 
 export default defineConfig(({ mode }) => {
   const shared = {
     plugins: [react()],
-    define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+    define: {
+      __APP_VERSION__: JSON.stringify(pkg.version),
+      __VADE_DEFAULT_API_URL__: JSON.stringify(defaultApiUrl),
+    },
     // Vite's module-preload polyfill is an inline script; MV3 and the web CSP forbid inline scripts.
     build: {
       modulePreload: { polyfill: false },
