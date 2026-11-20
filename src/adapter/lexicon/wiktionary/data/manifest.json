@@ -1,0 +1,41 @@
+{
+  "format_version": 1,
+  "builder": "scripts/build-en-vi-lexicon.py",
+  "sources": {
+    "vi": {
+      "name": "Vietnamese Wiktionary (English entries) via kaikki.org/wiktextract",
+      "url": "https://kaikki.org/viwiktionary/Ti%E1%BA%BFng%20Anh/kaikki.org-dictionary-Ti%E1%BA%BFngAnh.jsonl",
+      "version": "2026-11-03",
+      "sha256": "248593db7aed76af9c06cd05f45b03a5d13d29af43bd862907a0325dd970addf"
+    },
+    "en": {
+      "name": "English Wiktionary (English entries, Vietnamese translations) via kaikki.org/wiktextract",
+      "url": "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz",
+      "version": "2026-10-30",
+      "sha256": "4d03b6cba283744756c57ff661c2c6cbfe34fcf8ff513a966576cf7d97e91a99"
+    }
+  },
+  "license": "CC BY-SA 4.0 (Wiktionary content; also available under GFDL). See NOTICE.md.",
+  "outputs": {
+    "en-vi.lexicon.jsonl.gz": {
+      "sha256": "c81af40e8e3d18fe459ad05db14a6632276a67fd00269d378c9253f2149cbf86",
+      "bytes": 4169572
+    },
+    "en-vi.forms.tsv.gz": {
+      "sha256": "a84bf4b67d9d07d78762d4bcc6a36373ed0169d503e2f0cef1dd7ae628bb4969",
+      "bytes": 248134
+    }
+  },
+  "stats": {
+    "en_translations": 26367,
+    "headwords": 101605,
+    "irregular_forms": 41970,
+    "multiword_headwords": 10830,
+    "rows": 110407,
+    "rows_with_bridge": 15341,
+    "rows_with_vi_senses": 105301,
+    "vi_dropped_senses": 11718,
+    "vi_form_senses": 12967,
+    "vi_senses": 164577
+  }
+}

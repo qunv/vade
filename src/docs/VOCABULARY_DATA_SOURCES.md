@@ -55,6 +55,27 @@ The commands above resolve paths from the repository root, so they work from any
 
 To intentionally refresh the stored values after reviewing a source-version change, run the script without `--check`, update `frequency_source.version` and `catalog_version`, review the diff, and rerun the full test suite.
 
+## Offline English → Vietnamese lexicon
+
+Vade embeds an offline EN→VI lexicon in `src/adapter/lexicon/wiktionary/data/`. It is built from Vietnamese
+Wiktionary (Vietnamese senses for about 100k English headwords) plus English Wiktionary (sense-tagged Vietnamese
+translations used to rank senses), both from kaikki.org/wiktextract. Source versions, checksums and counts are in
+`manifest.json`, and attribution and the CC BY-SA 4.0 terms are in `NOTICE.md` next to it. Coverage measurements
+and the design are in `TRANSLATION_BUDGET_PLAN.md` (§4b).
+
+Rebuilding is a maintenance task. Download both extracts into an empty directory outside the repository, then:
+
+```bash
+VADE_ROOT="$(git rev-parse --show-toplevel)"
+python3 "$VADE_ROOT/scripts/build-en-vi-lexicon.py" \
+  --vi /path/to/kaikki.org-dictionary-TiếngAnh.jsonl --vi-version YYYY-MM-DD \
+  --en /path/to/kaikki.org-dictionary-English.jsonl.gz --en-version YYYY-MM-DD
+```
+
+`make test-data` runs the builder's unit tests and `--check`, which validates the committed files against
+`manifest.json` without the inputs. Passing `--check` together with `--vi/--en` also requires a byte-identical
+rebuild. Review the diff in `manifest.json` stats before committing a refresh.
+
 ## CEFR policy
 
 Do not infer or display a CEFR level from frequency alone. Frequency and learner proficiency are related but are not equivalent.
