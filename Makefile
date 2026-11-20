@@ -51,10 +51,7 @@ test-boundaries:
 	bash scripts/test-go-boundaries.sh
 
 test-i18n:
-	node scripts/test-chrome-i18n.mjs
-
-test-extension:
-	bash scripts/test-chrome-extension.sh
+	node frontend/scripts/check-i18n.mjs
 
 test-frontend:
 	npm --prefix frontend run check
@@ -72,14 +69,8 @@ dev-web:
 build-web:
 	npm --prefix frontend run build:web
 
-build-extension-react:
+build-extension:
 	npm --prefix frontend run build:extension
-
-test-extension-e2e:
-	npm run test:e2e
-
-test-extension-e2e-headed:
-	npm run test:e2e:headed
 
 test-security:
 	bash scripts/test-security-static.sh
@@ -87,7 +78,6 @@ test-security:
 test:
 	$(MAKE) test-go
 	$(MAKE) test-boundaries
-	$(MAKE) test-extension
 	$(MAKE) test-frontend
 
 test-release-runtime:
@@ -112,7 +102,7 @@ test-db:
 	bash scripts/test-vocab-backup-restore.sh
 
 test-release-resilience:
-	VADE_CHROME_RUNTIME_SCRIPT=test:resilience bash scripts/test-release-runtime.sh
+	VADE_CHROME_RUNTIME_SCRIPT=resilience bash scripts/test-release-runtime.sh
 
 test-release-package:
 	bash scripts/test-release-package.sh

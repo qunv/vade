@@ -18,8 +18,8 @@ run_module_security() {
 
 run_module_security
 
-npm ci --prefix "$ROOT_DIR/extension/chrome" --ignore-scripts --no-fund >/dev/null
-npm audit --prefix "$ROOT_DIR/extension/chrome" --audit-level=high
+# Extension/web static security and privacy contract (sources in frontend/).
+bash "$ROOT_DIR/scripts/test-mvp-security.sh"
 
 # frontend: shipped (runtime) dependencies must have no high/critical advisories.
 # Build/test tooling is held to critical only: some high advisories in the

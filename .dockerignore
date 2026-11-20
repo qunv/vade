@@ -3,6 +3,8 @@
 .runtime
 .runtime-gate
 dist
+frontend/dist
+frontend/node_modules
 extension
 scripts
 src/docs

@@ -3,7 +3,8 @@
 import { normalizeSettings, type AppSettings } from "../settings/settings";
 
 export const EXTENSION_SETTINGS_KEY = "settings";
-export const DEFAULT_API_BASE_URL = "http://localhost:18081";
+// Build-time constant: http://localhost:18081 in dev/tests, the release API URL in release builds.
+export const DEFAULT_API_BASE_URL: string = __VADE_DEFAULT_API_URL__;
 
 export interface ExtensionSettings extends AppSettings {
   readonly apiBaseUrl: string;

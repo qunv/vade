@@ -4,7 +4,6 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR="$(mktemp -d /tmp/vade-release-package.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-node "$ROOT_DIR/scripts/test-chrome-i18n.mjs"
 python3 "$ROOT_DIR/scripts/build-release.py" \
   --api-url 'https://api.vade.example.test' \
   --output "$TMP_DIR/dist" \
@@ -34,6 +33,17 @@ server_dir="$TMP_DIR/vade-server-$version-$goos-$goarch"
 [[ "$(find "$server_dir/migrations/auth" -name '*.sql' | wc -l)" -ge 2 ]]
 [[ "$(find "$server_dir/migrations/vocab" -name '*.sql' | wc -l)" -ge 10 ]]
 [[ "$(jq -r '.version' "$server_dir/BUILD.json")" == "$version" ]]
+[[ "$(jq -r '.web_embedded' "$server_dir/BUILD.json")" == "true" ]]
+# The binary must embed the web build: its index.html and hashed entry asset names.
+web_dist="$ROOT_DIR/frontend/dist/web"
+[[ -f "$web_dist/index.html" ]]
+entry_asset="$(grep -oE 'assets/[^"]+\.js' "$web_dist/index.html" | head -n1)"
+[[ -n "$entry_asset" ]]
+grep -qaF "$entry_asset" "$server_dir/bin/vade-api" || { echo "vade-api does not embed the web build ($entry_asset)" >&2; exit 1; }
+if [[ -n "$(git -C "$ROOT_DIR" status --porcelain -- src/public/webui/dist)" ]]; then
+  echo "release build left files under src/public/webui/dist" >&2
+  exit 1
+fi
 
 mkdir -p "$TMP_DIR/chrome"
 python3 - "$chrome" "$TMP_DIR/chrome" <<'PY'
@@ -51,36 +61,29 @@ manifest="$TMP_DIR/chrome/manifest.json"
 [[ "$(jq -r '.name' "$manifest")" == '__MSG_appName__' ]]
 [[ "$(jq -r '.description' "$manifest")" == '__MSG_appDescription__' ]]
 [[ "$(jq -r '.action.default_title' "$manifest")" == '__MSG_actionTitle__' ]]
-[[ -f "$TMP_DIR/chrome/smart-capture.js" ]]
-for runtime_asset in design-system.css theme-init.js icons.svg brand-mark.svg; do
+for runtime_asset in service-worker.js smart-capture.js popup.html; do
   [[ -f "$TMP_DIR/chrome/$runtime_asset" ]] || { echo "missing Chrome runtime asset: $runtime_asset" >&2; exit 1; }
 done
-python3 - "$TMP_DIR/chrome/fonts" <<'PY'
-import hashlib, json, re, sys
-from pathlib import Path
-root = Path(sys.argv[1])
-assert (root / 'OFL.txt').is_file(), 'missing bundled-font license'
-css = (root / 'fonts.css').read_text()
-assert not re.search(r'https?://', css), 'font stylesheet makes a runtime network request'
-manifest = json.loads((root / 'manifest.json').read_text())
-assert manifest, 'empty font manifest'
-for asset in manifest:
-    font = root / asset['file']
-    assert font.is_file(), f'missing packaged font: {font.name}'
-    assert hashlib.sha256(font.read_bytes()).hexdigest() == asset['sha256'], font.name
-for reference in re.findall(r'url\(([^)]+)\)', css):
-    assert (root / reference).is_file(), f'broken packaged font URL: {reference}'
-assert sum(asset['bytes'] for asset in manifest) <= 300_000, 'font budget exceeded'
-PY
-for locale_asset in en.js vi.js; do
-  [[ -f "$TMP_DIR/chrome/locales/$locale_asset" ]] || { echo "missing Chrome runtime locale: $locale_asset" >&2; exit 1; }
+[[ "$(jq -r '.background.service_worker' "$manifest")" == 'service-worker.js' ]]
+[[ "$(find "$TMP_DIR/chrome/icons" -name '*.png' | wc -l)" -ge 1 ]]
+for forbidden_page in app.html review.html; do
+  [[ ! -e "$TMP_DIR/chrome/$forbidden_page" ]] || { echo "legacy Chrome page shipped: $forbidden_page" >&2; exit 1; }
 done
+if find "$TMP_DIR/chrome" -name '*.map' | grep -q .; then
+  echo "source maps shipped in the Chrome package" >&2
+  exit 1
+fi
 for metadata_locale in en vi; do
   messages="$TMP_DIR/chrome/_locales/$metadata_locale/messages.json"
   [[ -f "$messages" ]] || { echo "missing Chrome metadata locale: $metadata_locale" >&2; exit 1; }
   jq -e '.appName.message == "Vade" and (.appDescription.message | length > 0) and .actionTitle.message == "Vade"' "$messages" >/dev/null
- done
-grep -q 'apiBaseUrl: "https://api.vade.example.test"' "$TMP_DIR/chrome/lib/constants.js"
+done
+[[ "$(jq -S 'keys' "$TMP_DIR/chrome/_locales/en/messages.json")" == "$(jq -S 'keys' "$TMP_DIR/chrome/_locales/vi/messages.json")" ]]
+grep -rqF 'https://api.vade.example.test' --include='*.js' "$TMP_DIR/chrome" || { echo "release API URL missing from built extension" >&2; exit 1; }
+if grep -rqF 'http://localhost:18081' --include='*.js' "$TMP_DIR/chrome"; then
+  echo "development API URL leaked into the release extension" >&2
+  exit 1
+fi
 for forbidden in tests node_modules package.json package-lock.json README.md .runtime; do
   if find "$TMP_DIR/chrome" \( -path "*/$forbidden" -o -path "*/$forbidden/*" \) | grep -q .; then
     echo "forbidden Chrome release content: $forbidden" >&2
@@ -88,8 +91,5 @@ for forbidden in tests node_modules package.json package-lock.json README.md .ru
   fi
 done
 node --check "$TMP_DIR/chrome/service-worker.js"
-node --check "$TMP_DIR/chrome/app.js"
-node --check "$TMP_DIR/chrome/popup.js"
-node --check "$TMP_DIR/chrome/review.js"
 
 echo "RELEASE_PACKAGE_GATE=PASS version=$version platform=$goos/$goarch"

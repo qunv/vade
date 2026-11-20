@@ -13,10 +13,21 @@ import { createWorkerOutbox } from "./outbox";
 import { registerClient } from "./registration";
 import { createReminders } from "./reminders";
 import { createMessageRouter } from "./router";
+import { createSmartCapture } from "./smart-capture";
+import { createSmartRegistration } from "./smart-registration";
 
 export type WorkerChrome = Pick<
   typeof chrome,
-  "runtime" | "storage" | "alarms" | "notifications" | "action" | "contextMenus" | "scripting" | "tabs" | "identity"
+  | "runtime"
+  | "storage"
+  | "alarms"
+  | "notifications"
+  | "action"
+  | "contextMenus"
+  | "scripting"
+  | "tabs"
+  | "identity"
+  | "permissions"
 >;
 
 /** Keys written by the vanilla extension's study session, review page and Smart Capture index. */
@@ -47,7 +58,10 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
   const getI18n = createI18nProvider(getSettings, languages);
 
   // The cleanup hooks reference reminders, which need auth: resolved lazily through this holder.
-  const hooks: { signedOut: () => Promise<void> } = { signedOut: async () => undefined };
+  const hooks: { signedOut: () => Promise<void>; capturesSent: () => Promise<unknown> } = {
+    signedOut: async () => undefined,
+    capturesSent: async () => undefined,
+  };
   const auth = createWorkerAuth({
     session,
     local,
@@ -57,7 +71,12 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
     onSignedOut: () => hooks.signedOut(),
   });
   const client = createWorkerApi({ auth, getBaseUrl, fetchImpl });
-  const outbox = createWorkerOutbox({ api: client, local, action: api.action });
+  const outbox = createWorkerOutbox({
+    api: client,
+    local,
+    action: api.action,
+    onCapturesSent: () => hooks.capturesSent(),
+  });
   const reminders = createReminders({
     auth,
     api: client,
@@ -76,10 +95,28 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
   const selectionCapture = createSelectionCapture({ local, scripting: api.scripting, getSettings, outbox, version });
   const contextMenu = createContextMenu({ contextMenus: api.contextMenus, getI18n });
   const openWeb = createWebOpener({ api: client, auth, getBaseUrl, tabs: api.tabs });
+  const smartCapture = createSmartCapture({
+    api: client,
+    auth,
+    local,
+    getSettings,
+    getI18n,
+    outbox,
+    openWeb,
+    version,
+  });
+  hooks.capturesSent = smartCapture.refreshIndex;
+  const smartRegistration = createSmartRegistration({
+    scripting: api.scripting,
+    permissions: api.permissions,
+    tabs: api.tabs,
+    getSettings,
+  });
 
   async function finishAuthentication() {
     await bestEffort(() => registerClient({ api: client, local, version }));
     await bestEffort(outbox.flushAll);
+    await bestEffort(smartCapture.refreshIndex);
     await bestEffort(reminders.synchronize);
     return auth.status();
   }
@@ -115,6 +152,10 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
         return outbox.status();
       },
       "web.open": ({ next }) => openWeb(next),
+      "smart.lookup": ({ text }) => smartCapture.lookup(text),
+      "smart.preview": ({ preview }) => smartCapture.preview(preview),
+      "smart.capture": ({ capture }) => smartCapture.capture(capture),
+      "smart.open": ({ id }) => smartCapture.open(id),
     },
   });
 
@@ -131,6 +172,7 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
   async function start() {
     await restrictStorageAccess();
     await bestEffort(contextMenu.sync);
+    await bestEffort(smartRegistration.sync);
     await bestEffort(reminders.ensureSafetyAlarm);
     await bestEffort(outbox.flushAll);
     await bestEffort(reminders.synchronize);
@@ -163,7 +205,11 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
     },
     onStorageChanged(changes: Record<string, unknown>, area: string) {
       if (area !== "local" || !(EXTENSION_SETTINGS_KEY in changes)) return Promise.resolve();
-      return bestEffort(contextMenu.sync);
+      // Settings drive the context menu and, through smartCaptureEnabled and the granted permissions, the content script.
+      return Promise.all([bestEffort(contextMenu.sync), bestEffort(smartRegistration.sync)]).then(() => undefined);
+    },
+    onTabActivated({ tabId }: { tabId: number }) {
+      return bestEffort(() => smartRegistration.injectIfEnabled(tabId));
     },
   };
 }

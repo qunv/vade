@@ -3,8 +3,9 @@
 One React + TypeScript codebase that builds both the Vade web app and the Chrome
 extension. Plan and decisions: [WEB_APP_PLAN.md](../docs/product-design/WEB_APP_PLAN.md).
 
-Status: **P0 scaffold**. The pages are placeholders; the shipping extension is still
-`extension/chrome/` until P5.
+Status: the web app and the Chrome extension both ship from here (the vanilla
+`extension/chrome/` was removed in P5). Extension pages and content scripts talk to
+the service worker through the typed contract in `src/core/extension/messages.ts`.
 
 ## Layout
 

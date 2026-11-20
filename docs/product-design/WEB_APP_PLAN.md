@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P0–P4 xong; P5 lát 1 xong (service worker + popup React, Open Today → web), lát 2 (Smart Capture) tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P0–P5 xong; P6 (deploy, khi có domain) tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -273,6 +273,16 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
   - Manifest, `_locales`, icon chuyển sang `frontend/src/extension/public/`. Bản vanilla vẫn còn đến lát 3.
   - Kiểm thử: Vitest 365/365; `frontend/scripts/e2e-extension.mjs` chạy trong `make test-web-e2e` trên Chrome thật với API thật: đăng nhập trong popup → lưu từ qua worker (có trên server) → Open Vade Today → web `/home` đã đăng nhập, tải lại vẫn giữ phiên; web E2E 35 passed + 1 skipped; `make test`, `make test-frontend-runtime` PASS.
   - Còn lại: click notification chỉ có unit test (không bấm được notification hệ điều hành trong Chrome headless).
+
+- **Kết quả P5 lát 2–3 (20/11/2026) — Smart Capture, chuyển release, xoá bản vanilla (hết P5):**
+  - Smart Capture (worker port): content script TS chạy trong shadow DOM, giữ nguyên host id, cấu trúc, cách tiếp quản bản cũ trong tab, đóng khi bấm ra ngoài kể cả trang nuốt sự kiện, Escape trả focus. Worker có `smart.lookup/preview/capture/open`; đây là danh sách duy nhất content script được gửi. Lưu từ áp lại cài đặt quyền riêng tư, gửi `installation_id`, `capture_surface: "selection_bubble"`. "Open" mở web `/library/<id>` qua handoff. Đăng ký content script theo cài đặt và quyền, chèn vào tab đang mở, `tabs.onActivated`.
+  - Release: `build-release.py` chạy `npm ci && npm run build` trong `frontend/` với API URL mặc định đưa vào lúc build (`__VADE_DEFAULT_API_URL__`), đóng gói `frontend/dist/extension`, nhúng `frontend/dist/web` vào binary server (`BUILD.json` có `web_embedded`) và trả `src/public/webui/dist` về trạng thái cũ. Hai lần build cho `SHA256SUMS` giống hệt. Dockerfile thêm bước Node build web.
+  - Gate trên Chrome thật chuyển sang `frontend/scripts/runtime-extension-gate.mjs` (popup settings, đăng ký/đăng nhập, token chỉ ở session, lưu từ, quyền riêng tư, alarm/badge, 6 kiểm tra Smart Capture trên trang thật) và `runtime-extension-resilience.mjs` (lưu từ offline → đồng bộ, khởi động lại trình duyệt). Ôn offline và xung đột hai thiết bị nay thuộc web: thêm E2E xung đột hai thiết bị vào `e2e/study.spec.ts`.
+  - Smoke thêm kiểm tra popup mở thật từ thanh công cụ (rộng 404px, không tràn, light/en và dark/vi) và font popup.
+  - Gate i18n mới `frontend/scripts/check-i18n.mjs` (key được dùng phải tồn tại; `_locales` en/vi khớp) nằm trong `npm run check`. Kiểm tra tĩnh bảo mật `scripts/test-mvp-security.sh` chuyển sang nguồn mới và chạy trong `make test-security`.
+  - Đã xoá `extension/chrome/`, bộ Playwright gốc (`tests/`, `playwright.config.ts`, `package.json` gốc, workflow `playwright.yml`), `scripts/ui-review.mjs`, `test-chrome-extension.sh`, `test-chrome-i18n.mjs`. AGENTS.md, README, `frontend/README.md`, DESIGN.md, `design-system/` trỏ sang `frontend/`.
+  - Kiểm thử: `make test-release` xanh toàn bộ (Go, i18n, Vitest 408/408, security, runtime HTTP + Chrome, web E2E 37 passed + extension→web, resilience, package, container).
+  - Còn lại cho P6: bật `app.web` trong cấu hình production với domain thật; click notification vẫn chỉ có unit test.
 
 ### P6 — Deploy (làm sau, khi có domain) · 2–3 ngày
 - Chọn domain. Khuyến nghị cùng origin: `https://<domain>/` + `/v1`.
