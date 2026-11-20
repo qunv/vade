@@ -105,6 +105,54 @@ This is not legal advice, so review it before a commercial release.
 **B5. Re-enrich existing items (optional).** Bumping `CurrentEnrichmentVersion` to 3 re-queues every item,
 so the 151 degraded rows get offline meanings. The cost is dictionaryapi calls only.
 
+## 4b. B0 results (2026-11-20): **GO**, with the Vietnamese edition as the main source
+
+Two kaikki extracts were measured. Spike scripts are not committed; B1 turns them into `scripts/`.
+
+| Source | Size | English headwords with VI |
+|---|---|---|
+| English Wiktionary, `translations[code=vi]` (`kaikki.org-dictionary-English.jsonl.gz`, 2026-10-30) | 534 MB gz in, 0.6 MB gz out | 16.7k (4.8k multiword) |
+| **Vietnamese Wiktionary, English entries** (`viwiktionary/Tiếng Anh`, 2026-11-03) | 115 MB in, 4.2 MB gz out | **108k** (7.7k multiword), Vietnamese gloss per sense |
+
+Coverage (direct or through an English-edition `form_of` lemma, e.g. *creatures → creature*):
+
+| Word set | EN edition | **VI edition** | both |
+|---|---|---|---|
+| wordfreq top 1k | 92.7% | 96.8% | 98.2% |
+| wordfreq top 5k | 82.3% | **95.2%** | 97.0% |
+| wordfreq top 20k | 59.6% | 87.1% | 89.3% |
+| topic catalog (160) | 73.8% | 98.8% | 99.4% |
+| DB words/collocations (20) | 50% | 85% | 85% |
+| DB "phrases" from Today's Reading (135) | 1.5% | 0% | 1.5% |
+
+The go thresholds (≥70% top 5k, ≥60% enriched words) are met by the VI edition alone. The remaining top-20k
+misses are mostly proper names and contractions. Both sources together gzip to 4.8 MB, so **B2 = `go:embed`**.
+
+Findings that change the design:
+1. **Sense order is the main quality risk, not coverage.** VI-edition senses follow the old printed
+   dictionary: *bank* puts "Đê, gờ, ụ" first and "ngân hàng" at #7; *share* puts "Lưỡi cày" first. An
+   English-edition translation of the same word appears in VI sense #1 for 69% of the top 5k, in the top 3 for 82%,
+   and anywhere for 87%.
+2. **Glosses are definitions, not short meanings** ("Sức chứa, sức đựng, dung tích, dung lượng (bình, hồ, ao...)").
+   `meaning_text` needs the first clause, without the trailing period and parentheticals. The full gloss goes to `definition_text`.
+3. **Noise exists:** some POS labels are wrong (*nutrition* [adj]), English examples are glued into the gloss
+   (*backlash*), and entries are inflection-only ("Quá khứ và phân từ quá khứ của crowd"). The build script filters these.
+4. **Today's Reading "phrases" are mostly not lexical units** ("israel heads", "stands out amd"). No dictionary
+   covers them, and they made up 135 of the 155 enriched items. A2 already stopped sending them to MyMemory; the
+   extractor itself deserves a separate look.
+
+Revised B1–B3:
+- **B1 (done):** `scripts/build-en-vi-lexicon.py` → `src/adapter/lexicon/wiktionary/data/`
+  (4.2 MB lexicon, 110k rows / 102k headwords / 165k Vietnamese senses; 0.25 MB irregular forms; gated by
+  `make test-data`). It builds one embedded file from both editions: per (headword, POS), VI-edition senses (short meaning +
+  full gloss, example if any) plus English-edition sense-tagged translations (English gloss → VI word).
+- **B3 sense ranking:** keep dictionaryapi senses as the ordered skeleton (modern usage first). Align each one to a
+  VI-edition sense through the English-edition bridge: English gloss ≈ dictionaryapi definition, and its VI word
+  appears in the VI sense. Senses that don't align are appended after the aligned ones, in source order. The headword
+  gloss comes from the first aligned sense, otherwise VI sense #1. The learner can still change include/primary in WordTab.
+- **Licence:** Vietnamese Wiktionary is CC BY-SA 4.0 / GFDL. Part of its English content was imported from the Free
+  Vietnamese Dictionary Project, so confirm the import terms before a commercial release.
+
 ## 5. Order and size
 
 | Step | Size | Depends on |

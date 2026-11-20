@@ -78,7 +78,12 @@ test-security:
 test:
 	$(MAKE) test-go
 	$(MAKE) test-boundaries
+	$(MAKE) test-data
 	$(MAKE) test-frontend
+
+test-data:
+	python3 scripts/test_build_en_vi_lexicon.py
+	python3 scripts/build-en-vi-lexicon.py --check
 
 test-release-runtime:
 	bash scripts/test-release-runtime.sh
