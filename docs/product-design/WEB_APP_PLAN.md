@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P0–P4 xong; P5 (chuyển extension sang bản React) tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P0–P4 xong; P5 lát 1 xong (service worker + popup React, Open Today → web), lát 2 (Smart Capture) tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -262,6 +262,17 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
 - Cập nhật `build-release.py` (gọi `npm ci && npm run build:*`, build ra giống hệt nhau giữa các lần build), runtime gate và resilience gate trỏ vào `frontend/dist/extension`.
 - Xoá `extension/chrome/` vanilla, cập nhật AGENTS.md (mục Architecture) và README.
 - **Xong khi:** `make test-release` toàn bộ xanh; popup → Open Today → web đã đăng nhập; notification → web review.
+
+- **Kết quả P5 lát 1 (20/11/2026) — Service worker và popup React:**
+  - Chia P5 thành 3 lát: (1) service worker + popup; (2) Smart Capture; (3) chuyển release tooling/gate sang `frontend/dist/extension`, xoá `extension/chrome`, cập nhật tài liệu.
+  - `core/extension/messages.ts`: contract message có kiểu giữa trang extension/content script và worker; lỗi đi qua dạng dữ liệu rồi thành `ApiError` lại để dùng chung `messageKeyFor`; `safeWebPath` chỉ cho phép đường dẫn cùng origin. `core/extension/settings.ts`: settings extension vẫn ở key `settings` cũ (nâng cấp không mất lựa chọn), API URL bắt buộc HTTPS trừ localhost.
+  - Worker là nơi duy nhất giữ phiên (refresh token xoay vòng, tránh hai nơi cùng refresh): token ở `chrome.storage.session` với key cũ, refresh single-flight, SSO qua `chrome.identity`, đăng ký client. Router: content script chỉ được gửi danh sách cho phép (đang rỗng); `api.request` chỉ nhận từ trang extension (xác định bằng `sender.url`, không phải `sender.tab`) và chỉ đường dẫn `/v1/`.
+  - Outbox dùng `chrome.storage.local` không tiền tố nên capture/ôn còn chờ từ bản vanilla vẫn được đẩy sau khi nâng cấp (outbox ôn chỉ còn để xả, không thêm mới). Lưu từ thủ công vẫn gửi `installation_id` và `extension_version` như trước.
+  - Nhắc ôn (alarm, notification) giữ nguyên; click notification → xả outbox → handoff → web `/review?source=notification`. `web.open`: có phiên thì `POST /v1/auth/web/handoff` rồi mở `${handoff_url}#code=…&next=…`; không có phiên hoặc lỗi thì mở thẳng đường dẫn trên origin của API.
+  - Popup React (worker port) dùng chung `Root`, i18n, theme: đăng nhập/đăng ký/SSO, lưu từ nhanh có gợi ý nghĩa, Review/Your words/Open Today mở web, thanh đồng bộ, bảng cài đặt (ngôn ngữ, Smart Capture, quyền riêng tư, API URL với xin quyền origin), thông báo cần cập nhật. Sửa thêm: popup bị Chrome ép font mặc định trên `body`.
+  - Manifest, `_locales`, icon chuyển sang `frontend/src/extension/public/`. Bản vanilla vẫn còn đến lát 3.
+  - Kiểm thử: Vitest 365/365; `frontend/scripts/e2e-extension.mjs` chạy trong `make test-web-e2e` trên Chrome thật với API thật: đăng nhập trong popup → lưu từ qua worker (có trên server) → Open Vade Today → web `/home` đã đăng nhập, tải lại vẫn giữ phiên; web E2E 35 passed + 1 skipped; `make test`, `make test-frontend-runtime` PASS.
+  - Còn lại: click notification chỉ có unit test (không bấm được notification hệ điều hành trong Chrome headless).
 
 ### P6 — Deploy (làm sau, khi có domain) · 2–3 ngày
 - Chọn domain. Khuyến nghị cùng origin: `https://<domain>/` + `/v1`.

@@ -65,8 +65,9 @@ try {
   const popup = await browser.newPage();
   watch(popup, "popup");
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-  await popup.waitForSelector("main h1");
-  await expectText(popup, "extension · v");
+  // Signed out (the worker has no session): the React popup renders its sign-in card.
+  await popup.waitForSelector("#auth-heading");
+  await expectText(popup, "Sign in");
   console.log("extension_popup=PASS");
 
   const web = await browser.newPage();

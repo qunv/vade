@@ -10,6 +10,8 @@ body {
 /* Break long words instead of pushing the page sideways (320px, 200% text, wide fallback fonts). */
 body {
   overflow-wrap: anywhere;
+  /* Chrome gives extension pages a default body font; inherit the app font from :root instead. */
+  font-family: inherit;
 }
 
 h1,

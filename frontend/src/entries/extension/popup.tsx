@@ -1,13 +1,21 @@
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createExtensionPlatformInfo } from "../../platform/extension";
-import { PreviewBadge } from "../../ui/PreviewBadge";
+import { createPopupPlatform } from "../../platform/extension/popup-platform";
+import { createExtensionSettingsStore, loadExtensionSettings } from "../../platform/extension/settings";
+import { PopupHostContext } from "../../ui/popup/host";
+import { PopupApp } from "../../ui/popup/PopupApp";
+import { Root } from "../../ui/Root";
 
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root");
 
+// Settings are read before the first render so the theme and language never flash.
+const settings = createExtensionSettingsStore(await loadExtensionSettings());
+const { platform, host } = createPopupPlatform({ settings });
+
 createRoot(container).render(
-  <StrictMode>
-    <PreviewBadge info={createExtensionPlatformInfo()} />
-  </StrictMode>,
+  <Root platform={platform}>
+    <PopupHostContext value={host}>
+      <PopupApp />
+    </PopupHostContext>
+  </Root>,
 );

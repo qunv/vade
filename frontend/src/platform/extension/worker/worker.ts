@@ -1,0 +1,171 @@
+// Composition of the MV3 service worker: session, API client, outboxes, reminders, capture and
+// web handoff. Everything chrome-specific is injected so tests can run with fakes.
+import type { FetchLike } from "../../../core/api/http";
+import { createWorkerAuth } from "../auth";
+import { loadExtensionSettings } from "../settings";
+import { EXTENSION_SETTINGS_KEY } from "../../../core/extension/settings";
+import { REVIEW_ALARM, REVIEW_NOTIFICATION, REVIEW_SAFETY_ALARM } from "../../../core/study/review";
+import { createWorkerApi } from "./api";
+import { createContextMenu, createManualCapture, createSelectionCapture, MENU_CAPTURE_SELECTION } from "./capture";
+import { createWebOpener } from "./handoff";
+import { createI18nProvider } from "./i18n";
+import { createWorkerOutbox } from "./outbox";
+import { registerClient } from "./registration";
+import { createReminders } from "./reminders";
+import { createMessageRouter } from "./router";
+
+export type WorkerChrome = Pick<
+  typeof chrome,
+  "runtime" | "storage" | "alarms" | "notifications" | "action" | "contextMenus" | "scripting" | "tabs" | "identity"
+>;
+
+/** Keys written by the vanilla extension's study session, review page and Smart Capture index. */
+const LEGACY_SESSION_KEYS = ["activeReviewCard", "notificationReviewCard", "activeStudySession", "lastStudySummary"];
+const LEGACY_LOCAL_KEYS = ["smartCaptureIndex"];
+const NOTIFICATION_REVIEW_PATH = "/review?source=notification";
+
+export interface WorkerOptions {
+  fetchImpl?: FetchLike;
+  languages?: () => readonly string[];
+}
+
+/** Runs a step whose failure must not stop the others (startup, post-sign-in work). */
+async function bestEffort(step: () => Promise<unknown>): Promise<void> {
+  try {
+    await step();
+  } catch {
+    // The next alarm or worker start repairs it; the cause is already in the outbox state.
+  }
+}
+
+export function createWorker(api: WorkerChrome, { fetchImpl, languages }: WorkerOptions = {}) {
+  const local = api.storage.local;
+  const session = api.storage.session;
+  const version = api.runtime.getManifest().version;
+  const getSettings = () => loadExtensionSettings(local);
+  const getBaseUrl = async () => (await getSettings()).apiBaseUrl;
+  const getI18n = createI18nProvider(getSettings, languages);
+
+  // The cleanup hooks reference reminders, which need auth: resolved lazily through this holder.
+  const hooks: { signedOut: () => Promise<void> } = { signedOut: async () => undefined };
+  const auth = createWorkerAuth({
+    session,
+    local,
+    getBaseUrl,
+    fetchImpl,
+    identity: api.identity,
+    onSignedOut: () => hooks.signedOut(),
+  });
+  const client = createWorkerApi({ auth, getBaseUrl, fetchImpl });
+  const outbox = createWorkerOutbox({ api: client, local, action: api.action });
+  const reminders = createReminders({
+    auth,
+    api: client,
+    flushOutboxes: outbox.flushAll,
+    alarms: api.alarms,
+    notifications: api.notifications,
+    getI18n,
+    iconUrl: api.runtime.getURL("icons/icon128.png"),
+  });
+  hooks.signedOut = async () => {
+    await reminders.clear();
+    await session.remove(LEGACY_SESSION_KEYS);
+    await local.remove(LEGACY_LOCAL_KEYS);
+  };
+  const manualCapture = createManualCapture({ api: client, local, getSettings, outbox, version });
+  const selectionCapture = createSelectionCapture({ local, scripting: api.scripting, getSettings, outbox, version });
+  const contextMenu = createContextMenu({ contextMenus: api.contextMenus, getI18n });
+  const openWeb = createWebOpener({ api: client, auth, getBaseUrl, tabs: api.tabs });
+
+  async function finishAuthentication() {
+    await bestEffort(() => registerClient({ api: client, local, version }));
+    await bestEffort(outbox.flushAll);
+    await bestEffort(reminders.synchronize);
+    return auth.status();
+  }
+
+  const route = createMessageRouter({
+    api: client,
+    extensionId: api.runtime.id,
+    extensionUrl: api.runtime.getURL(""),
+    handlers: {
+      "auth.status": () => auth.status(),
+      "auth.signin": async ({ email, password }) => {
+        await auth.signIn(email, password);
+        return finishAuthentication();
+      },
+      "auth.signup": async ({ displayName, email, password }) => {
+        await auth.signUp(displayName, email, password);
+        return {};
+      },
+      "auth.signout": async () => {
+        await auth.signOut();
+        return {};
+      },
+      "auth.sso.providers": () => auth.ssoProviders(),
+      "auth.sso.signin": async ({ provider }) => {
+        await auth.signInWithSSO(provider);
+        return finishAuthentication();
+      },
+      "capture.senses.preview": ({ text }) => manualCapture.previewSenses(text),
+      "capture.manual": ({ capture }) => manualCapture.captureManual(capture),
+      "outbox.status": () => outbox.status(),
+      "outbox.flush": async () => {
+        await outbox.flushAll();
+        return outbox.status();
+      },
+      "web.open": ({ next }) => openWeb(next),
+    },
+  });
+
+  async function restrictStorageAccess() {
+    try {
+      await local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+      await session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+    } catch {
+      // No content script reads storage directly; auth stays in session storage either way.
+    }
+  }
+
+  /** Shared by onInstalled and onStartup. */
+  async function start() {
+    await restrictStorageAccess();
+    await bestEffort(contextMenu.sync);
+    await bestEffort(reminders.ensureSafetyAlarm);
+    await bestEffort(outbox.flushAll);
+    await bestEffort(reminders.synchronize);
+  }
+
+  async function openNotificationReview() {
+    await bestEffort(() => api.notifications.clear(REVIEW_NOTIFICATION));
+    await bestEffort(outbox.flushAll);
+    await openWeb(NOTIFICATION_REVIEW_PATH);
+  }
+
+  return {
+    route,
+    restrictStorageAccess,
+    onInstalled: start,
+    onStartup: start,
+    onAlarm(alarm: chrome.alarms.Alarm) {
+      if (alarm.name === REVIEW_ALARM || alarm.name === REVIEW_SAFETY_ALARM) {
+        return bestEffort(reminders.synchronize);
+      }
+      return Promise.resolve();
+    },
+    onNotificationClicked(notificationId: string) {
+      if (notificationId !== REVIEW_NOTIFICATION) return Promise.resolve();
+      return bestEffort(openNotificationReview);
+    },
+    onContextMenuClicked(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) {
+      if (info.menuItemId !== MENU_CAPTURE_SELECTION || !info.selectionText) return Promise.resolve();
+      return bestEffort(() => selectionCapture(info, tab));
+    },
+    onStorageChanged(changes: Record<string, unknown>, area: string) {
+      if (area !== "local" || !(EXTENSION_SETTINGS_KEY in changes)) return Promise.resolve();
+      return bestEffort(contextMenu.sync);
+    },
+  };
+}
+
+export type Worker = ReturnType<typeof createWorker>;

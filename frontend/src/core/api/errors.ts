@@ -8,6 +8,7 @@ const API_ERROR_KEYS: Readonly<Record<string, string>> = Object.freeze({
   CLIENT_SSO_CANCELLED: "errors.ssoCancelled",
   CLIENT_SSO_AUTHORIZATION_CANCELLED: "errors.ssoCancelled",
   CLIENT_SSO_INVALID_CODE: "errors.ssoInvalidCode",
+  CLIENT_EXTENSION_UPDATE_REQUIRED: "errors.extensionUpdateRequired",
   CLIENT_PASSWORD_TOO_LONG: "auth.passwordTooLong",
   AUTH_INVALID_SIGNUP: "errors.authInvalidSignup",
   AUTH_EMAIL_EXISTS: "errors.authEmailExists",

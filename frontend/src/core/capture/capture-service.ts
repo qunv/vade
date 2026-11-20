@@ -72,11 +72,14 @@ export function createCaptureService({
   outboxStorage,
   languages,
   appVersion,
+  manualClient,
 }: {
   api: ApiClient;
   outboxStorage: StorageArea;
   languages: () => { sourceLanguage: string; translationLanguage: string };
   appVersion: string;
+  /** Who made a manual capture; the extension sends its installation and version like the legacy worker. */
+  manualClient?: { installationId: string | null; metadata: Record<string, unknown> };
 }): CaptureService {
   const send = (payload: unknown) =>
     api.request("/v1/vocabulary/captures", { method: "POST", body: JSON.stringify(payload) });
@@ -108,7 +111,8 @@ export function createCaptureService({
         sourceLanguage,
         translationLanguage,
         sourceType: "MANUAL",
-        metadata: { web_app_version: appVersion, capture_surface: "web_manual" },
+        installationId: manualClient?.installationId ?? null,
+        metadata: manualClient?.metadata ?? { web_app_version: appVersion, capture_surface: "web_manual" },
       });
       await enqueueCapture(payload, outboxStorage);
       await flush();
