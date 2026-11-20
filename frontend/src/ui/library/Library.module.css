@@ -31,6 +31,7 @@
 
 .controls {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin: 0 0 18px;
 }
@@ -339,6 +340,7 @@
 
   .actions {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 

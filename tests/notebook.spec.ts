@@ -114,6 +114,8 @@ test('seven-day workload stays readable without page overflow at 320px and large
   await page.goto(`chrome-extension://${extensionId}/app.html#/progress`);
   await expect(page.locator('.workload-day')).toHaveCount(7);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // A wide fallback font (what CI runners use) makes min-content widths machine-independent.
+  await page.addStyleTag({ content: '* { font-family: "DejaVu Sans", Verdana, sans-serif !important; }' });
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('.workload-chart')).toHaveAttribute('aria-label', /12 reviews/);

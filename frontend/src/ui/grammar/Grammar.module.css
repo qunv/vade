@@ -1,6 +1,7 @@
 /* Port of the extension's .grammar-* rules (v1-v4 merged) onto design tokens. */
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
   max-width: 960px;
   margin: 0 auto;
@@ -10,6 +11,7 @@
 }
 .content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 .head {
@@ -322,6 +324,7 @@
   align-items: center;
   gap: 8px;
   width: max-content;
+  max-width: 100%;
   min-height: 44px;
   padding: 0 9px;
   border-radius: 10px;
@@ -645,6 +648,7 @@
 /* Lesson */
 .lesson {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .lessonHero {
@@ -694,6 +698,7 @@
 .lessonBody,
 .core {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .lessonSection {
