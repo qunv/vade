@@ -121,7 +121,7 @@ func (s *Service) Today(ctx context.Context, timezone string, now time.Time) (mo
 		}
 		seen[url] = struct{}{}
 		capabilities := s.aggregator.sourceCapabilities(item.SourceID)
-		article := enrichArticle(item, now, capabilities)
+		article := enrichArticle(item, now, capabilities, s.config.Expressions.Lexicon)
 		articles = append(articles, article)
 	}
 	sort.SliceStable(articles, func(i, j int) bool {
@@ -240,7 +240,7 @@ func cloneRawArticles(items []model.RawArticle) []model.RawArticle {
 	return out
 }
 
-func enrichArticle(raw model.RawArticle, now time.Time, capabilities SourceCapabilities) model.Article {
+func enrichArticle(raw model.RawArticle, now time.Time, capabilities SourceCapabilities, lexicon provider.ExpressionLexicon) model.Article {
 	article := model.Article{
 		ID: articleID(raw.CanonicalURL), SourceID: raw.SourceID, SourceArticleID: strings.TrimSpace(raw.SourceArticleID),
 		Publisher: strings.TrimSpace(raw.Publisher), Language: strings.TrimSpace(raw.Language), Title: strings.TrimSpace(raw.Title), URL: strings.TrimSpace(raw.CanonicalURL),
@@ -254,7 +254,7 @@ func enrichArticle(raw model.RawArticle, now time.Time, capabilities SourceCapab
 	}
 	text := strings.TrimSpace(raw.Title + ". " + raw.Summary)
 	trustedExpressions := recommendExpressions(text)
-	expressions := fillLocalExpressionSuggestions(raw.Title, raw.Summary, trustedExpressions, 3)
+	expressions := fillLocalExpressionSuggestions(raw.Title, raw.Summary, trustedExpressions, 3, lexicon)
 	difficulty := estimateDifficulty(text)
 	topics := articleTopics(raw.Categories, raw.Title, raw.Summary)
 	if len(topics) > 0 {

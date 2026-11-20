@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	wiktionarylexicon "vade.dev/adapter/lexicon/wiktionary"
 	readingprovider "vade.dev/core/reading/provider"
 	"vade.dev/core/vocab/lexicon"
 	vocabmodel "vade.dev/core/vocab/model"
@@ -260,5 +262,47 @@ func TestReadingLexiconResolvesMissesFromOfflineLexiconOnly(t *testing.T) {
 	}
 	if _, exists := got["b"]; exists {
 		t.Fatalf("a term the offline lexicon lacks must stay unresolved: %+v", got["b"])
+	}
+}
+
+func TestReadingExpressionLexiconReportsEntriesLemmasAndSkipsProperNames(t *testing.T) {
+	lookup := readingLookupFake{
+		"ramp":          {{Headword: "ramp", PartOfSpeech: "noun"}, {Headword: "ramp", PartOfSpeech: "verb"}},
+		"interest rate": {{Headword: "interest rate", PartOfSpeech: "noun"}},
+		"new york":      {{Headword: "New York", PartOfSpeech: "noun"}},
+	}
+	expressions := readingExpressionLexicon{lookup: lookup}
+	if got := expressions.PartsOfSpeech("ramp"); len(got) != 2 || got[1] != "verb" {
+		t.Fatalf("ramp=%v", got)
+	}
+	if got := expressions.PartsOfSpeech("Interest  Rate"); len(got) != 1 || got[0] != "noun" {
+		t.Fatalf("term not normalized: %v", got)
+	}
+	for _, missing := range []string{"new york", "trump backlash", "", "israel"} {
+		if got := expressions.PartsOfSpeech(missing); got != nil {
+			t.Fatalf("%q=%v", missing, got)
+		}
+	}
+	if got := (readingExpressionLexicon{}).PartsOfSpeech("ramp"); got != nil {
+		t.Fatalf("nil lookup=%v", got)
+	}
+}
+
+func TestReadingExpressionLexiconOnEmbeddedWiktionary(t *testing.T) {
+	expressions := readingExpressionLexicon{lookup: wiktionarylexicon.New()}
+	for _, entry := range []string{"holiday season", "lung cancer", "interest rates", "take place", "carry out"} {
+		if expressions.PartsOfSpeech(entry) == nil {
+			t.Errorf("lexicalized expression %q not found", entry)
+		}
+	}
+	for _, verb := range []string{"ramp", "stands", "played", "cut"} {
+		if !slices.Contains(expressions.PartsOfSpeech(verb), "verb") {
+			t.Errorf("%q is not reported as a verb", verb)
+		}
+	}
+	for _, junk := range []string{"israel heads", "stands out amd", "outride modi", "judge fast-tracks", "trump backlash", "shares slid", "fiscal third-quarter"} {
+		if got := expressions.PartsOfSpeech(junk); got != nil {
+			t.Errorf("non-lexical %q reported as entry %v", junk, got)
+		}
 	}
 }

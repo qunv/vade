@@ -37,3 +37,15 @@ type LexicalExpressionResult struct {
 type SharedLexicon interface {
 	Resolve(ctx context.Context, requests []LexicalExpressionRequest) (map[string]LexicalExpressionResult, error)
 }
+
+// ExpressionLexicon is the offline dictionary the Reading extractor consults
+// to decide whether a generated n-gram is a real lexical unit. The extractor
+// calls it for many candidates per article, so implementations must be local
+// (no network, no quota).
+type ExpressionLexicon interface {
+	// PartsOfSpeech returns the parts of speech of the dictionary entries for
+	// term, or for its regular lemma ("ramps" -> "ramp", "interest rates" ->
+	// "interest rate"). It returns nil when term is not an entry. Proper-name
+	// entries are not reported.
+	PartsOfSpeech(term string) []string
+}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	readingprovider "vade.dev/core/reading/provider"
 	"vade.dev/core/vocab/enrich"
@@ -307,4 +308,39 @@ func (o offlineReadingPreviewer) PreviewSenses(_ context.Context, displayText st
 		return vocabmodel.EnrichmentResult{}, 0, enrich.ErrUnavailable
 	}
 	return vocabmodel.EnrichmentResult{Provider: lexicon.SourceName, Meanings: meanings}, 1, nil
+}
+
+// readingExpressionLexicon lets the Reading extractor ask the embedded offline
+// lexicon whether an n-gram is a dictionary entry (local only, no quota).
+type readingExpressionLexicon struct {
+	lookup lexicon.Lookup
+}
+
+var _ readingprovider.ExpressionLexicon = readingExpressionLexicon{}
+
+func (r readingExpressionLexicon) PartsOfSpeech(term string) []string {
+	if r.lookup == nil {
+		return nil
+	}
+	key := lexicon.NormalizeTerm(term)
+	if key == "" {
+		return nil
+	}
+	// Lookup lemmatizes the first and the last word ("ramps up", "interest rates").
+	entries := r.lookup.Lookup(key)
+	out := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if hasUpper(entry.Headword) {
+			continue // proper names ("New York") are not vocabulary
+		}
+		out = append(out, entry.PartOfSpeech)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func hasUpper(value string) bool {
+	return strings.IndexFunc(value, unicode.IsUpper) >= 0
 }
