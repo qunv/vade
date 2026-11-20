@@ -211,7 +211,7 @@ func TestTodayLocalLearningSourceSuggestsExpressionsWithoutExternalSemanticAnaly
 func TestTodayLocalFallbackSuggestsExpressionsWhenCuratedCatalogHasNoMatch(t *testing.T) {
 	now := time.Date(2026, 8, 16, 8, 0, 0, 0, time.UTC)
 	title := "Scientists unveil a new battery design"
-	summary := "Researchers say the material stores energy longer and charges more quickly in cold weather."
+	summary := "Researchers say the material stands out in cold weather, just before the holiday season."
 	if got := recommendExpressions(title + ". " + summary); len(got) != 0 {
 		t.Fatalf("fixture unexpectedly matched curated catalog: %+v", got)
 	}
@@ -228,7 +228,7 @@ func TestTodayLocalFallbackSuggestsExpressionsWhenCuratedCatalogHasNoMatch(t *te
 	}}, embedder, Config{
 		MaxArticles: 10,
 		Semantic:    SemanticConfig{Enabled: true, Mode: "active", SimilarityThreshold: 0.8, TopicSimilarityThreshold: 0.8, Timeout: time.Second},
-		Expressions: ExpressionConfig{Enabled: true, Mode: "active"},
+		Expressions: ExpressionConfig{Enabled: true, Mode: "active", Lexicon: fixtureExpressionLexicon},
 	})
 
 	digest, err := service.Today(context.Background(), "UTC", now)
@@ -245,7 +245,7 @@ func TestTodayLocalFallbackSuggestsExpressionsWhenCuratedCatalogHasNoMatch(t *te
 		}
 		seen[expression.Text] = true
 	}
-	if !seen["battery design"] || seen["new battery"] || seen["researchers say"] {
+	if !seen["stands out"] || !seen["holiday season"] || seen["battery design"] || seen["new battery"] || seen["researchers say"] {
 		t.Fatalf("local fallback quality=%+v", digest.Articles[0].Expressions)
 	}
 	if calls, inputs := embedder.snapshot(); calls != 0 || inputs != 0 {
@@ -258,7 +258,7 @@ func TestEnrichArticleEnglishScoreIgnoresDynamicFallbackCount(t *testing.T) {
 	raw := model.RawArticle{
 		CanonicalURL: "https://news.example.com/ranking",
 		Title:        "Factories see strong demand",
-		Summary:      "Margins remain under pressure as a new battery design changes production.",
+		Summary:      "Margins remain under pressure as factories cut back and suppliers stand out before the holiday season.",
 		PublishedAt:  now.Add(-time.Hour),
 	}
 	text := raw.Title + ". " + raw.Summary
@@ -267,7 +267,7 @@ func TestEnrichArticleEnglishScoreIgnoresDynamicFallbackCount(t *testing.T) {
 		t.Fatalf("fixture trusted expressions=%+v", trusted)
 	}
 
-	article := enrichArticle(raw, now, SourceCapabilities{DisplayExcerpt: true, LocalLearning: true})
+	article := enrichArticle(raw, now, SourceCapabilities{DisplayExcerpt: true, LocalLearning: true}, fixtureExpressionLexicon)
 	if len(article.Expressions) < 3 {
 		t.Fatalf("fixture needs dynamic fallback to reach the old ranking threshold: %+v", article.Expressions)
 	}

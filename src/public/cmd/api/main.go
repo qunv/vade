@@ -166,6 +166,7 @@ func main() {
 			Expressions: readingapp.ExpressionConfig{
 				Enabled: cfg.App.Reading.Expressions.Enabled, Mode: cfg.App.Reading.Expressions.Mode, MaxCandidates: cfg.App.Reading.Expressions.MaxCandidates,
 				MaxArticleCandidates: cfg.App.Reading.Expressions.MaxArticleCandidates, MaxArticleSuggestions: cfg.App.Reading.Expressions.MaxArticleSuggestions, MaxTopicSuggestions: cfg.App.Reading.Expressions.MaxTopicSuggestions,
+				Lexicon: readingExpressionLexicon{lookup: offlineLexicon},
 			},
 			Memory: readingapp.MemoryConfig{
 				Enabled: cfg.App.Reading.Memory.Enabled, SimilarityThreshold: cfg.App.Reading.Memory.SimilarityThreshold,

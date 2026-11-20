@@ -107,7 +107,7 @@ func lexicalExpressionRequestWithContext(expression model.Expression, sourceLang
 		seed := expressionSeed{
 			text: text, kind: expression.Kind, wordCount: len(words), properName: likelyProperName(words),
 		}
-		if !passesDynamicExpressionQualityGate(seed) {
+		if !passesDynamicExpressionShape(seed) {
 			return provider.LexicalExpressionRequest{}, false
 		}
 	}

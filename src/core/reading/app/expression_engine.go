@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"vade.dev/core/reading/model"
+	"vade.dev/core/reading/provider"
 )
 
 const (
@@ -36,6 +37,9 @@ type ExpressionConfig struct {
 	MaxArticleCandidates  int
 	MaxArticleSuggestions int
 	MaxTopicSuggestions   int
+	// Lexicon is the offline dictionary that admits dynamic multiword
+	// candidates. Without it only curated expressions are suggested.
+	Lexicon provider.ExpressionLexicon
 }
 
 type ExpressionStats struct {
@@ -100,6 +104,10 @@ type expressionSeed struct {
 	curated    bool
 	properName bool
 	wordCount  int
+	// followedByAmount is set when some occurrence is directly followed by a
+	// number or degree word ("shares up 5%", "stock up nearly"): there the
+	// particle reports a change, it is not part of a phrasal verb.
+	followedByAmount bool
 }
 
 type expressionCandidate struct {
@@ -130,16 +138,6 @@ var expressionBoundaryStopwords = map[string]struct{}{
 	"if": {}, "in": {}, "is": {}, "it": {}, "its": {}, "of": {}, "on": {}, "or": {}, "our": {}, "she": {}, "that": {}, "the": {},
 	"their": {}, "them": {}, "they": {}, "this": {}, "those": {}, "to": {}, "was": {}, "we": {}, "were": {}, "will": {}, "with": {},
 	"you": {}, "your": {},
-}
-
-var dynamicExpressionScaffoldWords = map[string]struct{}{
-	"ahead": {}, "back": {}, "can": {}, "could": {}, "demanding": {}, "did": {}, "do": {}, "does": {}, "down": {},
-	"escalate": {}, "escalated": {}, "escalates": {}, "face": {}, "faced": {}, "faces": {}, "get": {}, "gets": {}, "got": {},
-	"heading": {}, "how": {}, "launch": {}, "launched": {}, "launches": {}, "look": {}, "looking": {}, "looks": {}, "may": {},
-	"might": {}, "must": {}, "out": {}, "reach": {}, "reached": {}, "reaches": {}, "report": {}, "reported": {}, "reports": {},
-	"said": {}, "say": {}, "says": {}, "should": {}, "show": {}, "showed": {}, "shows": {}, "spark": {}, "sparked": {},
-	"sparks": {}, "talking": {}, "than": {}, "then": {}, "threaten": {}, "threatened": {}, "threatens": {}, "up": {},
-	"what": {}, "when": {}, "where": {}, "which": {}, "who": {}, "why": {}, "would": {},
 }
 
 // Dynamic suggestions are extracted from short RSS windows, so an auxiliary
@@ -225,7 +223,7 @@ func (e *ExpressionEngine) build(articles []model.Article, events []model.Event,
 	started := time.Now()
 	defer func() { e.stats.lastLatencyMicros.Store(uint64(max(time.Since(started).Microseconds(), 0))) }()
 
-	candidates, articleCandidateKeys := collectExpressionCandidates(articles, e.config.MaxArticleCandidates)
+	candidates, articleCandidateKeys := collectExpressionCandidates(articles, e.config.MaxArticleCandidates, e.config.Lexicon)
 	e.stats.candidatesGenerated.Add(uint64(len(candidates)))
 	selectedKeys := selectGlobalExpressionCandidates(candidates, e.config.MaxCandidates)
 	if len(selectedKeys) == 0 {
@@ -388,7 +386,7 @@ func (e *ExpressionEngine) Stats() ExpressionStats {
 	}
 }
 
-func collectExpressionCandidates(articles []model.Article, maxPerArticle int) (map[string]*expressionCandidate, map[string][]string) {
+func collectExpressionCandidates(articles []model.Article, maxPerArticle int, lexicon provider.ExpressionLexicon) (map[string]*expressionCandidate, map[string][]string) {
 	candidates := map[string]*expressionCandidate{}
 	articleKeys := make(map[string][]string, len(articles))
 	for _, article := range articles {
@@ -396,7 +394,7 @@ func collectExpressionCandidates(articles []model.Article, maxPerArticle int) (m
 		keys := make([]string, 0, len(seeds))
 		for _, seed := range seeds {
 			key := normalizeExpressionCandidate(seed.text)
-			if key == "" || (!seed.curated && !passesDynamicExpressionQualityGate(seed)) {
+			if key == "" || (!seed.curated && !passesDynamicExpressionQualityGate(seed, lexicon)) {
 				continue
 			}
 			candidate := candidates[key]
@@ -435,7 +433,7 @@ func collectExpressionCandidates(articles []model.Article, maxPerArticle int) (m
 	return candidates, articleKeys
 }
 
-func fillLocalExpressionSuggestions(title, summary string, current []model.Expression, target int) []model.Expression {
+func fillLocalExpressionSuggestions(title, summary string, current []model.Expression, target int, lexicon provider.ExpressionLexicon) []model.Expression {
 	out := append([]model.Expression(nil), current...)
 	if target <= 0 || len(out) >= target {
 		return out
@@ -460,7 +458,7 @@ func fillLocalExpressionSuggestions(title, summary string, current []model.Expre
 	candidates := make([]localCandidate, 0, defaultExpressionMaxArticleCandidates)
 	for _, seed := range generateArticleExpressionSeeds(model.Article{Title: title, Summary: summary}, defaultExpressionMaxArticleCandidates) {
 		key := normalizeExpressionCandidate(seed.text)
-		if key == "" || seed.curated || !passesDynamicExpressionQualityGate(seed) {
+		if key == "" || seed.curated || !passesDynamicExpressionQualityGate(seed, lexicon) {
 			continue
 		}
 		if _, exists := seen[key]; exists {
@@ -543,52 +541,115 @@ func localExpressionSeedScore(seed expressionSeed) int {
 	return score
 }
 
-func passesDynamicExpressionQualityGate(seed expressionSeed) bool {
+// phrasalVerbParticles are the adverbial particles that form phrasal verbs
+// ("ramp up", "stand out", "back down"). Prepositions that also head ordinary
+// phrases ("over", "in", "on") are left out: "protests over", "grows over" are
+// noun/verb + preposition fragments, and the lexicon admits lexicalized ones.
+var phrasalVerbParticles = map[string]struct{}{
+	"up": {}, "down": {}, "out": {}, "off": {}, "back": {}, "away": {}, "aside": {}, "apart": {},
+}
+
+// phrasalVerbNonVerbs are function words the lexicon also lists as verbs.
+var phrasalVerbNonVerbs = map[string]struct{}{
+	"can": {}, "could": {}, "did": {}, "do": {}, "does": {}, "may": {}, "might": {}, "must": {}, "said": {}, "say": {},
+	"says": {}, "shall": {}, "should": {}, "would": {},
+}
+
+// passesDynamicExpressionQualityGate admits a generated (non-curated) n-gram
+// only when it is a real multiword expression: an entry of the offline
+// lexicon ("holiday season", "take place", "carry out") or a verb followed by
+// an adverbial particle ("ramp up", "stands out"). Shape alone cannot tell
+// "strong demand" from "trump backlash" or "shares slid", so free word
+// combinations are not suggested; no dictionary would gloss them either.
+func passesDynamicExpressionQualityGate(seed expressionSeed, lexicon provider.ExpressionLexicon) bool {
 	if seed.curated {
 		return true
 	}
+	words, ok := dynamicExpressionShapeWords(seed)
+	if !ok || lexicon == nil {
+		return false
+	}
+	if isPhrasalVerb(words, seed.followedByAmount, lexicon) {
+		return true
+	}
+	return len(lexicon.PartsOfSpeech(strings.Join(words, " "))) > 0
+}
+
+// passesDynamicExpressionShape is the lexicon-free part of the gate: 2-4 words,
+// no proper name, possessive or contraction fragment, no stopword at either
+// end. The lexical overlay re-checks it as a guard on already-gated output.
+func passesDynamicExpressionShape(seed expressionSeed) bool {
+	if seed.curated {
+		return true
+	}
+	_, ok := dynamicExpressionShapeWords(seed)
+	return ok
+}
+
+func dynamicExpressionShapeWords(seed expressionSeed) ([]string, bool) {
 	words := wordPattern.FindAllString(strings.ToLower(seed.text), -1)
 	if len(words) < 2 || len(words) > 4 || seed.properName {
-		return false
+		return nil, false
 	}
-	contentWords := 0
-	for _, raw := range words {
-		word := strings.Trim(raw, "'-")
-		if len([]rune(word)) < 2 {
-			return false
+	for i, raw := range words {
+		words[i] = strings.Trim(raw, "'-")
+		if len([]rune(words[i])) < 2 || strings.HasSuffix(raw, "'s") || strings.HasSuffix(raw, "s'") {
+			// Possessive fragments ("china's tech", "passengers' rail") are not units.
+			return nil, false
 		}
-		if _, contraction := dynamicExpressionContractionScaffolds[word]; contraction {
-			return false
+		if _, contraction := dynamicExpressionContractionScaffolds[words[i]]; contraction {
+			return nil, false
 		}
-		if _, stop := expressionStopwords[word]; stop {
-			continue
+	}
+	if _, stop := expressionBoundaryStopwords[words[0]]; stop {
+		return nil, false
+	}
+	if _, stop := expressionBoundaryStopwords[words[len(words)-1]]; stop {
+		return nil, false
+	}
+	return words, true
+}
+
+func isPhrasalVerb(words []string, followedByAmount bool, lexicon provider.ExpressionLexicon) bool {
+	if len(words) != 2 || followedByAmount {
+		return false
+	}
+	if _, particle := phrasalVerbParticles[words[1]]; !particle {
+		return false
+	}
+	if _, stop := expressionStopwords[words[0]]; stop {
+		return false
+	}
+	if _, nonVerb := phrasalVerbNonVerbs[words[0]]; nonVerb {
+		return false
+	}
+	for _, partOfSpeech := range lexicon.PartsOfSpeech(words[0]) {
+		if strings.EqualFold(partOfSpeech, "verb") {
+			return true
 		}
-		if _, scaffold := dynamicExpressionScaffoldWords[word]; scaffold {
-			continue
-		}
-		contentWords++
 	}
-	if contentWords < 2 {
-		return false
+	return false
+}
+
+// expressionTokenPattern keeps numbers as tokens so n-grams never bridge them
+// and an amount after a candidate is visible.
+var expressionTokenPattern = regexp.MustCompile(`[A-Za-z][A-Za-z'-]*|[0-9][0-9.,%]*`)
+
+var expressionAmountWords = map[string]struct{}{
+	"about": {}, "almost": {}, "around": {}, "nearly": {}, "roughly": {}, "some": {}, "percent": {},
+	"one": {}, "two": {}, "three": {}, "four": {}, "five": {}, "six": {}, "seven": {}, "eight": {}, "nine": {}, "ten": {},
+}
+
+func isNumberToken(token string) bool {
+	return token != "" && token[0] >= '0' && token[0] <= '9'
+}
+
+func isAmountToken(token string) bool {
+	if isNumberToken(token) {
+		return true
 	}
-	first := strings.Trim(words[0], "'-")
-	last := strings.Trim(words[len(words)-1], "'-")
-	if _, stop := expressionBoundaryStopwords[first]; stop {
-		return false
-	}
-	if _, stop := expressionBoundaryStopwords[last]; stop {
-		return false
-	}
-	if _, scaffold := dynamicExpressionScaffoldWords[first]; scaffold {
-		return false
-	}
-	if _, scaffold := dynamicExpressionScaffoldWords[last]; scaffold {
-		return false
-	}
-	if _, weak := localExpressionWeakWords[first]; weak {
-		return false
-	}
-	return true
+	_, amount := expressionAmountWords[strings.ToLower(token)]
+	return amount
 }
 
 func generateArticleExpressionSeeds(article model.Article, maxCandidates int) []expressionSeed {
@@ -608,7 +669,7 @@ func generateArticleExpressionSeeds(article model.Article, maxCandidates int) []
 	tokenBudget := maxExpressionTokensPerArticle
 	seedBudget := maxExpressionSeedsPerArticle
 	for _, segment := range expressionBoundarySplitPattern.Split(text, -1) {
-		words := wordPattern.FindAllString(segment, -1)
+		words := expressionTokenPattern.FindAllString(segment, -1)
 		if len(words) == 0 {
 			continue
 		}
@@ -619,16 +680,22 @@ func generateArticleExpressionSeeds(article model.Article, maxCandidates int) []
 		for start := 0; start < len(words) && seedBudget > 0; start++ {
 			for size := 1; size <= 4 && start+size <= len(words) && seedBudget > 0; size++ {
 				window := words[start : start+size]
+				if isNumberToken(window[size-1]) {
+					break
+				}
 				candidateText := normalizeExpressionCandidate(strings.Join(window, " "))
 				if !validDynamicExpressionCandidate(window, candidateText) {
 					continue
 				}
 				seedBudget--
-				if existing, ok := byKey[candidateText]; ok && existing.curated {
+				followedByAmount := start+size < len(words) && isAmountToken(words[start+size])
+				existing, ok := byKey[candidateText]
+				if ok && existing.curated {
 					continue
 				}
 				byKey[candidateText] = expressionSeed{
 					text: candidateText, kind: dynamicExpressionKind(size), properName: likelyProperName(window), wordCount: size,
+					followedByAmount: followedByAmount || (ok && existing.followedByAmount),
 				}
 			}
 		}
