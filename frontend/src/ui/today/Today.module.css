@@ -123,6 +123,7 @@
 }
 
 .explain > summary {
+  cursor: pointer;
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -135,6 +136,24 @@
 
 .explain > summary::-webkit-details-marker {
   display: none;
+}
+
+.explain > summary::after {
+  content: "+";
+  width: 20px;
+  margin-left: 6px;
+  color: var(--color-subtle);
+  text-align: center;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.explain[open] > summary {
+  color: var(--color-text);
+}
+
+.explain[open] > summary::after {
+  content: "−";
 }
 
 .explain > div {
@@ -249,6 +268,7 @@
 
 .recentHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
@@ -268,6 +288,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  white-space: nowrap;
 }
 
 .recentHead a {
@@ -323,5 +344,15 @@
   .coachHead {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .explain {
+    width: 100%;
+    max-width: none;
+    flex: 0 0 auto;
+  }
+
+  .explain > summary {
+    justify-content: flex-start;
   }
 }

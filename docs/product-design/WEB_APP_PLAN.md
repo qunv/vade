@@ -1,6 +1,6 @@
 # Vade — Kế hoạch web app (React)
 
-> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P3 xong (lát cắt 1–7); P4 (parity QA) tiếp theo**.
+> Ngày lập: 18/11/2026 · Cập nhật: 18/11/2026 (review lần 2: chuyển UI sang React + Vite + TypeScript, một nguồn UI build ra cả web và extension; chạy localhost trước, deploy sau) · Trạng thái: **P0–P2 xong; P0–P4 xong; P5 (chuyển extension sang bản React) tiếp theo**.
 > Mục tiêu: viết lại app học bằng React, dùng chung cho web (do Go server phục vụ) và Chrome extension, để UI/UX hai nơi luôn giống nhau. Nút **Open Today** trong popup mở web và người dùng đã ở trạng thái đăng nhập.
 > Phạm vi đợt này: **chạy hoàn chỉnh trên localhost**. Domain, TLS và deploy production nằm ở P6, chỉ làm khi đã có domain.
 > Hợp đồng liên quan: [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [I18N_ARCHITECTURE.md](I18N_ARCHITECTURE.md).
@@ -242,6 +242,18 @@ Chia theo lát cắt. Mỗi lát gồm component, i18n en/vi, light/dark, mobile
 - Checklist từng route × light/dark × en/vi × desktop/mobile, so với extension vanilla.
 - Playwright đầy đủ trên `:18081` với Postgres tạm (`make db-up`, `make db-init`): signin → Today → Study → Summary; capture offline → online sync; reload giữ phiên; deep link; mobile.
 - `make test-web-e2e` vào `make test-release`.
+
+- **Kết quả P4 (20/11/2026) — Parity QA:**
+  - `e2e/qa.spec.ts`: ma trận tự động 12 route (kể cả lesson, word detail, `/review`) × light/dark × en/vi × desktop/mobile. Mỗi trang phải có heading, đúng `lang`/`data-theme`, không tràn ngang, không lộ key i18n thô, không lỗi runtime, và `<details>` đóng không cao hơn summary của nó. Thêm một lượt 320px + chữ 200% + font fallback rộng (DejaVu Sans, như runner CI) trên desktop.
+  - Lỗi tìm được và đã sửa:
+    - Today trên mobile có một khoảng trống ~400px: bản port thiếu rule mobile của extension cho "Vì sao có các gợi ý này?" (`flex-basis` 430px thành chiều cao). Đã port rule và dấu +/−.
+    - Tràn ngang ở 320px/200%: Home, Grammar, lesson, Library, Progress, Settings. Gốc là grid ngầm cột `auto` và input giữ bề rộng nội tại. Sửa: `overflow-wrap: anywhere` cho body, `minmax(0, 1fr)` cho các grid liên quan, `Field` input `min-width: 0`.
+    - Hàng "Mới lưu gần đây" bị bẻ dòng giữa nhãn nút ở tiếng Việt.
+  - Giữ đúng như extension (không coi là lỗi): trang con Grammar dùng `h2` cho tiêu đề bài; "1 focus areas" chưa có dạng số ít.
+  - CI: job `ci` đỏ trên `main` từ trước vì runner thiếu `xmllint`/`pgmodeler-cli` (dừng ở `make test-db`, nên `test-web-e2e` chưa từng chạy trên CI). Đã thêm `libxml2-utils pgmodeler` và `QT_QPA_PLATFORM=offscreen`; cần xác nhận trên lần chạy CI đầu tiên (bản pgModeler của Ubuntu có thể cũ hơn 1.2.3).
+  - Playwright extension đỏ trên CI ở test lịch 7 ngày 320px/200%: header Progress của extension tràn với font rộng. Đã sửa `app.css` (sửa lỗi, đúng quy tắc feature-frozen) và test giờ ép font rộng để tái hiện trên mọi máy.
+  - `make test-web-e2e` đã nằm trong `make test-release` và CI.
+  - Kiểm thử: web E2E 35 passed + 1 skipped (lượt 320px chỉ chạy trên desktop vì mobile emulation nới viewport); extension E2E 34/34; `make test`, `make test-frontend-runtime` PASS.
 
 ### P5 — Chuyển extension sang bản build React · 4–5 ngày
 - Service worker và Smart Capture sang TS trong `frontend/`, giữ nguyên hành vi (alarm, notification, context menu, Smart Capture opt-in, `setAccessLevel`).

@@ -25,6 +25,8 @@ body { margin:0; min-height:100dvh; background:var(--page); color:var(--text); f
 .main-shell { min-width:0; width:min(1120px,100%); margin:0 auto; padding:44px 40px 72px; }
 .page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:28px; }
 .page-head .muted { max-width:720px; }
+.page-head > div { min-width:0; max-width:100%; }
+.page-head h1, .section-title-row h2 { overflow-wrap:anywhere; }
 .eyebrow { display:block; margin-bottom:8px; color:var(--muted); text-transform:none; letter-spacing:.02em; font-size:.8125rem; font-weight:600; }
 h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:2.25rem; letter-spacing:-.04em; line-height:1.1; } h2 { letter-spacing:-.025em; }
 .muted { color:var(--muted); font-size:1rem; line-height:1.65; }
@@ -328,7 +330,7 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:7px; font-size:2.25rem; letter-s
 .progress-stat small { margin-top:auto; padding-top:9px; color:var(--muted); font-size:0.8125rem; line-height:1.4; }
 .progress-section { margin-top:18px; }
 .progress-section .section-copy { max-width:620px; margin:-7px 0 0; }
-.workload-summary { align-self:flex-start; max-width:220px; padding-top:2px; color:var(--primary); font-size:0.8125rem; line-height:1.4; font-weight:800; text-align:right; }
+.workload-summary { align-self:flex-start; min-width:0; max-width:220px; overflow-wrap:anywhere; padding-top:2px; color:var(--primary); font-size:0.8125rem; line-height:1.4; font-weight:800; text-align:right; }
 .workload-new-note { display:flex; align-items:flex-start; gap:9px; margin-top:18px; padding:12px 13px; border:1px solid var(--border); border-radius:12px; color:var(--muted); background:var(--surface-2); font-size:0.8125rem; line-height:1.5; }
 .workload-new-note .ui-icon { flex:0 0 17px; width:17px; height:17px; margin-top:1px; color:var(--primary); }
 .health-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:18px; border-top:1px solid var(--border); }
