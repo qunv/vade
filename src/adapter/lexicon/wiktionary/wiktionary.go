@@ -101,7 +101,9 @@ func readGzipLines(path string, fn func([]byte) error) error {
 
 // Lookup returns the entries for term, or for its lemma when term is an
 // inflection (irregular forms from the data, then the regular suffix rules).
-// For a multiword term only the first word is lemmatized ("giving up" -> "give up").
+// For a multiword term the first word is lemmatized ("giving up" -> "give up"),
+// then the last one, which is where compound nouns inflect
+// ("interest rates" -> "interest rate").
 func (l *Lexicon) Lookup(term string) []lexicon.Entry {
 	if l.Load() != nil {
 		return nil
@@ -121,6 +123,14 @@ func (l *Lexicon) Lookup(term string) []lexicon.Entry {
 		}
 		if entries := l.decode(candidate); entries != nil {
 			return entries
+		}
+	}
+	if multiword {
+		head, last := key[:strings.LastIndex(key, " ")], key[strings.LastIndex(key, " ")+1:]
+		for _, lemma := range l.lemmas(last) {
+			if entries := l.decode(head + " " + lemma); entries != nil {
+				return entries
+			}
 		}
 	}
 	return nil
