@@ -24,3 +24,13 @@ func ensureIntegrationAuthUsers(t *testing.T, db *gorm.DB, userIDs ...uuid.UUID)
 		}
 	})
 }
+
+// prioritizeIntegrationJobs moves one item's actionable jobs ahead of any job
+// other integration tests left in the shared database, so a global claim in a
+// test takes that test's own job.
+func prioritizeIntegrationJobs(t *testing.T, db *gorm.DB, vocabularyItemID uuid.UUID) {
+	t.Helper()
+	if err := db.Exec(`UPDATE vocab.enrichment_jobs SET next_attempt_at=now()-interval '10 years' WHERE vocabulary_item_id=? AND status IN ('PENDING','FAILED')`, vocabularyItemID).Error; err != nil {
+		t.Fatal(err)
+	}
+}
