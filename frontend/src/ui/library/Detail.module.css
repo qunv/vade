@@ -338,8 +338,24 @@
   border-radius: 999px;
   background: var(--color-surface-subtle);
   color: var(--color-muted);
+  font: inherit;
   font-size: 0.8125rem;
   font-weight: 700;
+  cursor: pointer;
+}
+
+.synonymChip:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.synonymChip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.synonymChip:disabled {
+  cursor: progress;
 }
 
 .meaningControls {

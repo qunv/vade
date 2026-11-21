@@ -8,6 +8,7 @@ import { useI18n } from "../../i18n";
 import { usePlatform } from "../../PlatformContext";
 import styles from "../Detail.module.css";
 import { statusLabel } from "./labels";
+import { SynonymChips } from "./SynonymChips";
 import { useDetailMutation } from "./useDetailMutation";
 import { WiktionaryCredit } from "../../components/WiktionaryCredit";
 
@@ -102,16 +103,7 @@ function MeaningCard({ detail }: { detail: VocabularyDetail }) {
                   ) : null}
                 </div>
                 {meaning.definition_text ? <p>{meaning.definition_text}</p> : null}
-                {synonyms.length ? (
-                  <div className={styles.synonyms}>
-                    <span className={styles.synonymsLabel}>{t("word.synonyms")}</span>
-                    {synonyms.map((synonym) => (
-                      <span key={synonym} className={styles.synonymChip}>
-                        {synonym}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
+                {synonyms.length ? <SynonymChips synonyms={synonyms} /> : null}
                 {meaning.example_sentence ? <p>{`“${meaning.example_sentence}”`}</p> : null}
                 {meaning.example_translation ? <p>{meaning.example_translation}</p> : null}
               </div>

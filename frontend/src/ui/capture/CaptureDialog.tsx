@@ -13,7 +13,8 @@ import { useCaptureService } from "./useCaptureService";
 const SENSE_PREVIEW_DEBOUNCE_MS = 650;
 
 export interface CaptureDialogHandle {
-  open(): void;
+  /** Opens the dialog, optionally prefilled with a word to look up and save. */
+  open(initialText?: string): void;
 }
 
 interface Preview {
@@ -44,9 +45,10 @@ export function CaptureDialog({ ref }: { ref?: Ref<CaptureDialogHandle> }) {
   const [formKey, setFormKey] = useState(0);
 
   useImperativeHandle(ref, () => ({
-    open() {
+    open(initialText?: string) {
       const dialog = dialogRef.current;
       if (!dialog) return;
+      if (initialText !== undefined) setText(initialText);
       if (typeof dialog.showModal === "function") dialog.showModal();
       else dialog.setAttribute("open", "");
       textRef.current?.focus();
