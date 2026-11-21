@@ -38,6 +38,7 @@ function api(options: { capture?: () => unknown } = {}): { handler: ApiHandler; 
             meaning_text: "đàn hồi",
             definition_en: "springing back",
             synonyms: ["elastic"],
+            source_name: "wiktionary",
           },
         ],
       };
@@ -74,6 +75,7 @@ describe("Save word", () => {
     const second = await screen.findByRole("radio", { name: /đàn hồi/ });
     expect(screen.getByRole("radio", { name: /kiên cường/ })).toBeChecked();
     expect(recorded.previews).toEqual(["resilient"]);
+    expect(screen.getByRole("link", { name: "Wiktionary" })).toHaveAttribute("href", "https://vi.wiktionary.org/");
     fireEvent.click(second);
 
     const loadsBefore = recorded.libraryLoads;

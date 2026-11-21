@@ -4,6 +4,7 @@ import { messageKeyFor } from "../../core/api/errors";
 import { normalizeSenseTerm, shouldPreviewSenses, type SensePreview } from "../../core/capture/capture-service";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
+import { WiktionaryCredit } from "../components/WiktionaryCredit";
 import { useToast } from "../components/Toast";
 import { useI18n } from "../i18n";
 import styles from "./Capture.module.css";
@@ -195,6 +196,7 @@ export function CaptureDialog({ ref }: { ref?: Ref<CaptureDialogHandle> }) {
                   </label>
                 );
               })}
+              <WiktionaryCredit sources={senses.map((sense) => sense.source_name)} />
             </section>
           ) : null}
           <details className={styles.extras}>
