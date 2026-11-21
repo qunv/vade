@@ -1,13 +1,8 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { grammarStartRecommendation, type GrammarStartRecommendation } from "../../../core/grammar/journey";
-import {
-  GRAMMAR_GROUPS,
-  filterGrammarTopics,
-  grammarGroupTopics,
-  grammarTopic,
-  type GrammarTopic,
-} from "../../../core/grammar/map";
+import { GRAMMAR_GROUPS, grammarGroupTopics, grammarTopic, type GrammarTopic } from "../../../core/grammar/map";
+import { filterGrammarTopics } from "../../../core/grammar/search";
 import type { MistakeSummary } from "../../../core/learning/signals";
 import { EmptyIcon } from "./EmptyIcon";
 import { Icon } from "../../components/Icon";

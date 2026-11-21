@@ -4,11 +4,11 @@ import {
   GRAMMAR_LEVELS,
   GRAMMAR_SECTIONS,
   GRAMMAR_TOPICS,
-  filterGrammarTopics,
   grammarCatalogStats,
   grammarGroupTopics,
   groupedGrammarTopics,
 } from "./map";
+import { filterGrammarTopics } from "./search";
 
 describe("grammar map", () => {
   it("grammar catalog covers the practical system from A1 to C2", () => {

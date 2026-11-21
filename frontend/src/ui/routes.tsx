@@ -3,16 +3,19 @@ import { AppShell } from "./shell/AppShell";
 import { AuthScreen } from "./screens/AuthScreen";
 import { CodeExchangeScreen } from "./screens/CodeExchangeScreen";
 import { RequireAuth } from "./screens/RequireAuth";
-import { MistakesScreen } from "./mistakes/MistakesScreen";
-import { ProgressScreen } from "./progress/ProgressScreen";
-import { SettingsScreen } from "./settings/SettingsScreen";
 import { DetailScreen } from "./library/DetailScreen";
-import { GrammarScreen } from "./grammar/GrammarScreen";
-import { IpaScreen } from "./ipa/IpaScreen";
 import { LibraryScreen } from "./library/LibraryScreen";
-import { ReadingScreen } from "./reading/ReadingScreen";
 import { StudyScreen } from "./study/StudyScreen";
 import { TodayScreen } from "./today/TodayScreen";
+
+// Screens outside the daily loop load on first visit, so the start-up bundle
+// carries Today/Study/Library and not the grammar and IPA lesson data.
+const grammar = () => import("./grammar/GrammarScreen").then((m) => ({ Component: m.GrammarScreen }));
+const ipa = () => import("./ipa/IpaScreen").then((m) => ({ Component: m.IpaScreen }));
+const reading = () => import("./reading/ReadingScreen").then((m) => ({ Component: m.ReadingScreen }));
+const progress = () => import("./progress/ProgressScreen").then((m) => ({ Component: m.ProgressScreen }));
+const mistakes = () => import("./mistakes/MistakesScreen").then((m) => ({ Component: m.MistakesScreen }));
+const settings = () => import("./settings/SettingsScreen").then((m) => ({ Component: m.SettingsScreen }));
 
 /** Web routes. Paths match core/navigation APP_SECTIONS and the server's SPA fallback. */
 export const webRoutes: RouteObject[] = [
@@ -37,17 +40,17 @@ export const webRoutes: RouteObject[] = [
       </RequireAuth>
     ),
     children: [
-      { path: "/progress", element: <ProgressScreen /> },
-      { path: "/mistakes", element: <MistakesScreen /> },
+      { path: "/progress", lazy: progress },
+      { path: "/mistakes", lazy: mistakes },
       { path: "/home", element: <TodayScreen /> },
       { path: "/library", element: <LibraryScreen /> },
-      { path: "/reading", element: <ReadingScreen /> },
-      { path: "/ipa", element: <IpaScreen /> },
-      { path: "/grammar", element: <GrammarScreen /> },
-      { path: "/grammar/group/:groupId", element: <GrammarScreen /> },
-      { path: "/grammar/:topicId", element: <GrammarScreen /> },
+      { path: "/reading", lazy: reading },
+      { path: "/ipa", lazy: ipa },
+      { path: "/grammar", lazy: grammar },
+      { path: "/grammar/group/:groupId", lazy: grammar },
+      { path: "/grammar/:topicId", lazy: grammar },
       { path: "/library/:id", element: <DetailScreen /> },
-      { path: "/settings", element: <SettingsScreen /> },
+      { path: "/settings", lazy: settings },
     ],
   },
   { path: "*", element: <Navigate to="/home" replace /> },

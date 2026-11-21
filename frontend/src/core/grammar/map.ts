@@ -1,5 +1,3 @@
-import { grammarLessonSearchText } from "./lessons";
-
 export type GrammarLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 
 export const GRAMMAR_LEVELS: readonly GrammarLevel[] = Object.freeze(["A1", "A2", "B1", "B2", "C1", "C2"] as const);
@@ -873,34 +871,10 @@ export function grammarCatalogStats(): GrammarCatalogStats {
   });
 }
 
-export function filterGrammarTopics({
-  query = "",
-  level = "all",
-  sectionId = "all",
-}: GrammarTopicFilter = {}): GrammarTopic[] {
-  const normalizedQuery = normalizeSearch(query);
-  return GRAMMAR_TOPICS.filter((item) => {
-    if (level !== "all" && item.level !== level) return false;
-    if (sectionId !== "all" && item.sectionId !== sectionId) return false;
-    if (!normalizedQuery) return true;
-    return normalizeSearch(
-      [item.title, item.summary, item.pattern, item.sectionTitle, grammarLessonSearchText(item.id)].join(" "),
-    ).includes(normalizedQuery);
-  });
-}
-
 export function groupedGrammarTopics(items: readonly { readonly id: string }[] = GRAMMAR_TOPICS): GrammarSection[] {
   const ids = new Set((Array.isArray(items) ? items : []).map((item) => item.id));
   return GRAMMAR_SECTIONS.map((grammarSection) => ({
     ...grammarSection,
     topics: grammarSection.topics.filter((item) => ids.has(item.id)),
   })).filter((grammarSection) => grammarSection.topics.length > 0);
-}
-
-function normalizeSearch(value: unknown): string {
-  return String(value || "")
-    .normalize("NFKC")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLocaleLowerCase();
 }
