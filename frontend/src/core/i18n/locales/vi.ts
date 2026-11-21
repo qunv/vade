@@ -185,6 +185,9 @@ export const VI_LOCALE: LocaleCatalog = Object.freeze({
     "errors.vocabReviewNotFound": "Thẻ ôn này không còn khả dụng.",
     "errors.vocabNotFound": "Mục từ vựng này không còn tồn tại.",
     "errors.vocabScheduleConflict": "Thẻ này đã thay đổi trên thiết bị khác. Hãy tải lịch mới nhất.",
+    "errors.vocabCaptureReplayConflict": "Lần lưu này đã được ghi nhận cho một từ khác nên không lưu lại.",
+    "errors.vocabReviewReplayConflict":
+      "Câu trả lời này đã được ghi nhận với mức đánh giá khác. Hãy tải lại để xem lịch mới nhất.",
     "errors.vocabInvalidLibrary": "Yêu cầu thư viện này không hợp lệ.",
     "errors.vocabLibraryConflict": "Từ này đã thay đổi ở nơi khác. Hãy tải lại phiên bản mới nhất.",
     "errors.vocabInvalidTopic": "Yêu cầu chủ đề từ vựng này không hợp lệ.",

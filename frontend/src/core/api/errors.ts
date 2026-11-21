@@ -41,6 +41,8 @@ const API_ERROR_KEYS: Readonly<Record<string, string>> = Object.freeze({
   VOCAB_REVIEW_NOT_FOUND: "errors.vocabReviewNotFound",
   VOCAB_NOT_FOUND: "errors.vocabNotFound",
   VOCAB_SCHEDULE_CONFLICT: "errors.vocabScheduleConflict",
+  VOCAB_CAPTURE_IDEMPOTENCY_CONFLICT: "errors.vocabCaptureReplayConflict",
+  VOCAB_REVIEW_IDEMPOTENCY_CONFLICT: "errors.vocabReviewReplayConflict",
   VOCAB_INVALID_LIBRARY_REQUEST: "errors.vocabInvalidLibrary",
   VOCAB_LIBRARY_CONFLICT: "errors.vocabLibraryConflict",
   VOCAB_INVALID_TOPIC_REQUEST: "errors.vocabInvalidTopic",
