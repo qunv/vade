@@ -186,6 +186,9 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "errors.vocabReviewNotFound": "This review card is no longer available.",
     "errors.vocabNotFound": "This vocabulary item no longer exists.",
     "errors.vocabScheduleConflict": "This card changed on another device. Refresh the latest schedule.",
+    "errors.vocabCaptureReplayConflict": "This save was already recorded for a different word. It was not saved again.",
+    "errors.vocabReviewReplayConflict":
+      "This answer was already recorded with a different rating. Refresh to see the latest schedule.",
     "errors.vocabInvalidLibrary": "This library request is invalid.",
     "errors.vocabLibraryConflict": "This word changed elsewhere. Reload the latest version.",
     "errors.vocabInvalidTopic": "This topic request is invalid.",
