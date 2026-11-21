@@ -20,12 +20,15 @@ func TestEmbeddedLexiconResolvesTermsAndInflections(t *testing.T) {
 		t.Fatal(err)
 	}
 	for term, want := range map[string]string{
-		"bank":      "bank/noun",
-		"Content":   "content/noun",  // case-insensitive
-		"went":      "go/verb",       // irregular, from the forms file
-		"creatures": "creature/noun", // regular suffix rule
-		"giving up": "give up/verb",  // multiword: first word lemmatized
-		"outlook":   "outlook/noun",
+		"bank":           "bank/noun",
+		"Content":        "content/noun",  // case-insensitive
+		"went":           "go/verb",       // irregular, from the forms file
+		"creatures":      "creature/noun", // regular suffix rule
+		"giving up":      "give up/verb",  // multiword: first word lemmatized
+		"turned out":     "turn out/verb",
+		"interest rates": "interest rate/noun", // multiword: last word lemmatized
+		"supply chains":  "supply chain/noun",
+		"outlook":        "outlook/noun",
 	} {
 		if got := headwords(l.Lookup(term)); !got[want] {
 			t.Errorf("Lookup(%q) = %v, want %s", term, got, want)
