@@ -1,6 +1,6 @@
 # Translation budget plan: offline EN→VI dictionary + fewer, persisted translations
 
-Status: A1–A4 and B0–B3 done (2026-11-21); B4/B5 in progress. Scope: items 1 and 3 of the free-translation discussion. A second
+Status: all steps done (2026-11-21): A1–A4, B0–B5. Scope: items 1 and 3 of the free-translation discussion. A second
 machine-translation backend (Azure F0 / self-hosted opus-mt) is out of scope and researched later.
 
 ## 1. Findings (local DB, 2026-11-20)
@@ -187,6 +187,18 @@ Revised B1–B3:
     failing retries with backoff (5 attempts); some texts failing finishes `DONE` with `PARTIAL_TRANSLATION`, and the
     next save of the item re-arms the job. A save never resets a job that is waiting for quota.
   - One `translation_worker` goroutine (the quota is shared), next to the lexical workers.
+
+## 4d. B4/B5 results (2026-11-21): done
+
+- **B4:** licence docs were already in `VOCABULARY_DATA_SOURCES.md` and the data `NOTICE.md`. Word Detail now shows
+  "Some meanings are adapted from Wiktionary · CC BY-SA 4.0" (links to both) when a shown meaning has
+  `source_name = 'wiktionary'`. Capture/preview surfaces do not show it yet (they show one short suggestion only).
+- **B5:** `CurrentEnrichmentVersion = 3`, migration `000017_lexical_enrichment_v3` (same shape as `000014`): owned items
+  are requeued at v3, older jobs (LEXICAL and TRANSLATION) are superseded, unowned shared rows from older versions are
+  discarded (they are cache only; Today's Reading resolves offline). Cost: one dictionaryapi call plus at most one short
+  MyMemory call per saved item; translations follow through the TRANSLATION job.
+  Known limitation, unchanged since v2: re-enrichment rewrites meanings by position, so a learner's chosen sense keeps
+  its row but may get the new text at that position, and positions beyond the new result count are not removed.
 
 ## 5. Order and size
 

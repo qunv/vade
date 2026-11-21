@@ -96,8 +96,13 @@ assert_up() {
     echo "expected study_cards_user_vocab_type_idx" >&2
     exit 1
   }
-  [[ "$ledger_count" == "15" ]] || {
-    echo "expected 15 vocab migration ledger rows, got $ledger_count" >&2
+  [[ "$ledger_count" == "17" ]] || {
+    echo "expected 17 vocab migration ledger rows, got $ledger_count" >&2
+    exit 1
+  }
+  enrichment_version_default="$("${psql_cmd[@]}" -Atc "SELECT column_default FROM information_schema.columns WHERE table_schema='vocab' AND table_name='vocabulary_enrichments' AND column_name='enrichment_version';")"
+  [[ "$enrichment_version_default" == "3" ]] || {
+    echo "expected lexical enrichment v3 default, got $enrichment_version_default" >&2
     exit 1
   }
 }
@@ -158,7 +163,7 @@ fi
 # A second run must be a no-op, and an edited already-applied migration must fail
 # before any SQL is executed.
 run_migrate >"$TMP_DIR/rerun.log" 2>&1
-[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "15" ]] || {
+[[ "$(grep -c 'migration skip scope=vocab' "$TMP_DIR/rerun.log")" == "17" ]] || {
   cat "$TMP_DIR/rerun.log" >&2
   echo "expected all vocab migrations to be skipped on rerun" >&2
   exit 1
@@ -195,7 +200,7 @@ wait "$pid1"
 wait "$pid2"
 concurrent_tables="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='vocab';")"
 concurrent_ledger="$(psql -X -At -h "$SOCKET_DIR" -p "$PORT" -d "$CONCURRENT_DB" -c "SELECT count(*) FROM public.vade_schema_migrations WHERE scope='vocab';")"
-[[ "$concurrent_tables" == "25" && "$concurrent_ledger" == "15" ]] || {
+[[ "$concurrent_tables" == "25" && "$concurrent_ledger" == "17" ]] || {
   cat "$TMP_DIR/concurrent-1.log" "$TMP_DIR/concurrent-2.log" >&2
   echo "concurrent migration convergence failed tables=$concurrent_tables ledger=$concurrent_ledger" >&2
   exit 1
