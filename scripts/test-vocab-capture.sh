@@ -30,3 +30,9 @@ export VOCAB_TEST_DSN="host=$SOCKET_DIR port=$PORT dbname=$DB_NAME sslmode=disab
   cd "$ROOT_DIR/src"
   go test ./adapter/pg/vocab -run 'TestRepositoryCaptureIntegration|TestContextualSenseRankingAndManualLock|TestPreviewCachePersistsBeforeUserSaveIntegration|TestSenseScopedLearningCardsIntegration|TestSenseSynonymsPersistAndReplaceIntegration|TestEnrichmentVersionIgnoresAndCannotCompleteStaleJobs|TestTranslationJobsIntegration|TestPreviewCacheDoesNotQueueTranslationIntegration' -count=1 -v
 )
+# The whole package must also pass on one shared database in random order, so
+# no integration test depends on another test's leftover rows.
+(
+  cd "$ROOT_DIR/src"
+  go test ./adapter/pg/vocab -count=1 -shuffle=on
+)

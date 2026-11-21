@@ -62,7 +62,8 @@ createdb -h "$PGSOCKET" -p "$PG_PORT" "$DB_NAME"
 DATABASE_URL="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
   "$RUNTIME_DIR/bin/vade-migrate" -root "$ROOT_DIR/src/migrations" -scopes auth,vocab >/dev/null
 ledger_count="$(psql -X -At -h "$PGSOCKET" -p "$PG_PORT" -d "$DB_NAME" -c "SELECT count(*) FROM public.vade_schema_migrations;")"
-[[ "$ledger_count" == "22" ]] || { echo "runtime migration ledger count=$ledger_count" >&2; exit 1; }
+expected_ledger="$(find "$ROOT_DIR/src/migrations/auth" "$ROOT_DIR/src/migrations/vocab" -maxdepth 1 -name '*.up.sql' | wc -l | tr -d ' ')"
+[[ "$ledger_count" == "$expected_ledger" ]] || { echo "runtime migration ledger count=$ledger_count expected=$expected_ledger" >&2; exit 1; }
 echo "migration_ledger=PASS rows=$ledger_count"
 (
   cd "$ROOT_DIR/src"

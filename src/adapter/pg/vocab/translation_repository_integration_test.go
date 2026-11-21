@@ -52,13 +52,7 @@ func TestTranslationJobsIntegration(t *testing.T) {
 		}
 		return row.Status, row.LastErrorCode
 	}
-	// Order this test's jobs ahead of anything other tests left behind.
-	prioritize := func() {
-		t.Helper()
-		if err := db.Exec(`UPDATE vocab.enrichment_jobs SET next_attempt_at=now()-interval '10 years' WHERE vocabulary_item_id=? AND status IN ('PENDING','FAILED')`, captured.VocabularyItemID).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
+	prioritize := func() { prioritizeIntegrationJobs(t, db, captured.VocabularyItemID) }
 
 	if status, _ := jobState("TRANSLATION"); status != "PENDING" {
 		t.Fatalf("saving must queue a translation job, status=%q", status)

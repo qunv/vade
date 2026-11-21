@@ -119,16 +119,17 @@ func TestRepositoryCaptureIntegration(t *testing.T) {
 
 	var itemCount, userVocabularyCount, sourceCount, cardCount int64
 	var algorithmVersion string
-	if err := db.Table("vocab.vocabulary_items").Count(&itemCount).Error; err != nil {
+	// Count only this test's rows: other integration tests share the database.
+	if err := db.Table("vocab.vocabulary_items").Where("language_code = 'en' AND normalized_text = ?", "resilient").Count(&itemCount).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Table("vocab.user_vocabularies").Count(&userVocabularyCount).Error; err != nil {
+	if err := db.Table("vocab.user_vocabularies").Where("user_id IN ?", []uuid.UUID{user1, user2}).Count(&userVocabularyCount).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Table("vocab.vocabulary_sources").Count(&sourceCount).Error; err != nil {
+	if err := db.Table("vocab.vocabulary_sources").Where("user_id IN ?", []uuid.UUID{user1, user2}).Count(&sourceCount).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Table("vocab.study_cards").Count(&cardCount).Error; err != nil {
+	if err := db.Table("vocab.study_cards").Where("user_id IN ?", []uuid.UUID{user1, user2}).Count(&cardCount).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Raw("SELECT algorithm_version FROM vocab.srs_profiles WHERE user_id = ? AND is_default = true", user1).Scan(&algorithmVersion).Error; err != nil {

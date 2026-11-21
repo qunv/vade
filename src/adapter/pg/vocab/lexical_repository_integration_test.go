@@ -235,8 +235,9 @@ func TestSenseSynonymsPersistAndReplaceIntegration(t *testing.T) {
 		_ = db.Exec(`DELETE FROM vocab.srs_profiles WHERE user_id IN (?,?)`, userID, otherUserID).Error
 		_ = db.Exec(`DELETE FROM vocab.vocabulary_items WHERE id=?`, captured.VocabularyItemID).Error
 	}()
+	prioritizeIntegrationJobs(t, db, captured.VocabularyItemID)
 	job, found, err := repository.ClaimEnrichmentJob(ctx, time.Now().UTC())
-	if err != nil || !found {
+	if err != nil || !found || job.VocabularyItemID != captured.VocabularyItemID {
 		t.Fatalf("claim enrichment found=%v err=%v", found, err)
 	}
 	source := "fake-dictionary"
@@ -460,6 +461,7 @@ func TestEnrichmentVersionIgnoresAndCannotCompleteStaleJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	prioritizeIntegrationJobs(t, db, item.ID)
 	claimed, found, err := repository.ClaimEnrichmentJob(ctx, time.Now().UTC())
 	if err != nil || !found || claimed.ID != currentJob.ID || claimed.EnrichmentVersion != model.CurrentEnrichmentVersion {
 		t.Fatalf("claimed stale version found=%v err=%v job=%+v current=%s", found, err, claimed, currentJob.ID)
@@ -561,6 +563,7 @@ func TestEnrichmentClaimLeaseRecoversStaleRunningJob(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
+	prioritizeIntegrationJobs(t, db, item.ID)
 	first, found, err := repository.ClaimEnrichmentJob(ctx, now)
 	if err != nil || !found || first.ID != expected.ID || first.Attempts != 1 {
 		t.Fatalf("first claim found=%v err=%v job=%+v expected=%s", found, err, first, expected.ID)
