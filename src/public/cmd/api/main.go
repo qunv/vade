@@ -99,6 +99,7 @@ func main() {
 	})
 	vocabulary := vocabapp.NewVocabularyService(repository)
 	lexical := vocabapp.NewLexicalService(repository, enrichmentProvider)
+	translations := vocabapp.NewTranslationService(repository, enrichmentProvider)
 	study := vocabapp.NewStudyService(repository, repository, repository)
 	library := vocabapp.NewLibraryService(repository)
 	topics := vocabapp.NewTopicService(repository, vocabulary)
@@ -174,7 +175,18 @@ func main() {
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
-		runEnrichmentWorkers(ctx, lexical, cfg.App.Enrichment.Workers)
+		var group sync.WaitGroup
+		group.Add(2)
+		go func() {
+			defer group.Done()
+			runEnrichmentWorkers(ctx, "lexical_enrichment_worker", lexical, cfg.App.Enrichment.Workers)
+		}()
+		go func() {
+			defer group.Done()
+			// Translation shares one MyMemory quota; a single worker drains it.
+			runEnrichmentWorkers(ctx, "translation_worker", translations, 1)
+		}()
+		group.Wait()
 	}()
 
 	router, err := httpapi.NewRouter(httpapi.Dependencies{
@@ -235,7 +247,11 @@ func fatal(message string, err error) {
 	os.Exit(1)
 }
 
-func runEnrichmentWorkers(ctx context.Context, service *vocabapp.LexicalService, workers int) {
+type jobProcessor interface {
+	ProcessNext(ctx context.Context, now time.Time) (bool, error)
+}
+
+func runEnrichmentWorkers(ctx context.Context, name string, service jobProcessor, workers int) {
 	if workers < 1 {
 		workers = 1
 	}
@@ -244,20 +260,20 @@ func runEnrichmentWorkers(ctx context.Context, service *vocabapp.LexicalService,
 	for i := 0; i < workers; i++ {
 		go func() {
 			defer group.Done()
-			runEnrichmentWorker(ctx, service)
+			runEnrichmentWorker(ctx, name, service)
 		}()
 	}
 	group.Wait()
 }
 
-func runEnrichmentWorker(ctx context.Context, service *vocabapp.LexicalService) {
+func runEnrichmentWorker(ctx context.Context, name string, service jobProcessor) {
 	for ctx.Err() == nil {
 		processed, err := service.ProcessNext(ctx, time.Now().UTC())
 		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
-			slog.Error("lexical_enrichment_worker", "error", err)
+			slog.Error(name, "error", err)
 			if !waitForWorker(ctx, 2*time.Second) {
 				return
 			}

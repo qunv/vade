@@ -392,7 +392,9 @@ func TestProviderCachesSuccessfulExternalLookups(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if dictionaryCalls.Load() != 1 || translationCalls.Load() != 3 {
+	// One sense with a headword gloss: only the headword is translated; the
+	// definition and example are left to the TRANSLATION job.
+	if dictionaryCalls.Load() != 1 || translationCalls.Load() != 1 {
 		t.Fatalf("cache miss counts dictionary=%d translation=%d", dictionaryCalls.Load(), translationCalls.Load())
 	}
 }
@@ -941,5 +943,63 @@ func TestProviderOfflineFirstUsesTheConfirmedPhraseWhenItIsOnlyInTheGloss(t *tes
 	}
 	if *result.Meanings[0].DefinitionText != "Hậu quả, kết quả." || *result.Meanings[0].SourceName != lexicon.SourceName {
 		t.Fatalf("first = %+v", result.Meanings[0])
+	}
+}
+
+func TestProviderNetworkPathLeavesExamplesToTranslationJob(t *testing.T) {
+	dictionary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"a written test","example":"She passed the exam."},{"definition":"a careful check","example":"Run a check."}]}]}]`))
+	}))
+	defer dictionary.Close()
+	var mu sync.Mutex
+	var queries []string
+	translator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		queries = append(queries, r.URL.Query().Get("q"))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"responseData":{"translatedText":"bài kiểm tra"}}`))
+	}))
+	defer translator.Close()
+
+	provider := NewProviderWithClient(http.DefaultClient, dictionary.URL, translator.URL)
+	result, err := provider.Enrich(context.Background(), enrich.Request{DisplayText: "zzexam", SourceLanguage: "en", TranslationLanguage: "vi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Partial {
+		t.Fatal("skipping example translations must not make the result partial")
+	}
+	if len(result.Meanings) != 2 {
+		t.Fatalf("meanings=%+v", result.Meanings)
+	}
+	for _, meaning := range result.Meanings {
+		if meaning.ExampleSentence == nil || meaning.ExampleTranslation != nil {
+			t.Fatalf("example should be kept untranslated: %+v", meaning)
+		}
+		if meaning.DefinitionText == nil {
+			t.Fatalf("multi-sense definitions supply meaning_text and stay translated: %+v", meaning)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, query := range queries {
+		if strings.Contains(query, "exam.") || strings.Contains(query, "check.") {
+			t.Fatalf("example was sent for translation: %q", query)
+		}
+	}
+	if len(queries) != 3 {
+		t.Fatalf("translation queries=%q, want headword + 2 definitions", queries)
+	}
+}
+
+func TestProviderTranslateRejectsUnsupportedPair(t *testing.T) {
+	provider := NewProviderWithClient(http.DefaultClient, "http://127.0.0.1:0", "http://127.0.0.1:0")
+	if _, err := provider.Translate(context.Background(), "hello", "en", "fr"); !errors.Is(err, enrich.ErrUnsupportedPair) {
+		t.Fatalf("err=%v", err)
+	}
+	if _, err := provider.Translate(context.Background(), "  ", "en", "vi"); !errors.Is(err, enrich.ErrRejected) {
+		t.Fatalf("err=%v", err)
 	}
 }

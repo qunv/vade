@@ -261,32 +261,25 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 
 	type senseTranslation struct {
 		definition *string
-		example    *string
 		partial    bool
 	}
 	translations := make([]senseTranslation, len(selectedSenses))
 	var translationGroup sync.WaitGroup
-	translationGroup.Add(len(selectedSenses))
 	for index := range selectedSenses {
-		index := index
 		sense := selectedSenses[index]
+		// Examples, and definitions the headword gloss already stands in for,
+		// are left to the TRANSLATION job, which runs only for saved items.
+		if sense.Definition == "" || (index == 0 && gloss != "" && !hasMultipleDictionarySenses) {
+			continue
+		}
+		translationGroup.Add(1)
 		go func() {
 			defer translationGroup.Done()
-			if sense.Definition != "" {
-				if translated, translateErr := p.translate(ctx, sense.Definition); translateErr == nil {
-					translations[index].definition = stringPtr(translated)
-				} else {
-					translations[index].partial = true
-					noteTranslationErr(translateErr)
-				}
-			}
-			if sense.Example != "" {
-				if translated, translateErr := p.translate(ctx, sense.Example); translateErr == nil {
-					translations[index].example = stringPtr(translated)
-				} else {
-					translations[index].partial = true
-					noteTranslationErr(translateErr)
-				}
+			if translated, translateErr := p.translate(ctx, sense.Definition); translateErr == nil {
+				translations[index].definition = stringPtr(translated)
+			} else {
+				translations[index].partial = true
+				noteTranslationErr(translateErr)
 			}
 		}()
 	}
@@ -327,7 +320,6 @@ func (p *Provider) Enrich(ctx context.Context, request enrich.Request) (result m
 		}
 		if sense.Example != "" {
 			meaning.ExampleSentence = stringPtr(sense.Example)
-			meaning.ExampleTranslation = translated.example
 		}
 		result.Meanings = append(result.Meanings, meaning)
 	}
@@ -905,6 +897,24 @@ func selectTranslationCandidate(source string, candidates []translationCandidate
 type translation struct {
 	value        string
 	alternatives []string
+}
+
+// Translate implements enrich.Translator for the TRANSLATION job. It shares
+// the request budget, cache and quota breaker with enrichment.
+func (p *Provider) Translate(ctx context.Context, text string, sourceLanguage, targetLanguage model.LanguageCode) (string, error) {
+	if sourceLanguage != "en" || targetLanguage != "vi" {
+		return "", enrich.ErrUnsupportedPair
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", fmt.Errorf("%w: empty text", enrich.ErrRejected)
+	}
+	if p.enrichmentTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, p.enrichmentTimeout)
+		defer cancel()
+	}
+	return p.translate(ctx, text)
 }
 
 func (p *Provider) translate(ctx context.Context, text string) (string, error) {

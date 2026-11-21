@@ -186,3 +186,24 @@ type MeaningSelection struct {
 	Selected  bool
 	IsPrimary bool
 }
+
+type TranslationField string
+
+const (
+	TranslationFieldDefinition TranslationField = "DEFINITION"
+	TranslationFieldExample    TranslationField = "EXAMPLE"
+)
+
+// TranslationTask is one missing translation of a shared, unverified meaning.
+// Source is the English text the translation is made from; it guards the write
+// so a meaning rewritten by a newer enrichment is not given a stale translation.
+type TranslationTask struct {
+	MeaningID uuid.UUID
+	Field     TranslationField
+	Source    string
+}
+
+type TranslationOutcome struct {
+	TranslationTask
+	Translated string
+}

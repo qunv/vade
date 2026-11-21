@@ -86,6 +86,9 @@ func (r *Repository) SaveCapture(ctx context.Context, userID uuid.UUID, capture 
 		if err := tx.Exec(q, item.ID, capture.TranslationLanguage, model.CurrentEnrichmentVersion).Error; err != nil {
 			return err
 		}
+		if err := queueTranslationJobTx(tx, item.ID, capture.TranslationLanguage); err != nil {
+			return err
+		}
 
 		q = `
 			INSERT INTO vocab.vocabulary_sources
