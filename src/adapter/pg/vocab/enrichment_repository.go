@@ -115,7 +115,8 @@ func (r *Repository) ClaimEnrichmentJob(ctx context.Context, now time.Time) (mod
 			  ON ve.vocabulary_item_id=ej.vocabulary_item_id
 			 AND ve.translation_language_code=ej.translation_language_code
 			 AND ve.enrichment_version=ej.enrichment_version
-			WHERE ((ej.status IN ('PENDING','FAILED') AND ej.next_attempt_at<=?)
+			WHERE ej.job_type='LEXICAL'
+			  AND ((ej.status IN ('PENDING','FAILED') AND ej.next_attempt_at<=?)
 			   OR (ej.status='RUNNING' AND ej.claimed_at IS NOT NULL AND ej.claimed_at<=?))
 			ORDER BY CASE WHEN ej.status='RUNNING' THEN 0 ELSE 1 END,ej.next_attempt_at,ej.created_at,ej.id
 			FOR UPDATE OF ej SKIP LOCKED LIMIT 1`, now.UTC(), staleBefore).Scan(&found)
@@ -228,6 +229,12 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 		}
 		if err := tx.Raw(`SELECT id,user_id FROM vocab.user_vocabularies WHERE vocabulary_item_id=? AND translation_language_code=?`, job.VocabularyItemID, job.TranslationLanguage).Scan(&users).Error; err != nil {
 			return err
+		}
+		if len(users) > 0 {
+			// Meanings were just (re)written; fill the translations enrichment skipped.
+			if err := queueTranslationJobTx(tx, job.VocabularyItemID, job.TranslationLanguage); err != nil {
+				return err
+			}
 		}
 		for _, userVocabulary := range users {
 			if err := r.rerankContextualMeaningsTx(ctx, tx, userVocabulary.ID, job.VocabularyItemID, job.TranslationLanguage); err != nil {

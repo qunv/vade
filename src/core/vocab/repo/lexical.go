@@ -21,3 +21,12 @@ type LexicalRepository interface {
 	RequeueEnrichment(ctx context.Context, userID, userVocabularyID uuid.UUID) error
 	SetMeaningSelection(ctx context.Context, userID, userVocabularyID uuid.UUID, selections []model.MeaningSelection) error
 }
+
+// TranslationRepository persists the TRANSLATION job queue. Jobs only fill
+// NULL translation fields of unverified shared meanings and never change the
+// lexical enrichment lifecycle.
+type TranslationRepository interface {
+	ClaimTranslationJob(ctx context.Context, now time.Time) (model.EnrichmentJob, bool, error)
+	PendingTranslations(ctx context.Context, job model.EnrichmentJob, limit int) ([]model.TranslationTask, error)
+	CompleteTranslationJob(ctx context.Context, job model.EnrichmentJob, outcomes []model.TranslationOutcome, errorCode string, retryable bool, nextAttemptAt time.Time) error
+}

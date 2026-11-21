@@ -1,6 +1,6 @@
 # Translation budget plan: offline EN→VI dictionary + fewer, persisted translations
 
-Status: proposed (2026-11-20). Scope: items 1 and 3 of the free-translation discussion. A second
+Status: A1–A4 and B0–B3 done (2026-11-21); B4/B5 in progress. Scope: items 1 and 3 of the free-translation discussion. A second
 machine-translation backend (Azure F0 / self-hosted opus-mt) is out of scope and researched later.
 
 ## 1. Findings (local DB, 2026-11-20)
@@ -168,6 +168,25 @@ Revised B1–B3:
   gloss comes from the first aligned sense, otherwise VI sense #1. The learner can still change include/primary in WordTab.
 - **Licence:** Vietnamese Wiktionary is CC BY-SA 4.0 / GFDL. Part of its English content was imported from the Free
   Vietnamese Dictionary Project, so confirm the import terms before a commercial release.
+
+## 4c. A3/A4 results (2026-11-21): done
+
+- **A3:** the network path (terms the offline lexicon lacks) no longer translates examples, nor the definition of a
+  single-sense word whose headword gloss already is its meaning. A multi-sense word still translates each sense
+  definition, because that translation is its `meaning_text`. Skipped translations no longer make a result `PARTIAL`.
+  Cost per unknown single-sense word: 2 requests (was up to 3); multi-sense: 1 + senses (was 1 + 2 × senses).
+- **A4:** `enrichment_jobs.job_type = 'TRANSLATION'`, no schema change (`000016` only backfills saved items with gaps).
+  - Queued by `SaveCapture` (the only save path: capture, manual add, topic save, reading save) and by `CompleteEnrichment`
+    when the item has owners (its meanings were just rewritten). Previews and Today's Reading never queue it.
+  - Claimed only when the item's lexical enrichment is `READY`/`PARTIAL` at the job's version; the LEXICAL claim now
+    filters `job_type = 'LEXICAL'`, so the two queues never take each other's jobs.
+  - Fills `definition_text` (from `metadata.definition_en`) and `example_translation` (from `example_sentence`) of
+    unverified meanings, at most 8 texts per job. A write lands only while the field is still NULL and its English source
+    is unchanged. It never changes `vocabulary_enrichments.status`.
+  - Outcomes: quota (`RetryAfter`) stops the loop, keeps finished translations and retries after the hint; every text
+    failing retries with backoff (5 attempts); some texts failing finishes `DONE` with `PARTIAL_TRANSLATION`, and the
+    next save of the item re-arms the job. A save never resets a job that is waiting for quota.
+  - One `translation_worker` goroutine (the quota is shared), next to the lexical workers.
 
 ## 5. Order and size
 

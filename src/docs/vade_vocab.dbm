@@ -1467,7 +1467,7 @@ CAUTION: Do not modify this file unless you know what you are doing.
 
 <table name="enrichment_jobs" layers="0" collapse-mode="2" max-obj-count="15" z-value="0">
 	<schema name="vocab"/>
-	<comment> <![CDATA[Persisted retryable lexical enrichment work queue]]> </comment>
+	<comment> <![CDATA[Persisted retryable enrichment work queue: LEXICAL builds meanings, TRANSLATION fills their missing translations for saved items]]> </comment>
 	<position x="3300" y="650"/>
 	<column name="id" not-null="true" default-value="uuid_generate_v4()">
 		<type name="uuid" length="0"/>
