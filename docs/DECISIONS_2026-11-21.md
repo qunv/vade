@@ -1,0 +1,38 @@
+# Quyết định tự đưa ra trong phiên 21/11/2026
+
+Anh dặn: chỗ nào cần hỏi thì làm theo đề xuất của em và ghi lại đây để anh kiểm tra. Mỗi mục có: câu hỏi,
+quyết định, lý do, cách đổi lại nếu anh không đồng ý.
+
+## 0. Đồng bộ code
+
+- `main` local có 19 commit (19/8–5/9/2026) chưa từng push. Theo lựa chọn của anh ("Bỏ hết, theo remote"),
+  `main` đã được reset về `origin/main` (004a0e4). **19 commit vẫn còn trong nhánh local
+  `backup/local-main-2026-09`** (chưa push). Muốn lấy lại commit nào: `git cherry-pick <sha>`.
+- Việc làm trên nhánh `feat/translation-jobs` (tách từ `origin/main`).
+
+## 1. A3 + A4 (job TRANSLATION)
+
+| # | Câu hỏi | Quyết định | Lý do | Muốn đổi |
+|---|---|---|---|---|
+| 1.1 | Job TRANSLATION có cần đổi schema (CHECK `job_type`, index riêng) không? | **Không.** `000016` chỉ backfill dữ liệu. | `job_type` vốn là varchar tự do; index claim hiện có đủ dùng. Tránh phải sửa model pgModeler. | Thêm migration mới với CHECK `job_type IN ('LEXICAL','TRANSLATION')`. |
+| 1.2 | Dịch xong có nâng `PARTIAL` → `READY` không? | **Không.** Job không bao giờ đổi trạng thái enrichment. | Đúng yêu cầu "never turns a READY lexical enrichment into a failure" và tách bạch hai vòng đời. `PARTIAL` giờ chủ yếu do dictionaryapi lỗi tạm. | Thêm bước cuối trong `CompleteTranslationJob`. |
+| 1.3 | Số worker dịch | **1** goroutine, không thêm config. | MyMemory chung một quota theo IP; nhiều worker chỉ đốt quota nhanh hơn. | Thêm `app.enrichment.translationWorkers`. |
+| 1.4 | Có một vài câu dịch thất bại (không phải quota) | Job xong với `PARTIAL_TRANSLATION`; lần lưu sau của bất kỳ ai sẽ thử lại. | Không để một câu "khó" giữ cả job retry 5 lần. | — |
+| 1.5 | A3: definition của từ nhiều nghĩa (đường network) | **Vẫn dịch** khi tạo nghĩa. | Bản dịch đó chính là `meaning_text`; thiếu nó thì nghĩa không hiển thị được. Chỉ bỏ dịch example và definition của từ 1 nghĩa đã có gloss. | — |
+| 1.6 | Lỗi `TestRepositoryCaptureIntegration` khi chạy **cả** package `adapter/pg/vocab` | **Không sửa trong nhánh này.** | Lỗi có sẵn trên `origin/main` (test đếm toàn bảng). Gate chính thức chạy danh sách test chọn lọc nên vẫn xanh. Ghi vào kế hoạch cải tiến. | — |
+
+## 2. B4 (attribution) + B5 (re-enrich v3)
+
+| # | Câu hỏi | Quyết định | Lý do | Muốn đổi |
+|---|---|---|---|---|
+| 2.1 | Footnote Wiktionary hiện ở đâu? | Chỉ ở **Word Detail** (WordTab), khi có ít nhất một nghĩa `source_name = 'wiktionary'`. | Đúng phạm vi plan B4. Popup/hộp Lưu từ chỉ hiện một gợi ý ngắn. | Thêm cùng dòng vào `CaptureDialog`/`CapturePanel`. |
+| 2.2 | Open question #3 của plan: re-enrich toàn bộ item cũ? | **Có**, migration `000017`, giống hệt cách `000014` làm cho v2. | 88% enrichment cũ là `PARTIAL`; chi phí chỉ 1 dictionaryapi + ≤1 MyMemory mỗi từ đã lưu. | Không deploy `000017` (forward-only, nên quyết trước khi chạy production). |
+| 2.3 | Có xoá cache dùng chung (item không ai lưu) đời cũ không? | **Có**, như `000014`. | Phần lớn là "phrase" rác từ Today's Reading; Reading giờ tra offline. | — |
+| 2.4 | Re-enrich đổi nghĩa theo vị trí (nghĩa user đã chọn có thể đổi chữ) | **Giữ nguyên hành vi cũ**, ghi rõ trong plan là giới hạn đã biết. | Sửa đúng cần thiết kế lại khoá của meaning (không dùng position); đưa vào kế hoạch cải tiến. | — |
+| 2.5 | Open question #1: từ không có trong lexicon ở Today's Reading | Giữ như hiện tại: **không hiện gloss** (không có nút "tap to translate"). | Không tốn quota; đã là hành vi của B2/B3. | Có thể làm sau như cải tiến. |
+
+## 3. Port synonym explorer sang React
+
+- **Không làm.** Lý do: anh chọn bỏ 19 commit local; theo chính mô tả của lựa chọn đó, port synonym explorer chỉ có ý
+  nghĩa nếu giữ phần backend synonym từ local (lookup thư viện theo từ, giữ lựa chọn nghĩa khi lưu từ đồng nghĩa).
+  Chip từ đồng nghĩa vẫn hiển thị trong WordTab như hiện tại. Đưa vào kế hoạch cải tiến như một hạng mục riêng.
