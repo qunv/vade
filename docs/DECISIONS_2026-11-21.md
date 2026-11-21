@@ -36,3 +36,14 @@ quyết định, lý do, cách đổi lại nếu anh không đồng ý.
 - **Không làm.** Lý do: anh chọn bỏ 19 commit local; theo chính mô tả của lựa chọn đó, port synonym explorer chỉ có ý
   nghĩa nếu giữ phần backend synonym từ local (lookup thư viện theo từ, giữ lựa chọn nghĩa khi lưu từ đồng nghĩa).
   Chip từ đồng nghĩa vẫn hiển thị trong WordTab như hiện tại. Đưa vào kế hoạch cải tiến như một hạng mục riêng.
+
+## 4. Đợt cải tiến 1 (nhánh `feat/improvements-wave1`, tách từ `feat/translation-jobs`)
+
+| # | Câu hỏi | Quyết định | Lý do | Muốn đổi |
+|---|---|---|---|---|
+| 4.1 | Lấy lại commit từ nhánh backup có trái với "Bỏ hết, theo remote" không? | Chỉ lấy **5 commit sửa lỗi backend** (`135cf50`, `29c3ad2`, `7c23bd5`, `7f80338`, `c525b96`), có ghi `-x` trỏ về commit gốc. Không lấy phần UI vanilla và HYMT. | Anh bảo làm tiếp theo kế hoạch, mà P0.1 là việc đầu tiên của kế hoạch. Đây là sửa lỗi đúng dữ liệu (idempotency), không phải tính năng. | `git revert` các commit có dòng "cherry picked from". |
+| 4.2 | Bỏ `a805f05` (chore security: nâng toolchain) | **Bỏ.** | Remote đã nâng Go/puppeteer riêng; `make test-security` vẫn xanh. | — |
+| 4.3 | Mã lỗi 409 mới cho idempotency conflict, client xử lý thế nào? | Không đổi logic outbox (409 vốn không retry: capture → hàng thất bại, review → bỏ). Chỉ thêm thông báo en/vi. | Hành vi sẵn có đã đúng. | — |
+| 4.4 | P0.2: thêm cột `sense_key` như kế hoạch, hay không cần migration? | **Không cần migration.** Ghép theo (definition_en + từ loại), rồi (nghĩa ngắn + từ loại). | Định nghĩa tiếng Anh của dictionaryapi giữ nguyên giữa v2 và v3, nên ghép v2 → v3 được đúng nghĩa. Tránh thêm schema ngay trước `000017`. | Thêm `sense_key` sau nếu nguồn nghĩa đổi định nghĩa tiếng Anh. |
+| 4.5 | Nghĩa cũ không ghép được | Xoá, **trừ khi** có thẻ học hoặc được người học chọn (`selection_source='USER'`); hàng giữ lại được xếp sau nghĩa mới. | Không mất lịch sử học hay lựa chọn có chủ đích; dọn được nghĩa thừa. | — |
+| 4.6 | Metrics hàng đợi khi query lỗi | Trả `queue_error: "unavailable"`, endpoint vẫn 200. | Metrics không được sập vì một query phụ. | — |
