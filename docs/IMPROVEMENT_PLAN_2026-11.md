@@ -4,6 +4,24 @@ Lập sau khi xong toàn bộ Translation Budget Plan (A1–A4, B0–B5) trên n
 có: vấn đề, bằng chứng, đề xuất, kích thước (S ≤ 1 ngày, M 2–4 ngày, L ≥ 1 tuần) và cách kiểm chứng.
 Thứ tự ưu tiên: đúng dữ liệu → chi phí/chất lượng nội dung → vận hành → hiệu năng/DX → deploy.
 
+## Trạng thái (cập nhật 21/11/2026, cuối ngày)
+
+| Hạng mục | Trạng thái | Ở đâu |
+|---|---|---|
+| P0.1 Lấy lại sửa lỗi backend | ✅ xong (5 commit + thông báo lỗi web) | qunv/vade#17 |
+| P0.2 Định danh nghĩa | ✅ xong, không cần migration | qunv/vade#17 |
+| P0.3 Cô lập test, đếm migration tự động | ✅ xong | qunv/vade#17 |
+| P1.1 Cụm rác ở Reading | ✅ cụm rác đã bị loại từ B3 (overlay bỏ cụm không có nghĩa offline); thêm lemma từ cuối (*interest rates*) | qunv/vade#17 |
+| P1.4 Metrics hàng đợi | ✅ xong | qunv/vade#17 |
+| P1.6 Chạm để dịch | ⏸ hoãn, xem DECISIONS §5 | — |
+| P2.1 Tách bundle | ✅ 1.141 → 697 KB lúc khởi động | qunv/vade#17 |
+| P2.2 Số nhiều i18n | ✅ xong | qunv/vade#17 |
+| P2.3 CI | ✅ CI trên `main` đã xanh từ 20/11 và chạy đủ gate release trên mỗi PR; không cần job hằng đêm | — |
+| Còn lại | P1.2, P1.3, P1.5, P1.7, P2.4–P2.6, P3 | |
+
+Phát hiện mới khi làm P1.1, đưa vào P1.2: từ có mục riêng trong lexicon nhưng thường dùng như dạng chia của từ khác
+lấy nghĩa của mục riêng (*heads* → "mặt ngửa" của đồng xu, thay vì nghĩa của *head*).
+
 ## 0. Hiện trạng
 
 - Backend: enrichment offline-first từ lexicon Wiktionary nhúng; MyMemory chỉ còn 1 request/từ (xếp hạng) cho từ có
