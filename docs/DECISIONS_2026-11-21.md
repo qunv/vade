@@ -47,3 +47,12 @@ quyết định, lý do, cách đổi lại nếu anh không đồng ý.
 | 4.4 | P0.2: thêm cột `sense_key` như kế hoạch, hay không cần migration? | **Không cần migration.** Ghép theo (definition_en + từ loại), rồi (nghĩa ngắn + từ loại). | Định nghĩa tiếng Anh của dictionaryapi giữ nguyên giữa v2 và v3, nên ghép v2 → v3 được đúng nghĩa. Tránh thêm schema ngay trước `000017`. | Thêm `sense_key` sau nếu nguồn nghĩa đổi định nghĩa tiếng Anh. |
 | 4.5 | Nghĩa cũ không ghép được | Xoá, **trừ khi** có thẻ học hoặc được người học chọn (`selection_source='USER'`); hàng giữ lại được xếp sau nghĩa mới. | Không mất lịch sử học hay lựa chọn có chủ đích; dọn được nghĩa thừa. | — |
 | 4.6 | Metrics hàng đợi khi query lỗi | Trả `queue_error: "unavailable"`, endpoint vẫn 200. | Metrics không được sập vì một query phụ. | — |
+
+## 5. Đợt cải tiến 2
+
+| # | Câu hỏi | Quyết định | Lý do | Muốn đổi |
+|---|---|---|---|---|
+| 5.1 | P1.1: có cần thêm cổng chất lượng mới cho expression không? | **Không.** Chỉ thêm lemma hoá từ cuối của cụm. | Đo thực tế: cụm rác (*israel heads*, *stands out amd*) đã không tới người đọc vì overlay bỏ mọi expression lexicon offline không có nghĩa. Cụm thật bị mất là do lexicon không tra được dạng số nhiều. | — |
+| 5.2 | P1.6 "chạm để dịch" | **Hoãn.** | Server cố tình bỏ expression không có nghĩa; hiện lại chúng sẽ đưa cụm rác trở lại. Cần thiết kế UX riêng (ví dụ chỉ cho từ đơn). | Làm như một tính năng riêng. |
+| 5.3 | P2.1: tách theo route nào? | Lazy: Grammar, IPA, Reading, Progress, Mistakes, Settings. Eager: Today, Study, Library, Detail, Auth. | Vòng học hằng ngày mở nhanh; màn ít dùng tải khi cần. | Sửa `src/ui/routes.tsx`. |
+| 5.4 | Mở PR | Mở **draft** qunv/vade#16 (`feat/translation-jobs` → `main`) và qunv/vade#17 (`feat/improvements-wave1` → `feat/translation-jobs`, xếp chồng). | CI chỉ chạy trên PR; đúng quy trình anh đang dùng. Draft nên không merge được nhầm. | Đóng PR hoặc đổi base. |
