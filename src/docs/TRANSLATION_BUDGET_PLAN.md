@@ -197,8 +197,11 @@ Revised B1–B3:
   are requeued at v3, older jobs (LEXICAL and TRANSLATION) are superseded, unowned shared rows from older versions are
   discarded (they are cache only; Today's Reading resolves offline). Cost: one dictionaryapi call plus at most one short
   MyMemory call per saved item; translations follow through the TRANSLATION job.
-  Known limitation, unchanged since v2: re-enrichment rewrites meanings by position, so a learner's chosen sense keeps
-  its row but may get the new text at that position, and positions beyond the new result count are not removed.
+  Meaning identity (fixed 2026-11-21, improvement plan P0.2): re-enrichment matches each new meaning to the existing row
+  of the same sense (same English definition and part of speech, else same short meaning and part of speech), so a
+  learner's selected/primary sense and its study cards keep their row while its text and position are refreshed.
+  Unmatched old rows are removed unless a study card uses them or the learner chose them; those are kept after the new
+  meanings.
 
 ## 5. Order and size
 
