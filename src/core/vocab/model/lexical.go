@@ -8,7 +8,7 @@ import (
 
 type EnrichmentStatus string
 
-const CurrentEnrichmentVersion = 2
+const CurrentEnrichmentVersion = 3
 
 const (
 	EnrichmentPending         EnrichmentStatus = "PENDING"
