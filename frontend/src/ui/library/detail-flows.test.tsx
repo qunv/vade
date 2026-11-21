@@ -52,6 +52,7 @@ const detailFixture = (extra: Json = {}): Json => ({
 
 interface Script {
   detail?: () => Json;
+  library?: (query: string) => Json;
   preferences?: Json;
   patch?: (body: Json) => unknown;
 }
@@ -67,6 +68,12 @@ function setup(script: Script = {}) {
     if (path === "/v1/learning-preferences") return script.preferences ?? {};
     if (path === "/v1/vocabulary/w1/meanings" || path === "/v1/vocabulary/w1/enrich") return {};
     if (path === "/v1/practice/events") return {};
+    if (path.startsWith("/v1/library?") && script.library) {
+      return script.library(new URLSearchParams(path.slice(path.indexOf("?") + 1)).get("q") ?? "");
+    }
+    if (path === "/v1/vocabulary/senses/preview") {
+      return { meanings: [{ position: 1, part_of_speech: "adjective", meaning_text: "bền bỉ", recommended: true }] };
+    }
     if (path === "/v1/library" || path.startsWith("/v1/library?") || path === "/v1/home") return {};
     throw new Error(`unexpected ${method} ${path}`);
   };
@@ -115,6 +122,32 @@ describe("Word detail", () => {
     open("/library/w1");
     expect(await screen.findByText("kiên cường")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Wiktionary" })).toBeNull();
+  });
+
+  it("opens a synonym that is already saved", async () => {
+    const { router } = open("/library/w1", {
+      detail: () =>
+        detailFixture({
+          meanings: [meaning("m1", "kiên cường", { selected: true, is_primary: true, synonyms: ["hardy", "tough"] })],
+        }),
+      library: (query) => ({ items: query === "tough" ? [{ id: "w9", display_text: "Tough" }] : [], total: 0 }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: t("word.exploreSynonymA11y", { word: "tough" }) }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/library/w9"));
+  });
+
+  it("offers to save a synonym that is not in the library", async () => {
+    const { calls } = open("/library/w1", {
+      detail: () =>
+        detailFixture({
+          meanings: [meaning("m1", "kiên cường", { selected: true, is_primary: true, synonyms: ["hardy"] })],
+        }),
+      library: () => ({ items: [{ id: "w2", display_text: "hardiness" }], total: 1 }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: t("word.exploreSynonymA11y", { word: "hardy" }) }));
+    expect(await screen.findByDisplayValue("hardy")).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: /bền bỉ/ }, { timeout: 3000 })).toBeChecked();
+    expect(calls.some((c) => c.path.startsWith("/v1/library?") && c.path.includes("q=hardy"))).toBe(true);
   });
 
   it("goes back to the library return route", async () => {

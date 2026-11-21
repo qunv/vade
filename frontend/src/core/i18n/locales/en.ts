@@ -1025,6 +1025,7 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "word.meaningFallbackLabel": "meaning",
     "word.bestContext": "Best match for your context",
     "word.synonyms": "Synonyms",
+    "word.exploreSynonymA11y": "Open or save “{word}”",
     "word.attributionLead": "Some meanings are adapted from",
     "word.includeMeaningA11y": "Include meaning: {meaning}",
     "word.included": "Included",
