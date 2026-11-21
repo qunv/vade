@@ -205,6 +205,8 @@ func main() {
 		Reminders:       vocabapp.NewReminderService(repository),
 		Reading:         reading,
 		EnrichmentStats: enrichmentProvider.Stats,
+		JobQueueStats:   repository.JobQueueStats,
+		TranslationJobs: translations.Stats,
 	}, cfg)
 	if err != nil {
 		fatal("configure HTTP router", err)

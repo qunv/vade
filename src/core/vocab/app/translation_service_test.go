@@ -170,3 +170,20 @@ func TestTranslationServiceLeavesJobRunningOnShutdown(t *testing.T) {
 		t.Fatalf("err=%v completed=%d", err, repository.completed)
 	}
 }
+
+func TestTranslationServiceCountsOutcomes(t *testing.T) {
+	repository := &fakeTranslationRepository{job: translationJob(1), found: true, tasks: []model.TranslationTask{task(model.TranslationFieldExample, "a")}}
+	translator := &fakeTranslator{results: map[string]string{"a": "một"}}
+	service := NewTranslationService(repository, translator)
+	if _, err := service.ProcessNext(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	translator.errs = map[string]error{"a": &enrich.RetryAfterError{After: time.Hour, Err: enrich.ErrUnavailable}}
+	if _, err := service.ProcessNext(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	stats := service.Stats()
+	if stats.Processed != 2 || stats.Done != 1 || stats.Retried != 1 || stats.QuotaDeferred != 1 || stats.Translations != 1 {
+		t.Fatalf("stats=%+v", stats)
+	}
+}
