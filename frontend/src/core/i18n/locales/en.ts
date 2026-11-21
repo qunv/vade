@@ -506,7 +506,7 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "mistakes.principleTitle": "A mistake is a practice signal, not a grade.",
     "mistakes.principleCopy":
       "Recent repeated misses are shown first. Correct answers remain part of the evidence, so a once-difficult pattern can naturally fade from focus as you improve.",
-    "mistakes.groupTitle": "{count} focus areas",
+    "mistakes.groupTitle": Object.freeze({ one: "{count} focus area", other: "{count} focus areas" }),
     "mistakes.practiceDomain": "Practice this skill",
     "mistakes.confusedWith": "Often contrasted with {contrast}",
     "mistakes.misses": "misses",

@@ -58,3 +58,12 @@ describe("locale preference", () => {
     expect(resolveLocale("vi", ["en-US"])).toBe("vi");
   });
 });
+
+describe("focus area count", () => {
+  it("uses the singular for one area in English", () => {
+    const en = createI18n("en");
+    expect(en.plural("mistakes.groupTitle", 1)).toBe("1 focus area");
+    expect(en.plural("mistakes.groupTitle", 2)).toBe("2 focus areas");
+    expect(createI18n("vi").plural("mistakes.groupTitle", 1)).toBe("1 điểm cần tập trung");
+  });
+});
