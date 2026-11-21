@@ -2,7 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest";
 import { grammarStartRecommendation } from "../../core/grammar/journey";
 import { grammarLesson, localizeGrammarValue } from "../../core/grammar/lessons";
-import { GRAMMAR_GROUPS, GRAMMAR_TOPICS, filterGrammarTopics, grammarTopic } from "../../core/grammar/map";
+import { GRAMMAR_GROUPS, GRAMMAR_TOPICS, grammarTopic } from "../../core/grammar/map";
+import { filterGrammarTopics } from "../../core/grammar/search";
 import { grammarPracticeForTopic } from "../../core/grammar/practice";
 import { createI18n } from "../../core/i18n/i18n";
 import { GRAMMAR_TRANSFORMS } from "../../core/practice/production";
