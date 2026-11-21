@@ -502,7 +502,7 @@ export const VI_LOCALE: LocaleCatalog = Object.freeze({
     "mistakes.principleTitle": "Một lỗi là tín hiệu luyện tập, không phải điểm số.",
     "mistakes.principleCopy":
       "Các lỗi lặp lại gần đây được đưa lên trước. Đáp án đúng vẫn là một phần bằng chứng, nên điểm từng khó sẽ tự giảm ưu tiên khi bạn tiến bộ.",
-    "mistakes.groupTitle": "{count} điểm cần tập trung",
+    "mistakes.groupTitle": Object.freeze({ other: "{count} điểm cần tập trung" }),
     "mistakes.practiceDomain": "Luyện kỹ năng này",
     "mistakes.confusedWith": "Thường cần phân biệt với {contrast}",
     "mistakes.misses": "lần sai",

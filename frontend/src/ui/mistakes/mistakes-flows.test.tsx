@@ -36,7 +36,7 @@ describe("Practice again", () => {
       return {};
     });
     expect(await screen.findByRole("heading", { level: 1, name: en.t("mistakes.title") })).toBeInTheDocument();
-    const grammar = screen.getByRole("region", { name: en.t("mistakes.groupTitle", { count: 2 }) });
+    const grammar = screen.getByRole("region", { name: en.plural("mistakes.groupTitle", 2) });
     const cards = within(grammar).getAllByRole("article");
     expect(cards[0]).toHaveTextContent("20%");
     expect(within(grammar).getByText(/^Often contrasted with/)).toBeInTheDocument();

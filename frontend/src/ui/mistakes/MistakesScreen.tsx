@@ -16,7 +16,8 @@ const DOMAIN_ORDER = ["GRAMMAR", "PRONUNCIATION", "LISTENING", "VOCABULARY", "WR
 
 /** "Practice again" (`/mistakes`): recent practice misses grouped by skill. Ported from mistake-view.js. */
 export function MistakesScreen() {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const { api } = usePlatform();
   const mistakes = useQuery({ queryKey: ["mistakes", "all"], queryFn: () => getPracticeMistakes(api, 50) });
 
@@ -63,7 +64,7 @@ export function MistakesScreen() {
                 <header>
                   <div>
                     <span className="eyebrow">{t(`mistakes.domain.${group.domain.toLowerCase()}`)}</span>
-                    <h2 id={`mistakes-${group.domain}`}>{t("mistakes.groupTitle", { count: group.items.length })}</h2>
+                    <h2 id={`mistakes-${group.domain}`}>{i18n.plural("mistakes.groupTitle", group.items.length)}</h2>
                   </div>
                   <Link className={styles.ghost} to={mistakePracticePath(group.items[0] ?? group.domain)}>
                     {t("mistakes.practiceDomain")}
