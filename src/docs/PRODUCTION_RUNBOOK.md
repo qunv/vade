@@ -145,6 +145,18 @@ The API handles SIGTERM gracefully: it stops HTTP intake, cancels the enrichment
 - `GET /actuator/health` — readiness-compatible alias.
 - `GET /actuator/metrics` — in-process HTTP counters/latency, PostgreSQL connection-pool saturation (`max_open_connections`, open/in-use/idle connections, cumulative wait count/duration and connection-closure counters), plus enrichment requests/success/partial/failure, external calls, cache hits, upstream 429s, local quota rejects, and permanent provider rejects; use `X-Vade-Ops-Token` when configured.
 
+`/actuator/metrics` also carries `jobs`:
+- `jobs.queue[]` — one row per `(job_type, status)` of `vocab.enrichment_jobs` (`LEXICAL`, `TRANSLATION`) with `count`,
+  `ready` (PENDING/FAILED jobs whose next attempt is due) and `oldest_ready_seconds`. The query is bounded to 2 s; on
+  failure the field is replaced by `queue_error: "unavailable"` and the rest of the endpoint still answers.
+- `jobs.translation` — TRANSLATION outcomes since process start: `processed`, `done`, `partial`
+  (`PARTIAL_TRANSLATION`: some texts could not be translated; the next save of the item retries), `retried`,
+  `failed_final`, `translations` (texts written) and `quota_deferred` (stopped by the MyMemory quota).
+
+Expected: `ready` stays near zero for `LEXICAL`. `TRANSLATION` FAILED rows with a large `oldest_ready_seconds` while
+`quota_deferred` keeps rising mean the daily translation quota is exhausted; that only delays translations, saved words
+still have their meanings. A `translation_job_failed` warning is logged when a job fails for good.
+
 Use `/actuator/live` for liveness probes and `/actuator/ready` for traffic admission. A transient DB outage should make readiness fail without causing a liveness restart loop.
 
 Request logs are structured JSON with request ID, method, route, status, and duration. Request bodies, authorization tokens, user IDs, and client IPs are deliberately excluded. Propagate `X-Request-ID` through ingress when possible; malformed incoming IDs are replaced. For performance incidents, correlate HTTP latency/in-flight requests with datasource `in_use/max_open_connections` and the rate of change of `wait_count` / `wait_duration_ms`; rising waits while the pool is saturated indicate connection admission pressure rather than a single slow handler alone.

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	readingapp "vade.dev/core/reading/app"
 	"vade.dev/core/vocab/enrich"
+	"vade.dev/core/vocab/model"
 )
 
 const (
@@ -44,6 +45,13 @@ type httpMetricsSnapshot struct {
 	Enrichment        *enrich.ProviderStats     `json:"enrichment,omitempty"`
 	Reading           *readingapp.StatsSnapshot `json:"reading,omitempty"`
 	Database          *databaseMetricsSnapshot  `json:"database,omitempty"`
+	Jobs              *jobsMetricsSnapshot      `json:"jobs,omitempty"`
+}
+
+type jobsMetricsSnapshot struct {
+	Queue       []model.JobQueueStat       `json:"queue,omitempty"`
+	QueueError  string                     `json:"queue_error,omitempty"`
+	Translation *model.TranslationJobStats `json:"translation,omitempty"`
 }
 
 type databaseMetricsSnapshot struct {

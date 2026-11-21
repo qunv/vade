@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"vade.dev/core/vocab/enrich"
@@ -22,6 +24,33 @@ const maxTranslationsPerJob = 8
 type TranslationService struct {
 	repository repo.TranslationRepository
 	translator enrich.Translator
+
+	processed, done, partial, retried, failedFinal, translations, quotaDeferred atomic.Uint64
+}
+
+func (s *TranslationService) Stats() model.TranslationJobStats {
+	return model.TranslationJobStats{
+		Processed: s.processed.Load(), Done: s.done.Load(), Partial: s.partial.Load(), Retried: s.retried.Load(),
+		FailedFinal: s.failedFinal.Load(), Translations: s.translations.Load(), QuotaDeferred: s.quotaDeferred.Load(),
+	}
+}
+
+// finish records the outcome and persists it.
+func (s *TranslationService) finish(ctx context.Context, job model.EnrichmentJob, outcomes []model.TranslationOutcome, errorCode string, retryable bool, next time.Time) error {
+	s.processed.Add(1)
+	s.translations.Add(uint64(len(outcomes)))
+	switch {
+	case errorCode == "":
+		s.done.Add(1)
+	case errorCode == "PARTIAL_TRANSLATION":
+		s.partial.Add(1)
+	case retryable:
+		s.retried.Add(1)
+	default:
+		s.failedFinal.Add(1)
+		slog.Warn("translation_job_failed", "job_id", job.ID, "vocabulary_item_id", job.VocabularyItemID, "error_code", errorCode, "attempts", job.Attempts)
+	}
+	return s.repository.CompleteTranslationJob(ctx, job, outcomes, errorCode, retryable, next)
 }
 
 func NewTranslationService(repository repo.TranslationRepository, translator enrich.Translator) *TranslationService {
@@ -60,7 +89,7 @@ func (s *TranslationService) ProcessNext(ctx context.Context, now time.Time) (bo
 			return true, ctx.Err()
 		}
 		if errors.Is(translateErr, enrich.ErrUnsupportedPair) {
-			return true, s.repository.CompleteTranslationJob(ctx, job, outcomes, "UNSUPPORTED_LANGUAGE_PAIR", false, now)
+			return true, s.finish(ctx, job, outcomes, "UNSUPPORTED_LANGUAGE_PAIR", false, now)
 		}
 		if _, quota := enrich.RetryAfter(translateErr); quota {
 			// The quota is shared by every remaining text: stop, keep what is done.
@@ -84,12 +113,15 @@ func (s *TranslationService) ProcessNext(ctx context.Context, now time.Time) (bo
 		if delay > 24*time.Hour {
 			delay = 24 * time.Hour
 		}
-		return true, s.repository.CompleteTranslationJob(ctx, job, outcomes, sanitizeEnrichmentError(transientErr), retryable, now.Add(delay))
+		if isQuotaError(transientErr) {
+			s.quotaDeferred.Add(1)
+		}
+		return true, s.finish(ctx, job, outcomes, sanitizeEnrichmentError(transientErr), retryable, now.Add(delay))
 	case failed > 0:
 		// Done with gaps. The next save of the item queues the job again.
-		return true, s.repository.CompleteTranslationJob(ctx, job, outcomes, "PARTIAL_TRANSLATION", false, now)
+		return true, s.finish(ctx, job, outcomes, "PARTIAL_TRANSLATION", false, now)
 	default:
-		return true, s.repository.CompleteTranslationJob(ctx, job, outcomes, "", false, now)
+		return true, s.finish(ctx, job, outcomes, "", false, now)
 	}
 }
 

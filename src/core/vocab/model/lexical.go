@@ -207,3 +207,25 @@ type TranslationOutcome struct {
 	TranslationTask
 	Translated string
 }
+
+// JobQueueStat summarizes one (job type, status) bucket of the enrichment job
+// queue. Ready counts PENDING/FAILED jobs whose next attempt is due;
+// OldestReadySeconds is how long the oldest of them has been waiting.
+type JobQueueStat struct {
+	JobType            string  `json:"job_type"`
+	Status             string  `json:"status"`
+	Count              int64   `json:"count"`
+	Ready              int64   `json:"ready"`
+	OldestReadySeconds float64 `json:"oldest_ready_seconds"`
+}
+
+// TranslationJobStats counts TRANSLATION job outcomes since process start.
+type TranslationJobStats struct {
+	Processed     uint64 `json:"processed"`
+	Done          uint64 `json:"done"`
+	Partial       uint64 `json:"partial"`
+	Retried       uint64 `json:"retried"`
+	FailedFinal   uint64 `json:"failed_final"`
+	Translations  uint64 `json:"translations"`
+	QuotaDeferred uint64 `json:"quota_deferred"`
+}
