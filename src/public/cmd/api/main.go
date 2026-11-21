@@ -98,7 +98,9 @@ func main() {
 		MaxConcurrentRequests: cfg.App.Enrichment.MaxConcurrentRequests,
 	})
 	vocabulary := vocabapp.NewVocabularyService(repository)
-	lexical := vocabapp.NewLexicalService(repository, enrichmentProvider)
+	// Curated topic words get their editorial meaning first; translation jobs
+	// use the plain provider.
+	lexical := vocabapp.NewLexicalService(repository, vocabapp.NewEditorialProvider(enrichmentProvider))
 	translations := vocabapp.NewTranslationService(repository, enrichmentProvider)
 	study := vocabapp.NewStudyService(repository, repository, repository)
 	library := vocabapp.NewLibraryService(repository)
