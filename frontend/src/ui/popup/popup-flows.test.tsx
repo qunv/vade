@@ -132,6 +132,7 @@ const senses = [
     meaning_text: "đàn hồi",
     definition_en: "springing back",
     synonyms: ["elastic"],
+    source_name: "wiktionary",
   },
 ];
 
@@ -149,6 +150,7 @@ describe("popup capture", () => {
     await typeWord("resilient");
     expect(await screen.findByText("đàn hồi")).toBeInTheDocument();
     expect(view.sentOf("capture.senses.preview")).toEqual([{ text: "resilient" }]);
+    expect(screen.getByRole("link", { name: "CC BY-SA 4.0" })).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/đàn hồi/));
     fireEvent.change(screen.getByLabelText(t("capture.personalMeaning")), { target: { value: "bounces back" } });
     save();

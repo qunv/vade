@@ -52,7 +52,7 @@ func (s *apiServer) previewVocabularySenses(c *gin.Context) {
 			"position": meaning.Position, "part_of_speech": meaning.PartOfSpeech,
 			"meaning_text": meaning.MeaningText, "definition_text": meaning.DefinitionText,
 			"definition_en": evidence.Definition, "example_sentence": meaning.ExampleSentence,
-			"example_translation": meaning.ExampleTranslation, "synonyms": meaning.Synonyms, "recommended": meaning.Position == recommended,
+			"example_translation": meaning.ExampleTranslation, "synonyms": meaning.Synonyms, "source_name": meaning.SourceName, "recommended": meaning.Position == recommended,
 		})
 	}
 	writeOK(c, gin.H{"meanings": meanings, "provider": result.Provider, "partial": result.Partial})

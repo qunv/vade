@@ -23,6 +23,7 @@ export interface SensePreview {
   readonly definition_en?: string | null;
   readonly example_sentence?: string | null;
   readonly synonyms?: readonly string[] | null;
+  readonly source_name?: string | null;
   readonly recommended?: boolean;
 }
 
