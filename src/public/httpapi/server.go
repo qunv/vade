@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	readingapp "vade.dev/core/reading/app"
 	vocabapp "vade.dev/core/vocab/app"
 	"vade.dev/core/vocab/enrich"
+	"vade.dev/core/vocab/model"
 	appconfig "vade.dev/public/config"
 	"vade.dev/public/webui"
 )
@@ -36,6 +38,8 @@ type apiServer struct {
 	reading         *readingapp.Service
 	metrics         *httpMetrics
 	enrichmentStats func() enrich.ProviderStats
+	jobQueueStats   func(ctx context.Context, now time.Time) ([]model.JobQueueStat, error)
+	translationJobs func() model.TranslationJobStats
 }
 
 // Dependencies contains the runtime services required by the HTTP transport.
@@ -56,6 +60,8 @@ type Dependencies struct {
 	Reminders       *vocabapp.ReminderService
 	Reading         *readingapp.Service
 	EnrichmentStats func() enrich.ProviderStats
+	JobQueueStats   func(ctx context.Context, now time.Time) ([]model.JobQueueStat, error)
+	TranslationJobs func() model.TranslationJobStats
 }
 
 // NewRouter wires the HTTP transport around already-constructed application services.
@@ -75,6 +81,8 @@ func NewRouter(deps Dependencies, cfg appconfig.Config) (*gin.Engine, error) {
 		reminders:       deps.Reminders,
 		reading:         deps.Reading,
 		enrichmentStats: deps.EnrichmentStats,
+		jobQueueStats:   deps.JobQueueStats,
+		translationJobs: deps.TranslationJobs,
 	}
 	return newRouter(server, cfg)
 }
@@ -222,7 +230,33 @@ func (s *apiServer) httpMetrics(c *gin.Context) {
 		stats := s.reading.Stats()
 		snapshot.Reading = &stats
 	}
+	if s.jobQueueStats != nil || s.translationJobs != nil {
+		snapshot.Jobs = s.jobsMetrics(c.Request.Context())
+	}
 	writeOK(c, snapshot)
+}
+
+// jobsMetrics reports the enrichment job queue. A slow or failing queue query
+// must not take the whole metrics endpoint down, so it is bounded and degrades
+// to an error marker.
+func (s *apiServer) jobsMetrics(ctx context.Context) *jobsMetricsSnapshot {
+	jobs := &jobsMetricsSnapshot{}
+	if s.translationJobs != nil {
+		stats := s.translationJobs()
+		jobs.Translation = &stats
+	}
+	if s.jobQueueStats != nil {
+		queryCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		queue, err := s.jobQueueStats(queryCtx, time.Now().UTC())
+		if err != nil {
+			slog.Warn("job_queue_metrics", "error", err)
+			jobs.QueueError = "unavailable"
+		} else {
+			jobs.Queue = queue
+		}
+	}
+	return jobs
 }
 
 func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {

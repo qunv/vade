@@ -1,13 +1,16 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"vade.dev/core/vocab/model"
 )
 
 func TestRequestIDAndMetricsMiddleware(t *testing.T) {
@@ -77,5 +80,30 @@ func TestOpsAuthMiddlewareProtectsMetrics(t *testing.T) {
 	router.ServeHTTP(authorized, request)
 	if authorized.Code != http.StatusNoContent {
 		t.Fatalf("authorized code=%d", authorized.Code)
+	}
+}
+
+func TestJobsMetricsReportsQueueAndDegradesOnQueryError(t *testing.T) {
+	translation := model.TranslationJobStats{Processed: 3, Done: 2, Partial: 1, Translations: 7}
+	server := &apiServer{
+		translationJobs: func() model.TranslationJobStats { return translation },
+		jobQueueStats: func(ctx context.Context, _ time.Time) ([]model.JobQueueStat, error) {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Fatal("queue query must be bounded by a deadline")
+			}
+			return []model.JobQueueStat{{JobType: "TRANSLATION", Status: "FAILED", Count: 2, Ready: 1, OldestReadySeconds: 30}}, nil
+		},
+	}
+	jobs := server.jobsMetrics(context.Background())
+	if jobs.Translation == nil || *jobs.Translation != translation || len(jobs.Queue) != 1 || jobs.Queue[0].Ready != 1 || jobs.QueueError != "" {
+		t.Fatalf("jobs=%+v", jobs)
+	}
+
+	server.jobQueueStats = func(context.Context, time.Time) ([]model.JobQueueStat, error) {
+		return nil, errors.New("connection refused: secret-host:5432")
+	}
+	jobs = server.jobsMetrics(context.Background())
+	if jobs.QueueError != "unavailable" || jobs.Queue != nil || jobs.Translation == nil {
+		t.Fatalf("query error must degrade without leaking details: %+v", jobs)
 	}
 }

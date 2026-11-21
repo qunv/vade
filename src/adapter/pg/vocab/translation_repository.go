@@ -150,3 +150,17 @@ func (r *Repository) CompleteTranslationJob(ctx context.Context, job model.Enric
 		return tx.Exec(`UPDATE vocab.enrichment_jobs SET status=?,last_error_code=?,next_attempt_at=?,claimed_at=NULL,updated_at=now() WHERE id=?`, status, code, nextAttemptAt.UTC(), job.ID).Error
 	})
 }
+
+// JobQueueStats groups the enrichment job queue by type and status for
+// operations metrics.
+func (r *Repository) JobQueueStats(ctx context.Context, now time.Time) ([]model.JobQueueStat, error) {
+	var stats []model.JobQueueStat
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT job_type,status,count(*) AS count,
+		       count(*) FILTER (WHERE status IN ('PENDING','FAILED') AND next_attempt_at<=?) AS ready,
+		       COALESCE(EXTRACT(EPOCH FROM (?::timestamptz - min(next_attempt_at) FILTER (WHERE status IN ('PENDING','FAILED') AND next_attempt_at<=?))),0) AS oldest_ready_seconds
+		FROM vocab.enrichment_jobs
+		GROUP BY job_type,status
+		ORDER BY job_type,status`, now.UTC(), now.UTC(), now.UTC()).Scan(&stats).Error
+	return stats, err
+}
