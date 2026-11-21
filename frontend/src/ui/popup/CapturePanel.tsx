@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { normalizeSenseTerm, shouldPreviewSenses, type SensePreview } from "../../core/capture/capture-service";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
+import { WiktionaryCredit } from "../components/WiktionaryCredit";
 import { useI18n } from "../i18n";
 import type { PopupActions } from "./feedback";
 import { usePopupHost } from "./host";
@@ -144,6 +145,7 @@ export function CapturePanel({ actions, onSaved }: { actions: PopupActions; onSa
                 </label>
               );
             })}
+            <WiktionaryCredit sources={senses.map((sense) => sense.source_name)} />
           </section>
         ) : null}
         <details className={styles.extras}>
