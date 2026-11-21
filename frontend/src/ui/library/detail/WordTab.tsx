@@ -149,9 +149,25 @@ function MeaningCard({ detail }: { detail: VocabularyDetail }) {
             : t("word.noMeaningPending")}
         </p>
       )}
+      {meanings.some((meaning) => meaning.source_name === WIKTIONARY_SOURCE) ? (
+        <p className={styles.attribution}>
+          {t("word.attributionLead")}{" "}
+          <a href="https://vi.wiktionary.org/" target="_blank" rel="noopener noreferrer">
+            Wiktionary
+          </a>
+          {" · "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">
+            CC BY-SA 4.0
+          </a>
+        </p>
+      ) : null}
     </section>
   );
 }
+
+// Offline meanings from the embedded lexicon carry this source name; their
+// CC BY-SA licence asks for attribution where they are shown.
+const WIKTIONARY_SOURCE = "wiktionary";
 
 function ContextCard({ detail }: { detail: VocabularyDetail }) {
   const i18n = useI18n();

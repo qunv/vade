@@ -1006,6 +1006,7 @@ export const VI_LOCALE: LocaleCatalog = Object.freeze({
     "word.meaningFallbackLabel": "nghĩa",
     "word.bestContext": "Khớp nhất với ngữ cảnh của bạn",
     "word.synonyms": "Từ đồng nghĩa",
+    "word.attributionLead": "Một số nghĩa được phỏng theo",
     "word.includeMeaningA11y": "Bao gồm nghĩa: {meaning}",
     "word.included": "Đã chọn",
     "word.include": "Chọn",

@@ -96,6 +96,27 @@ describe("Word detail", () => {
     expect(screen.getByText(t("practice.chooseMode"))).toBeInTheDocument();
   });
 
+  it("credits Wiktionary only when an offline meaning is shown", async () => {
+    open("/library/w1", {
+      detail: () =>
+        detailFixture({
+          meanings: [meaning("m1", "kiên cường", { selected: true, is_primary: true, source_name: "wiktionary" })],
+        }),
+    });
+    expect(await screen.findByText("kiên cường")).toBeInTheDocument();
+    expect(screen.getByText(t("word.attributionLead"), { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute(
+      "href",
+      "https://creativecommons.org/licenses/by-sa/4.0/",
+    );
+  });
+
+  it("shows no attribution for meanings from other sources", async () => {
+    open("/library/w1");
+    expect(await screen.findByText("kiên cường")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Wiktionary" })).toBeNull();
+  });
+
   it("goes back to the library return route", async () => {
     const { router } = open("/library/w1");
     fireEvent.click(await screen.findByRole("button", { name: t("word.backLibrary") }));
