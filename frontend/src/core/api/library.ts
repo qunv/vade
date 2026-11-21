@@ -44,6 +44,7 @@ export interface Meaning {
   readonly definition_text?: string | null;
   readonly example_sentence?: string | null;
   readonly example_translation?: string | null;
+  readonly source_name?: string | null;
   readonly selected?: boolean;
   readonly is_primary?: boolean;
   readonly context_recommended?: boolean;
