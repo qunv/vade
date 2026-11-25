@@ -1,6 +1,7 @@
 package wiktionary
 
 import (
+	"strings"
 	"testing"
 
 	"vade.dev/core/vocab/lexicon"
@@ -29,9 +30,17 @@ func TestEmbeddedLexiconResolvesTermsAndInflections(t *testing.T) {
 		"interest rates": "interest rate/noun", // multiword: last word lemmatized
 		"supply chains":  "supply chain/noun",
 		"outlook":        "outlook/noun",
+		"potentially":    "potential/noun", // only senses were "Xem potential": redirected by the builder
 	} {
 		if got := headwords(l.Lookup(term)); !got[want] {
 			t.Errorf("Lookup(%q) = %v, want %s", term, got, want)
+		}
+	}
+	for _, entry := range l.Lookup("ceasefire") {
+		for _, sense := range entry.Senses {
+			if strings.HasPrefix(sense.Meaning, "xem ") {
+				t.Errorf("cross-reference kept as a meaning: %+v", sense)
+			}
 		}
 	}
 	if got := l.Lookup("zzqxv-not-a-word"); got != nil {

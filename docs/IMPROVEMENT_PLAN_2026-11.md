@@ -17,12 +17,12 @@ Thứ tự ưu tiên: đúng dữ liệu → chi phí/chất lượng nội dung
 | P2.1 Tách bundle | ✅ 1.141 → 697 KB lúc khởi động | qunv/vade#17 |
 | P2.2 Số nhiều i18n | ✅ xong | qunv/vade#17 |
 | P2.3 CI | ✅ CI trên `main` đã xanh từ 20/11 và chạy đủ gate release trên mỗi PR; không cần job hằng đêm | — |
-| P1.2 Xếp hạng nghĩa | 🟡 bước 1 xong: từ trong topic catalog (160) luôn có nghĩa biên tập ở #1 (`EditorialProvider`). Bước 2–3 (prior từ lựa chọn người học, ưu tiên bridge) chưa làm | qunv/vade#17 |
+| P1.2 Xếp hạng nghĩa | 🟡 bước 1 xong (`EditorialProvider`, qunv/vade#17). 25/11: thêm bộ đo 192 từ top-5k (`adapter/lexicon/wiktionary/testdata/ranking_eval.en-vi.json`, Claude soạn, chưa duyệt) + test chặn tụt hạng; thứ tự offline #1 81,8% → 82,3%, top-3 93,2% → 93,8% nhờ biến tham chiếu chéo ("Xem X", 6.141 nghĩa; 132 từ top-30k từng hiện "xem …" ở #1) thành chuyển hướng. Bước 3 (ưu tiên bridge) đã thử: top-3 +1 từ, #1 không đổi, có rủi ro sai từ loại → bỏ. Bước 2 (prior người học) hoãn: mới 1 người dùng, chưa có dữ liệu | nhánh `feat/lexicon-cross-references` |
 | P1.5 Synonym explorer | ✅ chip từ đồng nghĩa: đã lưu → mở chi tiết; chưa lưu → hộp Lưu từ điền sẵn. Không đổi API | qunv/vade#17 |
 | P1.7 Ghi nguồn ở hộp Lưu từ/popup | ✅ xong | qunv/vade#17 |
 | P2.4 `npm audit` | ✅ nâng eslint 10.15.0, typescript-eslint 8.73.0, puppeteer-core 25.18.1 → 0 lỗ hổng | qunv/vade#17 |
 | P2.6 RAM lexicon | ✅ đo: load 0,27 s, heap 35 MB, tra 12 µs; không cần đổi | — |
-| Còn lại | P1.2 bước 2–3, P1.3 (model dịch cục bộ), P2.5 (E2E click notification), P3 (deploy, chờ domain) | |
+| Còn lại | P1.2 bước 2 (chờ dữ liệu người học), P1.3 (model dịch cục bộ), P2.5 (E2E click notification), P3 (deploy, chờ domain) | |
 
 Phát hiện mới khi làm P1.1, đưa vào P1.2: từ có mục riêng trong lexicon nhưng thường dùng như dạng chia của từ khác
 lấy nghĩa của mục riêng (*heads* → "mặt ngửa" của đồng xu, thay vì nghĩa của *head*).
