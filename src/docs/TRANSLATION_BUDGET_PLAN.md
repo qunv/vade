@@ -3,6 +3,10 @@
 Status: all steps done (2026-11-21): A1–A4, B0–B5. Scope: items 1 and 3 of the free-translation discussion. A second
 machine-translation backend (Azure F0 / self-hosted opus-mt) is out of scope and researched later.
 
+**Superseded 2026-11-25:** Vade no longer machine-translates at all. MyMemory, the headword-translation ranking signal
+and the `TRANSLATION` job (A3/A4) were removed; terms the lexicon lacks keep dictionaryapi's English definitions
+(`source_name = dictionaryapi_en`). See `docs/DECISIONS_2026-11-21.md` §6. The sections below are the history.
+
 ## 1. Findings (local DB, 2026-11-20)
 
 | Fact | Evidence |

@@ -34,7 +34,7 @@ describe("reading capture", () => {
         previewVocabularySenses: async (payload) => {
           requests.push(payload);
           return {
-            provider: "dictionaryapi+mymemory",
+            provider: "dictionaryapi+wiktionary",
             meanings: [
               {
                 position: 1,

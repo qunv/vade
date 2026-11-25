@@ -22,7 +22,8 @@ Thứ tự ưu tiên: đúng dữ liệu → chi phí/chất lượng nội dung
 | P1.7 Ghi nguồn ở hộp Lưu từ/popup | ✅ xong | qunv/vade#17 |
 | P2.4 `npm audit` | ✅ nâng eslint 10.15.0, typescript-eslint 8.73.0, puppeteer-core 25.18.1 → 0 lỗ hổng | qunv/vade#17 |
 | P2.6 RAM lexicon | ✅ đo: load 0,27 s, heap 35 MB, tra 12 µs; không cần đổi | — |
-| Còn lại | P1.2 bước 2 (chờ dữ liệu người học), P1.3 (model dịch cục bộ), P2.5 (E2E click notification), P3 (deploy, chờ domain) | |
+| P1.3 Bỏ MyMemory | ✅ 25/11: bỏ dịch máy hoàn toàn (opus-mt thử và loại); từ ngoài lexicon dùng định nghĩa tiếng Anh; bỏ job `TRANSLATION` (`000018`). Xem DECISIONS §6 | nhánh `feat/drop-machine-translation` |
+| Còn lại | P1.2 bước 2 (chờ dữ liệu người học), P2.5 (E2E click notification), P3 (deploy, chờ domain) | |
 
 Phát hiện mới khi làm P1.1, đưa vào P1.2: từ có mục riêng trong lexicon nhưng thường dùng như dạng chia của từ khác
 lấy nghĩa của mục riêng (*heads* → "mặt ngửa" của đồng xu, thay vì nghĩa của *head*).

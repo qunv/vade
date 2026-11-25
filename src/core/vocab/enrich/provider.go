@@ -72,9 +72,3 @@ type ObservableProvider interface {
 	Provider
 	Stats() ProviderStats
 }
-
-// Translator translates one short text. The translation job uses it to fill
-// the definition/example translations that enrichment leaves empty.
-type Translator interface {
-	Translate(ctx context.Context, text string, sourceLanguage, targetLanguage model.LanguageCode) (string, error)
-}

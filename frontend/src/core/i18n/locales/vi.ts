@@ -1011,6 +1011,7 @@ export const VI_LOCALE: LocaleCatalog = Object.freeze({
     "word.synonyms": "Từ đồng nghĩa",
     "word.exploreSynonymA11y": "Mở hoặc lưu “{word}”",
     "word.attributionLead": "Một số nghĩa được phỏng theo",
+    "word.englishDefinition": "Định nghĩa tiếng Anh",
     "word.includeMeaningA11y": "Bao gồm nghĩa: {meaning}",
     "word.included": "Đã chọn",
     "word.include": "Chọn",

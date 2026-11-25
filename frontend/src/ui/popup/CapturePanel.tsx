@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { normalizeSenseTerm, shouldPreviewSenses, type SensePreview } from "../../core/capture/capture-service";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
+import { EnglishDefinitionTag, isEnglishDefinition } from "../components/EnglishDefinitionTag";
 import { WiktionaryCredit } from "../components/WiktionaryCredit";
 import { useI18n } from "../i18n";
 import type { PopupActions } from "./feedback";
@@ -121,7 +122,10 @@ export function CapturePanel({ actions, onSaved }: { actions: PopupActions; onSa
               </small>
             </div>
             {senses.map((sense) => {
-              const detail = sense.definition_en || sense.example_sentence || "";
+              // An English-definition sense already shows the definition as its title.
+              const detail = isEnglishDefinition(sense.source_name)
+                ? sense.example_sentence || ""
+                : sense.definition_en || sense.example_sentence || "";
               const synonyms = (sense.synonyms ?? [])
                 .map((value) => String(value).trim())
                 .filter(Boolean)
@@ -136,7 +140,10 @@ export function CapturePanel({ actions, onSaved }: { actions: PopupActions; onSa
                   />
                   <span className={styles.senseCopy}>
                     <span className={styles.senseTitle}>
-                      <strong>{sense.meaning_text || sense.definition_text || t("capture.meaningFallback")}</strong>
+                      <strong lang={isEnglishDefinition(sense.source_name) ? "en" : undefined}>
+                        {sense.meaning_text || sense.definition_text || t("capture.meaningFallback")}
+                      </strong>
+                      <EnglishDefinitionTag source={sense.source_name} />
                       {sense.part_of_speech ? <small>{sense.part_of_speech}</small> : null}
                     </span>
                     {detail ? <small>{detail}</small> : null}

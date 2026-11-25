@@ -148,7 +148,6 @@ func productionConfigForWebTest() Config {
 	cfg.App.Datasource.Password = "strong-production-password"
 	cfg.App.Datasource.SSLMode = "verify-full"
 	cfg.App.Enrichment.DictionaryBaseURL = "https://dictionary.example/"
-	cfg.App.Enrichment.TranslationBaseURL = "https://translation.example/"
 	cfg.App.Web.Enabled = true
 	cfg.App.Web.PublicURL = "https://vade.example"
 	return cfg

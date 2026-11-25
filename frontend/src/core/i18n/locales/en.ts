@@ -1027,6 +1027,7 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "word.synonyms": "Synonyms",
     "word.exploreSynonymA11y": "Open or save “{word}”",
     "word.attributionLead": "Some meanings are adapted from",
+    "word.englishDefinition": "English definition",
     "word.includeMeaningA11y": "Include meaning: {meaning}",
     "word.included": "Included",
     "word.include": "Include",

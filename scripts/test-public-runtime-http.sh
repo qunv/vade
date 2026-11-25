@@ -34,7 +34,7 @@ request metrics "$VADE_RUNTIME_BASE_URL/actuator/metrics"
 request sso_providers "$VADE_RUNTIME_BASE_URL/v1/auth/sso/providers"
 [[ "$(jq -r '.data.google' "$VADE_RUNTIME_DIR/sso_providers.json")" == "false" ]]
 [[ "$(jq -r '.data.apple' "$VADE_RUNTIME_DIR/sso_providers.json")" == "false" ]]
-[[ "$(jq -r '.data.enrichment.provider' "$VADE_RUNTIME_DIR/metrics.json")" == "dictionaryapi+mymemory" ]]
+[[ "$(jq -r '.data.enrichment.provider' "$VADE_RUNTIME_DIR/metrics.json")" == "dictionaryapi+wiktionary" ]]
 [[ "$(jq -r '.data.enrichment.enrich_requests' "$VADE_RUNTIME_DIR/metrics.json")" -ge 0 ]]
 
 unauth_code=$(curl -sS -o "$VADE_RUNTIME_DIR/unauthorized.json" -w '%{http_code}' "$VADE_RUNTIME_BASE_URL/v1/reviews/due")

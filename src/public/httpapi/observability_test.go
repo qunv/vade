@@ -84,18 +84,16 @@ func TestOpsAuthMiddlewareProtectsMetrics(t *testing.T) {
 }
 
 func TestJobsMetricsReportsQueueAndDegradesOnQueryError(t *testing.T) {
-	translation := model.TranslationJobStats{Processed: 3, Done: 2, Partial: 1, Translations: 7}
 	server := &apiServer{
-		translationJobs: func() model.TranslationJobStats { return translation },
 		jobQueueStats: func(ctx context.Context, _ time.Time) ([]model.JobQueueStat, error) {
 			if _, ok := ctx.Deadline(); !ok {
 				t.Fatal("queue query must be bounded by a deadline")
 			}
-			return []model.JobQueueStat{{JobType: "TRANSLATION", Status: "FAILED", Count: 2, Ready: 1, OldestReadySeconds: 30}}, nil
+			return []model.JobQueueStat{{JobType: "LEXICAL", Status: "FAILED", Count: 2, Ready: 1, OldestReadySeconds: 30}}, nil
 		},
 	}
 	jobs := server.jobsMetrics(context.Background())
-	if jobs.Translation == nil || *jobs.Translation != translation || len(jobs.Queue) != 1 || jobs.Queue[0].Ready != 1 || jobs.QueueError != "" {
+	if len(jobs.Queue) != 1 || jobs.Queue[0].Ready != 1 || jobs.QueueError != "" {
 		t.Fatalf("jobs=%+v", jobs)
 	}
 
@@ -103,7 +101,7 @@ func TestJobsMetricsReportsQueueAndDegradesOnQueryError(t *testing.T) {
 		return nil, errors.New("connection refused: secret-host:5432")
 	}
 	jobs = server.jobsMetrics(context.Background())
-	if jobs.QueueError != "unavailable" || jobs.Queue != nil || jobs.Translation == nil {
+	if jobs.QueueError != "unavailable" || jobs.Queue != nil {
 		t.Fatalf("query error must degrade without leaking details: %+v", jobs)
 	}
 }

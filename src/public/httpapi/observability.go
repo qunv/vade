@@ -49,9 +49,8 @@ type httpMetricsSnapshot struct {
 }
 
 type jobsMetricsSnapshot struct {
-	Queue       []model.JobQueueStat       `json:"queue,omitempty"`
-	QueueError  string                     `json:"queue_error,omitempty"`
-	Translation *model.TranslationJobStats `json:"translation,omitempty"`
+	Queue      []model.JobQueueStat `json:"queue,omitempty"`
+	QueueError string               `json:"queue_error,omitempty"`
 }
 
 type databaseMetricsSnapshot struct {
