@@ -1,0 +1,1447 @@
+<title>Máy bay giấy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: focus mode on one screen. Briefing, recap and summary are paper panels in a 920px column;
+   the game is HUD → ruled-paper sky with a notebook margin on the left → docked answer bar. */
+:root {
+  --page: #f5f2e9;
+  --surface: #fffefa;
+  --surface-subtle: #ede9de;
+  --text: #25231f;
+  --muted: #656052;
+  --border: #d9d3c5;
+  --border-strong: #898171;
+  --ink: #25231f;
+  --on-ink: #fffefa;
+  --focus: #5050a4;
+  --success: #356044;
+  --success-soft: #e4eddc;
+  --warning: #7b4b12;
+  --warning-soft: #fae8b4;
+  --danger: #a8343a;
+  --danger-soft: #f9dfdc;
+  --highlight: #f6df8f;
+  --rule: rgb(80 80 164 / 0.12);
+  --margin-line: rgb(168 52 58 / 0.42);
+  --shadow-color: #dad1bb;
+  --scrim: rgb(37 35 31 / 0.38);
+  --font-ui: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #1d1e1b; --surface: #272925; --surface-subtle: #30332d; --text: #f3f0e5; --muted: #bfbbae;
+    --border: #494c43; --border-strong: #898e7c; --ink: #f3f0e5; --on-ink: #25231f; --focus: #bdb8ff;
+    --success: #b5d4ac; --success-soft: #2a3a29; --warning: #f1d084; --warning-soft: #3b321e;
+    --danger: #ffb2aa; --danger-soft: #432d2b; --highlight: #5e4f1e; --rule: rgb(189 184 255 / 0.09);
+    --margin-line: rgb(255 178 170 / 0.32); --shadow-color: #11130f; --scrim: rgb(0 0 0 / 0.55);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #1d1e1b; --surface: #272925; --surface-subtle: #30332d; --text: #f3f0e5; --muted: #bfbbae;
+  --border: #494c43; --border-strong: #898e7c; --ink: #f3f0e5; --on-ink: #25231f; --focus: #bdb8ff;
+  --success: #b5d4ac; --success-soft: #2a3a29; --warning: #f1d084; --warning-soft: #3b321e;
+  --danger: #ffb2aa; --danger-soft: #432d2b; --highlight: #5e4f1e; --rule: rgb(189 184 255 / 0.09);
+  --margin-line: rgb(255 178 170 / 0.32); --shadow-color: #11130f; --scrim: rgb(0 0 0 / 0.55);
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+[tabindex="-1"]:focus { outline: none; }
+html, body { height: 100%; }
+body {
+  background: var(--page); color: var(--text); font-family: var(--font-ui); font-size: 16px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.25; }
+p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+kbd {
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.4; padding: 1px 7px; border-radius: 6px;
+  border: 1px solid var(--border-strong); border-bottom-width: 2px; background: var(--surface); white-space: nowrap;
+}
+
+.app { height: 100%; max-width: 920px; margin-inline: auto; }
+.screen { height: 100%; }
+.scroll { overflow-y: auto; padding-block: 28px 48px; }
+.stack { display: grid; gap: 24px; }
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+  box-shadow: 3px 3px 0 var(--shadow-color); padding: 24px;
+}
+.eyebrow { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.lede { font-size: 18px; line-height: 1.6; max-width: 62ch; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+
+.btn-primary, .btn, .btn-text {
+  min-height: 48px; padding: 0 22px; border-radius: 12px; font-weight: 600; display: inline-flex;
+  align-items: center; justify-content: center; gap: 10px; text-decoration: none;
+}
+.btn-primary { background: var(--ink); color: var(--on-ink); border: 0; }
+.btn-primary:hover { opacity: 0.88; }
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary kbd { background: transparent; color: inherit; border-color: currentColor; }
+.btn { min-height: 44px; background: transparent; border: 1px solid var(--border-strong); }
+.btn:hover { background: var(--surface-subtle); }
+.btn-text { min-height: 44px; padding: 0 8px; background: transparent; border: 0; text-decoration: underline; text-underline-offset: 3px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+/* Briefing */
+.brief { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; align-items: start; }
+.brief-main { display: grid; gap: 24px; min-width: 0; }
+.brief-side { display: grid; gap: 16px; position: sticky; top: 0; }
+h1.title { font-size: clamp(34px, 6vw, 48px); font-weight: 800; letter-spacing: -0.02em; }
+fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; min-width: 0; }
+legend { font-weight: 700; font-size: 15px; margin-bottom: 8px; padding: 0; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.option {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; min-height: 44px; cursor: pointer;
+  border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface);
+}
+.option:has(input:checked) { background: var(--surface-subtle); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.option input { accent-color: var(--ink); width: 18px; height: 18px; margin: 3px 0 0; flex: none; }
+.option b { display: block; font-weight: 600; }
+.option span { display: block; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.checks { display: grid; gap: 4px; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+.check input { accent-color: var(--ink); width: 18px; height: 18px; }
+.compose { background: var(--surface-subtle); border-radius: 16px; padding: 16px 18px; display: grid; gap: 10px; }
+.compose-head { font-size: 18px; font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); white-space: nowrap; }
+.legend-dots { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--muted); }
+.legend-dots span { display: inline-flex; align-items: center; gap: 6px; }
+.keys { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 14px; }
+.mini {
+  position: relative; height: 220px; border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
+  background-color: var(--surface);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 23px, var(--rule) 23px, var(--rule) 24px);
+}
+.mini::before { content: ""; position: absolute; inset: 0 auto 0 34px; border-left: 2px solid var(--margin-line); }
+.mini .note { position: absolute; width: 150px; padding: 8px 10px; }
+.mini .note-prompt { font-size: 15px; }
+.mini .plane { position: absolute; width: 40px; height: 40px; left: 50%; bottom: 10px; margin-left: -20px; rotate: 18deg; }
+
+/* Game */
+.game { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; padding-block: 10px 12px; }
+.hud { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.hud .grow { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.hud .btn { min-height: 44px; padding: 0 14px; }
+.wave-label { font-weight: 700; font-size: 15px; white-space: nowrap; }
+.dots { display: flex; gap: 6px; }
+.dot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
+.dot.hit { background: var(--ink); border-color: var(--ink); }
+.dot.soft { background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); border-color: var(--ink); }
+.dot.miss { border-style: dashed; border-color: var(--danger); }
+.score { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 18px; min-width: 4ch; text-align: right; }
+.combo { font-size: 14px; font-weight: 700; color: var(--success); min-width: 3ch; }
+.field {
+  position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); min-height: 0;
+  border: 1px solid var(--border); border-radius: 20px; background-color: var(--surface); overflow: hidden;
+}
+.margin {
+  border-right: 2px solid var(--margin-line); padding: 10px 6px; display: flex; flex-direction: column;
+  align-items: center; gap: 6px; overflow: hidden;
+}
+.margin-count { font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tab { width: 38px; height: 12px; border-radius: 3px; background: var(--warning-soft); border: 1px solid var(--warning); flex: none; }
+.sky {
+  position: relative; overflow: hidden; min-height: 0;
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--rule) 31px, var(--rule) 32px);
+  background-position: 0 var(--scroll, 0px);
+}
+.note {
+  position: absolute; left: 0; top: 0; width: clamp(150px, 34%, 250px); padding: 10px 12px 12px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--shadow-color); cursor: pointer; user-select: none; will-change: transform;
+}
+.note.cloze { width: min(94%, 460px); }
+.note-kind { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; line-height: 1.35; }
+.score-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; }
+.score-dot.off { background: transparent; border: 1.5px solid var(--border-strong); }
+.note-prompt { font-size: 19px; font-weight: 600; line-height: 1.35; margin-top: 4px; overflow-wrap: anywhere; }
+.note.cloze .note-prompt { font-size: 17px; font-weight: 500; }
+.note-en { font-size: 20px; font-weight: 800; margin-top: 4px; letter-spacing: 0.01em; }
+.note-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.note-skel { font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.06em; margin-top: 6px; white-space: pre-wrap; }
+.note-answer { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--danger); font-size: 14px; color: var(--muted); }
+.note-answer b { display: block; font-size: 21px; font-weight: 800; color: var(--text); }
+mark { background: transparent; color: inherit; }
+.note.locked { border: 2px solid var(--ink); padding: 9px 11px 11px; box-shadow: 4px 4px 0 var(--shadow-color); z-index: 2; }
+.note.locked mark { background: linear-gradient(transparent 52%, var(--highlight) 52%); }
+.note.locked::after {
+  content: ""; position: absolute; inset: -9px; pointer-events: none;
+  background:
+    linear-gradient(var(--focus), var(--focus)) top left / 16px 2px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) top left / 2px 16px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) top right / 16px 2px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) top right / 2px 16px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) bottom left / 16px 2px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) bottom left / 2px 16px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) bottom right / 16px 2px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) bottom right / 2px 16px no-repeat;
+}
+.note.revealed { border-color: var(--danger); }
+.note.shake { animation: shake 320ms; }
+.note.crumple { animation: crumple 380ms forwards; }
+@keyframes shake { 20% { translate: -7px 0; } 40% { translate: 7px 0; } 60% { translate: -4px 0; } 80% { translate: 4px 0; } }
+@keyframes crumple { to { scale: 0.2; rotate: -28deg; opacity: 0; } }
+.plane { position: absolute; left: 50%; bottom: 14px; width: 56px; height: 56px; margin-left: -28px; transition: rotate 120ms; z-index: 1; }
+.ink { position: absolute; left: 0; top: 0; width: 4px; height: 20px; border-radius: 2px; background: var(--ink); pointer-events: none; z-index: 3; }
+.stamp {
+  position: absolute; z-index: 4; pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap;
+  background: var(--success-soft); color: var(--success); border: 1.5px solid var(--success); border-radius: 10px;
+  padding: 6px 12px; font-weight: 800; font-size: 17px; animation: stamp 950ms forwards;
+}
+.stamp span { font-weight: 500; color: var(--text); font-size: 15px; }
+.stamp.near { background: var(--warning-soft); color: var(--warning); border-color: var(--warning); }
+@keyframes stamp { 0% { scale: 1.25; opacity: 0; } 12% { scale: 1; opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; translate: 0 -14px; } }
+.dock { display: grid; gap: 6px; }
+.target-line { font-size: 14px; color: var(--muted); min-height: 22px; overflow-wrap: anywhere; }
+.target-line b { color: var(--text); }
+.input-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+#answer {
+  flex: 1 1 240px; min-width: 0; min-height: 54px; padding: 10px 14px; font-size: 22px; font-weight: 600;
+  border: 2px solid var(--border-strong); border-radius: 12px; background: var(--surface);
+}
+#answer:focus-visible { outline-offset: 1px; }
+#answer.prefix-ok { border-color: var(--success); }
+#answer.prefix-bad { border-color: var(--warning); }
+#answer.shake { animation: shake 260ms; }
+.key-btn {
+  min-height: 54px; min-width: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border-strong);
+  background: var(--surface); font-weight: 600; display: inline-flex; gap: 8px; align-items: center; font-size: 15px;
+}
+.key-btn.fire { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.key-btn.fire kbd { background: transparent; color: inherit; border-color: currentColor; }
+.overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--scrim);
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); }
+.dialog { width: 100%; max-width: 440px; display: grid; gap: 16px; }
+
+/* Recap and summary */
+.recap-head { display: grid; gap: 6px; }
+.recap-head h2 { font-size: 30px; font-weight: 800; }
+.section-title { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+.rows { display: grid; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 14px 0; border-top: 1px solid var(--border); align-items: start; }
+.row:first-child { border-top: 0; }
+.row-main { display: grid; gap: 4px; min-width: 0; }
+.word { font-size: 20px; font-weight: 700; }
+.word small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 6px; }
+.why { font-size: 14px; color: var(--muted); line-height: 1.5; }
+.row-side { display: grid; gap: 8px; justify-items: end; }
+.rating { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+.r-good { background: var(--success-soft); color: var(--success); border-color: var(--success); }
+.r-hard { background: var(--warning-soft); color: var(--warning); border-color: var(--warning); }
+.r-again { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+.r-none { background: var(--surface-subtle); color: var(--muted); border-color: var(--border-strong); }
+.toggles { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.toggle { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: transparent; font-size: 14px; font-weight: 600; }
+.toggle[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.retype { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.retype input { min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); width: min(100%, 260px); }
+.retype .ok { color: var(--success); font-weight: 700; font-size: 14px; }
+details { border-top: 1px solid var(--border); padding-top: 12px; }
+summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow-x: auto; background: var(--surface-subtle); border-radius: 12px; padding: 14px; max-height: 360px; margin: 8px 0 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.stat { background: var(--surface-subtle); border-radius: 16px; padding: 14px 16px; }
+.stat b { display: block; font-size: 38px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 14px; color: var(--muted); }
+.notice { background: var(--warning-soft); border: 1px solid var(--warning); color: var(--text); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+.words { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.word-card { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: 12px; cursor: pointer; min-height: 44px; }
+.word-card:has(input:checked) { background: var(--surface-subtle); border-color: var(--ink); }
+.word-card input { accent-color: var(--ink); width: 18px; height: 18px; margin: 4px 0 0; flex: none; }
+.word-card b { display: block; font-size: 18px; }
+.word-card span { display: block; font-size: 14px; color: var(--muted); }
+
+@media (max-width: 760px) {
+  .brief { grid-template-columns: minmax(0, 1fr); }
+  .brief-side { position: static; }
+  .field { grid-template-columns: 34px minmax(0, 1fr); }
+  .tab { width: 22px; }
+  .note { width: min(76%, 260px); }
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .row-side { justify-items: start; }
+  .toggles { justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  #hud-mode, .hud .btn kbd { display: none; }
+  .hud .grow { order: 5; flex-basis: 100%; justify-content: flex-start; }
+  .combo { margin-left: auto; }
+  #answer { flex-basis: 100%; }
+  .key-btn { flex: 1; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note.shake, #answer.shake { animation: none; }
+  .note.crumple { animation-duration: 1ms; }
+  .stamp { animation-name: none; opacity: 1; }
+  .plane { transition: none; }
+}
+</style>
+
+<div class="app">
+
+  <!-- Briefing -->
+  <section id="screen-brief" class="screen scroll" aria-labelledby="brief-title">
+    <div class="brief">
+      <div class="brief-main">
+        <div class="stack" style="gap:12px">
+          <p class="eyebrow">Vade · bản chơi thử, dữ liệu mẫu</p>
+          <h1 class="title" id="brief-title" tabindex="-1">Máy bay giấy</h1>
+          <p class="lede">Mỗi mẩu giấy mang một nghĩa tiếng Việt hoặc một câu thiếu từ. Gõ từ tiếng Anh rồi nhấn Enter để bắn. Mục tiêu bạn đang gõ sẽ bay chậm lại.</p>
+        </div>
+
+        <fieldset>
+          <legend>Chế độ</legend>
+          <div class="options">
+            <label class="option"><input type="radio" name="mode" id="mode-review" value="review" checked>
+              <div><b>Ôn hôm nay</b><span>Thẻ đến hạn, chấm theo lịch ôn. Chậm, tối đa 3 mục tiêu, không có thua.</span></div></label>
+            <label class="option"><input type="radio" name="mode" id="mode-practice" value="practice">
+              <div><b>Luyện thêm</b><span>Từ bất kỳ trong thư viện, không tính vào lịch. Nhanh dần, báo đúng sai từng chữ khi gõ.</span></div></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Tình huống mẫu</legend>
+          <div class="options">
+            <label class="option"><input type="radio" name="scenario" id="sc-full" value="full" checked>
+              <div><b>Nhiều thẻ đến hạn</b><span>Thư viện 26 từ, 18 thẻ đến hạn.</span></div></label>
+            <label class="option"><input type="radio" name="scenario" id="sc-few" value="few">
+              <div><b>Ít thẻ đến hạn</b><span>3 thẻ đến hạn, bù bằng từ trong thư viện.</span></div></label>
+            <label class="option"><input type="radio" name="scenario" id="sc-empty" value="empty">
+              <div><b>Thư viện trống</b><span>Người mới, chưa lưu từ nào.</span></div></label>
+          </div>
+        </fieldset>
+
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="opt-static"> Chế độ tĩnh: mục tiêu không rơi, không giới hạn thời gian</label>
+          <label class="check"><input type="checkbox" id="opt-speak"> Phát âm từ sau khi bắn trúng</label>
+        </div>
+
+        <div class="compose" id="compose" aria-live="polite"></div>
+
+        <div class="actions" id="brief-actions"></div>
+      </div>
+
+      <aside class="brief-side">
+        <div class="mini" aria-hidden="true">
+          <div class="note" style="left:52px;top:18px"><p class="note-kind"><i class="score-dot"></i>Thẻ nhớ từ</p><p class="note-prompt">hạn chót</p></div>
+          <div class="note locked" style="left:96px;top:96px"><p class="note-kind"><i class="score-dot"></i>Nhớ nghĩa · hỏi ngược</p><p class="note-prompt"><mark>bên liên quan</mark></p><p class="note-skel">s _ _ _ _ _ _ _ _ _ _</p></div>
+          <svg class="plane" viewBox="0 0 64 64"><use href="#plane-shape"></use></svg>
+        </div>
+        <div class="panel" style="padding:18px">
+          <div class="keys">
+            <kbd>Enter</kbd><span>Bắn</span>
+            <kbd>Tab</kbd><span>Đổi mục tiêu (hoặc bấm vào mẩu giấy)</span>
+            <kbd>↑</kbd><span>Thêm một chữ cái gợi ý, chấm tối đa Khó</span>
+            <kbd>↓</kbd><span>Chịu, xem đáp án</span>
+            <kbd>Esc</kbd><span>Tạm dừng</span>
+          </div>
+        </div>
+        <div class="legend-dots">
+          <span><i class="score-dot"></i>tính vào lịch ôn</span>
+          <span><i class="score-dot off"></i>chỉ luyện, không tính</span>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Load more words from Vade's collection -->
+  <section id="screen-load" class="screen scroll" aria-labelledby="load-title" hidden>
+    <div class="stack">
+      <div class="stack" style="gap:10px">
+        <p class="eyebrow">Nạp đạn từ kho Vade</p>
+        <h2 class="title" id="load-title" tabindex="-1" style="font-size:32px;font-weight:800">Chọn 5 từ để làm quen</h2>
+        <p class="lede">Thư viện của bạn chưa có từ nào. Chọn một chủ đề, xem nghĩa, rồi lưu những từ bạn muốn học.</p>
+      </div>
+      <fieldset>
+        <legend>Chủ đề</legend>
+        <div class="chips" id="topic-list" role="radiogroup" aria-label="Chủ đề"></div>
+      </fieldset>
+      <div class="words" id="topic-words"></div>
+      <p class="small muted">Lưu chưa phải là học: từ vào thư viện ở trạng thái Mới và chưa có lịch ôn. Trong trận, mỗi từ xuất hiện hai lần: lần đầu để chép, lần sau để nhớ lại. Không lượt nào tính vào lịch ôn.</p>
+      <div class="actions">
+        <button class="btn-primary" id="load-save" type="button"></button>
+        <button class="btn" id="load-play" type="button">Chỉ chơi, không lưu</button>
+        <button class="btn-text" id="load-back" type="button">Quay lại</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game -->
+  <section id="screen-game" class="screen game" aria-label="Trận đang chơi" hidden>
+    <header class="hud">
+      <button class="btn" id="btn-exit" type="button">← Thoát</button>
+      <span class="chip" id="hud-mode"></span>
+      <div class="grow">
+        <span class="wave-label" id="hud-wave"></span>
+        <div class="dots" id="hud-dots" aria-hidden="true"></div>
+      </div>
+      <span class="combo" id="hud-combo" aria-hidden="true"></span>
+      <span class="score" id="hud-score" aria-label="Điểm">0</span>
+      <button class="btn" id="btn-pause" type="button">Tạm dừng <kbd>Esc</kbd></button>
+    </header>
+    <div class="field">
+      <div class="margin" aria-hidden="true" title="Lề sổ: từ trượt hoặc trôi qua">
+        <span class="margin-count" id="margin-count">0</span>
+        <div id="margin-tabs" style="display:grid;gap:6px;justify-items:center"></div>
+      </div>
+      <div class="sky" id="sky" aria-hidden="true">
+        <svg class="plane" id="plane" viewBox="0 0 64 64"><use href="#plane-shape"></use></svg>
+      </div>
+    </div>
+    <div class="dock">
+      <p class="target-line" id="target-line" aria-live="polite"></p>
+      <div class="input-row">
+        <label class="sr-only" for="answer">Đáp án tiếng Anh</label>
+        <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" placeholder="Gõ từ tiếng Anh…">
+        <button class="key-btn" id="btn-hint" type="button"><kbd>↑</kbd><span class="label">Gợi ý</span></button>
+        <button class="key-btn" id="btn-giveup" type="button"><kbd>↓</kbd><span class="label">Chịu</span></button>
+        <button class="key-btn fire" id="btn-fire" type="button"><span>Bắn</span><kbd>⏎</kbd></button>
+      </div>
+    </div>
+    <p class="sr-only" id="announcer" aria-live="assertive"></p>
+  </section>
+
+  <!-- Recap after each wave -->
+  <section id="screen-recap" class="screen scroll" aria-labelledby="recap-title" hidden>
+    <div class="stack" id="recap"></div>
+  </section>
+
+  <!-- Session summary -->
+  <section id="screen-summary" class="screen scroll" aria-labelledby="summary-title" hidden>
+    <div class="stack" id="summary"></div>
+  </section>
+
+  <div class="overlay" id="overlay" hidden>
+    <div class="panel dialog" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+      <h2 id="overlay-title" style="font-size:24px;font-weight:800"></h2>
+      <p id="overlay-text" class="muted"></p>
+      <div class="actions" id="overlay-actions"></div>
+    </div>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="plane-shape">
+      <polygon points="32,3 59,58 32,45 5,58" fill="var(--surface)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"></polygon>
+      <polyline points="32,3 32,45" fill="none" stroke="var(--ink)" stroke-width="2.5"></polyline>
+      <polyline points="32,45 24,61 32,52 40,61 32,45" fill="var(--surface-subtle)" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"></polyline>
+    </g>
+  </defs>
+</svg>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Sample data ----------
+  const POS = { n: 'danh từ', v: 'động từ', adj: 'tính từ', phr: 'cụm động từ' };
+
+  // A learner's library. type = the card type the server would return for a due card.
+  const LIBRARY = [
+    { id: 'w01', text: 'resilient', pos: 'adj', vi: 'kiên cường', type: 'RECALL_TERM', due: true },
+    { id: 'w02', text: 'deadline', pos: 'n', vi: 'hạn chót', type: 'RECALL_TERM', due: true },
+    { id: 'w03', text: 'negotiate', pos: 'v', vi: 'đàm phán', type: 'RECALL_TERM', due: true },
+    { id: 'w04', text: 'latency', pos: 'n', vi: 'độ trễ', type: 'RECALL_TERM', due: true },
+    { id: 'w05', text: 'prioritize', pos: 'v', vi: 'ưu tiên', type: 'CLOZE', due: true, ctx: 'We need to prioritize the bugs that block the release.' },
+    { id: 'w06', text: 'outage', pos: 'n', vi: 'sự cố gián đoạn', type: 'CLOZE', due: true, ctx: 'The outage lasted two hours and affected every region.' },
+    { id: 'w07', text: 'evidence', pos: 'n', vi: 'bằng chứng', type: 'CLOZE', due: true, ctx: 'The report offers little evidence for that claim.' },
+    { id: 'w08', text: 'stakeholder', pos: 'n', vi: 'bên liên quan', type: 'RECALL_MEANING', due: true },
+    { id: 'w09', text: 'itinerary', pos: 'n', vi: 'lịch trình chuyến đi', type: 'RECALL_MEANING', due: true },
+    { id: 'w10', text: 'hesitate', pos: 'v', vi: 'do dự', type: 'RECALL_MEANING', due: true },
+    { id: 'w11', text: 'throughput', pos: 'n', vi: 'thông lượng', type: 'RECALL_MEANING', due: true },
+    { id: 'w12', text: 'allegation', pos: 'n', vi: 'cáo buộc', type: 'RECALL_MEANING', due: true },
+    { id: 'w13', text: 'clarify', pos: 'v', vi: 'làm rõ', type: 'RECALL_MEANING', due: true },
+    { id: 'w14', text: 'scalable', pos: 'adj', vi: 'có khả năng mở rộng', type: 'RECALL_MEANING', due: true },
+    { id: 'w15', text: 'accommodation', pos: 'n', vi: 'chỗ ở', type: 'RECALL_MEANING', due: true },
+    { id: 'w16', text: 'controversy', pos: 'n', vi: 'tranh cãi', type: 'RECALL_MEANING', due: true },
+    { id: 'w17', text: 'well-known', pos: 'adj', vi: 'nổi tiếng, được nhiều người biết', type: 'RECALL_MEANING', due: true },
+    { id: 'w18', text: 'take over', pos: 'phr', vi: 'tiếp quản', type: 'RECALL_MEANING', due: true },
+    { id: 'w19', text: 'tenacious', pos: 'adj', vi: 'bền bỉ, ngoan cường', type: 'RECALL_MEANING', synonymOf: ['w01'], mistakes: true },
+    { id: 'w20', text: 'efficient', pos: 'adj', vi: 'hiệu quả', type: 'RECALL_MEANING', mistakes: true },
+    { id: 'w21', text: 'coordinate', pos: 'v', vi: 'phối hợp', type: 'RECALL_MEANING' },
+    { id: 'w22', text: 'estimate', pos: 'v', vi: 'ước tính', type: 'RECALL_MEANING' },
+    { id: 'w23', text: 'survey', pos: 'n', vi: 'khảo sát', type: 'RECALL_MEANING' },
+    { id: 'w24', text: 'cache', pos: 'n', vi: 'bộ nhớ đệm', type: 'RECALL_MEANING' },
+    { id: 'w25', text: 'synchronize', pos: 'v', vi: 'đồng bộ', isNew: true },
+    { id: 'w26', text: 'dependency', pos: 'n', vi: 'phần phụ thuộc', isNew: true },
+  ];
+  for (const w of LIBRARY) { w.cardId = uuid(); w.uvId = uuid(); w.sv = 3 + Math.floor(Math.random() * 9); }
+
+  const SCENARIOS = {
+    full: { library: LIBRARY.map((w) => w.id), due: LIBRARY.filter((w) => w.due).map((w) => w.id) },
+    few: { library: ['w01', 'w05', 'w08', 'w19', 'w20', 'w21', 'w25'], due: ['w01', 'w05', 'w08'] },
+    empty: { library: [], due: [] },
+  };
+
+  // Entries from Vade's topic catalog (topics.en-vi.v2.json), common words first.
+  const TOPICS = [
+    { slug: 'work', label: 'Công việc', total: 20, entries: [['agenda', 'n', 'chương trình nghị sự'], ['deadline', 'n', 'hạn chót'], ['efficient', 'adj', 'hiệu quả'], ['feedback', 'n', 'phản hồi'], ['outcome', 'n', 'kết quả']] },
+    { slug: 'technology', label: 'Công nghệ', total: 20, entries: [['integration', 'n', 'sự tích hợp'], ['algorithm', 'n', 'thuật toán'], ['database', 'n', 'cơ sở dữ liệu'], ['framework', 'n', 'khung phần mềm'], ['interface', 'n', 'giao diện; điểm giao tiếp']] },
+    { slug: 'travel', label: 'Du lịch', total: 20, entries: [['accommodation', 'n', 'chỗ ở'], ['departure', 'n', 'sự khởi hành'], ['destination', 'n', 'điểm đến'], ['explore', 'v', 'khám phá'], ['transfer', 'n', 'chuyển tuyến; trung chuyển']] },
+    { slug: 'news', label: 'Tin tức', total: 20, entries: [['claim', 'n', 'tuyên bố; khẳng định'], ['controversy', 'n', 'tranh cãi'], ['coverage', 'n', 'sự đưa tin'], ['headline', 'n', 'tiêu đề tin'], ['impact', 'n', 'tác động']] },
+    { slug: 'everyday', label: 'Hằng ngày', total: 20, entries: [['afford', 'v', 'có đủ khả năng chi trả'], ['borrow', 'v', 'mượn'], ['convenient', 'adj', 'thuận tiện'], ['depend', 'v', 'phụ thuộc'], ['notice', 'v', 'nhận thấy; thông báo']] },
+  ];
+
+  // Mock intervals only; the real values come back from the server's FSRS scheduler.
+  const MOCK_DAYS = { RECALL_MEANING: { 3: 3, 2: 1 }, RECALL_TERM: { 3: 12, 2: 5 }, CLOZE: { 3: 35, 2: 14 } };
+
+  const CFG = {
+    review: { max: 3, fall: 16, slow: 0.25, gap: 2.6, prefix: false, hold: 1400, chip: 'Ôn · tính vào lịch' },
+    practice: { max: 5, fall: 10, slow: 0.6, gap: 1.5, prefix: true, hold: 900, chip: 'Luyện · không tính' },
+    intro: { max: 3, fall: 16, slow: 0.25, gap: 2.6, prefix: false, hold: 1400, chip: 'Làm quen · không tính' },
+  };
+  const WAVE_SIZE = 8;
+  const RATING_LABEL = { 1: 'Lại', 2: 'Khó', 3: 'Tốt' };
+  const RATING_CLASS = { 1: 'r-again', 2: 'r-hard', 3: 'r-good' };
+  const HIT = new Set(['correct', 'near-miss', 'assisted']);
+
+  // ---------- Helpers ----------
+  function uuid() {
+    if (globalThis.crypto && typeof crypto.randomUUID === 'function') {
+      try { return crypto.randomUUID(); } catch (e) { /* fall through */ }
+    }
+    const b = new Uint8Array(16);
+    (globalThis.crypto || { getRandomValues: (a) => a.map(() => Math.floor(Math.random() * 256)) }).getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  const $ = (id) => document.getElementById(id);
+  function el(tag, attrs, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) node.append(kid);
+    return node;
+  }
+  function shuffle(list) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  function chunk(list, size) { const out = []; for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size)); return out; }
+  function norm(s) {
+    return String(s || '').normalize('NFKC').toLocaleLowerCase().replace(/[’‘]/g, "'").replace(/[-‐‑–]/g, ' ').trim().replace(/\s+/g, ' ');
+  }
+  // Optimal string alignment distance (Damerau–Levenshtein with adjacent swaps).
+  function osa(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
+  const letterCount = (text) => [...text].filter((c) => /\p{L}/u.test(c)).length;
+  function skeleton(text, shown) {
+    let n = 0;
+    return [...text].map((c) => {
+      if (/\p{L}/u.test(c)) { n++; return n <= shown ? c : '_'; }
+      return c === ' ' ? ' ' : c;
+    }).join(' ');
+  }
+  function cloze(sentence, term) {
+    const re = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    return sentence.replace(re, '______');
+  }
+  const fmt = (n) => n.toLocaleString('vi-VN');
+  const store = {
+    get(key, fallback) { try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
+    set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ } },
+  };
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- Settings ----------
+  const S = Object.assign({ mode: 'review', scenario: 'full', static: reducedMotion, speak: false }, store.get('vade-paper-plane-settings', {}));
+  if (!['review', 'practice'].includes(S.mode)) S.mode = 'review';
+  if (!SCENARIOS[S.scenario]) S.scenario = 'full';
+
+  // ---------- Items and wave composition ----------
+  const libraryFor = (sc) => SCENARIOS[sc].library.map((id) => LIBRARY.find((w) => w.id === id))
+    .map((w) => ({ ...w, due: SCENARIOS[sc].due.includes(w.id) }));
+
+  function reviewItem(w) {
+    const asym = w.type === 'RECALL_MEANING';
+    return {
+      key: uuid(), word: w, source: 'due', cardType: w.type, grading: asym ? 'fsrs-asym' : 'fsrs-full',
+      promptKind: w.type === 'CLOZE' ? 'cloze' : 'meaning', prompt: w.type === 'CLOZE' ? cloze(w.ctx, w.text) : w.vi, base: asym ? 1 : 0,
+    };
+  }
+  const fillerItem = (w) => ({ key: uuid(), word: w, source: 'library', grading: 'practice', promptKind: 'meaning', prompt: w.vi, base: 1 });
+  const practiceItem = (w) => ({ key: uuid(), word: w, source: 'library', grading: 'practice', promptKind: w.type === 'CLOZE' ? 'cloze' : 'meaning', prompt: w.type === 'CLOZE' ? cloze(w.ctx, w.text) : w.vi, base: 0 });
+  const introItem = (w, source) => ({ key: uuid(), word: w, source, grading: 'practice', promptKind: 'intro', prompt: w.vi, base: 0 });
+  const recallNewItem = (w, source) => ({ key: uuid(), word: w, source, grading: 'practice', promptKind: 'meaning', prompt: w.vi, base: 1, recallOfNew: true });
+
+  // Due cards first; the last wave is topped up with library words that never touch the schedule.
+  function composeReview(sc) {
+    const lib = libraryFor(sc);
+    const due = shuffle(lib.filter((w) => w.due && !w.isNew)).slice(0, 24);
+    if (!due.length) return null;
+    const waves = chunk(due, WAVE_SIZE).map((ws) => ws.map(reviewItem));
+    const last = waves[waves.length - 1];
+    if (last.length < WAVE_SIZE) {
+      const used = new Set(due.map((w) => w.id));
+      const notDue = lib.filter((w) => !w.due && !w.isNew && !used.has(w.id)).sort((a, b) => Number(!!b.mistakes) - Number(!!a.mistakes));
+      const filler = [];
+      for (const w of notDue) { if (last.length + filler.length >= WAVE_SIZE) break; filler.push(fillerItem(w)); }
+      const pairs = [];
+      for (const w of lib.filter((x) => x.isNew)) {
+        if (last.length + filler.length + pairs.length * 2 + 2 > WAVE_SIZE) break;
+        pairs.push(w);
+      }
+      const mixed = shuffle([...last, ...filler]);
+      for (const w of pairs) { mixed.splice(1, 0, introItem(w, 'library-new')); mixed.push(recallNewItem(w, 'library-new')); }
+      waves[waves.length - 1] = mixed;
+    }
+    return waves;
+  }
+  function composePractice(sc) {
+    const lib = libraryFor(sc).filter((w) => !w.isNew);
+    if (!lib.length) return null;
+    return chunk(shuffle(lib), WAVE_SIZE).slice(0, 3).map((ws) => ws.map(practiceItem));
+  }
+  function composeIntro(words, source) {
+    const out = [];
+    words.forEach((w, k) => { out.push(introItem(w, source)); if (k > 0) out.push(recallNewItem(words[k - 1], source)); });
+    if (words.length) out.push(recallNewItem(words[words.length - 1], source));
+    return [out];
+  }
+
+  // ---------- Grading contract (research doc §4.3) ----------
+  function autoRating(item, outcome) {
+    if (item.grading === 'practice') return null;
+    const asym = item.grading === 'fsrs-asym';
+    switch (outcome) {
+      case 'correct': return 3;
+      case 'near-miss': return asym ? 3 : 2;
+      case 'assisted': return 2;
+      case 'revealed': return asym ? null : 1;
+      default: return null; // escaped, synonym: no review is sent. Easy (4) is never automatic.
+    }
+  }
+  function finalRating(r) {
+    if (r.item.grading === 'practice') return null;
+    if (r.override === 'guessed') return 1;
+    if (r.override === 'typo') return 3;
+    return r.auto;
+  }
+
+  // ---------- Screens ----------
+  const screens = ['brief', 'load', 'game', 'recap', 'summary'];
+  function show(name) {
+    for (const s of screens) $(`screen-${s}`).hidden = s !== name;
+    const heading = $(`screen-${name}`).querySelector('[tabindex="-1"]');
+    if (heading) heading.focus({ preventScroll: true });
+    $(`screen-${name}`).scrollTop = 0;
+  }
+
+  // ---------- Briefing ----------
+  let planned = null;
+  function renderBrief() {
+    $(`mode-${S.mode}`).checked = true;
+    $(`sc-${S.scenario}`).checked = true;
+    $('opt-static').checked = S.static;
+    $('opt-speak').checked = S.speak;
+    planned = S.mode === 'review' ? composeReview(S.scenario) : composePractice(S.scenario);
+    const box = $('compose');
+    const actions = $('brief-actions');
+    box.replaceChildren();
+    actions.replaceChildren();
+    if (!planned) {
+      box.append(
+        el('p', { class: 'compose-head', text: 'Thư viện của bạn chưa có từ nào' }),
+        el('p', { class: 'small', text: 'Trận cần ít nhất vài từ. Nạp 5 từ từ kho Vade để chơi ngay, hoặc lưu từ khi đọc rồi quay lại sau.' }),
+      );
+      actions.append(
+        el('button', { class: 'btn-primary', type: 'button', id: 'brief-load', onclick: openLoad }, 'Nạp đạn từ kho Vade'),
+        el('span', { class: 'small muted', text: 'Trong Vade thật, Today cũng có lối lật thẻ nếu bạn không muốn chơi.' }),
+      );
+      return;
+    }
+    const items = planned.flat();
+    const scored = items.filter((i) => i.grading !== 'practice').length;
+    const count = (pred) => items.filter(pred).length;
+    let head;
+    if (S.mode === 'practice') head = `${planned.length} đợt · ${items.length} lượt · không tính vào lịch ôn`;
+    else if (scored < WAVE_SIZE) head = `${scored} thẻ đến hạn + ${items.length - scored} lượt luyện thêm từ thư viện`;
+    else head = `${planned.length} đợt · ${items.length} lượt · ${scored} tính vào lịch ôn`;
+    const chips = [];
+    const add = (n, label) => { if (n) chips.push(el('span', { class: 'chip', text: `${label} ${n}` })); };
+    if (S.mode === 'review') {
+      add(count((i) => i.cardType === 'RECALL_MEANING'), 'Nhớ nghĩa · hỏi ngược');
+      add(count((i) => i.cardType === 'RECALL_TERM'), 'Nhớ từ');
+      add(count((i) => i.cardType === 'CLOZE'), 'Điền câu');
+      add(count((i) => i.source === 'library'), 'Luyện thêm');
+      add(count((i) => i.source === 'library-new' && i.promptKind === 'intro'), 'Từ mới làm quen');
+    } else {
+      add(count((i) => i.promptKind === 'meaning'), 'Nghĩa → từ');
+      add(count((i) => i.promptKind === 'cloze'), 'Điền câu');
+    }
+    box.append(
+      el('p', { class: 'eyebrow', text: 'Trận sẽ gồm' }),
+      el('p', { class: 'compose-head', text: head }),
+      el('div', { class: 'chips' }, chips),
+      el('p', { class: 'small muted', text: S.mode === 'review'
+        ? 'Mỗi đợt 8 lượt, khoảng 2–3 phút. Sau mỗi đợt có Lề sổ để xem lại và dừng nếu muốn.'
+        : 'Tốc độ tăng khi bạn trả lời đúng liên tục và giảm khi bạn trượt nhiều.' }),
+    );
+    actions.append(
+      el('button', { class: 'btn-primary', type: 'button', id: 'brief-start', onclick: () => startSession(S.mode, planned) }, 'Cất cánh ', el('kbd', { text: 'Enter' })),
+    );
+  }
+  function saveSettings() { store.set('vade-paper-plane-settings', S); }
+  document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener('change', () => { S.mode = r.value; saveSettings(); renderBrief(); }));
+  document.querySelectorAll('input[name="scenario"]').forEach((r) => r.addEventListener('change', () => { S.scenario = r.value; saveSettings(); renderBrief(); }));
+  $('opt-static').addEventListener('change', (e) => { S.static = e.target.checked; saveSettings(); });
+  $('opt-speak').addEventListener('change', (e) => { S.speak = e.target.checked; saveSettings(); });
+  $('screen-brief').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && planned) { e.preventDefault(); startSession(S.mode, planned); }
+  });
+
+  // ---------- Load words from the collection ----------
+  let topicSlug = 'work';
+  const picked = new Set();
+  function openLoad() { renderLoad(true); show('load'); }
+  function renderLoad(reset) {
+    const topic = TOPICS.find((t) => t.slug === topicSlug);
+    if (reset) { picked.clear(); topic.entries.forEach((e) => picked.add(e[0])); }
+    $('topic-list').replaceChildren(...TOPICS.map((t) => el('button', {
+      class: 'chip', type: 'button', role: 'radio', 'aria-checked': String(t.slug === topicSlug),
+      style: `min-height:44px;padding:0 14px;font-size:15px;${t.slug === topicSlug ? 'background:var(--ink);color:var(--on-ink);border-color:var(--ink)' : ''}`,
+      onclick: () => { topicSlug = t.slug; renderLoad(true); },
+    }, `${t.label} · đã lưu 0/${t.total}`)));
+    $('topic-words').replaceChildren(...topic.entries.map(([text, pos, vi]) => {
+      const id = `pick-${text}`;
+      return el('label', { class: 'word-card', for: id },
+        el('input', { type: 'checkbox', id, checked: picked.has(text), onchange: (e) => { e.target.checked ? picked.add(text) : picked.delete(text); updateLoadCta(); } }),
+        el('div', {}, el('b', { text }), el('span', { text: `${POS[pos]} · ${vi}` })));
+    }));
+    updateLoadCta();
+  }
+  function updateLoadCta() {
+    const n = picked.size;
+    const btn = $('load-save');
+    btn.textContent = n ? `Lưu ${n} từ vào thư viện và cất cánh` : 'Chọn ít nhất 1 từ';
+    btn.disabled = n === 0;
+    $('load-play').disabled = n === 0;
+  }
+  function pickedWords() {
+    const topic = TOPICS.find((t) => t.slug === topicSlug);
+    return topic.entries.filter((e) => picked.has(e[0])).map(([text, pos, vi]) => ({ id: `${topic.slug}/${text}`, text, pos, vi, topic: topic.slug, uvId: uuid() }));
+  }
+  $('load-save').addEventListener('click', () => startSession('intro', composeIntro(pickedWords(), 'library-new'), { saved: true }));
+  $('load-play').addEventListener('click', () => startSession('intro', composeIntro(pickedWords(), 'bank'), { saved: false }));
+  $('load-back').addEventListener('click', () => { show('brief'); });
+
+  // ---------- Game ----------
+  const sky = $('sky');
+  const plane = $('plane');
+  const answer = $('answer');
+  let G = null;
+
+  function startSession(mode, waves, extra) {
+    if (!waves || !waves.length) return;
+    G = {
+      mode, waves, waveIndex: 0, committed: [], results: [], notes: [], queue: [], lockedId: null,
+      score: 0, combo: 0, running: false, paused: false, last: 0, lastSpawn: -1e9, holdUntil: 0,
+      fall: CFG[mode].fall, scroll: 0, pending: 0, raf: 0, saved: extra ? extra.saved : false,
+      library: mode === 'intro' ? [] : libraryFor(S.scenario),
+    };
+    show('game');
+    startWave();
+  }
+
+  function startWave() {
+    for (const n of G.notes) n.el.remove();
+    G.notes = [];
+    G.queue = G.waves[G.waveIndex].slice();
+    G.results = [];
+    G.lockedId = null;
+    G.running = true; G.paused = false; G.last = 0; G.lastSpawn = -1e9; G.holdUntil = 0;
+    $('margin-tabs').replaceChildren();
+    $('margin-count').textContent = '0';
+    answer.value = '';
+    answer.className = '';
+    renderHud();
+    updateTarget();
+    answer.focus();
+    cancelAnimationFrame(G.raf);
+    G.raf = requestAnimationFrame(tick);
+  }
+
+  function renderHud() {
+    $('hud-mode').textContent = CFG[G.mode].chip;
+    $('hud-wave').textContent = G.mode === 'intro' ? 'Làm quen' : `Đợt ${G.waveIndex + 1}/${G.waves.length}`;
+    $('hud-score').textContent = fmt(G.score);
+    $('hud-combo').textContent = G.combo >= 2 ? `×${G.combo}` : '';
+    const wave = G.waves[G.waveIndex];
+    $('hud-dots').replaceChildren(...wave.map((_, i) => {
+      const r = G.results[i];
+      let cls = 'dot';
+      if (r) cls += r.outcome === 'correct' || r.outcome === 'near-miss' ? ' hit' : r.outcome === 'assisted' ? ' soft' : ' miss';
+      return el('span', { class: cls });
+    }));
+  }
+
+  function geometry() {
+    const w = sky.clientWidth;
+    const h = sky.clientHeight;
+    return { w, h, escapeY: h - 92, planeX: w / 2, planeY: h - 14 - 28 };
+  }
+
+  function tick(t) {
+    if (!G || !G.running) return;
+    const dt = G.last ? Math.min(0.05, (t - G.last) / 1000) : 0;
+    G.last = t;
+    if (!G.paused) step(dt, t);
+    G.raf = requestAnimationFrame(tick);
+  }
+
+  function step(dt, now) {
+    const cfg = CFG[G.mode];
+    const geo = geometry();
+    const max = S.static ? Math.min(cfg.max, geo.w < 520 ? 2 : 3) : cfg.max;
+    if (G.queue.length && G.notes.length < max && now >= G.holdUntil && (G.notes.length === 0 || now - G.lastSpawn >= cfg.gap * 1000)) {
+      spawn(now, geo);
+      G.lastSpawn = now;
+    }
+    if (!S.static) {
+      G.scroll = (G.scroll + dt * 14) % 32;
+      sky.style.setProperty('--scroll', `${G.scroll}px`);
+    }
+    const typing = answer.value.trim().length > 0;
+    for (const n of G.notes.slice()) {
+      if (n.state !== 'active' || S.static) continue;
+      const speed = (geo.escapeY + n.h) / G.fall;
+      const factor = n.id === G.lockedId && typing ? cfg.slow : 1;
+      n.y += speed * dt * factor;
+      if (n.y + n.h >= geo.escapeY) { escapeNote(n); continue; }
+      place(n);
+    }
+    ensureLock();
+    aim(geo);
+    if (!G.queue.length && !G.notes.length && G.pending === 0) endWave();
+  }
+
+  function kindLabel(item) {
+    if (item.promptKind === 'intro') return 'Làm quen · chép lại';
+    if (item.recallOfNew) return 'Từ mới · nhớ lại';
+    if (item.grading === 'practice') return G.mode === 'practice' ? 'Luyện' : 'Luyện thêm';
+    if (item.cardType === 'RECALL_TERM') return 'Thẻ nhớ từ';
+    if (item.cardType === 'CLOZE') return 'Thẻ điền câu';
+    return 'Nhớ nghĩa · hỏi ngược';
+  }
+
+  function spawn(now, geo) {
+    const item = G.queue.shift();
+    const node = el('div', { class: `note${item.promptKind === 'cloze' ? ' cloze' : ''}` },
+      el('p', { class: 'note-kind' }, el('i', { class: `score-dot${item.grading === 'practice' ? ' off' : ''}` }), kindLabel(item)));
+    if (item.promptKind === 'intro') {
+      node.append(el('p', { class: 'note-en', text: item.word.text }), el('p', { class: 'note-prompt', text: item.word.vi }), el('p', { class: 'note-meta', text: POS[item.word.pos] }));
+    } else {
+      node.append(el('p', { class: 'note-prompt' }, el('mark', { text: item.prompt })), el('p', { class: 'note-meta', text: POS[item.word.pos] }));
+    }
+    node.append(el('p', { class: 'note-skel', hidden: true }), el('div', { class: 'note-answer', hidden: true }));
+    node.style.transform = 'translate(-9999px, 0)';
+    sky.append(node);
+    const n = {
+      id: uuid(), item, el: node, w: node.offsetWidth, h: node.offsetHeight, x: 0, y: 0, attempts: 0, hint: 0,
+      reveal: item.base, typed: [], state: 'active', born: now, lockStart: null, slot: -1,
+    };
+    node.addEventListener('pointerdown', (e) => { e.preventDefault(); if (n.state === 'active') lock(n.id); answer.focus(); });
+    if (S.static) {
+      const used = new Set(G.notes.map((m) => m.slot));
+      n.slot = [0, 1, 2].find((s) => !used.has(s)) ?? 0;
+      G.notes.push(n);
+      renderNote(n);
+      layoutStatic(geo);
+    } else {
+      n.x = chooseX(n.w, geo);
+      n.y = -n.h - 4;
+      G.notes.push(n);
+      renderNote(n);
+      place(n);
+    }
+  }
+  // Static mode stacks the notes top to bottom by slot, using each note's real height.
+  function layoutStatic(geo) {
+    let y = 12;
+    for (const n of G.notes.filter((m) => m.slot >= 0).sort((a, b) => a.slot - b.slot)) {
+      n.y = y;
+      n.x = Math.max(12, Math.min(geo.w - n.w - 12, (geo.w - n.w) / 2 + (n.slot - 1) * 40));
+      y += n.h + 14;
+      place(n);
+    }
+  }
+  function chooseX(w, geo) {
+    const pad = 12;
+    const maxX = Math.max(pad, geo.w - w - pad);
+    let best = pad;
+    let bestScore = Infinity;
+    for (let i = 0; i < 10; i++) {
+      const x = pad + Math.random() * (maxX - pad);
+      let score = 0;
+      for (const m of G.notes) {
+        if (m.y > 160) continue;
+        score += Math.max(0, Math.min(x + w, m.x + m.w) - Math.max(x, m.x));
+      }
+      if (score < bestScore) { bestScore = score; best = x; }
+    }
+    return best;
+  }
+  const place = (n) => { n.el.style.transform = `translate(${n.x}px, ${n.y}px)`; };
+
+  function renderNote(n) {
+    const skel = n.el.querySelector('.note-skel');
+    if (n.item.promptKind !== 'intro' && n.reveal > 0) {
+      skel.hidden = false;
+      skel.textContent = skeleton(n.item.word.text, n.reveal);
+    } else skel.hidden = true;
+    const h = n.el.offsetHeight;
+    if (h && h !== n.h) {
+      n.h = h;
+      if (S.static && n.slot >= 0 && G.notes.includes(n)) layoutStatic(geometry());
+    }
+  }
+
+  const lockedNote = () => G.notes.find((n) => n.id === G.lockedId) || null;
+  function ensureLock() {
+    const cur = lockedNote();
+    if (cur && (cur.state === 'active' || cur.state === 'flying')) return;
+    const candidates = G.notes.filter((n) => n.state === 'active').sort((a, b) => b.y - a.y);
+    if (candidates.length) lock(candidates[0].id);
+    else if (G.lockedId !== null || G.targetShown) unlock();
+  }
+  function unlock() {
+    G.lockedId = null;
+    for (const n of G.notes) n.el.classList.remove('locked');
+    updateTarget();
+  }
+  function lock(id) {
+    if (G.lockedId === id) return;
+    for (const n of G.notes) n.el.classList.toggle('locked', n.id === id);
+    G.lockedId = id;
+    const n = lockedNote();
+    if (n && n.lockStart == null) n.lockStart = performance.now();
+    updatePrefix();
+    updateTarget();
+  }
+  function cycle(dir) {
+    const list = G.notes.filter((n) => n.state === 'active').sort((a, b) => b.y - a.y);
+    if (list.length < 2) return;
+    const idx = list.findIndex((n) => n.id === G.lockedId);
+    lock(list[(idx + dir + list.length) % list.length].id);
+  }
+  function updateTarget() {
+    const line = $('target-line');
+    const n = G && lockedNote();
+    if (G) G.targetShown = !!n;
+    if (!n) { line.textContent = G && G.queue.length ? 'Mục tiêu tiếp theo đang tới…' : ''; return; }
+    const { item } = n;
+    const parts = [];
+    if (item.promptKind === 'intro') parts.push(el('span', { text: 'Chép lại: ' }), el('b', { text: item.word.text }), ` (${item.word.vi})`);
+    else if (item.promptKind === 'cloze') parts.push(el('span', { text: 'Điền vào câu: ' }), el('b', { text: item.prompt }));
+    else parts.push(el('span', { text: 'Mục tiêu: ' }), el('b', { text: item.prompt }), ` · ${POS[item.word.pos]}`);
+    if (item.promptKind !== 'intro' && n.reveal > 0) parts.push(` · ${letterCount(item.word.text)} chữ cái, bắt đầu bằng “${item.word.text[0]}”`);
+    line.replaceChildren(...parts);
+  }
+  function aim(geo) {
+    const n = lockedNote();
+    if (!n) { plane.style.rotate = '0deg'; return; }
+    const dx = n.x + n.w / 2 - geo.planeX;
+    const dy = n.y + n.h / 2 - geo.planeY;
+    plane.style.rotate = `${(Math.atan2(dx, -dy) * 180) / Math.PI}deg`;
+  }
+  function announce(text) { $('announcer').textContent = ''; requestAnimationFrame(() => { $('announcer').textContent = text; }); }
+
+  function updatePrefix() {
+    answer.classList.remove('prefix-ok', 'prefix-bad');
+    if (!G || !CFG[G.mode].prefix) return;
+    const n = lockedNote();
+    const v = norm(answer.value);
+    if (!n || !v) return;
+    answer.classList.add(norm(n.item.word.text).startsWith(v) ? 'prefix-ok' : 'prefix-bad');
+  }
+  function shakeInput() { answer.classList.remove('shake'); void answer.offsetWidth; answer.classList.add('shake'); }
+
+  function judge(n, typed) {
+    const t = norm(typed);
+    const ans = norm(n.item.word.text);
+    if (t === ans) return { kind: 'match' };
+    if (n.attempts === 0 && n.hint === 0 && ans.replace(/ /g, '').length >= 5 && osa(t, ans) === 1) return { kind: 'near' };
+    const w = n.item.word;
+    const other = G.library.find((o) => o.id !== w.id && norm(o.text) === t && ((o.synonymOf || []).includes(w.id) || (w.synonymOf || []).includes(o.id)));
+    if (other) return { kind: 'synonym', other };
+    return { kind: 'wrong' };
+  }
+
+  function fire() {
+    if (!G || !G.running || G.paused) return;
+    const n = lockedNote();
+    const typed = answer.value;
+    if (!n || n.state !== 'active') return;
+    if (!typed.trim()) { shakeInput(); return; }
+    n.typed.push(typed.trim());
+    answer.value = '';
+    updatePrefix();
+    const verdict = judge(n, typed);
+    n.state = 'flying';
+    G.pending++;
+    shoot(n).then(() => {
+      G && G.pending--;
+      if (!G || !G.running || n.gone) return;
+      apply(n, verdict);
+    });
+  }
+  function shoot(n) {
+    if (S.static || reducedMotion) return Promise.resolve();
+    const geo = geometry();
+    const sx = geo.planeX - 2;
+    const sy = geo.planeY - 30;
+    const ex = n.x + n.w / 2 - 2;
+    const ey = n.y + n.h / 2;
+    const ang = (Math.atan2(ex - sx, -(ey - sy)) * 180) / Math.PI;
+    const ink = el('div', { class: 'ink' });
+    sky.append(ink);
+    const anim = ink.animate([
+      { transform: `translate(${sx}px, ${sy}px) rotate(${ang}deg)` },
+      { transform: `translate(${ex}px, ${ey}px) rotate(${ang}deg)` },
+    ], { duration: 170, easing: 'linear' });
+    return anim.finished.catch(() => {}).then(() => ink.remove());
+  }
+
+  function apply(n, verdict) {
+    if (verdict.kind === 'match') return hit(n, n.attempts === 0 && n.hint === 0 ? 'correct' : 'assisted');
+    if (verdict.kind === 'near') return hit(n, 'near-miss');
+    if (verdict.kind === 'synonym') {
+      const ansBox = n.el.querySelector('.note-answer');
+      ansBox.hidden = false;
+      ansBox.replaceChildren(`Bạn gõ “${verdict.other.text}”, cũng là từ trong thư viện. Từ cần tìm:`, el('b', { text: n.item.word.text }));
+      record(n, 'synonym', { other: verdict.other });
+      return revealThenLeave(n);
+    }
+    n.attempts++;
+    G.combo = 0;
+    renderHud();
+    if (n.attempts >= 2) {
+      announce(`Chưa đúng. Đáp án là ${n.item.word.text}.`);
+      return reveal(n, 'revealed');
+    }
+    n.state = 'active';
+    if (n.item.promptKind !== 'intro') n.reveal = Math.min(n.reveal + 1, letterCount(n.item.word.text) - 1);
+    renderNote(n);
+    n.el.classList.remove('shake'); void n.el.offsetWidth; n.el.classList.add('shake');
+    updateTarget();
+    announce('Chưa đúng. Đã thêm một chữ cái gợi ý, bắn lại được một lần.');
+  }
+
+  function hit(n, outcome) {
+    n.state = 'leaving';
+    if (outcome === 'assisted') G.combo = 0; else G.combo++;
+    const bonus = outcome === 'assisted' ? 0 : Math.min(G.combo - 1, 8) * 15;
+    G.score += (outcome === 'assisted' ? 40 : outcome === 'near-miss' ? 70 : 100) + bonus;
+    record(n, outcome);
+    const stamp = el('div', { class: `stamp${outcome === 'near-miss' ? ' near' : ''}`, style: `left:${n.x + n.w / 2}px;top:${n.y + n.h / 2}px` },
+      outcome === 'near-miss' ? `${n.typed[n.typed.length - 1]} → ${n.item.word.text} ` : `${n.item.word.text} ✓ `, el('span', { text: n.item.word.vi }));
+    sky.append(stamp);
+    setTimeout(() => stamp.remove(), 1000);
+    announce(`Trúng: ${n.item.word.text}, ${n.item.word.vi}.`);
+    if (S.speak && 'speechSynthesis' in window) {
+      try { const u = new SpeechSynthesisUtterance(n.item.word.text); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* no speech */ }
+    }
+    if (G.lockedId === n.id) unlock();
+    n.el.classList.add('crumple');
+    setTimeout(() => removeNote(n), S.static || reducedMotion ? 0 : 380);
+    renderHud();
+  }
+
+  function reveal(n, outcome) {
+    const ansBox = n.el.querySelector('.note-answer');
+    ansBox.hidden = false;
+    ansBox.replaceChildren('Đáp án', el('b', { text: n.item.word.text }));
+    record(n, outcome);
+    revealThenLeave(n);
+  }
+  function revealThenLeave(n) {
+    n.state = 'revealing';
+    n.el.classList.add('revealed');
+    renderNote(n);
+    if (G.lockedId === n.id) unlock();
+    n.el.classList.remove('locked');
+    const hold = CFG[G.mode].hold;
+    G.holdUntil = performance.now() + hold;
+    setTimeout(() => leave(n), hold - 100);
+  }
+  function escapeNote(n) {
+    n.state = 'leaving';
+    G.combo = 0;
+    record(n, 'escaped');
+    announce(`Trôi qua: ${n.item.word.text}. Không tính điểm.`);
+    leave(n);
+  }
+  function leave(n) {
+    if (!G || n.gone) return;
+    n.state = 'leaving';
+    const tab = el('span', { class: 'tab', title: n.item.word.text });
+    $('margin-tabs').append(tab);
+    $('margin-count').textContent = String($('margin-tabs').children.length);
+    if (S.static || reducedMotion) return removeNote(n);
+    n.el.animate([
+      { transform: `translate(${n.x}px, ${n.y}px)`, opacity: 1 },
+      { transform: `translate(${-n.w * 0.7}px, ${n.y}px) scale(0.35)`, opacity: 0 },
+    ], { duration: 420, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}).then(() => removeNote(n));
+  }
+  function removeNote(n) {
+    if (n.gone) return;
+    n.gone = true;
+    n.el.remove();
+    if (G) {
+      G.notes = G.notes.filter((m) => m !== n);
+      if (G.lockedId === n.id) G.lockedId = null;
+    }
+  }
+
+  function hint() {
+    if (!G || !G.running || G.paused) return;
+    const n = lockedNote();
+    if (!n || n.state !== 'active' || n.item.promptKind === 'intro') return;
+    if (n.reveal >= letterCount(n.item.word.text) - 1) return;
+    n.hint++;
+    n.reveal++;
+    renderNote(n);
+    updateTarget();
+    announce(`Gợi ý: ${skeleton(n.item.word.text, n.reveal).replace(/_/g, 'trống')}`);
+  }
+  function giveUp() {
+    if (!G || !G.running || G.paused) return;
+    const n = lockedNote();
+    if (!n || n.state !== 'active') return;
+    if (answer.value.trim()) n.typed.push(answer.value.trim());
+    answer.value = '';
+    updatePrefix();
+    G.combo = 0;
+    announce(`Đáp án là ${n.item.word.text}.`);
+    reveal(n, 'revealed');
+    renderHud();
+  }
+
+  function record(n, outcome, extra) {
+    const r = {
+      key: n.item.key, item: n.item, outcome, attempts: n.attempts, hint: n.hint, typed: n.typed.slice(),
+      durationMs: Math.round(performance.now() - (n.lockStart ?? n.born)), answeredAt: new Date().toISOString(),
+      clientReviewId: uuid(), auto: autoRating(n.item, outcome), override: null, retyped: false, ...extra,
+    };
+    G.results.push(r);
+    if (G.mode === 'practice') adapt();
+    renderHud();
+  }
+  function adapt() {
+    const tail = G.results.slice(-6);
+    if (tail.length < 4) return;
+    const acc = tail.filter((r) => r.outcome === 'correct' || r.outcome === 'near-miss').length / tail.length;
+    if (acc > 0.85) G.fall = Math.max(6, G.fall * 0.92);
+    else if (acc < 0.6) G.fall = Math.min(14, G.fall * 1.1);
+  }
+
+  // Input
+  answer.addEventListener('keydown', (e) => {
+    if (!G || !G.running) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') { e.preventDefault(); fire(); }
+    else if (e.key === 'Tab') { e.preventDefault(); cycle(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); hint(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); giveUp(); }
+    else if (e.key === 'Escape') { e.preventDefault(); pause(); }
+  });
+  answer.addEventListener('input', updatePrefix);
+  $('btn-fire').addEventListener('click', () => { fire(); answer.focus(); });
+  $('btn-hint').addEventListener('click', () => { hint(); answer.focus(); });
+  $('btn-giveup').addEventListener('click', () => { giveUp(); answer.focus(); });
+  $('btn-pause').addEventListener('click', () => pause());
+  $('btn-exit').addEventListener('click', () => confirmExit());
+  window.addEventListener('blur', () => { if (G && G.running && !G.paused) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && G && G.running && !G.paused) pause(); });
+  window.addEventListener('resize', () => {
+    if (!G) return;
+    const geo = geometry();
+    for (const n of G.notes) {
+      n.w = n.el.offsetWidth;
+      n.h = n.el.offsetHeight;
+      if (!S.static) { n.x = Math.max(12, Math.min(n.x, geo.w - n.w - 12)); place(n); }
+    }
+    if (S.static) layoutStatic(geo);
+  });
+
+  // ---------- Pause and exit ----------
+  let overlayResume = null;
+  function openOverlay(title, text, buttons, onEscape) {
+    $('overlay-title').textContent = title;
+    $('overlay-text').textContent = text;
+    $('overlay-actions').replaceChildren(...buttons);
+    overlayResume = onEscape;
+    $('overlay').hidden = false;
+    buttons[0].focus();
+  }
+  function closeOverlay() { $('overlay').hidden = true; overlayResume = null; }
+  $('overlay').addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlayResume) { e.preventDefault(); overlayResume(); } });
+  function resume() { closeOverlay(); if (!G) return; G.paused = false; G.last = 0; answer.focus(); }
+  function pause() {
+    if (!G || !G.running) return;
+    G.paused = true;
+    openOverlay('Đang tạm dừng', 'Mục tiêu đứng yên cho tới khi bạn chơi tiếp.', [
+      el('button', { class: 'btn-primary', type: 'button', onclick: resume }, 'Chơi tiếp'),
+      el('button', { class: 'btn', type: 'button', onclick: confirmExit }, 'Kết thúc trận'),
+    ], resume);
+  }
+  function confirmExit() {
+    if (!G) return;
+    G.paused = true;
+    const answered = G.results.length;
+    const buttons = [];
+    if (answered) {
+      buttons.push(el('button', { class: 'btn-primary', type: 'button', onclick: () => { closeOverlay(); stopGame(); G.committed.push(...G.results); renderSummary(); } }, `Lưu ${answered} kết quả và kết thúc`));
+      buttons.push(el('button', { class: 'btn', type: 'button', onclick: () => { closeOverlay(); stopGame(); G.committed.length ? renderSummary() : (G = null, show('brief')); } }, 'Bỏ kết quả đợt này'));
+    } else {
+      buttons.push(el('button', { class: 'btn-primary', type: 'button', onclick: () => { closeOverlay(); stopGame(); G.committed.length ? renderSummary() : (G = null, show('brief')); } }, 'Kết thúc'));
+    }
+    buttons.push(el('button', { class: 'btn-text', type: 'button', onclick: resume }, 'Chơi tiếp'));
+    openOverlay('Kết thúc trận?', answered
+      ? `Bạn đã trả lời ${answered} lượt trong đợt này. Các mục tiêu chưa trả lời không bị tính.`
+      : 'Bạn chưa trả lời lượt nào trong đợt này.', buttons, resume);
+  }
+  function stopGame() {
+    if (!G) return;
+    G.running = false;
+    cancelAnimationFrame(G.raf);
+    for (const n of G.notes) { n.gone = true; n.el.remove(); }
+    G.notes = [];
+  }
+
+  // ---------- Recap after a wave ----------
+  function endWave() {
+    stopGame();
+    renderRecap();
+    show('recap');
+  }
+
+  function missWhy(r) {
+    const scored = r.item.grading !== 'practice';
+    if (r.outcome === 'synonym') return { chip: 'Không tính', cls: 'r-none', why: `Bạn gõ “${r.other.text}” (${r.other.vi}), một từ khác trong thư viện. Không chấm thẻ này.` };
+    if (r.outcome === 'escaped') return scored
+      ? { chip: 'Không tính', cls: 'r-none', why: 'Chưa trả lời nên không chấm. Thẻ vẫn đến hạn.' }
+      : { chip: 'Luyện', cls: 'r-none', why: 'Trôi qua. Không tính vào lịch ôn.' };
+    if (!scored) return { chip: 'Luyện', cls: 'r-none', why: 'Không tính vào lịch ôn.' };
+    if (r.item.grading === 'fsrs-asym') return { chip: 'Không tính', cls: 'r-none', why: 'Game hỏi khó hơn thẻ nhớ nghĩa, nên trượt chưa chắc là quên. Thẻ này sẽ được lật ở Study.' };
+    return { chip: RATING_LABEL[1], cls: RATING_CLASS[1], why: 'Tính vào lịch: Lại. Thẻ sẽ quay lại sớm.' };
+  }
+  function hitWhy(r) {
+    if (r.outcome === 'near-miss') return `Sai 1 ký tự: “${r.typed[r.typed.length - 1]}” → “${r.item.word.text}”.`;
+    if (r.outcome === 'assisted') return r.hint > 0 ? `Có dùng ${r.hint} gợi ý.` : 'Đúng ở lần bắn thứ hai.';
+    return 'Đúng ngay lần đầu.';
+  }
+
+  function payload(results) {
+    const reviews = [];
+    const events = [];
+    const notSent = [];
+    for (const r of results) {
+      const w = r.item.word;
+      if (r.item.grading === 'practice') {
+        events.push({
+          path: 'POST /v1/practice/events',
+          body: {
+            domain: 'VOCABULARY', activity: 'game_paper_plane',
+            target_key: r.item.source === 'bank' ? `topic:${w.id}` : w.uvId,
+            correct: HIT.has(r.outcome), duration_ms: r.durationMs, occurred_at: r.answeredAt,
+          },
+        });
+        continue;
+      }
+      const rating = finalRating(r);
+      if (rating == null) { notSent.push(`${w.text}: ${r.outcome === 'escaped' ? 'trôi qua' : r.outcome === 'synonym' ? 'gõ từ đồng nghĩa' : 'thẻ nhớ nghĩa trượt, để lật ở Study'}`); continue; }
+      reviews.push({
+        path: `POST /v1/reviews/${w.cardId}/answer`,
+        body: {
+          client_review_id: r.clientReviewId, rating, reviewed_at: r.answeredAt, schedule_version: w.sv, duration_ms: r.durationMs,
+          response_data: { mode: 'game', game: 'paper-plane', v: 1, card_type: r.item.cardType, typed: r.typed, attempts: r.attempts, hint_level: r.hint, outcome: r.outcome, auto_rating: r.auto, override: r.override },
+        },
+      });
+    }
+    return { reviews, practice_events: events, not_sent: notSent };
+  }
+
+  function renderRecap() {
+    const root = $('recap');
+    const res = G.results;
+    const misses = res.filter((r) => !HIT.has(r.outcome));
+    const hits = res.filter((r) => HIT.has(r.outcome));
+    const last = G.waveIndex >= G.waves.length - 1;
+    const pre = el('pre', {});
+    const refreshPayload = () => { pre.textContent = JSON.stringify(payload(res), null, 2); };
+
+    const missRows = misses.map((r) => {
+      const info = missWhy(r);
+      const retypeId = `retype-${r.key}`;
+      const ok = el('span', { class: 'ok', hidden: !r.retyped }, '✓ Đã gõ lại');
+      const input = el('input', {
+        id: retypeId, type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: `Gõ lại “${r.item.word.text}”`,
+        oninput: (e) => { if (norm(e.target.value) === norm(r.item.word.text)) { r.retyped = true; ok.hidden = false; e.target.disabled = true; } },
+      });
+      return el('div', { class: 'row' },
+        el('div', { class: 'row-main' },
+          el('p', { class: 'word' }, r.item.word.text, el('small', { text: `${POS[r.item.word.pos]} · ${r.item.word.vi}` })),
+          el('p', { class: 'why', text: info.why }),
+          el('div', { class: 'retype' }, el('label', { class: 'sr-only', for: retypeId, text: `Gõ lại ${r.item.word.text}` }), input, ok)),
+        el('div', { class: 'row-side' }, el('span', { class: `rating ${info.cls}`, text: info.chip })));
+    });
+
+    const hitRows = hits.map((r) => {
+      const chip = el('span', { class: 'rating' });
+      const side = el('div', { class: 'row-side' }, chip);
+      const paint = () => {
+        const rating = finalRating(r);
+        if (rating == null) { chip.className = 'rating r-none'; chip.textContent = 'Luyện ✓'; }
+        else { chip.className = `rating ${RATING_CLASS[rating]}`; chip.textContent = RATING_LABEL[rating]; }
+        side.querySelectorAll('.toggle').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === r.override)));
+        refreshPayload();
+      };
+      if (r.item.grading !== 'practice') {
+        const toggles = el('div', { class: 'toggles' });
+        const mk = (kind, label) => el('button', {
+          class: 'toggle', type: 'button', 'data-kind': kind, 'aria-pressed': 'false',
+          onclick: () => { r.override = r.override === kind ? null : kind; paint(); },
+        }, label);
+        toggles.append(mk('guessed', 'Mình đoán mò'));
+        if (r.outcome === 'near-miss' && r.item.grading === 'fsrs-full') toggles.append(mk('typo', 'Lỗi gõ phím'));
+        side.append(toggles);
+      }
+      paint();
+      return el('div', { class: 'row' },
+        el('div', { class: 'row-main' },
+          el('p', { class: 'word' }, r.item.word.text, el('small', { text: `${POS[r.item.word.pos]} · ${r.item.word.vi}` })),
+          el('p', { class: 'why', text: `${kindLabel(r.item)} · ${hitWhy(r)}` })),
+        side);
+    });
+    refreshPayload();
+
+    const next = el('button', { class: 'btn-primary', type: 'button', onclick: () => {
+      G.committed.push(...G.results);
+      if (last) renderSummary(); else { G.waveIndex++; show('game'); startWave(); }
+    } }, last ? 'Lưu kết quả và xem tổng kết' : 'Lưu kết quả và bay tiếp');
+    const stop = last ? null : el('button', { class: 'btn', type: 'button', onclick: () => { G.committed.push(...G.results); renderSummary(); } }, 'Lưu và dừng ở đây');
+
+    root.replaceChildren(...[
+      el('div', { class: 'recap-head' },
+        el('p', { class: 'eyebrow', text: G.mode === 'intro' ? 'Làm quen' : `Đợt ${G.waveIndex + 1}/${G.waves.length} · ${CFG[G.mode].chip}` }),
+        el('h2', { id: 'recap-title', tabindex: '-1', text: G.mode === 'intro' ? 'Hết lượt làm quen' : `Qua tầng mây ${G.waveIndex + 1}` }),
+        el('p', { class: 'muted', text: `${res.length} lượt · ${hits.length} trúng · ${misses.length} dán lề · điểm ${fmt(G.score)}` })),
+      misses.length ? el('div', { class: 'panel stack', style: 'gap:8px' },
+        el('h3', { class: 'section-title', text: `Dán lề: ${misses.length} từ cần xem lại` }),
+        el('p', { class: 'small muted', text: 'Gõ lại mỗi từ một lần để sửa ngay. Bước này không tính điểm.' }),
+        el('div', { class: 'rows' }, missRows)) : null,
+      hits.length ? el('div', { class: 'panel stack', style: 'gap:8px' },
+        el('h3', { class: 'section-title', text: `Trúng: ${hits.length} từ` }),
+        G.mode === 'review' ? el('p', { class: 'small muted', text: 'Nếu bạn đoán mò mà trúng, đánh dấu để lịch ôn trung thực. Game không bao giờ tự chấm Dễ.' }) : null,
+        el('div', { class: 'rows' }, hitRows)) : null,
+      el('details', {}, el('summary', { text: 'Dữ liệu sẽ gửi lên server (mô phỏng)' }),
+        el('p', { class: 'small muted', text: 'Trong Vade thật, các lượt ôn đi qua review outbox hiện có; lượt luyện ghi vào practice events.' }), pre),
+      el('div', { class: 'actions' }, next, stop),
+    ].filter(Boolean));
+  }
+
+  // ---------- Summary ----------
+  function renderSummary() {
+    stopGame();
+    const all = G.committed;
+    const hits = all.filter((r) => HIT.has(r.outcome) && finalRating(r) !== 1);
+    const review = all.filter((r) => !HIT.has(r.outcome) || finalRating(r) === 1);
+    const flip = all.filter((r) => r.item.grading === 'fsrs-asym' && finalRating(r) == null && r.outcome !== 'escaped');
+    const stillDue = all.filter((r) => r.item.grading !== 'practice' && r.outcome === 'escaped');
+    const graded = all.filter((r) => finalRating(r) != null);
+    const counts = { 3: 0, 2: 0, 1: 0 };
+    graded.forEach((r) => { counts[finalRating(r)]++; });
+    const days = graded.filter((r) => finalRating(r) >= 2).map((r) => MOCK_DAYS[r.item.cardType][finalRating(r)]);
+    const bestKey = `vade-paper-plane-best-${G.mode}`;
+    const best = store.get(bestKey, 0);
+    const newBest = G.score > best;
+    if (newBest) store.set(bestKey, G.score);
+    const info = el('p', { class: 'notice', hidden: true });
+
+    const actions = [];
+    if (flip.length) actions.push(el('button', { class: 'btn-primary', type: 'button', onclick: () => {
+      info.hidden = false;
+      info.textContent = `Trong Vade thật, nút này mở Study chỉ với ${flip.length} thẻ: ${flip.map((r) => r.item.word.text).join(', ')}.`;
+    } }, `Lật ${flip.length} thẻ`));
+    if (G.mode === 'intro' && G.saved) {
+      const words = [...new Set(all.map((r) => r.item.word.text))];
+      actions.push(el('button', { class: 'btn-primary', type: 'button', onclick: () => {
+        info.hidden = false;
+        info.textContent = `Trong Vade thật, nút này mở Study với ${words.length} thẻ mới (${words.join(', ')}), trong giới hạn từ mới mỗi ngày.`;
+      } }, `Bắt đầu học ${words.length} từ này`));
+    }
+    actions.push(el('button', { class: actions.length ? 'btn' : 'btn-primary', type: 'button', onclick: () => {
+      const { mode } = G;
+      if (mode === 'intro') { G = null; openLoad(); return; }
+      startSession(mode, mode === 'review' ? composeReview(S.scenario) : composePractice(S.scenario));
+    } }, 'Chơi lại'));
+    actions.push(el('button', { class: 'btn-text', type: 'button', onclick: () => { G = null; renderBrief(); show('brief'); } }, 'Về màn bắt đầu'));
+
+    const stats = [el('div', { class: 'stat' }, el('b', { text: String(hits.length) }), el('span', { text: G.mode === 'intro' ? 'lượt nhớ đúng' : 'từ được củng cố' }))];
+    if (review.length) stats.push(el('div', { class: 'stat' }, el('b', { text: String(review.length) }), el('span', { text: 'từ cần xem lại' })));
+    if (flip.length) stats.push(el('div', { class: 'stat' }, el('b', { text: String(flip.length) }), el('span', { text: 'thẻ nên lật ở Study' })));
+    if (stillDue.length) stats.push(el('div', { class: 'stat' }, el('b', { text: String(stillDue.length) }), el('span', { text: 'thẻ chưa trả lời, vẫn đến hạn' })));
+
+    let line;
+    if (G.mode === 'intro') line = G.saved
+      ? 'Các từ đã vào thư viện ở trạng thái Mới. Chúng chưa có lịch ôn cho tới khi bạn bắt đầu học.'
+      : 'Bạn chơi thử mà không lưu, nên các từ này chưa vào thư viện.';
+    else if (G.mode === 'practice') line = 'Trận luyện không thay đổi lịch ôn. Kết quả được ghi để màn Mistakes gợi ý từ hay sai.';
+    else if (days.length) line = `Các thẻ trúng sẽ quay lại sau khoảng ${Math.min(...days)}–${Math.max(...days)} ngày${counts[1] ? `; ${counts[1]} thẻ chấm Lại sẽ quay lại trong vài phút` : ''}. Đây là số mô phỏng; Vade thật hiển thị khoảng ôn do server tính.`;
+    else line = 'Chưa có thẻ nào được chấm trong phiên này.';
+
+    $('summary').replaceChildren(...[
+      el('div', { class: 'recap-head' },
+        el('p', { class: 'eyebrow', text: CFG[G.mode].chip }),
+        el('h2', { id: 'summary-title', tabindex: '-1', text: G.mode === 'intro' ? `Bạn vừa làm quen ${new Set(all.map((r) => r.item.word.text)).size} từ` : 'Xong phiên' }),
+        el('p', { class: 'lede', text: line })),
+      el('div', { class: 'stats' }, stats),
+      G.mode === 'review' ? el('div', { class: 'chips' },
+        el('span', { class: 'rating r-good', text: `Tốt ${counts[3]}` }),
+        el('span', { class: 'rating r-hard', text: `Khó ${counts[2]}` }),
+        el('span', { class: 'rating r-again', text: `Lại ${counts[1]}` }),
+        el('span', { class: 'rating r-none', text: `Không gửi ${all.filter((r) => r.item.grading !== 'practice' && finalRating(r) == null).length}` }),
+        el('span', { class: 'rating r-none', text: `Luyện ${all.filter((r) => r.item.grading === 'practice').length}` })) : null,
+      el('p', { class: 'muted', text: `Điểm ${fmt(G.score)} · kỷ lục ${fmt(Math.max(best, G.score))}${newBest && best > 0 ? ' (mới)' : ''}` }),
+      info,
+      el('div', { class: 'actions' }, actions),
+    ].filter(Boolean));
+    show('summary');
+  }
+
+  renderBrief();
+  show('brief');
+})();
+</script>
