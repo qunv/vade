@@ -39,6 +39,21 @@ class ShortMeaningTest(unittest.TestCase):
             self.assertEqual(lexicon.short_meaning(gloss), want, gloss)
 
 
+class CrossReferenceTest(unittest.TestCase):
+    def test_detects_pointer_glosses(self):
+        cases = {
+            "Xem abdicate": "abdicate",
+            "Như All Saints' Day.": "all saints' day",
+            "Cũng anergy.": "anergy",
+            "Giống như ether.": "ether",
+            "Như một tính từ.": "",
+            "Giống cây keo.": "",
+            "Cũng, cũng vầy.": "",
+        }
+        for gloss, want in cases.items():
+            self.assertEqual(lexicon.cross_reference(gloss), want, gloss)
+
+
 class GluedExampleTest(unittest.TestCase):
     def test_moves_english_sentence_out_of_gloss(self):
         gloss, examples = lexicon.split_glued_example("chống đối. The government is facing an angry backlash.")
@@ -84,6 +99,8 @@ class BuildTest(unittest.TestCase):
             {"word": "banks", "lang_code": "en", "pos": "noun", "senses": [{"glosses": ["Số nhiều của bank"], "form_of": [{"word": "bank"}]}]},
             {"word": "Hanoi", "lang_code": "en", "pos": "name", "senses": [{"glosses": ["Hà Nội."]}]},
             {"word": "chat", "lang_code": "fr", "pos": "noun", "senses": [{"glosses": ["Con mèo."]}]},
+            {"word": "bankhouse", "lang_code": "en", "pos": "noun", "senses": [{"glosses": ["Xem bank"]}]},
+            {"word": "bankable", "lang_code": "en", "pos": "adj", "senses": [{"glosses": ["Xem bank"]}, {"glosses": ["Có thể sinh lời."]}]},
         ])
         self.en = jsonl(self.dir / "en.jsonl", [
             {"word": "bank", "lang_code": "en", "pos": "noun", "translations": [
@@ -104,16 +121,20 @@ class BuildTest(unittest.TestCase):
     def test_merges_editions_and_filters_noise(self):
         lexicon_bytes, forms_bytes, stats = lexicon.build(self.vi, self.en)
         rows = {(r["w"], r["p"]): r for r in self.rows(lexicon_bytes)}
-        self.assertEqual(sorted(rows), [("bank", "noun"), ("go", "verb")])
+        self.assertEqual(sorted(rows), [("bank", "noun"), ("bankable", "adjective"), ("go", "verb")])
+        # A cross-reference is never stored as a meaning.
+        self.assertEqual([s["m"] for s in rows[("bankable", "adjective")]["s"]], ["có thể sinh lời"])
         bank = rows[("bank", "noun")]
         self.assertEqual([s["m"] for s in bank["s"]], ["đê", "nhà ngân hàng"])
         self.assertEqual(bank["s"][1]["x"], [{"en": "to break the bank", "vi": "đánh cho nhà cái hết vốn"}])
         self.assertEqual(bank["tr"], [{"g": "institution", "v": ["ngân hàng", "nhà băng"]}])
         self.assertEqual(rows[("go", "verb")]["tr"], [{"g": "to move", "v": ["đi"]}])
         self.assertNotIn("s", rows[("go", "verb")])
-        # banks/walked are regular (and walk is not a headword); went is irregular.
-        self.assertEqual(gzip.decompress(forms_bytes).decode("utf-8"), "went\tgo\n")
-        self.assertEqual(stats["rows"], 2)
+        # banks/walked are regular (and walk is not a headword); went is irregular;
+        # bankhouse had only a cross-reference, so it redirects to bank. bankable keeps its own row.
+        self.assertEqual(gzip.decompress(forms_bytes).decode("utf-8"), "bankhouse\tbank\nwent\tgo\n")
+        self.assertEqual(stats["rows"], 3)
+        self.assertEqual(stats["cross_reference_redirects"], 1)
 
     def test_output_is_deterministic(self):
         first = lexicon.build(self.vi, self.en)

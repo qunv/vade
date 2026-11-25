@@ -18,24 +18,26 @@
   "license": "CC BY-SA 4.0 (Wiktionary content; also available under GFDL). See NOTICE.md.",
   "outputs": {
     "en-vi.lexicon.jsonl.gz": {
-      "sha256": "c81af40e8e3d18fe459ad05db14a6632276a67fd00269d378c9253f2149cbf86",
-      "bytes": 4169572
+      "sha256": "4b71291c1f626adc614f17a9e003909aa4d5ddd3f47866dd1c25b4d1130e80a0",
+      "bytes": 4094406
     },
     "en-vi.forms.tsv.gz": {
-      "sha256": "a84bf4b67d9d07d78762d4bcc6a36373ed0169d503e2f0cef1dd7ae628bb4969",
-      "bytes": 248134
+      "sha256": "b379ccab47061533502254353cff649f7e327583e4b755d5446b55a0eab4a17e",
+      "bytes": 268659
     }
   },
   "stats": {
+    "cross_reference_redirects": 4758,
     "en_translations": 26367,
-    "headwords": 101605,
-    "irregular_forms": 41970,
-    "multiword_headwords": 10830,
-    "rows": 110407,
+    "headwords": 95824,
+    "irregular_forms": 45875,
+    "multiword_headwords": 10817,
+    "rows": 104582,
     "rows_with_bridge": 15341,
-    "rows_with_vi_senses": 105301,
+    "rows_with_vi_senses": 99441,
+    "vi_cross_reference_senses": 6141,
     "vi_dropped_senses": 11718,
     "vi_form_senses": 12967,
-    "vi_senses": 164577
+    "vi_senses": 158465
   }
 }

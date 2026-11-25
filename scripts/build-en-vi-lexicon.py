@@ -67,6 +67,10 @@ META_GLOSS = re.compile(
     r"quá khứ và phân từ|phân từ (hiện tại|quá khứ)|so sánh (hơn|nhất) của|từ sai chính tả)",
     re.IGNORECASE,
 )
+# A gloss that only points at another English entry: "Xem abdicate",
+# "Như All Saints' Day.", "Cũng anergy." It is not a meaning; the word is
+# redirected to the target instead (when it has no meaning of its own).
+CROSS_REFERENCE = re.compile(r"^(?:xem|như|giống như|cũng như|cũng)\s+([A-Za-z][A-Za-z'’ -]*[A-Za-z])\s*\.?$", re.IGNORECASE)
 PARENS = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
 ASCII_WORD = re.compile(r"^[A-Za-z][A-Za-z'’-]*[.,!?;:\"”]*$")
 
@@ -116,6 +120,12 @@ def short_meaning(gloss: str) -> str:
     if first and first[0].isupper() and not (len(first) > 1 and first.isupper()):
         text = text[0].lower() + text[1:]
     return text
+
+
+def cross_reference(gloss: str) -> str:
+    """Target headword of a pure cross-reference gloss, else ""."""
+    match = CROSS_REFERENCE.match(gloss)
+    return key_word(match.group(1).replace("’", "'")) if match else ""
 
 
 def regular_lemmas(form: str) -> set[str]:
@@ -177,6 +187,7 @@ def sha256_file(path: Path) -> str:
 def build(vi_path: Path, en_path: Path) -> tuple[bytes, bytes, dict]:
     entries: dict[tuple[str, str], dict] = {}
     forms: dict[str, set[str]] = defaultdict(set)
+    redirects: dict[str, set[str]] = defaultdict(set)
     stats = defaultdict(int)
 
     def entry(word: str, pos: str) -> dict:
@@ -198,6 +209,12 @@ def build(vi_path: Path, en_path: Path) -> tuple[bytes, bytes, dict]:
                     stats["vi_form_senses"] += 1
                     continue
                 gloss = clean(" ".join(sense.get("glosses") or []))
+                target_word = cross_reference(gloss)
+                if target_word:
+                    if target_word != word:
+                        redirects[word].add(target_word)
+                    stats["vi_cross_reference_senses"] += 1
+                    continue
                 gloss, glued = split_glued_example(gloss)
                 meaning = short_meaning(gloss)
                 if not meaning or META_GLOSS.match(gloss) or META_GLOSS.match(meaning):
@@ -269,12 +286,19 @@ def build(vi_path: Path, en_path: Path) -> tuple[bytes, bytes, dict]:
     headwords = {row["w"] for row in rows}
 
     irregular = []
-    for form in sorted(forms):
+    redirected = 0
+    for form in sorted(set(forms) | set(redirects)):
         if " " in form:
             continue
-        lemmas = sorted(l for l in forms[form] if l in headwords and l not in regular_lemmas(form) and " " not in l)
+        lemmas = {l for l in forms.get(form, ()) if l in headwords and l not in regular_lemmas(form) and " " not in l}
+        # A word whose only Vietnamese senses were cross-references has no row of
+        # its own; it resolves to the referenced entry (which may be multiword).
+        if form not in headwords:
+            targets = {l for l in redirects.get(form, ()) if l in headwords and l not in regular_lemmas(form)}
+            redirected += bool(targets - lemmas)
+            lemmas |= targets
         if lemmas:
-            irregular.append(f"{form}\t{','.join(lemmas)}\n")
+            irregular.append(f"{form}\t{','.join(sorted(lemmas))}\n")
 
     lexicon_bytes = deterministic_gzip("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows))
     forms_bytes = deterministic_gzip("".join(irregular))
@@ -285,6 +309,7 @@ def build(vi_path: Path, en_path: Path) -> tuple[bytes, bytes, dict]:
         "rows_with_vi_senses": sum(1 for r in rows if "s" in r),
         "rows_with_bridge": sum(1 for r in rows if "tr" in r),
         "irregular_forms": len(irregular),
+        "cross_reference_redirects": redirected,
     })
     return lexicon_bytes, forms_bytes, dict(sorted(stats.items()))
 

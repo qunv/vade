@@ -1,0 +1,1895 @@
+{
+ "description": "Ranking evaluation set for offline EN->VI meanings: 192 words sampled evenly from wordfreq 3.1.1 English ranks 300-5000 that are direct lexicon headwords with a content-word entry, excluding the topic catalog, proper names and vulgar words. 'accept' lists Vietnamese meanings acceptable as meaning #1 for the word's everyday primary sense.",
+ "provenance": "Drafted by Claude (Opus 5.5) on 2026-11-25 from general knowledge, without looking at the lexicon's output. Not yet reviewed by a human editor; treat it as a regression benchmark, not as editorial truth.",
+ "entries": [
+  {
+   "word": "news",
+   "part_of_speech": "noun",
+   "accept": [
+    "tin tức",
+    "tin",
+    "thời sự"
+   ]
+  },
+  {
+   "word": "given",
+   "part_of_speech": "adjective",
+   "accept": [
+    "đã cho",
+    "cho trước",
+    "nhất định",
+    "đã định"
+   ]
+  },
+  {
+   "word": "true",
+   "part_of_speech": "adjective",
+   "accept": [
+    "đúng",
+    "thật",
+    "có thật",
+    "chân thật",
+    "thực"
+   ]
+  },
+  {
+   "word": "matter",
+   "part_of_speech": "noun",
+   "accept": [
+    "vấn đề",
+    "chuyện",
+    "việc",
+    "vật chất"
+   ]
+  },
+  {
+   "word": "international",
+   "part_of_speech": "adjective",
+   "accept": [
+    "quốc tế"
+   ]
+  },
+  {
+   "word": "late",
+   "part_of_speech": "adjective",
+   "accept": [
+    "muộn",
+    "trễ"
+   ]
+  },
+  {
+   "word": "age",
+   "part_of_speech": "noun",
+   "accept": [
+    "tuổi",
+    "tuổi tác",
+    "thời đại"
+   ]
+  },
+  {
+   "word": "child",
+   "part_of_speech": "noun",
+   "accept": [
+    "đứa trẻ",
+    "trẻ em",
+    "trẻ con",
+    "con",
+    "đứa bé"
+   ]
+  },
+  {
+   "word": "talking",
+   "part_of_speech": "noun",
+   "accept": [
+    "nói chuyện",
+    "nói",
+    "sự nói chuyện"
+   ]
+  },
+  {
+   "word": "experience",
+   "part_of_speech": "noun",
+   "accept": [
+    "kinh nghiệm",
+    "trải nghiệm"
+   ]
+  },
+  {
+   "word": "month",
+   "part_of_speech": "noun",
+   "accept": [
+    "tháng"
+   ]
+  },
+  {
+   "word": "force",
+   "part_of_speech": "noun",
+   "accept": [
+    "lực",
+    "sức mạnh",
+    "vũ lực",
+    "lực lượng",
+    "sức"
+   ]
+  },
+  {
+   "word": "site",
+   "part_of_speech": "noun",
+   "accept": [
+    "địa điểm",
+    "chỗ",
+    "nơi",
+    "trang web",
+    "công trường"
+   ]
+  },
+  {
+   "word": "lead",
+   "part_of_speech": "verb",
+   "accept": [
+    "dẫn",
+    "dẫn dắt",
+    "lãnh đạo",
+    "dẫn đầu",
+    "chỉ huy"
+   ]
+  },
+  {
+   "word": "inside",
+   "part_of_speech": "preposition",
+   "accept": [
+    "bên trong",
+    "ở trong",
+    "trong",
+    "phía trong"
+   ]
+  },
+  {
+   "word": "present",
+   "part_of_speech": "adjective",
+   "accept": [
+    "hiện tại",
+    "có mặt",
+    "hiện nay",
+    "quà",
+    "món quà",
+    "trình bày"
+   ]
+  },
+  {
+   "word": "learn",
+   "part_of_speech": "verb",
+   "accept": [
+    "học",
+    "học hỏi",
+    "biết được"
+   ]
+  },
+  {
+   "word": "press",
+   "part_of_speech": "verb",
+   "accept": [
+    "ấn",
+    "nhấn",
+    "bấm",
+    "ép",
+    "báo chí"
+   ]
+  },
+  {
+   "word": "september",
+   "part_of_speech": "noun",
+   "accept": [
+    "tháng chín",
+    "tháng 9"
+   ]
+  },
+  {
+   "word": "blue",
+   "part_of_speech": "adjective",
+   "accept": [
+    "xanh",
+    "xanh lam",
+    "xanh dương",
+    "màu xanh"
+   ]
+  },
+  {
+   "word": "central",
+   "part_of_speech": "adjective",
+   "accept": [
+    "trung tâm",
+    "trung ương",
+    "ở giữa",
+    "chủ yếu"
+   ]
+  },
+  {
+   "word": "cup",
+   "part_of_speech": "noun",
+   "accept": [
+    "tách",
+    "chén",
+    "cốc",
+    "cúp",
+    "ly"
+   ]
+  },
+  {
+   "word": "dog",
+   "part_of_speech": "noun",
+   "accept": [
+    "chó"
+   ]
+  },
+  {
+   "word": "code",
+   "part_of_speech": "noun",
+   "accept": [
+    "mã",
+    "mật mã",
+    "bộ luật",
+    "luật"
+   ]
+  },
+  {
+   "word": "seem",
+   "part_of_speech": "verb",
+   "accept": [
+    "có vẻ",
+    "dường như",
+    "hình như"
+   ]
+  },
+  {
+   "word": "december",
+   "part_of_speech": "noun",
+   "accept": [
+    "tháng mười hai",
+    "tháng 12"
+   ]
+  },
+  {
+   "word": "forget",
+   "part_of_speech": "verb",
+   "accept": [
+    "quên"
+   ]
+  },
+  {
+   "word": "missing",
+   "part_of_speech": "adjective",
+   "accept": [
+    "mất tích",
+    "thiếu",
+    "bị mất",
+    "vắng mặt",
+    "mất"
+   ]
+  },
+  {
+   "word": "note",
+   "part_of_speech": "noun",
+   "accept": [
+    "ghi chú",
+    "lời ghi",
+    "ghi chép",
+    "chú thích",
+    "nốt",
+    "mảnh giấy"
+   ]
+  },
+  {
+   "word": "pain",
+   "part_of_speech": "noun",
+   "accept": [
+    "đau",
+    "cơn đau",
+    "đau đớn",
+    "nỗi đau"
+   ]
+  },
+  {
+   "word": "create",
+   "part_of_speech": "verb",
+   "accept": [
+    "tạo ra",
+    "tạo",
+    "sáng tạo",
+    "tạo nên"
+   ]
+  },
+  {
+   "word": "weight",
+   "part_of_speech": "noun",
+   "accept": [
+    "trọng lượng",
+    "cân nặng",
+    "sức nặng"
+   ]
+  },
+  {
+   "word": "island",
+   "part_of_speech": "noun",
+   "accept": [
+    "đảo",
+    "hòn đảo"
+   ]
+  },
+  {
+   "word": "credit",
+   "part_of_speech": "noun",
+   "accept": [
+    "tín dụng",
+    "uy tín",
+    "công trạng",
+    "ghi công",
+    "công nhận",
+    "tín chỉ",
+    "lòng tin"
+   ]
+  },
+  {
+   "word": "previous",
+   "part_of_speech": "adjective",
+   "accept": [
+    "trước",
+    "trước đó",
+    "có trước"
+   ]
+  },
+  {
+   "word": "throughout",
+   "part_of_speech": "preposition",
+   "accept": [
+    "suốt",
+    "khắp",
+    "từ đầu đến cuối"
+   ]
+  },
+  {
+   "word": "construction",
+   "part_of_speech": "noun",
+   "accept": [
+    "xây dựng",
+    "công trình"
+   ]
+  },
+  {
+   "word": "continued",
+   "part_of_speech": "adjective",
+   "accept": [
+    "liên tục",
+    "tiếp tục",
+    "tiếp diễn"
+   ]
+  },
+  {
+   "word": "fear",
+   "part_of_speech": "noun",
+   "accept": [
+    "sợ hãi",
+    "nỗi sợ",
+    "sợ"
+   ]
+  },
+  {
+   "word": "regular",
+   "part_of_speech": "adjective",
+   "accept": [
+    "thường xuyên",
+    "đều đặn",
+    "thông thường",
+    "bình thường",
+    "đều"
+   ]
+  },
+  {
+   "word": "insurance",
+   "part_of_speech": "noun",
+   "accept": [
+    "bảo hiểm"
+   ]
+  },
+  {
+   "word": "civil",
+   "part_of_speech": "adjective",
+   "accept": [
+    "dân sự",
+    "công dân",
+    "thường dân",
+    "lịch sự"
+   ]
+  },
+  {
+   "word": "clearly",
+   "part_of_speech": "adverb",
+   "accept": [
+    "rõ ràng",
+    "rõ"
+   ]
+  },
+  {
+   "word": "sunday",
+   "part_of_speech": "noun",
+   "accept": [
+    "chủ nhật"
+   ]
+  },
+  {
+   "word": "grand",
+   "part_of_speech": "adjective",
+   "accept": [
+    "lớn",
+    "vĩ đại",
+    "hùng vĩ",
+    "to lớn",
+    "hoành tráng",
+    "trọng đại"
+   ]
+  },
+  {
+   "word": "damage",
+   "part_of_speech": "noun",
+   "accept": [
+    "thiệt hại",
+    "hư hại",
+    "tổn hại",
+    "hư hỏng",
+    "tổn thất"
+   ]
+  },
+  {
+   "word": "sit",
+   "part_of_speech": "verb",
+   "accept": [
+    "ngồi"
+   ]
+  },
+  {
+   "word": "nation",
+   "part_of_speech": "noun",
+   "accept": [
+    "quốc gia",
+    "dân tộc",
+    "nước"
+   ]
+  },
+  {
+   "word": "drug",
+   "part_of_speech": "noun",
+   "accept": [
+    "thuốc",
+    "ma túy",
+    "dược phẩm"
+   ]
+  },
+  {
+   "word": "trial",
+   "part_of_speech": "noun",
+   "accept": [
+    "phiên tòa",
+    "xét xử",
+    "thử nghiệm",
+    "thử",
+    "xử án"
+   ]
+  },
+  {
+   "word": "location",
+   "part_of_speech": "noun",
+   "accept": [
+    "vị trí",
+    "địa điểm",
+    "chỗ"
+   ]
+  },
+  {
+   "word": "glass",
+   "part_of_speech": "noun",
+   "accept": [
+    "kính",
+    "thủy tinh",
+    "cốc",
+    "ly"
+   ]
+  },
+  {
+   "word": "species",
+   "part_of_speech": "noun",
+   "accept": [
+    "loài",
+    "giống"
+   ]
+  },
+  {
+   "word": "partner",
+   "part_of_speech": "noun",
+   "accept": [
+    "đối tác",
+    "cộng sự",
+    "bạn đời",
+    "bạn",
+    "người cùng chung",
+    "người hùn vốn",
+    "người cộng tác"
+   ]
+  },
+  {
+   "word": "critical",
+   "part_of_speech": "adjective",
+   "accept": [
+    "quan trọng",
+    "nguy kịch",
+    "phê phán",
+    "then chốt",
+    "chỉ trích",
+    "nghiêm trọng",
+    "phê bình"
+   ]
+  },
+  {
+   "word": "separate",
+   "part_of_speech": "adjective",
+   "accept": [
+    "riêng",
+    "riêng biệt",
+    "tách biệt",
+    "khác nhau",
+    "tách"
+   ]
+  },
+  {
+   "word": "feature",
+   "part_of_speech": "noun",
+   "accept": [
+    "đặc điểm",
+    "nét đặc trưng",
+    "đặc trưng",
+    "tính năng",
+    "nét"
+   ]
+  },
+  {
+   "word": "agent",
+   "part_of_speech": "noun",
+   "accept": [
+    "đại lý",
+    "đặc vụ",
+    "tác nhân",
+    "người đại diện",
+    "nhân viên",
+    "điệp viên"
+   ]
+  },
+  {
+   "word": "silver",
+   "part_of_speech": "noun",
+   "accept": [
+    "bạc"
+   ]
+  },
+  {
+   "word": "obviously",
+   "part_of_speech": "adverb",
+   "accept": [
+    "rõ ràng",
+    "hiển nhiên"
+   ]
+  },
+  {
+   "word": "dangerous",
+   "part_of_speech": "adjective",
+   "accept": [
+    "nguy hiểm"
+   ]
+  },
+  {
+   "word": "cat",
+   "part_of_speech": "noun",
+   "accept": [
+    "mèo"
+   ]
+  },
+  {
+   "word": "shut",
+   "part_of_speech": "verb",
+   "accept": [
+    "đóng",
+    "đóng lại",
+    "khép"
+   ]
+  },
+  {
+   "word": "length",
+   "part_of_speech": "noun",
+   "accept": [
+    "chiều dài",
+    "độ dài"
+   ]
+  },
+  {
+   "word": "boss",
+   "part_of_speech": "noun",
+   "accept": [
+    "ông chủ",
+    "sếp",
+    "chủ"
+   ]
+  },
+  {
+   "word": "billion",
+   "part_of_speech": "noun",
+   "accept": [
+    "tỷ",
+    "một tỷ"
+   ]
+  },
+  {
+   "word": "guide",
+   "part_of_speech": "noun",
+   "accept": [
+    "hướng dẫn viên",
+    "người hướng dẫn",
+    "sách hướng dẫn",
+    "người dẫn đường",
+    "hướng dẫn"
+   ]
+  },
+  {
+   "word": "forever",
+   "part_of_speech": "adverb",
+   "accept": [
+    "mãi mãi",
+    "vĩnh viễn",
+    "mãi"
+   ]
+  },
+  {
+   "word": "wine",
+   "part_of_speech": "noun",
+   "accept": [
+    "rượu vang",
+    "rượu"
+   ]
+  },
+  {
+   "word": "mention",
+   "part_of_speech": "verb",
+   "accept": [
+    "đề cập",
+    "nhắc đến",
+    "nói đến",
+    "kể đến"
+   ]
+  },
+  {
+   "word": "classic",
+   "part_of_speech": "adjective",
+   "accept": [
+    "kinh điển",
+    "cổ điển",
+    "tiêu biểu",
+    "điển hình"
+   ]
+  },
+  {
+   "word": "massive",
+   "part_of_speech": "adjective",
+   "accept": [
+    "to lớn",
+    "khổng lồ",
+    "đồ sộ",
+    "lớn"
+   ]
+  },
+  {
+   "word": "willing",
+   "part_of_speech": "adjective",
+   "accept": [
+    "sẵn lòng",
+    "sẵn sàng",
+    "bằng lòng",
+    "vui lòng"
+   ]
+  },
+  {
+   "word": "governor",
+   "part_of_speech": "noun",
+   "accept": [
+    "thống đốc",
+    "người cai trị",
+    "thủ hiến",
+    "tỉnh trưởng"
+   ]
+  },
+  {
+   "word": "vice",
+   "part_of_speech": "noun",
+   "accept": [
+    "thói xấu",
+    "tật xấu",
+    "phó",
+    "đồi bại",
+    "tội lỗi"
+   ]
+  },
+  {
+   "word": "intelligence",
+   "part_of_speech": "noun",
+   "accept": [
+    "trí thông minh",
+    "trí tuệ",
+    "tình báo",
+    "thông minh"
+   ]
+  },
+  {
+   "word": "debt",
+   "part_of_speech": "noun",
+   "accept": [
+    "nợ",
+    "món nợ",
+    "khoản nợ"
+   ]
+  },
+  {
+   "word": "supreme",
+   "part_of_speech": "adjective",
+   "accept": [
+    "tối cao",
+    "tối thượng"
+   ]
+  },
+  {
+   "word": "illegal",
+   "part_of_speech": "adjective",
+   "accept": [
+    "bất hợp pháp",
+    "phi pháp",
+    "trái phép"
+   ]
+  },
+  {
+   "word": "appropriate",
+   "part_of_speech": "adjective",
+   "accept": [
+    "thích hợp",
+    "phù hợp",
+    "thích đáng"
+   ]
+  },
+  {
+   "word": "smoke",
+   "part_of_speech": "noun",
+   "accept": [
+    "khói",
+    "hút thuốc"
+   ]
+  },
+  {
+   "word": "internal",
+   "part_of_speech": "adjective",
+   "accept": [
+    "bên trong",
+    "nội bộ",
+    "trong nước",
+    "nội"
+   ]
+  },
+  {
+   "word": "snow",
+   "part_of_speech": "noun",
+   "accept": [
+    "tuyết"
+   ]
+  },
+  {
+   "word": "fake",
+   "part_of_speech": "adjective",
+   "accept": [
+    "giả",
+    "giả mạo"
+   ]
+  },
+  {
+   "word": "approved",
+   "part_of_speech": "adjective",
+   "accept": [
+    "được chấp thuận",
+    "được phê duyệt",
+    "được duyệt",
+    "đã duyệt",
+    "được tán thành"
+   ]
+  },
+  {
+   "word": "phase",
+   "part_of_speech": "noun",
+   "accept": [
+    "giai đoạn",
+    "pha",
+    "thời kỳ",
+    "tuần"
+   ]
+  },
+  {
+   "word": "bird",
+   "part_of_speech": "noun",
+   "accept": [
+    "chim"
+   ]
+  },
+  {
+   "word": "meat",
+   "part_of_speech": "noun",
+   "accept": [
+    "thịt"
+   ]
+  },
+  {
+   "word": "zero",
+   "part_of_speech": "noun",
+   "accept": [
+    "số không",
+    "không",
+    "số 0"
+   ]
+  },
+  {
+   "word": "serving",
+   "part_of_speech": "noun",
+   "accept": [
+    "khẩu phần",
+    "phần ăn",
+    "phục vụ"
+   ]
+  },
+  {
+   "word": "breakfast",
+   "part_of_speech": "noun",
+   "accept": [
+    "bữa sáng",
+    "điểm tâm",
+    "bữa điểm tâm",
+    "ăn sáng"
+   ]
+  },
+  {
+   "word": "improved",
+   "part_of_speech": "adjective",
+   "accept": [
+    "được cải thiện",
+    "cải tiến",
+    "được cải tiến",
+    "cải thiện"
+   ]
+  },
+  {
+   "word": "directed",
+   "part_of_speech": "adjective",
+   "accept": [
+    "được chỉ đạo",
+    "có định hướng",
+    "hướng",
+    "đạo diễn",
+    "chỉ đạo"
+   ]
+  },
+  {
+   "word": "salt",
+   "part_of_speech": "noun",
+   "accept": [
+    "muối"
+   ]
+  },
+  {
+   "word": "careful",
+   "part_of_speech": "adjective",
+   "accept": [
+    "cẩn thận",
+    "thận trọng"
+   ]
+  },
+  {
+   "word": "register",
+   "part_of_speech": "verb",
+   "accept": [
+    "đăng ký",
+    "ghi danh",
+    "ghi",
+    "sổ đăng ký",
+    "sổ"
+   ]
+  },
+  {
+   "word": "flag",
+   "part_of_speech": "noun",
+   "accept": [
+    "cờ",
+    "lá cờ"
+   ]
+  },
+  {
+   "word": "academic",
+   "part_of_speech": "adjective",
+   "accept": [
+    "học thuật",
+    "học viện",
+    "kinh viện",
+    "hàn lâm"
+   ]
+  },
+  {
+   "word": "index",
+   "part_of_speech": "noun",
+   "accept": [
+    "chỉ số",
+    "mục lục",
+    "bảng chú dẫn",
+    "chỉ mục"
+   ]
+  },
+  {
+   "word": "tend",
+   "part_of_speech": "verb",
+   "accept": [
+    "có xu hướng",
+    "có khuynh hướng",
+    "hay",
+    "thường",
+    "chăm sóc",
+    "trông nom"
+   ]
+  },
+  {
+   "word": "crown",
+   "part_of_speech": "noun",
+   "accept": [
+    "vương miện",
+    "mũ miện",
+    "ngai vàng",
+    "ngôi vua",
+    "vương quyền"
+   ]
+  },
+  {
+   "word": "mining",
+   "part_of_speech": "noun",
+   "accept": [
+    "khai thác mỏ",
+    "khai mỏ",
+    "khai khoáng",
+    "khai thác"
+   ]
+  },
+  {
+   "word": "victim",
+   "part_of_speech": "noun",
+   "accept": [
+    "nạn nhân"
+   ]
+  },
+  {
+   "word": "electronic",
+   "part_of_speech": "adjective",
+   "accept": [
+    "điện tử"
+   ]
+  },
+  {
+   "word": "plate",
+   "part_of_speech": "noun",
+   "accept": [
+    "đĩa",
+    "tấm",
+    "bản",
+    "biển số"
+   ]
+  },
+  {
+   "word": "bible",
+   "part_of_speech": "noun",
+   "accept": [
+    "kinh thánh"
+   ]
+  },
+  {
+   "word": "linked",
+   "part_of_speech": "adjective",
+   "accept": [
+    "liên kết",
+    "có liên quan",
+    "được liên kết",
+    "nối",
+    "gắn liền"
+   ]
+  },
+  {
+   "word": "closely",
+   "part_of_speech": "adverb",
+   "accept": [
+    "chặt chẽ",
+    "sát",
+    "kỹ",
+    "kỹ lưỡng",
+    "gần gũi",
+    "mật thiết"
+   ]
+  },
+  {
+   "word": "princess",
+   "part_of_speech": "noun",
+   "accept": [
+    "công chúa"
+   ]
+  },
+  {
+   "word": "automatically",
+   "part_of_speech": "adverb",
+   "accept": [
+    "tự động",
+    "máy móc"
+   ]
+  },
+  {
+   "word": "introduction",
+   "part_of_speech": "noun",
+   "accept": [
+    "giới thiệu",
+    "lời giới thiệu",
+    "phần mở đầu",
+    "lời mở đầu",
+    "đưa vào"
+   ]
+  },
+  {
+   "word": "steam",
+   "part_of_speech": "noun",
+   "accept": [
+    "hơi nước",
+    "hơi"
+   ]
+  },
+  {
+   "word": "detailed",
+   "part_of_speech": "adjective",
+   "accept": [
+    "chi tiết",
+    "tỉ mỉ",
+    "cặn kẽ"
+   ]
+  },
+  {
+   "word": "tie",
+   "part_of_speech": "noun",
+   "accept": [
+    "cà vạt",
+    "buộc",
+    "ràng buộc",
+    "mối quan hệ",
+    "hòa",
+    "cột",
+    "trói"
+   ]
+  },
+  {
+   "word": "reply",
+   "part_of_speech": "noun",
+   "accept": [
+    "trả lời",
+    "câu trả lời",
+    "đáp lại",
+    "hồi âm",
+    "lời đáp"
+   ]
+  },
+  {
+   "word": "coal",
+   "part_of_speech": "noun",
+   "accept": [
+    "than",
+    "than đá"
+   ]
+  },
+  {
+   "word": "jury",
+   "part_of_speech": "noun",
+   "accept": [
+    "bồi thẩm đoàn",
+    "ban giám khảo",
+    "hội đồng xét xử"
+   ]
+  },
+  {
+   "word": "tone",
+   "part_of_speech": "noun",
+   "accept": [
+    "giọng",
+    "giọng điệu",
+    "âm điệu",
+    "sắc thái",
+    "tông",
+    "âm sắc"
+   ]
+  },
+  {
+   "word": "meanwhile",
+   "part_of_speech": "adverb",
+   "accept": [
+    "trong khi đó",
+    "trong lúc đó",
+    "đồng thời"
+   ]
+  },
+  {
+   "word": "sharp",
+   "part_of_speech": "adjective",
+   "accept": [
+    "sắc",
+    "nhọn",
+    "sắc bén",
+    "sắc nét",
+    "đột ngột",
+    "nhạy bén",
+    "thông minh"
+   ]
+  },
+  {
+   "word": "divided",
+   "part_of_speech": "adjective",
+   "accept": [
+    "bị chia rẽ",
+    "chia",
+    "phân chia",
+    "chia rẽ",
+    "chia cắt",
+    "bị chia"
+   ]
+  },
+  {
+   "word": "mirror",
+   "part_of_speech": "noun",
+   "accept": [
+    "gương",
+    "tấm gương"
+   ]
+  },
+  {
+   "word": "assessment",
+   "part_of_speech": "noun",
+   "accept": [
+    "đánh giá",
+    "thẩm định",
+    "định giá"
+   ]
+  },
+  {
+   "word": "founder",
+   "part_of_speech": "noun",
+   "accept": [
+    "người sáng lập",
+    "người thành lập",
+    "nhà sáng lập"
+   ]
+  },
+  {
+   "word": "soldier",
+   "part_of_speech": "noun",
+   "accept": [
+    "người lính",
+    "lính",
+    "binh lính",
+    "quân nhân",
+    "chiến sĩ"
+   ]
+  },
+  {
+   "word": "compare",
+   "part_of_speech": "verb",
+   "accept": [
+    "so sánh",
+    "đối chiếu"
+   ]
+  },
+  {
+   "word": "spoken",
+   "part_of_speech": "adjective",
+   "accept": [
+    "nói",
+    "khẩu ngữ",
+    "bằng lời nói",
+    "văn nói",
+    "nói ra"
+   ]
+  },
+  {
+   "word": "exposure",
+   "part_of_speech": "noun",
+   "accept": [
+    "tiếp xúc",
+    "phơi nhiễm",
+    "phơi bày",
+    "phơi",
+    "phơi sáng",
+    "lộ"
+   ]
+  },
+  {
+   "word": "pleased",
+   "part_of_speech": "adjective",
+   "accept": [
+    "hài lòng",
+    "vui lòng",
+    "vui mừng",
+    "vui"
+   ]
+  },
+  {
+   "word": "visiting",
+   "part_of_speech": "adjective",
+   "accept": [
+    "thăm",
+    "đến thăm",
+    "thăm viếng",
+    "đi thăm",
+    "thỉnh giảng"
+   ]
+  },
+  {
+   "word": "helpful",
+   "part_of_speech": "adjective",
+   "accept": [
+    "hữu ích",
+    "có ích",
+    "giúp ích",
+    "sẵn lòng giúp đỡ"
+   ]
+  },
+  {
+   "word": "afterwards",
+   "part_of_speech": "adverb",
+   "accept": [
+    "sau đó",
+    "về sau",
+    "sau này"
+   ]
+  },
+  {
+   "word": "establishment",
+   "part_of_speech": "noun",
+   "accept": [
+    "thành lập",
+    "cơ sở",
+    "thiết lập",
+    "tổ chức",
+    "giới cầm quyền",
+    "xây dựng"
+   ]
+  },
+  {
+   "word": "comfort",
+   "part_of_speech": "noun",
+   "accept": [
+    "thoải mái",
+    "an ủi",
+    "tiện nghi"
+   ]
+  },
+  {
+   "word": "memorial",
+   "part_of_speech": "noun",
+   "accept": [
+    "đài tưởng niệm",
+    "đài kỷ niệm",
+    "tưởng niệm",
+    "vật kỷ niệm",
+    "lễ tưởng niệm"
+   ]
+  },
+  {
+   "word": "annoying",
+   "part_of_speech": "adjective",
+   "accept": [
+    "khó chịu",
+    "phiền phức",
+    "làm phiền",
+    "gây khó chịu",
+    "quấy rầy",
+    "bực mình"
+   ]
+  },
+  {
+   "word": "forth",
+   "part_of_speech": "adverb",
+   "accept": [
+    "về phía trước",
+    "ra phía trước",
+    "tiến lên",
+    "ra"
+   ]
+  },
+  {
+   "word": "pray",
+   "part_of_speech": "verb",
+   "accept": [
+    "cầu nguyện",
+    "cầu",
+    "cầu xin"
+   ]
+  },
+  {
+   "word": "associate",
+   "part_of_speech": "verb",
+   "accept": [
+    "liên kết",
+    "liên tưởng",
+    "kết hợp",
+    "cộng sự",
+    "đồng nghiệp",
+    "giao thiệp"
+   ]
+  },
+  {
+   "word": "figured",
+   "part_of_speech": "verb",
+   "accept": [
+    "hình dung",
+    "nghĩ",
+    "cho rằng",
+    "có hình",
+    "tính",
+    "tìm ra"
+   ]
+  },
+  {
+   "word": "potentially",
+   "part_of_speech": "adverb",
+   "accept": [
+    "có khả năng",
+    "tiềm năng",
+    "có tiềm năng",
+    "có thể"
+   ]
+  },
+  {
+   "word": "commonly",
+   "part_of_speech": "adverb",
+   "accept": [
+    "thường",
+    "thông thường",
+    "phổ biến",
+    "thường thường"
+   ]
+  },
+  {
+   "word": "pace",
+   "part_of_speech": "noun",
+   "accept": [
+    "tốc độ",
+    "nhịp độ",
+    "bước",
+    "nhịp",
+    "bước đi"
+   ]
+  },
+  {
+   "word": "log",
+   "part_of_speech": "noun",
+   "accept": [
+    "khúc gỗ",
+    "nhật ký",
+    "sổ ghi",
+    "khúc cây",
+    "bản ghi",
+    "súc gỗ"
+   ]
+  },
+  {
+   "word": "tongue",
+   "part_of_speech": "noun",
+   "accept": [
+    "lưỡi",
+    "ngôn ngữ",
+    "tiếng"
+   ]
+  },
+  {
+   "word": "fate",
+   "part_of_speech": "noun",
+   "accept": [
+    "số phận",
+    "định mệnh",
+    "vận mệnh",
+    "số mệnh"
+   ]
+  },
+  {
+   "word": "residence",
+   "part_of_speech": "noun",
+   "accept": [
+    "nơi cư trú",
+    "chỗ ở",
+    "nhà ở",
+    "cư trú",
+    "dinh thự",
+    "nơi ở"
+   ]
+  },
+  {
+   "word": "cotton",
+   "part_of_speech": "noun",
+   "accept": [
+    "bông",
+    "vải bông",
+    "sợi bông",
+    "cây bông",
+    "chỉ"
+   ]
+  },
+  {
+   "word": "luxury",
+   "part_of_speech": "noun",
+   "accept": [
+    "xa xỉ",
+    "sang trọng",
+    "xa hoa",
+    "đồ xa xỉ",
+    "xa xỉ phẩm"
+   ]
+  },
+  {
+   "word": "terrorist",
+   "part_of_speech": "noun",
+   "accept": [
+    "kẻ khủng bố",
+    "khủng bố"
+   ]
+  },
+  {
+   "word": "ease",
+   "part_of_speech": "noun",
+   "accept": [
+    "dễ dàng",
+    "thoải mái",
+    "thanh thản",
+    "làm dịu",
+    "giảm bớt"
+   ]
+  },
+  {
+   "word": "swing",
+   "part_of_speech": "verb",
+   "accept": [
+    "đu",
+    "đánh đu",
+    "vung",
+    "xích đu",
+    "lắc lư",
+    "đung đưa"
+   ]
+  },
+  {
+   "word": "density",
+   "part_of_speech": "noun",
+   "accept": [
+    "mật độ",
+    "tỷ trọng",
+    "độ dày đặc",
+    "độ đậm đặc"
+   ]
+  },
+  {
+   "word": "precious",
+   "part_of_speech": "adjective",
+   "accept": [
+    "quý",
+    "quý giá",
+    "quý báu"
+   ]
+  },
+  {
+   "word": "substantial",
+   "part_of_speech": "adjective",
+   "accept": [
+    "đáng kể",
+    "lớn",
+    "quan trọng",
+    "có thực chất",
+    "vững chắc",
+    "thực chất"
+   ]
+  },
+  {
+   "word": "diversity",
+   "part_of_speech": "noun",
+   "accept": [
+    "đa dạng",
+    "tính đa dạng"
+   ]
+  },
+  {
+   "word": "occupied",
+   "part_of_speech": "adjective",
+   "accept": [
+    "bận",
+    "có người",
+    "bị chiếm đóng",
+    "bị chiếm",
+    "đang dùng",
+    "bận rộn"
+   ]
+  },
+  {
+   "word": "underground",
+   "part_of_speech": "adjective",
+   "accept": [
+    "dưới mặt đất",
+    "ngầm",
+    "dưới đất",
+    "tàu điện ngầm",
+    "bí mật"
+   ]
+  },
+  {
+   "word": "favour",
+   "part_of_speech": "noun",
+   "accept": [
+    "ân huệ",
+    "ủng hộ",
+    "giúp đỡ",
+    "đặc ân",
+    "ưu ái",
+    "thiện ý",
+    "quý mến"
+   ]
+  },
+  {
+   "word": "presentation",
+   "part_of_speech": "noun",
+   "accept": [
+    "bài thuyết trình",
+    "trình bày",
+    "thuyết trình",
+    "giới thiệu",
+    "trao tặng"
+   ]
+  },
+  {
+   "word": "bow",
+   "part_of_speech": "verb",
+   "accept": [
+    "cúi chào",
+    "cúi đầu",
+    "cúi",
+    "cung",
+    "cây cung",
+    "nơ",
+    "mũi tàu"
+   ]
+  },
+  {
+   "word": "intellectual",
+   "part_of_speech": "adjective",
+   "accept": [
+    "trí tuệ",
+    "trí thức",
+    "thuộc trí óc",
+    "trí óc"
+   ]
+  },
+  {
+   "word": "stem",
+   "part_of_speech": "noun",
+   "accept": [
+    "thân",
+    "cuống",
+    "thân cây",
+    "gốc"
+   ]
+  },
+  {
+   "word": "certificate",
+   "part_of_speech": "noun",
+   "accept": [
+    "giấy chứng nhận",
+    "chứng chỉ",
+    "bằng",
+    "chứng nhận",
+    "giấy chứng"
+   ]
+  },
+  {
+   "word": "intelligent",
+   "part_of_speech": "adjective",
+   "accept": [
+    "thông minh",
+    "sáng dạ"
+   ]
+  },
+  {
+   "word": "succeed",
+   "part_of_speech": "verb",
+   "accept": [
+    "thành công",
+    "kế vị",
+    "nối nghiệp",
+    "kế tiếp"
+   ]
+  },
+  {
+   "word": "crucial",
+   "part_of_speech": "adjective",
+   "accept": [
+    "quan trọng",
+    "then chốt",
+    "cốt yếu",
+    "chủ yếu",
+    "quyết định"
+   ]
+  },
+  {
+   "word": "stocks",
+   "part_of_speech": "noun",
+   "accept": [
+    "cổ phiếu",
+    "cổ phần",
+    "hàng dự trữ",
+    "hàng trong kho",
+    "kho"
+   ]
+  },
+  {
+   "word": "dawn",
+   "part_of_speech": "noun",
+   "accept": [
+    "bình minh",
+    "rạng đông",
+    "lúc rạng sáng",
+    "sáng sớm",
+    "bắt đầu"
+   ]
+  },
+  {
+   "word": "radiation",
+   "part_of_speech": "noun",
+   "accept": [
+    "bức xạ",
+    "phóng xạ",
+    "phát xạ"
+   ]
+  },
+  {
+   "word": "clip",
+   "part_of_speech": "noun",
+   "accept": [
+    "kẹp",
+    "đoạn phim",
+    "cái kẹp",
+    "cắt",
+    "xén",
+    "đoạn clip",
+    "clip"
+   ]
+  },
+  {
+   "word": "mainstream",
+   "part_of_speech": "noun",
+   "accept": [
+    "chính thống",
+    "xu hướng chủ đạo",
+    "dòng chính",
+    "chủ đạo",
+    "chủ lưu"
+   ]
+  },
+  {
+   "word": "venture",
+   "part_of_speech": "noun",
+   "accept": [
+    "liên doanh",
+    "việc kinh doanh mạo hiểm",
+    "mạo hiểm",
+    "dự án kinh doanh",
+    "việc mạo hiểm",
+    "phiêu lưu"
+   ]
+  },
+  {
+   "word": "inquiry",
+   "part_of_speech": "noun",
+   "accept": [
+    "điều tra",
+    "câu hỏi",
+    "thẩm tra",
+    "yêu cầu thông tin",
+    "hỏi"
+   ]
+  },
+  {
+   "word": "rude",
+   "part_of_speech": "adjective",
+   "accept": [
+    "thô lỗ",
+    "bất lịch sự",
+    "khiếm nhã",
+    "vô lễ",
+    "thô"
+   ]
+  },
+  {
+   "word": "accuracy",
+   "part_of_speech": "noun",
+   "accept": [
+    "độ chính xác",
+    "chính xác",
+    "tính chính xác"
+   ]
+  },
+  {
+   "word": "formerly",
+   "part_of_speech": "adverb",
+   "accept": [
+    "trước đây",
+    "trước kia",
+    "xưa kia"
+   ]
+  },
+  {
+   "word": "actively",
+   "part_of_speech": "adverb",
+   "accept": [
+    "tích cực",
+    "chủ động",
+    "hăng hái"
+   ]
+  },
+  {
+   "word": "controversial",
+   "part_of_speech": "adjective",
+   "accept": [
+    "gây tranh cãi",
+    "tranh cãi",
+    "gây tranh luận",
+    "có thể gây tranh luận"
+   ]
+  },
+  {
+   "word": "outdoor",
+   "part_of_speech": "adjective",
+   "accept": [
+    "ngoài trời",
+    "ở ngoài trời"
+   ]
+  },
+  {
+   "word": "substance",
+   "part_of_speech": "noun",
+   "accept": [
+    "chất",
+    "chất liệu",
+    "thực chất",
+    "vật chất",
+    "nội dung"
+   ]
+  },
+  {
+   "word": "canal",
+   "part_of_speech": "noun",
+   "accept": [
+    "kênh",
+    "kênh đào",
+    "ống"
+   ]
+  },
+  {
+   "word": "interpretation",
+   "part_of_speech": "noun",
+   "accept": [
+    "giải thích",
+    "cách hiểu",
+    "diễn giải",
+    "thông dịch",
+    "cách diễn giải",
+    "hiểu"
+   ]
+  },
+  {
+   "word": "slight",
+   "part_of_speech": "adjective",
+   "accept": [
+    "nhẹ",
+    "nhỏ",
+    "không đáng kể",
+    "mảnh khảnh",
+    "chút ít"
+   ]
+  },
+  {
+   "word": "clever",
+   "part_of_speech": "adjective",
+   "accept": [
+    "thông minh",
+    "khéo léo",
+    "lanh lợi",
+    "tài giỏi",
+    "khéo"
+   ]
+  },
+  {
+   "word": "forcing",
+   "part_of_speech": "noun",
+   "accept": [
+    "ép buộc",
+    "cưỡng bức",
+    "buộc"
+   ]
+  },
+  {
+   "word": "nonsense",
+   "part_of_speech": "noun",
+   "accept": [
+    "vô nghĩa",
+    "điều vô lý",
+    "chuyện vô lý",
+    "lời nói vô nghĩa",
+    "chuyện vớ vẩn",
+    "vô lý",
+    "vớ vẩn"
+   ]
+  },
+  {
+   "word": "veteran",
+   "part_of_speech": "noun",
+   "accept": [
+    "cựu chiến binh",
+    "người kỳ cựu",
+    "cựu binh",
+    "kỳ cựu",
+    "lão luyện"
+   ]
+  },
+  {
+   "word": "demonstrate",
+   "part_of_speech": "verb",
+   "accept": [
+    "chứng minh",
+    "biểu tình",
+    "trình diễn",
+    "thể hiện",
+    "cho thấy",
+    "chứng tỏ"
+   ]
+  },
+  {
+   "word": "occupation",
+   "part_of_speech": "noun",
+   "accept": [
+    "nghề nghiệp",
+    "nghề",
+    "chiếm đóng",
+    "chiếm giữ",
+    "công việc"
+   ]
+  },
+  {
+   "word": "tourist",
+   "part_of_speech": "noun",
+   "accept": [
+    "khách du lịch",
+    "du khách",
+    "người du lịch"
+   ]
+  },
+  {
+   "word": "coin",
+   "part_of_speech": "noun",
+   "accept": [
+    "đồng xu",
+    "tiền xu",
+    "đồng tiền",
+    "xu"
+   ]
+  }
+ ]
+}

@@ -15,7 +15,8 @@ These derived data files are distributed under the same CC BY-SA 4.0 terms, with
 Wiktionary contributors (see each entry's page history on vi.wiktionary.org / en.wiktionary.org).
 
 Vade changes the source data as follows: it keeps only English entries; drops proper names, inflection-only
-senses and grammar-only glosses; derives a short meaning from each gloss; moves English example sentences
+senses and grammar-only glosses; turns pure cross-reference glosses ("Xem abdicate") into redirects to the referenced
+entry; derives a short meaning from each gloss; moves English example sentences
 out of glosses; and keeps only irregular inflections.
 
 Open item before a commercial release: part of Vietnamese Wiktionary's English content was imported from
