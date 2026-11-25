@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: focus mode on one screen. Briefing, recap and summary are paper panels in a 920px column;
-   the game is HUD → ruled-paper sky with a notebook margin on the left → docked answer bar. */
+   the game is HUD → ruled-paper sky with one index tab per target along its top edge → docked answer bar. */
 :root {
   --page: #f5f2e9;
   --surface: #fffefa;
@@ -130,7 +130,7 @@ legend { font-weight: 700; font-size: 15px; margin-bottom: 8px; padding: 0; }
   background-color: var(--surface);
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 23px, var(--rule) 23px, var(--rule) 24px);
 }
-.mini::before { content: ""; position: absolute; inset: 0 auto 0 34px; border-left: 2px solid var(--margin-line); }
+.mini::before { content: ""; position: absolute; inset: 22px 0 auto 0; border-top: 2px solid var(--margin-line); }
 .mini .note { position: absolute; width: auto; min-width: 0; padding: 8px 12px; }
 .mini .note-prompt { font-size: 15px; }
 .mini .plane { position: absolute; width: 40px; height: 40px; left: 50%; bottom: 10px; margin-left: -20px; rotate: 18deg; }
@@ -141,23 +141,24 @@ legend { font-weight: 700; font-size: 15px; margin-bottom: 8px; padding: 0; }
 .hud .grow { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
 .hud .btn { min-height: 44px; padding: 0 14px; }
 .wave-label { font-weight: 700; font-size: 15px; white-space: nowrap; }
-.dots { display: flex; gap: 6px; }
-.dot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
-.dot.hit { background: var(--ink); border-color: var(--ink); }
-.dot.soft { background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); border-color: var(--ink); }
-.dot.miss { border-style: dashed; border-color: var(--danger); }
 .score { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 18px; min-width: 4ch; text-align: right; }
 .combo { font-size: 14px; font-weight: 700; color: var(--success); min-width: 3ch; }
 .field {
-  position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); min-height: 0;
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0;
   border: 1px solid var(--border); border-radius: 20px; background-color: var(--surface); overflow: hidden;
 }
-.margin {
-  border-right: 2px solid var(--margin-line); padding: 10px 6px; display: flex; flex-direction: column;
-  align-items: center; gap: 6px; overflow: hidden;
+/* One index tab per target, standing on the page's red margin line: the wave's progress and its "margin". */
+.tabs { display: flex; align-items: flex-end; gap: 6px; padding: 8px 14px 0; border-bottom: 2px solid var(--margin-line); }
+.tab {
+  flex: 0 1 44px; min-width: 14px; height: 16px; border: 1.5px solid var(--border-strong); border-bottom: 0;
+  border-radius: 6px 6px 0 0; background: var(--surface-subtle);
 }
-.margin-count { font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tab { width: 38px; height: 12px; border-radius: 3px; background: var(--warning-soft); border: 1px solid var(--warning); flex: none; }
+.tab.current { height: 20px; border-color: var(--focus); border-width: 2px; }
+.tab.hit { background: var(--ink); border-color: var(--ink); }
+.tab.soft { background: linear-gradient(90deg, var(--ink) 50%, var(--surface-subtle) 50%); border-color: var(--ink); }
+.tab.miss { height: 22px; background: var(--warning-soft); border-color: var(--warning); border-style: dashed; }
+.tab.just { animation: tab-in 360ms; }
+@keyframes tab-in { from { translate: 0 -8px; } }
 .sky {
   position: relative; overflow: hidden; min-height: 0;
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--rule) 31px, var(--rule) 32px);
@@ -292,8 +293,6 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
 @media (max-width: 760px) {
   .brief { grid-template-columns: minmax(0, 1fr); }
   .brief-side { position: static; }
-  .field { grid-template-columns: 34px minmax(0, 1fr); }
-  .tab { width: 22px; }
   .note:not(.cloze) { max-width: 94%; }
   .slot { width: 21px; height: 27px; font-size: 16px; }
   .row { grid-template-columns: minmax(0, 1fr); }
@@ -311,7 +310,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   .note.shake, #answer.shake { animation: none; }
   .note.crumple { animation-duration: 1ms; }
   .stamp { animation-name: none; opacity: 1; }
-  .slot.pop { animation: none; }
+  .slot.pop, .tab.just { animation: none; }
   .plane { transition: none; }
 }
 </style>
@@ -411,17 +410,13 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       <span class="chip" id="hud-mode"></span>
       <div class="grow">
         <span class="wave-label" id="hud-wave"></span>
-        <div class="dots" id="hud-dots" aria-hidden="true"></div>
       </div>
       <span class="combo" id="hud-combo" aria-hidden="true"></span>
       <span class="score" id="hud-score" aria-label="Điểm">0</span>
       <button class="btn" id="btn-pause" type="button">Tạm dừng <kbd>Esc</kbd></button>
     </header>
     <div class="field">
-      <div class="margin" aria-hidden="true" title="Lề sổ: từ trượt hoặc trôi qua">
-        <span class="margin-count" id="margin-count">0</span>
-        <div id="margin-tabs" style="display:grid;gap:6px;justify-items:center"></div>
-      </div>
+      <div class="tabs" id="wave-tabs" aria-hidden="true"></div>
       <div class="sky" id="sky" aria-hidden="true">
         <svg class="plane" id="plane" viewBox="0 0 64 64"><use href="#plane-shape"></use></svg>
       </div>
@@ -808,8 +803,6 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     G.waveStartScore = G.score;
     G.lockedId = null;
     G.running = true; G.paused = false; G.last = 0; G.lastSpawn = -1e9; G.lastKey = -1e9; G.holdUntil = 0;
-    $('margin-tabs').replaceChildren();
-    $('margin-count').textContent = '0';
     answer.value = '';
     answer.className = '';
     renderHud();
@@ -821,15 +814,21 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
 
   function renderHud() {
     $('hud-mode').textContent = CFG[G.mode].chip;
-    $('hud-wave').textContent = G.mode === 'intro' ? 'Làm quen' : `Đợt ${G.waveIndex + 1}/${G.waves.length}`;
+    const wave = G.waves[G.waveIndex];
+    const progress = `${G.results.length}/${wave.length}`;
+    $('hud-wave').textContent = G.mode === 'intro' ? `Làm quen · ${progress}` : `Đợt ${G.waveIndex + 1}/${G.waves.length} · ${progress}`;
     $('hud-score').textContent = fmt(G.score);
     $('hud-combo').textContent = G.combo >= 2 ? `×${G.combo}` : '';
-    const wave = G.waves[G.waveIndex];
-    $('hud-dots').replaceChildren(...wave.map((_, i) => {
+    // Clouds are answered in order, so tab i belongs to the i-th cloud; a missed one stays as a dashed tab.
+    const fresh = G.results.length !== G.tabsShown;
+    G.tabsShown = G.results.length;
+    $('wave-tabs').replaceChildren(...wave.map((_, i) => {
       const r = G.results[i];
-      let cls = 'dot';
-      if (r) cls += r.outcome === 'correct' || r.outcome === 'slip' ? ' hit' : r.outcome === 'assisted' ? ' soft' : ' miss';
-      return el('span', { class: cls });
+      let cls = 'tab';
+      if (!r) cls += i === G.results.length ? ' current' : '';
+      else cls += r.outcome === 'correct' || r.outcome === 'slip' ? ' hit' : r.outcome === 'assisted' ? ' soft' : ' miss';
+      if (fresh && i === G.results.length - 1) cls += ' just';
+      return el('span', { class: cls, title: r ? r.item.word.text : '' });
     }));
   }
 
@@ -1087,29 +1086,29 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
 
   function complete(n) {
     n.state = 'leaving';
-    if (n.recorded) {
-      // The player copied out a revealed answer: nothing more to grade.
-      announce(`Đã chép xong ${n.item.word.text}.`);
-    } else {
-      const outcome = n.hint > 0 || n.misses.length >= 2 ? 'assisted' : n.misses.length === 1 ? 'slip' : 'correct';
-      if (outcome === 'assisted') G.combo = 0; else G.combo++;
-      const bonus = outcome === 'assisted' ? 0 : Math.min(G.combo - 1, 8) * 15;
-      G.score += (outcome === 'assisted' ? 40 : outcome === 'slip' ? 70 : 100) + bonus;
-      record(n, outcome);
-      const stamp = el('div', { class: `stamp${outcome === 'correct' ? '' : ' near'}`, style: `left:${n.x + n.w / 2}px;top:${n.y + n.h / 2}px` },
-        `${n.item.word.text} ✓ `, el('span', { text: n.item.word.vi }));
-      sky.append(stamp);
-      setTimeout(() => stamp.remove(), 1000);
-      announce(`Trúng: ${n.item.word.text}, ${n.item.word.vi}.`);
-      if (S.speak && 'speechSynthesis' in window) {
-        try { const u = new SpeechSynthesisUtterance(n.item.word.text); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* no speech */ }
-      }
-    }
     if (G.lockedId === n.id) unlock();
+    if (n.recorded) {
+      // The player copied out a revealed answer: nothing more to grade, and the cloud goes to its tab as a miss.
+      announce(`Đã chép xong ${n.item.word.text}.`);
+      return leave(n);
+    }
+    const outcome = n.hint > 0 || n.misses.length >= 2 ? 'assisted' : n.misses.length === 1 ? 'slip' : 'correct';
+    if (outcome === 'assisted') G.combo = 0; else G.combo++;
+    const bonus = outcome === 'assisted' ? 0 : Math.min(G.combo - 1, 8) * 15;
+    G.score += (outcome === 'assisted' ? 40 : outcome === 'slip' ? 70 : 100) + bonus;
+    record(n, outcome);
+    const stamp = el('div', { class: `stamp${outcome === 'correct' ? '' : ' near'}`, style: `left:${n.x + n.w / 2}px;top:${n.y + n.h / 2}px` },
+      `${n.item.word.text} ✓ `, el('span', { text: n.item.word.vi }));
+    sky.append(stamp);
+    setTimeout(() => stamp.remove(), 1000);
+    announce(`Trúng: ${n.item.word.text}, ${n.item.word.vi}.`);
+    if (S.speak && 'speechSynthesis' in window) {
+      try { const u = new SpeechSynthesisUtterance(n.item.word.text); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* no speech */ }
+    }
     n.el.classList.add('crumple');
     setTimeout(() => removeNote(n), S.static || reducedMotion ? 0 : 380);
-    renderHud();
   }
+
 
   // Third bounce or ↓: show the answer, grade it as revealed, and let the player copy the rest.
   function revealNote(n) {
@@ -1135,17 +1134,20 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     }
     leave(n);
   }
+  // A missed cloud flies up and sticks to its own tab on the top edge of the page.
   function leave(n) {
     if (!G || n.gone) return;
     n.state = 'leaving';
-    const tab = el('span', { class: 'tab', title: n.item.word.text });
-    $('margin-tabs').append(tab);
-    $('margin-count').textContent = String($('margin-tabs').children.length);
     if (S.static || reducedMotion) return removeNote(n);
+    const tab = $('wave-tabs').children[n.resultIndex];
+    const skyBox = sky.getBoundingClientRect();
+    const box = tab ? tab.getBoundingClientRect() : null;
+    const tx = box ? box.left - skyBox.left + box.width / 2 : 20;
+    const ty = box ? box.top - skyBox.top + box.height / 2 : -20;
     n.el.animate([
       { transform: `translate(${n.x}px, ${n.y}px)`, opacity: 1 },
-      { transform: `translate(${-n.w * 0.7}px, ${n.y}px) scale(0.35)`, opacity: 0 },
-    ], { duration: 420, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}).then(() => removeNote(n));
+      { transform: `translate(${tx - n.w / 2}px, ${ty - n.h / 2}px) scale(0.12)`, opacity: 0.2 },
+    ], { duration: 460, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}).then(() => removeNote(n));
   }
   function removeNote(n) {
     if (n.gone) return;
@@ -1188,6 +1190,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       clientReviewId: uuid(), auto: autoRating(n.item, outcome), override: null, retyped: false,
     };
     G.results.push(r);
+    n.resultIndex = G.results.length - 1;
     if (G.mode === 'practice') adapt();
     renderHud();
   }
