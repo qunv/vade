@@ -73,7 +73,7 @@ Vì vậy nên làm MVP nhỏ, chỉ ở frontend (các API cần dùng đều �
 | R2 | **Áp lực thời gian.** Trượt vì gõ chậm, không phải vì quên; Again làm giảm mạnh độ ổn định của thẻ. Vaughn, Hausman & Kornell (2016): cho 5, 10 hay 30 giây để truy hồi đều cho kết quả kiểm tra như nhau, còn 0 giây thì kém hơn. Cần đủ thời gian tối thiểu, không cần nhiều | Cao | Chế độ Ôn rơi chậm, cả bầu trời chậm thêm khi đang gõ; trôi qua thì không chấm (§4.2, §4.3) |
 | R3 | **Lệch hướng thẻ.** Phần lớn thẻ của người mới là `RECALL_MEANING` (EN→VI). Gõ tiếng Việt có dấu bằng Telex/IME trong game hành động rất dễ sai và chậm | Cao | Game luôn hỏi theo hướng VI→EN; chấm bất đối xứng cho `RECALL_MEANING` (§4.3) |
 | R4 | **Từ gợi ý chưa học.** Bắn từ mình chưa từng gặp thì chắc chắn trượt, dễ nản; tự lưu thì vi phạm "lưu ≠ học" | Cao | Bước *Nạp đạn*: xem nghĩa → chủ động lưu → trong trận làm quen trước, nhớ lại sau, không chấm (§4.4, F4) |
-| R5 | **Lệch bản sắc.** Game bắn súng màu neon, "hết mạng", "Game over" đi ngược tinh thần "Sổ học ấm áp, không áp lực" | Trung bình | Phong cách *máy bay giấy trên trang sổ*; chế độ Ôn không có mạng/thua; từ trượt được "dán sang lề" (§8.1) |
+| R5 | **Lệch bản sắc.** Game bắn súng màu neon, "hết mạng", "Game over" đi ngược tinh thần "Sổ học ấm áp, không áp lực" | Trung bình | Phong cách *máy bay giấy trên trang sổ*; chế độ Ôn không có mạng/thua; từ trượt được "dán lề" thành tab trên mép trang (§8.1) |
 | R6 | **Sự hứng thú nhạt dần.** Quizlet Gravity bị gỡ vì ít dùng | Trung bình | Làm chế độ phụ, MVP nhỏ, có tiêu chí dừng đầu tư (§10) |
 | R7 | **Mobile.** Bàn phím ảo che nửa màn hình; gợi ý từ của bàn phím có thể lộ đáp án; autocorrect tự sửa đáp án | Trung bình | MVP ưu tiên desktop; tắt autocorrect/autocomplete/spellcheck/autocapitalize; mobile làm ở giai đoạn sau |
 | R8 | **Khả năng tiếp cận.** Chuyển động nhanh, chớp sáng, trình đọc màn hình không đọc được canvas | Trung bình | Chế độ tĩnh khi bật giảm chuyển động; dựng bằng DOM, có `aria-live` (§8.7) |
@@ -141,7 +141,7 @@ Gõ một chữ cái = bắn một phát: chính chữ đó bay từ máy bay l�
       ├─ Chữ sai ──► chữ nảy ra và rơi mất; đám mây vẫn rơi tiếp
       │                └─ nảy phát thứ 3 (hoặc bấm ↓ Chịu) ─► hiện đáp án, người chơi gõ chép nốt
       ├─ Đủ ô ─────► mây vỡ → hiện "từ + nghĩa" khoảng 0,9 giây → (tuỳ chọn) phát âm
-      └─ Chạm đáy khi chưa gõ xong ─► dán sang "lề sổ"
+      └─ Chạm đáy khi chưa gõ xong ─► bay lên dán vào tab của nó trên mép trang (tab trượt)
       ▼
 Hết đợt (8 mục tiêu) → Lề sổ: xem và gõ lại các từ trượt → gửi kết quả → điểm dừng
 ```
@@ -300,7 +300,7 @@ Quy tắc: Today vẫn chỉ có **một** CTA chính. Game là lựa chọn ph�
                 ▲                          │
                 │        ┌─────────────────┼──────────────────────┐
                 │    Đủ ô đúng        Chữ sai: nảy        Nảy phát 3 / Chịu / chạm đáy
-                │  vỡ + từ/nghĩa   mây rơi tiếp, gõ lại   hiện đáp án → chép nốt → dán lề
+                │  vỡ + từ/nghĩa   mây rơi tiếp, gõ lại   hiện đáp án → chép nốt → dán tab
                 └────────┴─────────────────┴──────────────────────┘
 Hết 8 mục tiêu → [Lề sổ] → [Điểm dừng: Bay tiếp · Kết thúc]
 Esc → [Tạm dừng: Tiếp tục · Cài đặt nhanh · Kết thúc trận]
@@ -459,26 +459,29 @@ Vitest, không phụ thuộc React hay `chrome.*`, đúng quy tắc lớp trong 
 | Mục tiêu đang khoá | Gạch chân kiểu bút dạ quang + khung ngắm; viền đậm (không chỉ đổi màu); ô tiếp theo viền màu nhấn |
 | Đạn | **Chính chữ cái vừa gõ**, bay từ mũi máy bay lên ô của nó. Đúng: chữ rơi vào ô. Sai: chữ (màu báo lỗi) chạm ô, nảy ra và rơi mất |
 | Trúng | Đủ ô thì đám mây vò lại, hiện con dấu "resilient ✓ kiên cường" khoảng 0,9 giây |
-| Trượt hoặc trôi qua | Mẩu giấy bay sang lề trái và dán lại ở đó; không nổ, không màu báo động |
+| Tiến độ đợt | Một hàng **tab sổ tay** đứng trên đường kẻ lề đỏ ở mép trên trang, mỗi tab là một mục tiêu theo thứ tự. Tab của mục tiêu đang bắn cao hơn và viền nhấn; trúng thì tô mực (dùng gợi ý hoặc nảy 2 phát: tô nửa) |
+| Trượt hoặc trôi qua | Đám mây thu nhỏ, bay lên dán vào đúng tab của nó; tab thành nét đứt màu cảnh báo nhẹ. Không nổ, không màu báo động. Sau đợt, các tab này là danh sách ở màn Lề sổ |
 | Đúng/sai | Dùng token success/error kèm icon và chữ; không dùng màu nhóm môn học để báo đúng sai |
 
 ### 8.2. Bố cục desktop (≥1024px, vùng chơi tối đa khoảng 760px như Study)
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ ← Thoát          Đợt 1/3  ●●●○○○○○        1 240 · ×4    ⏸   │  HUD
-├───┬──────────────────────────────────────────────────────────┤
-│ L │   ( hạn chót · danh từ )                                  │  ← đám ra sau: chờ tới lượt
-│ Ề │   ( [ ][ ][ ][ ][ ][ ][ ][ ] )                            │
-│   │                 .-~~~-.  .-~~-.                           │
-│ ▣ │              ( kiên cường · tính từ )                     │  ← đám ra trước, đang khoá
-│ ▣ │              ( [r][e][s][i][ ][ ][ ][ ][ ] )              │     ô tiếp theo viền nhấn
-│   │                          l                                │  ← chữ vừa gõ đang bay lên
-│   │                     x ↘                                   │  ← chữ sai nảy ra, rơi mất
-│   │                          i                                │
-│   │                          ▲                                │
-│   │                         /_\   máy bay giấy                │
-├───┴──────────────────────────────────────────────────────────┤
+│ ← Thoát   Ôn · tính vào lịch   Đợt 1/3 · 3/8   1 240 · ×4  ⏸ │  HUD
+├──────────────────────────────────────────────────────────────┤
+│  ▆▆ ▆▆ ┆▒┆ ▕▔▔▏ ▁▁ ▁▁ ▁▁ ▁▁                                    │  tab sổ tay: trúng · trúng · trượt · đang bắn · chờ
+│══════════════════════════════════════════════════════════════│  đường kẻ lề đỏ
+│      ( hạn chót · danh từ )                                  │  ← đám ra sau: chờ tới lượt
+│      ( [ ][ ][ ][ ][ ][ ][ ][ ] )                            │
+│                 .-~~~-.  .-~~-.                              │
+│              ( kiên cường · tính từ )                        │  ← đám ra trước, đang khoá
+│              ( [r][e][s][i][ ][ ][ ][ ][ ] )                 │     ô tiếp theo viền nhấn
+│                          l                                   │  ← chữ vừa gõ đang bay lên
+│                     x ↘                                      │  ← chữ sai nảy ra, rơi mất
+│                          i                                   │
+│                          ▲                                   │
+│                         /_\   máy bay giấy                   │
+├──────────────────────────────────────────────────────────────┤
 │  ›  resi▍                                   ↑ gợi ý  ↓ chịu  │  ô nhập lớn (chỉ chứa chữ đúng)
 └──────────────────────────────────────────────────────────────┘
 ```
