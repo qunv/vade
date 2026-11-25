@@ -70,14 +70,14 @@ Vì vậy nên làm MVP nhỏ, chỉ ở frontend (các API cần dùng đều �
 | # | Rủi ro | Mức | Xử lý |
 | --- | --- | --- | --- |
 | R1 | **Gõ lại chữ đang hiện = luyện gõ phím**, không truy hồi. Nếu ghi vào FSRS thì người học "thuộc" trong game nhưng quên ngoài đời | Nghiêm trọng | Chướng ngại vật chỉ hiện đề; đáp án ẩn (§4.1) |
-| R2 | **Áp lực thời gian.** Trượt vì gõ chậm, không phải vì quên; Again làm giảm mạnh độ ổn định của thẻ. Vaughn, Hausman & Kornell (2016): cho 5, 10 hay 30 giây để truy hồi đều cho kết quả kiểm tra như nhau, còn 0 giây thì kém hơn. Cần đủ thời gian tối thiểu, không cần nhiều | Cao | Khoá mục tiêu làm chậm thời gian; chế độ Ôn chậm; trôi qua thì không chấm (§4.2, §4.3) |
+| R2 | **Áp lực thời gian.** Trượt vì gõ chậm, không phải vì quên; Again làm giảm mạnh độ ổn định của thẻ. Vaughn, Hausman & Kornell (2016): cho 5, 10 hay 30 giây để truy hồi đều cho kết quả kiểm tra như nhau, còn 0 giây thì kém hơn. Cần đủ thời gian tối thiểu, không cần nhiều | Cao | Chế độ Ôn ra từng mục tiêu một, rơi chậm, và chậm thêm khi đang gõ; trôi qua thì không chấm (§4.2, §4.3) |
 | R3 | **Lệch hướng thẻ.** Phần lớn thẻ của người mới là `RECALL_MEANING` (EN→VI). Gõ tiếng Việt có dấu bằng Telex/IME trong game hành động rất dễ sai và chậm | Cao | Game luôn hỏi theo hướng VI→EN; chấm bất đối xứng cho `RECALL_MEANING` (§4.3) |
 | R4 | **Từ gợi ý chưa học.** Bắn từ mình chưa từng gặp thì chắc chắn trượt, dễ nản; tự lưu thì vi phạm "lưu ≠ học" | Cao | Bước *Nạp đạn*: xem nghĩa → chủ động lưu → trong trận làm quen trước, nhớ lại sau, không chấm (§4.4, F4) |
 | R5 | **Lệch bản sắc.** Game bắn súng màu neon, "hết mạng", "Game over" đi ngược tinh thần "Sổ học ấm áp, không áp lực" | Trung bình | Phong cách *máy bay giấy trên trang sổ*; chế độ Ôn không có mạng/thua; từ trượt được "dán sang lề" (§8.1) |
 | R6 | **Sự hứng thú nhạt dần.** Quizlet Gravity bị gỡ vì ít dùng | Trung bình | Làm chế độ phụ, MVP nhỏ, có tiêu chí dừng đầu tư (§10) |
 | R7 | **Mobile.** Bàn phím ảo che nửa màn hình; gợi ý từ của bàn phím có thể lộ đáp án; autocorrect tự sửa đáp án | Trung bình | MVP ưu tiên desktop; tắt autocorrect/autocomplete/spellcheck/autocapitalize; mobile làm ở giai đoạn sau |
 | R8 | **Khả năng tiếp cận.** Chuyển động nhanh, chớp sáng, trình đọc màn hình không đọc được canvas | Trung bình | Chế độ tĩnh khi bật giảm chuyển động; dựng bằng DOM, có `aria-live` (§8.7) |
-| R9 | **Thổi phồng kết quả.** Báo đúng/sai từng chữ cái khi đang gõ cho phép đoán dần đến đúng | Thấp | Chế độ Ôn chỉ kiểm tra khi bấm Enter |
+| R9 | **Thổi phồng kết quả.** Mỗi phím là một phát đạn và chữ sai nảy ra ngay, nên người chơi có thể thử lần lượt từng chữ cho tới khi đúng | Cao | Chấm theo số phát nảy; nảy phát thứ 3 thì hiện đáp án và chấm như quên (§4.3) |
 
 ### 2.3. Lựa chọn định vị
 
@@ -132,18 +132,16 @@ Bốn persona dưới đây mở rộng persona trong [ux-foundation.md](ux-foun
 ### 4.1. Vòng chơi
 
 ```text
-Chướng ngại vật xuất hiện (mang ĐỀ)
-      │
+Đám mây giấy rơi xuống: ĐỀ ở trên, bên dưới là hàng ô chữ (mỗi chữ cái một ô)
+      │  chế độ Ôn: từng đám mây một; chế độ Luyện: tối đa 3
       ▼
-Tự khoá mục tiêu gần máy bay nhất ──(Tab / bấm chuột để đổi mục tiêu)
-      │  mục tiêu đang khoá chậm lại khi người chơi bắt đầu gõ
-      ▼
-Gõ đáp án ──► Enter = bắn
-      │
-      ├─ Đúng ─────► mục tiêu vỡ → hiện "từ + nghĩa" khoảng 0,9 giây → (tuỳ chọn) phát âm
-      ├─ Sai lần 1 ─► đạn trượt, mục tiêu ở lại, tự gợi ý chữ cái đầu
-      ├─ Sai lần 2 ─► hiện đáp án (sửa sai ngay) → mục tiêu dán sang "lề sổ"
-      └─ Trôi qua ──► dán sang lề sổ, không chấm
+Gõ một chữ cái = bắn một phát: chính chữ đó bay từ máy bay lên ô tiếp theo
+      │  đám mây chậm lại khi người chơi đang gõ
+      ├─ Chữ đúng ─► chữ rơi vào ô, gõ tiếp chữ sau
+      ├─ Chữ sai ──► chữ nảy ra và rơi mất; đám mây vẫn rơi tiếp
+      │                └─ nảy phát thứ 3 (hoặc bấm ↓ Chịu) ─► hiện đáp án, người chơi gõ chép nốt
+      ├─ Đủ ô ─────► mây vỡ → hiện "từ + nghĩa" khoảng 0,9 giây → (tuỳ chọn) phát âm
+      └─ Chạm đáy khi chưa gõ xong ─► dán sang "lề sổ"
       ▼
 Hết đợt (8 mục tiêu) → Lề sổ: xem và gõ lại các từ trượt → gửi kết quả → điểm dừng
 ```
@@ -153,10 +151,13 @@ Hết đợt (8 mục tiêu) → Lề sổ: xem và gõ lại các từ trượt
 
 | Nguồn | Đề hiện trên chướng ngại vật | Đáp án |
 | --- | --- | --- |
-| `RECALL_TERM` | Nghĩa (ưu tiên `custom_meaning`) + từ loại | Từ EN |
-| `CLOZE` | Câu ngữ cảnh có chỗ trống (chướng ngại vật dạng "băng rôn" rộng) | Từ EN |
-| `RECALL_MEANING` | Nghĩa + từ loại + **khung chữ** `r _ _ _ _ _ _ _ _` (chữ đầu + số chữ cái) | Từ EN |
-| Từ không chấm | Như trên; thẻ "làm quen" hiện cả EN và VI | Từ EN |
+| `RECALL_TERM` | Nghĩa (ưu tiên `custom_meaning`) + từ loại + hàng ô trống | Từ EN |
+| `CLOZE` | Câu ngữ cảnh có chỗ trống (chướng ngại vật dạng "băng rôn" rộng) + hàng ô trống | Từ EN |
+| `RECALL_MEANING` | Nghĩa + từ loại + hàng ô, **ô đầu hiện sẵn chữ cái đầu** (mờ) | Từ EN |
+| Từ không chấm | Như trên; thẻ "làm quen" hiện cả EN và VI, các ô hiện sẵn chữ mờ để gõ chép | Từ EN |
+
+Hàng ô cho biết số chữ cái của đáp án. Cơ chế bắn từng chữ cần có ô để chữ rơi vào, và số ô cũng giúp người chơi không
+gõ nhầm sang một từ cùng nghĩa nhưng khác độ dài (§4.5).
 
 Nếu từ chỉ có định nghĩa tiếng Anh (`meaning_language = en`, từ không có trong lexicon offline) thì đề là định nghĩa
 tiếng Anh, vẫn là truy hồi hợp lệ.
@@ -165,10 +166,11 @@ tiếng Anh, vẫn là truy hồi hợp lệ.
 
 | Thông số | Chế độ Ôn (có chấm) | Chế độ Luyện (không chấm) |
 | --- | --- | --- |
-| Số mục tiêu trên màn hình | tối đa 3 | tối đa 5 |
-| Thời gian rơi từ trên xuống | khoảng 16 giây; không mục tiêu nào trôi qua trước 8 giây | bắt đầu khoảng 10 giây, điều chỉnh theo tỉ lệ đúng gần đây (nhắm 80–90% đúng) |
-| Khi đang gõ vào mục tiêu đã khoá | mục tiêu chậm còn 25% tốc độ | chậm còn 60% |
-| Kiểm tra đáp án | chỉ khi bấm Enter | tuỳ chọn: tô xanh từng chữ cái đúng khi đang gõ |
+| Số mục tiêu trên màn hình | **1**, ra lần lượt | tối đa 3 |
+| Thời gian rơi từ trên xuống | khoảng 14 giây + 0,6 giây mỗi chữ cái (từ 9 chữ cái ≈ 19 giây) | khoảng 8 giây + 0,35 giây mỗi chữ cái, điều chỉnh theo tỉ lệ đúng gần đây (nhắm 80–90% đúng) |
+| Khi đang gõ (trong 2,5 giây kể từ phím gần nhất) | mục tiêu chậm còn 35% tốc độ | chậm còn 60% |
+| Kiểm tra đáp án | từng phím: chữ đúng rơi vào ô, chữ sai nảy ra | như chế độ Ôn |
+| Chọn mục tiêu | không cần (chỉ có một) | tự động: phím đầu tiên chọn mục tiêu thấp nhất có chữ đầu khớp; bấm chuột để đổi |
 | Mạng / thua | không có; đợt kết thúc khi xử lý hết mục tiêu | tuỳ chọn "Thử thách": 3 lớp khiên giấy |
 | Điểm | điểm + chuỗi đúng liên tiếp, chỉ để vui | kỷ lục cá nhân theo chế độ và chủ đề |
 
@@ -177,14 +179,19 @@ mỗi đợt có điểm dừng rõ ràng.
 
 ### 4.3. Hợp đồng chấm điểm FSRS (chế độ Ôn)
 
-| Kết quả | `RECALL_TERM` / `CLOZE` | `RECALL_MEANING` (game hỏi ngược, có khung chữ) |
+Mỗi phím là một phát đạn, nên kết quả được chấm theo **số phát nảy** (chữ gõ sai) trước khi gõ xong từ:
+
+| Diễn biến | `RECALL_TERM` / `CLOZE` | `RECALL_MEANING` (game hỏi ngược, có chữ đầu) |
 | --- | --- | --- |
-| Đúng ngay lần đầu, không dùng gợi ý thêm | **Good** | **Good** |
-| Đúng nhưng sai 1 ký tự (từ ≥5 chữ cái) | **Hard**, hiện chính tả đúng | **Good** (lỗi chính tả không có nghĩa là không nhận ra nghĩa) |
-| Đúng ở lần bắn thứ 2, hoặc sau khi xin thêm chữ cái | **Hard** | **Hard** |
-| Sai 2 lần hoặc bỏ cuộc (xem đáp án) | **Again** | **Không chấm**; thêm vào danh sách "Lật thẻ sau trận" |
-| Trôi qua, không trả lời | Không chấm, thẻ vẫn đến hạn | Không chấm |
+| Gõ hết, không nảy phát nào, không xin gợi ý | **Good** | **Good** |
+| Nảy đúng 1 phát (thường là gõ nhầm phím) | **Hard** | **Good** (gõ nhầm không có nghĩa là không nhận ra nghĩa) |
+| Nảy 2 phát, hoặc có bấm ↑ xin thêm chữ cái | **Hard** | **Hard** |
+| Nảy phát thứ 3, hoặc bấm ↓ Chịu | Hiện đáp án, người chơi gõ chép nốt (không chấm thêm) → **Again** | **Không chấm**; thêm vào danh sách "Lật thẻ sau trận" |
+| Chạm đáy khi chưa gõ xong | Không chấm, thẻ vẫn đến hạn | Không chấm |
 | Easy | **Không bao giờ tự chấm** | **Không bao giờ tự chấm** |
+
+Ngưỡng 3 phát chặn việc thử lần lượt từng chữ cho tới khi trúng (R9): người chơi chỉ còn 2 lần đoán sai cho cả từ, và
+từ phát thứ 3 trở đi mọi phím chỉ là gõ chép. Phím cách hoặc gạch nối gõ thừa không bị tính là nảy.
 
 Lý do chấm bất đối xứng cho `RECALL_MEANING`: thẻ này hỏi *nhận ra nghĩa*, còn game hỏi *nhớ ra từ*, một việc khó
 hơn. Làm được việc khó hơn thì chắc chắn qua việc dễ hơn, nên chấm Good là an toàn. Không làm được việc khó hơn thì
@@ -196,13 +203,14 @@ Các quy tắc đi kèm:
 - **Gửi kết quả theo đợt.** Kết quả được giữ trong bộ nhớ và session storage cho đến màn Lề sổ, rồi mới đẩy vào review
   outbox hiện có. Mỗi kết quả có `client_review_id` và `reviewed_at` lấy tại thời điểm trả lời, `duration_ms` tính từ
   lúc khoá mục tiêu đến lúc bắn, và
-  `response_data = { mode: "game", game: "paper-plane", v: 1, typed, attempts, hint_level, auto_rating, override }`.
+  `response_data = { mode: "game", game: "paper-plane", v: 2, keys, misses, hint_level, outcome, auto_rating, override }`
+  (`keys` là chuỗi phím đã gõ, `misses` là danh sách phát nảy kèm vị trí).
 - **Cho sửa điểm theo hướng trung thực**, chỉ hai lựa chọn ở Lề sổ: "Mình đoán mò" (→ Again) và "Lỗi gõ phím" (Hard do
-  sai chính tả → Good).
+  nảy đúng 1 phát → Good).
 - **Xung đột** (`schedule_version` đã đổi vì thẻ được ôn ở thiết bị khác): outbox xử lý theo hợp đồng hiện có; màn tổng kết
   ghi nhẹ "1 thẻ đã được ôn ở thiết bị khác".
-- Mức "đúng ở lần thứ 2 → Hard" là **tham số cần kiểm chứng** bằng chỉ số đối chứng chất lượng (§10). Nếu thẻ ôn bằng game
-  bị quên nhiều hơn ở lần ôn sau thì đổi thành Again.
+- Ngưỡng "nảy 2 phát → Hard" và "nảy phát thứ 3 → hiện đáp án" là **tham số cần kiểm chứng** bằng chỉ số đối chứng chất
+  lượng (§10). Nếu thẻ ôn bằng game bị quên nhiều hơn ở lần ôn sau thì hạ xuống: nảy 2 phát → hiện đáp án.
 
 ### 4.4. Xếp trận (wave composer)
 
@@ -227,12 +235,15 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
 
 ### 4.5. So khớp đáp án
 
-- Dùng lại `normalizePracticeAnswer` (NFKC, cắt khoảng trắng, chữ thường).
-- **Sai 1 ký tự** (khoảng cách Damerau–Levenshtein = 1) với từ ≥5 chữ cái được tính là gần đúng (xem bảng chấm §4.3).
-- Cụm từ: chấp nhận gạch nối và khoảng trắng như nhau (`well-known` = `well known`).
-- **Gõ ra một từ khác cùng nghĩa:** nếu từ người chơi gõ là một từ khác trong thư viện có nghĩa trùng (ví dụ *tenacious*
-  thay cho *resilient*), không chấm thẻ đang hỏi và hiện cả hai từ. Giai đoạn sau có thể chấp nhận các từ đồng nghĩa đã duyệt.
-- Ô nhập là `<input>` thật, xử lý `compositionstart/compositionend` để không bắn giữa lúc bộ gõ đang ghép chữ.
+- So **từng phím** với chữ cái tiếp theo của đáp án, không phân biệt hoa thường, chuẩn hoá NFKC như `normalizePracticeAnswer`.
+- Ô nhập chỉ chứa các chữ đã rơi vào ô; chữ sai không bao giờ nằm lại trong ô nhập, nên không cần Backspace hay Enter.
+- Cụm từ: khoảng trắng, gạch nối và dấu nháy là dấu ngăn. Gõ một trong các dấu này đúng chỗ có dấu ngăn thì đi tiếp; gõ
+  thẳng chữ cái sau dấu ngăn cũng được (`well-known` gõ `wellknown` hay `well known` đều đúng). Gõ dấu ngăn ở chỗ khác
+  thì bỏ qua, không tính là nảy.
+- **Từ khác cùng nghĩa:** gõ từng chữ thì không thể gõ trọn một từ khác để so. Hàng ô cho biết độ dài đáp án nên trường hợp
+  này hiếm; nếu xảy ra thì người chơi nảy và thấy đáp án ở Lề sổ. Giai đoạn sau có thể chấp nhận các từ đồng nghĩa đã duyệt.
+- Ô nhập là `<input>` thật. Chữ đi vào qua sự kiện `beforeinput`, nên bàn phím thật, bộ gõ (IME) và bàn phím ảo cùng một
+  đường; trong lúc bộ gõ đang ghép chữ thì chờ `compositionend` rồi mới bắn.
 
 ---
 
@@ -281,12 +292,12 @@ Quy tắc: Today vẫn chỉ có **một** CTA chính. Game là lựa chọn ph�
 ### F3 — Trong trận
 
 ```text
-[Cất cánh] → mục tiêu xuất hiện → tự khoá → gõ → Enter
-                ▲                                   │
-                │                ┌──────────────────┼───────────────┐
-                │              Đúng            Sai lần 1        Sai lần 2 / trôi qua
-                │           vỡ + từ/nghĩa   gợi ý chữ cái đầu   hiện đáp án → dán lề
-                └────────────────┴──────────────────┴───────────────┘
+[Cất cánh] → đám mây xuất hiện → gõ từng chữ (mỗi chữ một phát)
+                ▲                          │
+                │        ┌─────────────────┼──────────────────────┐
+                │    Đủ ô đúng        Chữ sai: nảy        Nảy phát 3 / Chịu / chạm đáy
+                │  vỡ + từ/nghĩa   mây rơi tiếp, gõ lại   hiện đáp án → chép nốt → dán lề
+                └────────┴─────────────────┴──────────────────────┘
 Hết 8 mục tiêu → [Lề sổ] → [Điểm dừng: Bay tiếp · Kết thúc]
 Esc → [Tạm dừng: Tiếp tục · Cài đặt nhanh · Kết thúc trận]
 ```
@@ -312,7 +323,7 @@ Tổng kết: "Bạn vừa làm quen 5 từ." [ Bắt đầu học 5 từ này ]
 Lề sổ (sau mỗi đợt)
  ├─ Từ trượt: hiện đáp án + nghĩa + phát âm; gõ lại 1 lần (không chấm, sửa sai ngay)
  ├─ Từ đúng: danh sách gọn; mỗi dòng có "Mình đoán mò"
- ├─ Từ Hard vì sai chính tả: có "Lỗi gõ phím"
+ ├─ Từ Hard vì nảy đúng 1 phát: có "Lỗi gõ phím"
  └─ [ Lưu kết quả và bay tiếp ]  → đẩy kết quả vào outbox
 Tổng kết phiên
  ├─ "18 từ được củng cố · 3 từ cần xem lại · 3 thẻ cần lật"
@@ -324,11 +335,11 @@ Tổng kết phiên
 ### F6 — Trạng thái của một mục tiêu
 
 ```text
-spawned → locked → typing → fired ─┬─ correct ──────────────► graded(Good|Hard) | practice(correct)
-                     │             ├─ near-miss (typo) ─────► graded(Hard*)
-                     │             └─ wrong(1) → hinted → fired ─┬─ correct → graded(Hard)
-                     │                                           └─ wrong(2) → revealed → graded(Again | none*)
-                     └─ escaped (trôi qua) ─────────────────────► none
+spawned → locked → typing ─┬─ đủ ô, 0 phát nảy ───────────► correct  → graded(Good) | practice
+   (mỗi phím: chữ vào ô     ├─ đủ ô, 1 phát nảy ───────────► slip     → graded(Hard | Good*)
+    hoặc nảy)               ├─ đủ ô, 2 phát nảy / có gợi ý ► assisted → graded(Hard)
+                            ├─ nảy phát 3 / Chịu ──────────► revealed → graded(Again | none*) → copying → done
+                            └─ chạm đáy khi chưa xong ─────► escaped  → none
 (* theo loại thẻ, xem §4.3)
 ```
 
@@ -400,17 +411,17 @@ interface GameItem {
   promptKind: PromptKind;
   partOfSpeech?: string;
   answers: string[];             // [chính, các biến thể chấp nhận]
-  skeleton?: string;             // "r _ _ _ _ _ _ _ _"
+  givenLetters: number;          // số chữ cái hiện sẵn trong ô (RECALL_MEANING: 1)
   grading: Grading;
 }
 
 interface GameResult {
   itemId: string;
-  // assisted = đúng ở lần bắn thứ 2 hoặc sau khi xin thêm chữ cái; synonym = gõ từ khác cùng nghĩa (§4.5), không chấm
-  outcome: "correct" | "near-miss" | "assisted" | "revealed" | "synonym" | "escaped";
-  attempts: number;
+  // slip = nảy đúng 1 phát; assisted = nảy 2 phát hoặc có xin thêm chữ cái; revealed = nảy phát thứ 3 hoặc Chịu
+  outcome: "correct" | "slip" | "assisted" | "revealed" | "escaped";
+  misses: { at: number; key: string }[];   // các phát nảy: vị trí chữ cái và phím đã gõ
   hintLevel: number;             // số chữ cái xin thêm bằng ↑, từ 0 tới (số chữ cái - 1)
-  typed: string[];
+  keys: string;                  // mọi phím đã gõ vào mục tiêu, theo thứ tự
   durationMs: number;
   answeredAt: string;            // làm reviewed_at
   clientReviewId?: string;       // tạo lúc trả lời
@@ -440,10 +451,10 @@ Vitest, không phụ thuộc React hay `chrome.*`, đúng quy tắc lớp trong 
 | --- | --- |
 | Nền | Giấy ngà `--color-page` với dòng kẻ sổ trôi chậm (parallax nhẹ). Dark mode: nền than ấm, nét như phấn |
 | Máy bay | Máy bay giấy nét mực, ở giữa cạnh dưới, xoay mũi về mục tiêu đang khoá |
-| Mục tiêu | Mẩu giấy note hoặc đám mây giấy mang đề; chữ Be Vietnam Pro ≥18px; `CLOZE` dùng băng rôn rộng |
-| Mục tiêu đang khoá | Gạch chân kiểu bút dạ quang + khung ngắm; viền đậm (không chỉ đổi màu) |
-| Đạn | Nét mực bay ra |
-| Trúng | Mẩu giấy vò lại, hiện con dấu "resilient ✓ kiên cường" khoảng 0,9 giây |
+| Mục tiêu | Đám mây giấy: đề ở trên (chữ Be Vietnam Pro ≥18px), bên dưới là hàng ô chữ; `CLOZE` dùng băng rôn rộng |
+| Mục tiêu đang khoá | Gạch chân kiểu bút dạ quang + khung ngắm; viền đậm (không chỉ đổi màu); ô tiếp theo viền màu nhấn |
+| Đạn | **Chính chữ cái vừa gõ**, bay từ mũi máy bay lên ô của nó. Đúng: chữ rơi vào ô. Sai: chữ (màu báo lỗi) chạm ô, nảy ra và rơi mất |
+| Trúng | Đủ ô thì đám mây vò lại, hiện con dấu "resilient ✓ kiên cường" khoảng 0,9 giây |
 | Trượt hoặc trôi qua | Mẩu giấy bay sang lề trái và dán lại ở đó; không nổ, không màu báo động |
 | Đúng/sai | Dùng token success/error kèm icon và chữ; không dùng màu nhóm môn học để báo đúng sai |
 
@@ -453,19 +464,17 @@ Vitest, không phụ thuộc React hay `chrome.*`, đúng quy tắc lớp trong 
 ┌──────────────────────────────────────────────────────────────┐
 │ ← Thoát          Đợt 1/3  ●●●○○○○○        1 240 · ×4    ⏸   │  HUD
 ├───┬──────────────────────────────────────────────────────────┤
-│ L │          ┌──────────────────┐                            │
-│ Ề │          │ hội nghị (n)     │                            │
-│   │          └──────────────────┘     ┌───────────────────┐  │
-│ ▣ │                                   │ kiên cường (adj)  │  │  ← đang khoá
-│ ▣ │                                   │ r _ _ _ _ _ _ _ _ │  │
-│   │                                   └══════════════════─┘  │
-│   │   ┌──────────────────────────────────────────┐           │
-│   │   │ The plan was ______ to sudden changes.   │           │  ← CLOZE
-│   │   └──────────────────────────────────────────┘           │
+│ L │                 .-~~~-.  .-~~-.                           │
+│ Ề │              ( kiên cường · tính từ )                     │  ← đám mây đang khoá
+│   │              ( [r][e][s][i][ ][ ][ ][ ][ ] )              │     ô tiếp theo viền nhấn
+│ ▣ │                 '-.__.-'-.__.-'                           │
+│ ▣ │                          l                                │  ← chữ vừa gõ đang bay lên
+│   │                     x ↘                                   │  ← chữ sai nảy ra, rơi mất
+│   │                          i                                │
 │   │                          ▲                                │
 │   │                         /_\   máy bay giấy                │
 ├───┴──────────────────────────────────────────────────────────┤
-│  ›  resil▍                                    ↑ gợi ý  ⏎ bắn │  ô nhập lớn
+│  ›  resi▍                                   ↑ gợi ý  ↓ chịu  │  ô nhập lớn (chỉ chứa chữ đúng)
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -473,12 +482,12 @@ Vitest, không phụ thuộc React hay `chrome.*`, đúng quy tắc lớp trong 
 
 | Phím | Tác dụng | Ghi chú |
 | --- | --- | --- |
-| Chữ cái, khoảng trắng, `-`, `'` | Gõ đáp án | Focus luôn ở ô nhập |
-| Enter | Bắn | Bỏ qua khi bộ gõ đang ghép chữ |
-| Tab / Shift+Tab | Đổi mục tiêu | Chuột hoặc chạm: bấm vào mục tiêu |
-| ↑ | Xin thêm 1 chữ cái | Chấm tối đa Hard |
+| Chữ cái | Bắn một phát (chữ đó là viên đạn) | Focus luôn ở ô nhập; bỏ qua khi bộ gõ đang ghép chữ |
+| Khoảng trắng, `-`, `'` | Đi qua dấu ngăn trong cụm từ | Gõ ở chỗ khác thì bỏ qua, không tính là nảy |
+| ↑ | Hiện thêm 1 chữ cái (mờ) trong ô | Chấm tối đa Hard; không bao giờ hiện chữ cuối |
+| ↓ | Chịu, xem đáp án | Như nảy phát thứ 3 |
 | Esc | Tạm dừng | Tự tạm dừng khi tab hoặc cửa sổ mất focus |
-| Backspace | Xoá | — |
+| Enter, Backspace, Tab | Không dùng | Chữ sai không ở lại ô nhập nên không có gì để xoá; Chế độ Luyện chọn mục tiêu bằng chữ đầu hoặc chuột |
 
 Không dùng phím tắt chữ cái của Study (Space/H/P/1–4) trong trận vì xung đột với việc gõ đáp án. Ở Lề sổ và Tổng kết
 thì dùng lại được.
@@ -487,7 +496,8 @@ thì dùng lại được.
 
 - Trúng: phản hồi trong ≤100ms; con dấu từ và nghĩa khoảng 0,9 giây. Phát âm sau khi trúng nếu bật
   `AutoPlayPronunciation` (lúc này không còn lộ đáp án).
-- Trượt lần 2: hiện đáp án 1,2–1,5 giây. Trong chế độ Ôn, không cho mục tiêu mới xuất hiện trong lúc này.
+- Mỗi phím: chữ bay tới ô trong khoảng 0,1 giây; chữ sai nảy ra trong khoảng 0,4 giây, đám mây rung nhẹ.
+- Nảy phát thứ 3: hiện đáp án trên đám mây, người chơi gõ chép nốt; không cho mục tiêu mới xuất hiện trong 1,2–1,5 giây.
 - Không hiện "ôn lại sau N ngày" từng thẻ trong trận vì làm đứt mạch chơi; thông tin này để ở Tổng kết.
 - Âm thanh hiệu ứng tắt mặc định, bật trong cài đặt nhanh.
 
@@ -516,7 +526,8 @@ thì dùng lại được.
 - **Giảm chuyển động** (theo hệ điều hành hoặc cài đặt): *chế độ tĩnh*. Mục tiêu xếp thành một cột, không rơi, không
   giới hạn thời gian, không parallax; hợp đồng chấm điểm giữ nguyên.
 - **Trình đọc màn hình:** dựng bằng DOM, không dùng canvas. Có `aria-live="polite"` thông báo mục tiêu đang khoá
-  ("Mục tiêu: kiên cường, tính từ, 9 chữ cái, bắt đầu bằng r") và kết quả mỗi lần bắn.
+  ("Mục tiêu: kiên cường, tính từ, 9 chữ cái") và mỗi phát nảy ("Chữ x chưa đúng, còn 2 phát trước khi hiện đáp án").
+  Chữ đúng không đọc riêng: ô nhập chứa các chữ đã đúng nên trình đọc màn hình đọc theo khi gõ.
 - Không có gì chớp quá 3 lần mỗi giây (WCAG 2.3.1). Đúng/sai không chỉ thể hiện bằng màu.
 - Zoom 200% vẫn chơi được: sân chơi co theo chiều cao, ô nhập không bị che. Mọi nút ≥44px.
 
@@ -524,6 +535,8 @@ thì dùng lại được.
 
 - Sân chơi nằm phía trên bàn phím ảo (dùng `visualViewport`); tối đa 2 mục tiêu cùng lúc.
 - Ô nhập đặt `autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"`.
+- Bàn phím ảo thường không gửi `keydown` đúng phím, nên chữ đi vào qua `beforeinput` (§4.5). Cần kiểm thử bàn phím tự sửa
+  chữ có gửi cả cụm chữ một lúc hay không.
 - Bàn phím Android vẫn có thể gợi ý từ dựa trên vài chữ đầu, làm lộ đáp án. Cần kiểm thử trên Gboard và bàn phím iOS
   trước khi cho chế độ Ôn chấm FSRS trên thiết bị cảm ứng.
 
@@ -541,7 +554,7 @@ thì dùng lại được.
 
 | Giai đoạn | Tính năng | Cỡ |
 | --- | --- | --- |
-| **MVP** | Chế độ Ôn: hàng đợi đến hạn, đề theo loại thẻ, khoá mục tiêu, Enter để bắn, 2 lần bắn, gợi ý chữ cái | M |
+| **MVP** | Chế độ Ôn: hàng đợi đến hạn, đề theo loại thẻ, từng mục tiêu một, mỗi phím một phát, chữ sai nảy ra, 3 phát nảy thì hiện đáp án, gợi ý chữ cái | M |
 | | Hợp đồng chấm §4.3, gửi theo đợt qua outbox, `response_data.mode = "game"` | S |
 | | Lề sổ (gõ lại, hai lựa chọn sửa điểm), Tổng kết, "Lật N thẻ" | S |
 | | Bù thiếu bằng từ thư viện (nguồn 3 và 4, không chấm, ghi PracticeEvent) | S |
@@ -566,13 +579,13 @@ Không xây hệ thống analytics mới (DESIGN.md §10). Dùng `response_data`
 | **Chất lượng chấm điểm (quan trọng nhất)** | Tỉ lệ nhớ ở *lần ôn kế tiếp* của thẻ có lần ôn trước bằng game, so với thẻ ôn bằng Study | Ghép các review theo thẻ, so sánh theo `response_data.mode` |
 | Hiệu quả | Số ngày trong tuần có số thẻ đến hạn về 0 | Server |
 | Mức dùng | % phiên ôn bằng game; số đợt mỗi phiên; % thoát giữa đợt | Server (review) + client |
-| Học tập | Tỉ lệ đúng ngay lần đầu, tỉ lệ dùng gợi ý, tỉ lệ sai chính tả theo loại thẻ | `response_data` |
+| Học tập | Tỉ lệ gõ xong không nảy phát nào, số phát nảy trung bình, tỉ lệ dùng gợi ý, theo loại thẻ | `response_data` |
 | Kích hoạt người mới | % người dùng P3 lưu từ qua Nạp đạn và quay lại ngày hôm sau | Server |
 
 **Ngưỡng điều chỉnh:**
 
-- Nếu thẻ ôn bằng game bị quên ở lần ôn sau nhiều hơn rõ rệt so với Study thì chấm chặt hơn: "đúng lần 2" → Again, bỏ
-  chấp nhận lỗi chính tả.
+- Nếu thẻ ôn bằng game bị quên ở lần ôn sau nhiều hơn rõ rệt so với Study thì chấm chặt hơn: nảy 2 phát → hiện đáp án
+  (Again), và nảy 1 phát của `RECALL_MEANING` → Hard.
 - Nếu sau 4–6 tuần, phần lớn người dùng chỉ chơi 1–2 lần rồi thôi thì giữ game ở mức hiện tại, không đầu tư v2 (bài học
   từ Quizlet Gravity).
 
