@@ -70,7 +70,7 @@ Vì vậy nên làm MVP nhỏ, chỉ ở frontend (các API cần dùng đều �
 | # | Rủi ro | Mức | Xử lý |
 | --- | --- | --- | --- |
 | R1 | **Gõ lại chữ đang hiện = luyện gõ phím**, không truy hồi. Nếu ghi vào FSRS thì người học "thuộc" trong game nhưng quên ngoài đời | Nghiêm trọng | Chướng ngại vật chỉ hiện đề; đáp án ẩn (§4.1) |
-| R2 | **Áp lực thời gian.** Trượt vì gõ chậm, không phải vì quên; Again làm giảm mạnh độ ổn định của thẻ. Vaughn, Hausman & Kornell (2016): cho 5, 10 hay 30 giây để truy hồi đều cho kết quả kiểm tra như nhau, còn 0 giây thì kém hơn. Cần đủ thời gian tối thiểu, không cần nhiều | Cao | Chế độ Ôn ra từng mục tiêu một, rơi chậm, và chậm thêm khi đang gõ; trôi qua thì không chấm (§4.2, §4.3) |
+| R2 | **Áp lực thời gian.** Trượt vì gõ chậm, không phải vì quên; Again làm giảm mạnh độ ổn định của thẻ. Vaughn, Hausman & Kornell (2016): cho 5, 10 hay 30 giây để truy hồi đều cho kết quả kiểm tra như nhau, còn 0 giây thì kém hơn. Cần đủ thời gian tối thiểu, không cần nhiều | Cao | Chế độ Ôn rơi chậm, cả bầu trời chậm thêm khi đang gõ; trôi qua thì không chấm (§4.2, §4.3) |
 | R3 | **Lệch hướng thẻ.** Phần lớn thẻ của người mới là `RECALL_MEANING` (EN→VI). Gõ tiếng Việt có dấu bằng Telex/IME trong game hành động rất dễ sai và chậm | Cao | Game luôn hỏi theo hướng VI→EN; chấm bất đối xứng cho `RECALL_MEANING` (§4.3) |
 | R4 | **Từ gợi ý chưa học.** Bắn từ mình chưa từng gặp thì chắc chắn trượt, dễ nản; tự lưu thì vi phạm "lưu ≠ học" | Cao | Bước *Nạp đạn*: xem nghĩa → chủ động lưu → trong trận làm quen trước, nhớ lại sau, không chấm (§4.4, F4) |
 | R5 | **Lệch bản sắc.** Game bắn súng màu neon, "hết mạng", "Game over" đi ngược tinh thần "Sổ học ấm áp, không áp lực" | Trung bình | Phong cách *máy bay giấy trên trang sổ*; chế độ Ôn không có mạng/thua; từ trượt được "dán sang lề" (§8.1) |
@@ -133,10 +133,10 @@ Bốn persona dưới đây mở rộng persona trong [ux-foundation.md](ux-foun
 
 ```text
 Đám mây giấy rơi xuống: ĐỀ ở trên, bên dưới là hàng ô chữ (mỗi chữ cái một ô)
-      │  chế độ Ôn: từng đám mây một; chế độ Luyện: tối đa 3
+      │  nhiều đám mây rơi nối đuôi, cùng tốc độ; luôn bắn đám ra trước (thấp nhất), không đổi mục tiêu
       ▼
-Gõ một chữ cái = bắn một phát: chính chữ đó bay từ máy bay lên ô tiếp theo
-      │  đám mây chậm lại khi người chơi đang gõ
+Gõ một chữ cái = bắn một phát: chính chữ đó bay từ máy bay lên ô tiếp theo của đám mây ra trước
+      │  cả bầu trời chậm lại khi người chơi đang gõ
       ├─ Chữ đúng ─► chữ rơi vào ô, gõ tiếp chữ sau
       ├─ Chữ sai ──► chữ nảy ra và rơi mất; đám mây vẫn rơi tiếp
       │                └─ nảy phát thứ 3 (hoặc bấm ↓ Chịu) ─► hiện đáp án, người chơi gõ chép nốt
@@ -166,11 +166,15 @@ tiếng Anh, vẫn là truy hồi hợp lệ.
 
 | Thông số | Chế độ Ôn (có chấm) | Chế độ Luyện (không chấm) |
 | --- | --- | --- |
-| Số mục tiêu trên màn hình | **1**, ra lần lượt | tối đa 3 |
-| Thời gian rơi từ trên xuống | khoảng 14 giây + 0,6 giây mỗi chữ cái (từ 9 chữ cái ≈ 19 giây) | khoảng 8 giây + 0,35 giây mỗi chữ cái, điều chỉnh theo tỉ lệ đúng gần đây (nhắm 80–90% đúng) |
-| Khi đang gõ (trong 2,5 giây kể từ phím gần nhất) | mục tiêu chậm còn 35% tốc độ | chậm còn 60% |
+| Số mục tiêu trên màn hình | tối đa 3, rơi nối đuôi, cách nhau ít nhất 5 giây | tối đa 4, cách nhau ít nhất 2,5 giây |
+| Thời gian rơi từ trên xuống | khoảng 22 giây | khoảng 11 giây, điều chỉnh theo tỉ lệ đúng gần đây (nhắm 80–90% đúng) |
+| Khi đang gõ (trong 2,5 giây kể từ phím gần nhất) | cả bầu trời chậm còn 35% tốc độ | chậm còn 60% |
 | Kiểm tra đáp án | từng phím: chữ đúng rơi vào ô, chữ sai nảy ra | như chế độ Ôn |
-| Chọn mục tiêu | không cần (chỉ có một) | tự động: phím đầu tiên chọn mục tiêu thấp nhất có chữ đầu khớp; bấm chuột để đổi |
+| Chọn mục tiêu | luôn là đám mây ra trước; không có Tab hay bấm chuột để đổi | như chế độ Ôn |
+
+Mọi đám mây rơi **cùng một tốc độ**, nên đám ra sau không bao giờ vượt đám ra trước: thứ tự bắn, thứ tự trên màn hình và
+thứ tự chạm đáy luôn trùng nhau. Đám mây mới chỉ xuất hiện khi đám trước đã vào hẳn màn hình, nên các đám không chồng lên
+nhau kể cả khi bầu trời đang chậm lại. Vì tốc độ không phụ thuộc độ dài từ, thời gian rơi phải đủ cho từ dài nhất trong trận.
 | Mạng / thua | không có; đợt kết thúc khi xử lý hết mục tiêu | tuỳ chọn "Thử thách": 3 lớp khiên giấy |
 | Điểm | điểm + chuỗi đúng liên tiếp, chỉ để vui | kỷ lục cá nhân theo chế độ và chủ đề |
 
@@ -292,7 +296,7 @@ Quy tắc: Today vẫn chỉ có **một** CTA chính. Game là lựa chọn ph�
 ### F3 — Trong trận
 
 ```text
-[Cất cánh] → đám mây xuất hiện → gõ từng chữ (mỗi chữ một phát)
+[Cất cánh] → các đám mây rơi nối đuôi → gõ từng chữ vào đám ra trước (mỗi chữ một phát)
                 ▲                          │
                 │        ┌─────────────────┼──────────────────────┐
                 │    Đủ ô đúng        Chữ sai: nảy        Nảy phát 3 / Chịu / chạm đáy
@@ -335,11 +339,11 @@ Tổng kết phiên
 ### F6 — Trạng thái của một mục tiêu
 
 ```text
-spawned → locked → typing ─┬─ đủ ô, 0 phát nảy ───────────► correct  → graded(Good) | practice
-   (mỗi phím: chữ vào ô     ├─ đủ ô, 1 phát nảy ───────────► slip     → graded(Hard | Good*)
-    hoặc nảy)               ├─ đủ ô, 2 phát nảy / có gợi ý ► assisted → graded(Hard)
-                            ├─ nảy phát 3 / Chịu ──────────► revealed → graded(Again | none*) → copying → done
-                            └─ chạm đáy khi chưa xong ─────► escaped  → none
+spawned → queued (chờ tới lượt) → locked (đám ra trước) → typing ─┬─ đủ ô, 0 phát nảy ───────────► correct  → graded(Good) | practice
+   (mỗi phím: chữ vào ô                                           ├─ đủ ô, 1 phát nảy ───────────► slip     → graded(Hard | Good*)
+    hoặc nảy)                                                     ├─ đủ ô, 2 phát nảy / có gợi ý ► assisted → graded(Hard)
+                                                                  ├─ nảy phát 3 / Chịu ──────────► revealed → graded(Again | none*) → copying → done
+                                                                  └─ chạm đáy khi chưa xong ─────► escaped  → none
 (* theo loại thẻ, xem §4.3)
 ```
 
@@ -464,11 +468,12 @@ Vitest, không phụ thuộc React hay `chrome.*`, đúng quy tắc lớp trong 
 ┌──────────────────────────────────────────────────────────────┐
 │ ← Thoát          Đợt 1/3  ●●●○○○○○        1 240 · ×4    ⏸   │  HUD
 ├───┬──────────────────────────────────────────────────────────┤
-│ L │                 .-~~~-.  .-~~-.                           │
-│ Ề │              ( kiên cường · tính từ )                     │  ← đám mây đang khoá
-│   │              ( [r][e][s][i][ ][ ][ ][ ][ ] )              │     ô tiếp theo viền nhấn
-│ ▣ │                 '-.__.-'-.__.-'                           │
-│ ▣ │                          l                                │  ← chữ vừa gõ đang bay lên
+│ L │   ( hạn chót · danh từ )                                  │  ← đám ra sau: chờ tới lượt
+│ Ề │   ( [ ][ ][ ][ ][ ][ ][ ][ ] )                            │
+│   │                 .-~~~-.  .-~~-.                           │
+│ ▣ │              ( kiên cường · tính từ )                     │  ← đám ra trước, đang khoá
+│ ▣ │              ( [r][e][s][i][ ][ ][ ][ ][ ] )              │     ô tiếp theo viền nhấn
+│   │                          l                                │  ← chữ vừa gõ đang bay lên
 │   │                     x ↘                                   │  ← chữ sai nảy ra, rơi mất
 │   │                          i                                │
 │   │                          ▲                                │
@@ -487,7 +492,7 @@ Vitest, không phụ thuộc React hay `chrome.*`, đúng quy tắc lớp trong 
 | ↑ | Hiện thêm 1 chữ cái (mờ) trong ô | Chấm tối đa Hard; không bao giờ hiện chữ cuối |
 | ↓ | Chịu, xem đáp án | Như nảy phát thứ 3 |
 | Esc | Tạm dừng | Tự tạm dừng khi tab hoặc cửa sổ mất focus |
-| Enter, Backspace, Tab | Không dùng | Chữ sai không ở lại ô nhập nên không có gì để xoá; Chế độ Luyện chọn mục tiêu bằng chữ đầu hoặc chuột |
+| Enter, Backspace, Tab | Không dùng | Chữ sai không ở lại ô nhập nên không có gì để xoá; mục tiêu luôn là đám mây ra trước |
 
 Không dùng phím tắt chữ cái của Study (Space/H/P/1–4) trong trận vì xung đột với việc gõ đáp án. Ở Lề sổ và Tổng kết
 thì dùng lại được.
@@ -523,8 +528,9 @@ thì dùng lại được.
 
 ### 8.7. Khả năng tiếp cận
 
-- **Giảm chuyển động** (theo hệ điều hành hoặc cài đặt): *chế độ tĩnh*. Mục tiêu xếp thành một cột, không rơi, không
-  giới hạn thời gian, không parallax; hợp đồng chấm điểm giữ nguyên.
+- **Giảm chuyển động** (theo hệ điều hành hoặc cài đặt): *chế độ tĩnh*. Mục tiêu xếp thành một cột từ dưới lên theo thứ
+  tự (đám cần bắn trước nằm gần máy bay nhất), không rơi, không giới hạn thời gian, không parallax; hợp đồng chấm điểm giữ
+  nguyên.
 - **Trình đọc màn hình:** dựng bằng DOM, không dùng canvas. Có `aria-live="polite"` thông báo mục tiêu đang khoá
   ("Mục tiêu: kiên cường, tính từ, 9 chữ cái") và mỗi phát nảy ("Chữ x chưa đúng, còn 2 phát trước khi hiện đáp án").
   Chữ đúng không đọc riêng: ô nhập chứa các chữ đã đúng nên trình đọc màn hình đọc theo khi gõ.
@@ -554,7 +560,7 @@ thì dùng lại được.
 
 | Giai đoạn | Tính năng | Cỡ |
 | --- | --- | --- |
-| **MVP** | Chế độ Ôn: hàng đợi đến hạn, đề theo loại thẻ, từng mục tiêu một, mỗi phím một phát, chữ sai nảy ra, 3 phát nảy thì hiện đáp án, gợi ý chữ cái | M |
+| **MVP** | Chế độ Ôn: hàng đợi đến hạn, đề theo loại thẻ, đám mây rơi nối đuôi và bắn theo thứ tự, mỗi phím một phát, chữ sai nảy ra, 3 phát nảy thì hiện đáp án, gợi ý chữ cái | M |
 | | Hợp đồng chấm §4.3, gửi theo đợt qua outbox, `response_data.mode = "game"` | S |
 | | Lề sổ (gõ lại, hai lựa chọn sửa điểm), Tổng kết, "Lật N thẻ" | S |
 | | Bù thiếu bằng từ thư viện (nguồn 3 và 4, không chấm, ghi PracticeEvent) | S |

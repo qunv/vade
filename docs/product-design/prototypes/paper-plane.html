@@ -166,7 +166,7 @@ legend { font-weight: 700; font-size: 15px; margin-bottom: 8px; padding: 0; }
 .note {
   position: absolute; left: 0; top: 0; width: max-content; min-width: 150px; max-width: min(94%, 460px); padding: 12px 18px 14px;
   background: var(--surface); border: 1.5px solid var(--border-strong); border-radius: 30px;
-  box-shadow: 3px 3px 0 var(--shadow-color); cursor: pointer; user-select: none; will-change: transform; text-align: center;
+  box-shadow: 3px 3px 0 var(--shadow-color); user-select: none; will-change: transform; text-align: center;
 }
 /* Paper cloud: two bumps on top of a rounded body. */
 .note::before, .note.locked::before {
@@ -294,7 +294,8 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   .brief-side { position: static; }
   .field { grid-template-columns: 34px minmax(0, 1fr); }
   .tab { width: 22px; }
-  .note { width: min(76%, 260px); }
+  .note:not(.cloze) { max-width: 94%; }
+  .slot { width: 21px; height: 27px; font-size: 16px; }
   .row { grid-template-columns: minmax(0, 1fr); }
   .row-side { justify-items: start; }
   .toggles { justify-content: flex-start; }
@@ -331,9 +332,9 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
           <legend>Chế độ</legend>
           <div class="options">
             <label class="option"><input type="radio" name="mode" id="mode-review" value="review" checked>
-              <div><b>Ôn hôm nay</b><span>Thẻ đến hạn, chấm theo lịch ôn. Từng đám mây một, rơi chậm, không có thua.</span></div></label>
+              <div><b>Ôn hôm nay</b><span>Thẻ đến hạn, chấm theo lịch ôn. Đám mây rơi nối đuôi, chậm, bắn lần lượt theo thứ tự. Không có thua.</span></div></label>
             <label class="option"><input type="radio" name="mode" id="mode-practice" value="practice">
-              <div><b>Luyện thêm</b><span>Từ bất kỳ trong thư viện, không tính vào lịch. Tối đa 3 đám mây, nhanh dần.</span></div></label>
+              <div><b>Luyện thêm</b><span>Từ bất kỳ trong thư viện, không tính vào lịch. Nhiều đám mây hơn, nhanh dần.</span></div></label>
           </div>
         </fieldset>
 
@@ -523,10 +524,11 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   const MOCK_DAYS = { RECALL_MEANING: { 3: 3, 2: 1 }, RECALL_TERM: { 3: 12, 2: 5 }, CLOZE: { 3: 35, 2: 14 } };
 
   const CFG = {
-    // fall: seconds to fall plus perLetter per letter; slow: speed factor while the player is typing at the note.
-    review: { max: 1, fall: 14, perLetter: 0.6, slow: 0.35, gap: 0.6, hold: 1400, chip: 'Ôn · tính vào lịch' },
-    practice: { max: 3, fall: 8, perLetter: 0.35, slow: 0.6, gap: 1.8, hold: 900, chip: 'Luyện · không tính' },
-    intro: { max: 1, fall: 14, perLetter: 0.6, slow: 0.35, gap: 0.6, hold: 1400, chip: 'Làm quen · không tính' },
+    // Clouds fall one behind another at one shared speed, so a later cloud never overtakes an earlier one.
+    // fall: seconds from top to bottom; gap: minimum seconds between clouds; slow: sky speed while the player types.
+    review: { max: 3, fall: 22, gap: 5, slow: 0.35, hold: 1400, chip: 'Ôn · tính vào lịch' },
+    practice: { max: 4, fall: 11, gap: 2.5, slow: 0.6, hold: 900, chip: 'Luyện · không tính' },
+    intro: { max: 3, fall: 22, gap: 5, slow: 0.35, hold: 1400, chip: 'Làm quen · không tính' },
   };
   const MAX_MISSES = 3;
   const WAVE_SIZE = 8;
@@ -786,13 +788,12 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   const isSep = (c) => /[\s\-‐‑–'’]/.test(c);
   const sameKey = (a, b) => a.normalize('NFKC').toLocaleLowerCase() === b.normalize('NFKC').toLocaleLowerCase();
   const lettersBefore = (n) => n.chars.slice(0, n.pos).filter((c) => !isSep(c)).length;
-  const committed = (n) => n.pos > 0 || n.misses.length > 0 || n.hint > 0;
 
   function startSession(mode, waves, extra) {
     if (!waves || !waves.length) return;
     G = {
       mode, waves, waveIndex: 0, committed: [], results: [], notes: [], queue: [], lockedId: null,
-      score: 0, waveStartScore: 0, combo: 0, running: false, paused: false, last: 0, lastSpawn: -1e9, holdUntil: 0,
+      score: 0, waveStartScore: 0, combo: 0, running: false, paused: false, last: 0, lastSpawn: -1e9, lastKey: -1e9, holdUntil: 0,
       fall: CFG[mode].fall, scroll: 0, raf: 0, saved: extra ? extra.saved : false,
     };
     show('game');
@@ -806,7 +807,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     G.results = [];
     G.waveStartScore = G.score;
     G.lockedId = null;
-    G.running = true; G.paused = false; G.last = 0; G.lastSpawn = -1e9; G.holdUntil = 0;
+    G.running = true; G.paused = false; G.last = 0; G.lastSpawn = -1e9; G.lastKey = -1e9; G.holdUntil = 0;
     $('margin-tabs').replaceChildren();
     $('margin-count').textContent = '0';
     answer.value = '';
@@ -850,7 +851,10 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     const cfg = CFG[G.mode];
     const geo = geometry();
     const max = S.static ? Math.min(cfg.max, geo.w < 520 ? 2 : 3) : cfg.max;
-    if (G.queue.length && G.notes.length < max && now >= G.holdUntil && (G.notes.length === 0 || now - G.lastSpawn >= cfg.gap * 1000)) {
+    // The next cloud waits until the previous one is fully in view, so clouds never overlap even when the sky slows.
+    const newest = G.notes[G.notes.length - 1];
+    const roomAtTop = !newest || S.static || newest.y >= 24;
+    if (G.queue.length && G.notes.length < max && now >= G.holdUntil && roomAtTop && (G.notes.length === 0 || now - G.lastSpawn >= cfg.gap * 1000)) {
       spawn(now, geo);
       G.lastSpawn = now;
     }
@@ -858,13 +862,12 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       G.scroll = (G.scroll + dt * 14) % 32;
       sky.style.setProperty('--scroll', `${G.scroll}px`);
     }
+    // The whole sky slows down while the player is typing, so the clouds behind keep their distance.
+    const speed = (geo.escapeY / G.fall) * (now - G.lastKey < 2500 ? cfg.slow : 1);
     for (const n of G.notes.slice()) {
       // Nothing falls before the play field has a height (first frame, or a window too small to lay out).
       if (n.state !== 'active' || S.static || geo.escapeY <= 0) continue;
-      // A note takes longer to fall the longer its word is, and slows down while the player is typing at it.
-      const speed = (geo.escapeY + n.h) / (G.fall + cfg.perLetter * letterCount(n.item.word.text));
-      const factor = now - n.lastKey < 2500 ? cfg.slow : 1;
-      n.y += speed * dt * factor;
+      n.y += speed * dt;
       if (n.y + n.h >= geo.escapeY) { escapeNote(n); continue; }
       place(n);
     }
@@ -897,15 +900,13 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     const n = {
       id: uuid(), item, el: node, w: 0, h: 0, x: 0, y: 0, chars: [...item.word.text], pos: 0, misses: [], hint: 0,
       reveal: item.base, keys: '', copy: item.promptKind === 'intro', recorded: false, state: 'active',
-      born: now, lockStart: null, lastKey: -1e9, slot: -1,
+      born: now, lockStart: null,
     };
-    node.addEventListener('pointerdown', (e) => { e.preventDefault(); if (n.state === 'active') lock(n.id); answer.focus(); });
+    node.addEventListener('pointerdown', (e) => { e.preventDefault(); answer.focus(); });
     renderNote(n);
     n.w = node.offsetWidth;
     n.h = node.offsetHeight;
     if (S.static) {
-      const used = new Set(G.notes.map((m) => m.slot));
-      n.slot = [0, 1, 2].find((s) => !used.has(s)) ?? 0;
       G.notes.push(n);
       layoutStatic(geo);
     } else {
@@ -915,15 +916,16 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       place(n);
     }
   }
-  // Static mode stacks the notes top to bottom by slot, using each note's real height.
+  // Static mode stacks the clouds from the bottom up in order, so the one to shoot first sits nearest the plane.
   function layoutStatic(geo) {
-    let y = 12;
-    for (const n of G.notes.filter((m) => m.slot >= 0).sort((a, b) => a.slot - b.slot)) {
-      n.y = y;
-      n.x = Math.max(12, Math.min(geo.w - n.w - 12, (geo.w - n.w) / 2 + (n.slot - 1) * 40));
-      y += n.h + 14;
+    let y = geo.escapeY - 12;
+    G.notes.forEach((n, i) => {
+      y -= n.h;
+      n.y = Math.max(12, y);
+      n.x = Math.max(12, Math.min(geo.w - n.w - 12, (geo.w - n.w) / 2 + ((i % 3) - 1) * 40));
+      y -= 14;
       place(n);
-    }
+    });
   }
   function chooseX(w, geo) {
     const pad = 12;
@@ -962,17 +964,16 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     const h = n.el.offsetHeight;
     if (h && n.h && h !== n.h) {
       n.h = h;
-      if (S.static && n.slot >= 0 && G.notes.includes(n)) layoutStatic(geometry());
+      if (S.static && G.notes.includes(n)) layoutStatic(geometry());
     }
   }
 
   const lockedNote = () => (G && G.notes.find((n) => n.id === G.lockedId)) || null;
-  const activeLowestFirst = () => G.notes.filter((n) => n.state === 'active').sort((a, b) => b.y - a.y);
+  // Clouds are shot in the order they appeared: the target is always the oldest cloud still in play.
+  const frontNote = () => G.notes.find((n) => n.state === 'active') || null;
   function ensureLock() {
-    const cur = lockedNote();
-    if (cur && cur.state === 'active') return;
-    const candidates = activeLowestFirst();
-    if (candidates.length) lock(candidates[0].id);
+    const front = frontNote();
+    if (front) lock(front.id);
     else if (G.lockedId !== null || G.targetShown) unlock();
   }
   function unlock() {
@@ -1021,20 +1022,10 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   }
   function announce(text) { $('announcer').textContent = ''; requestAnimationFrame(() => { $('announcer').textContent = text; }); }
 
-  // Before any key has stuck, a key goes to the lowest note whose next letter matches it.
-  function targetFor(ch) {
-    const cur = lockedNote();
-    if (cur && cur.state === 'active' && committed(cur)) return cur;
-    const list = activeLowestFirst();
-    const match = list.find((n) => { let p = 0; while (p < n.chars.length && isSep(n.chars[p])) p++; return p < n.chars.length && sameKey(ch, n.chars[p]); });
-    const n = match || cur || list[0];
-    if (n) lock(n.id);
-    return n || null;
-  }
-
   function pressKey(ch) {
     if (!G || !G.running || G.paused) return;
-    const n = targetFor(ch);
+    ensureLock();
+    const n = lockedNote();
     if (!n || n.state !== 'active') return;
     let expected = n.chars[n.pos];
     if (isSep(ch)) {
@@ -1042,12 +1033,12 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       if (!isSep(expected)) return;
       while (n.pos < n.chars.length && isSep(n.chars[n.pos])) n.pos++;
       n.keys += ch;
-      n.lastKey = performance.now();
+      G.lastKey = performance.now();
       renderNote(n); syncAnswer();
       return;
     }
     n.keys += ch;
-    n.lastKey = performance.now();
+    G.lastKey = performance.now();
     while (isSep(expected)) { n.pos++; expected = n.chars[n.pos]; }
     const slotIndex = n.pos;
     if (sameKey(ch, expected)) {
@@ -1130,7 +1121,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     ansBox.hidden = false;
     ansBox.replaceChildren('Đáp án', el('b', { text: n.item.word.text }), 'Gõ chép nốt để gỡ đám mây.');
     G.holdUntil = performance.now() + CFG[G.mode].hold;
-    n.lastKey = performance.now();
+    G.lastKey = performance.now();
     renderNote(n);
     updateTarget();
     renderHud();
@@ -1176,7 +1167,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     if (next > letterCount(n.item.word.text) - 1) return;
     n.reveal = next;
     n.hint++;
-    n.lastKey = performance.now();
+    G.lastKey = performance.now();
     renderNote(n);
     updateTarget();
     announce(`Gợi ý: ${skeleton(n.item.word.text, n.reveal).replace(/_/g, 'trống')}`);
