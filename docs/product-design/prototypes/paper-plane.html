@@ -131,7 +131,7 @@ legend { font-weight: 700; font-size: 15px; margin-bottom: 8px; padding: 0; }
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 23px, var(--rule) 23px, var(--rule) 24px);
 }
 .mini::before { content: ""; position: absolute; inset: 0 auto 0 34px; border-left: 2px solid var(--margin-line); }
-.mini .note { position: absolute; width: 150px; padding: 8px 10px; }
+.mini .note { position: absolute; width: auto; min-width: 0; padding: 8px 12px; }
 .mini .note-prompt { font-size: 15px; }
 .mini .plane { position: absolute; width: 40px; height: 40px; left: 50%; bottom: 10px; margin-left: -20px; rotate: 18deg; }
 
@@ -164,23 +164,42 @@ legend { font-weight: 700; font-size: 15px; margin-bottom: 8px; padding: 0; }
   background-position: 0 var(--scroll, 0px);
 }
 .note {
-  position: absolute; left: 0; top: 0; width: clamp(150px, 34%, 250px); padding: 10px 12px 12px;
-  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px;
-  box-shadow: 3px 3px 0 var(--shadow-color); cursor: pointer; user-select: none; will-change: transform;
+  position: absolute; left: 0; top: 0; width: max-content; min-width: 150px; max-width: min(94%, 460px); padding: 12px 18px 14px;
+  background: var(--surface); border: 1.5px solid var(--border-strong); border-radius: 30px;
+  box-shadow: 3px 3px 0 var(--shadow-color); cursor: pointer; user-select: none; will-change: transform; text-align: center;
 }
-.note.cloze { width: min(94%, 460px); }
-.note-kind { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; line-height: 1.35; }
+/* Paper cloud: two bumps on top of a rounded body. */
+.note::before, .note.locked::before {
+  content: ""; position: absolute; z-index: -1; left: 18%; top: -14px; width: 64%; height: 30px; pointer-events: none;
+  background:
+    radial-gradient(circle at 28% 100%, var(--surface) 0 15px, transparent 16px),
+    radial-gradient(circle at 66% 100%, var(--surface) 0 20px, transparent 21px);
+  filter: drop-shadow(0 -1.5px 0 var(--border-strong));
+}
+.note.cloze::before { display: none; }
+.note.cloze { width: min(94%, 460px); border-radius: 14px; }
+.note-kind { font-size: 13px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; line-height: 1.35; }
 .score-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; }
 .score-dot.off { background: transparent; border: 1.5px solid var(--border-strong); }
 .note-prompt { font-size: 19px; font-weight: 600; line-height: 1.35; margin-top: 4px; overflow-wrap: anywhere; }
 .note.cloze .note-prompt { font-size: 17px; font-weight: 500; }
 .note-en { font-size: 20px; font-weight: 800; margin-top: 4px; letter-spacing: 0.01em; }
 .note-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.note-skel { font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.06em; margin-top: 6px; white-space: pre-wrap; }
+.note-skel { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 8px; }
+.slot {
+  width: 24px; height: 30px; display: grid; place-items: center; border: 1.5px solid var(--border-strong); border-radius: 6px;
+  font-family: var(--font-mono); font-size: 18px; font-weight: 800; line-height: 1; background: var(--surface); color: var(--text);
+}
+.slot.shown { color: var(--muted); font-weight: 500; border-style: dashed; }
+.slot.typed { border-color: var(--ink); }
+.slot.pop { animation: pop 160ms 90ms backwards; }
+.slot-sep { width: 10px; display: grid; place-items: center; font-family: var(--font-mono); font-size: 18px; color: var(--muted); }
+.note.locked .slot.next { border-color: var(--focus); border-width: 2px; }
+@keyframes pop { from { scale: 1.5; color: var(--focus); } }
 .note-answer { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--danger); font-size: 14px; color: var(--muted); }
 .note-answer b { display: block; font-size: 21px; font-weight: 800; color: var(--text); }
 mark { background: transparent; color: inherit; }
-.note.locked { border: 2px solid var(--ink); padding: 9px 11px 11px; box-shadow: 4px 4px 0 var(--shadow-color); z-index: 2; }
+.note.locked { border: 2px solid var(--ink); padding: 11.5px 17.5px 13.5px; box-shadow: 4px 4px 0 var(--shadow-color); z-index: 2; }
 .note.locked mark { background: linear-gradient(transparent 52%, var(--highlight) 52%); }
 .note.locked::after {
   content: ""; position: absolute; inset: -9px; pointer-events: none;
@@ -200,7 +219,12 @@ mark { background: transparent; color: inherit; }
 @keyframes shake { 20% { translate: -7px 0; } 40% { translate: 7px 0; } 60% { translate: -4px 0; } 80% { translate: 4px 0; } }
 @keyframes crumple { to { scale: 0.2; rotate: -28deg; opacity: 0; } }
 .plane { position: absolute; left: 50%; bottom: 14px; width: 56px; height: 56px; margin-left: -28px; transition: rotate 120ms; z-index: 1; }
-.ink { position: absolute; left: 0; top: 0; width: 4px; height: 20px; border-radius: 2px; background: var(--ink); pointer-events: none; z-index: 3; }
+/* Bullets are the typed letters themselves. */
+.shot {
+  position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; font-family: var(--font-mono); font-size: 22px;
+  font-weight: 800; line-height: 1; color: var(--ink); translate: -50% -50%;
+}
+.shot.bounce { color: var(--danger); }
 .stamp {
   position: absolute; z-index: 4; pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap;
   background: var(--success-soft); color: var(--success); border: 1.5px solid var(--success); border-radius: 10px;
@@ -218,15 +242,11 @@ mark { background: transparent; color: inherit; }
   border: 2px solid var(--border-strong); border-radius: 12px; background: var(--surface);
 }
 #answer:focus-visible { outline-offset: 1px; }
-#answer.prefix-ok { border-color: var(--success); }
-#answer.prefix-bad { border-color: var(--warning); }
 #answer.shake { animation: shake 260ms; }
 .key-btn {
   min-height: 54px; min-width: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border-strong);
   background: var(--surface); font-weight: 600; display: inline-flex; gap: 8px; align-items: center; font-size: 15px;
 }
-.key-btn.fire { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
-.key-btn.fire kbd { background: transparent; color: inherit; border-color: currentColor; }
 .overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--scrim);
   padding: 16px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); }
 .dialog { width: 100%; max-width: 440px; display: grid; gap: 16px; }
@@ -290,6 +310,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   .note.shake, #answer.shake { animation: none; }
   .note.crumple { animation-duration: 1ms; }
   .stamp { animation-name: none; opacity: 1; }
+  .slot.pop { animation: none; }
   .plane { transition: none; }
 }
 </style>
@@ -303,16 +324,16 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
         <div class="stack" style="gap:12px">
           <p class="eyebrow">Vade · bản chơi thử, dữ liệu mẫu</p>
           <h1 class="title" id="brief-title" tabindex="-1">Máy bay giấy</h1>
-          <p class="lede">Mỗi mẩu giấy mang một nghĩa tiếng Việt hoặc một câu thiếu từ. Gõ từ tiếng Anh rồi nhấn Enter để bắn. Mục tiêu bạn đang gõ sẽ bay chậm lại.</p>
+          <p class="lede">Mỗi đám mây giấy mang một nghĩa tiếng Việt hoặc một câu thiếu từ. Gõ từ tiếng Anh: mỗi chữ cái bạn gõ chính là viên đạn, bay lên ô của nó. Chữ sai thì nảy ra, đám mây vẫn rơi cho tới khi bạn gõ đúng hết. Nảy 3 phát thì hiện đáp án.</p>
         </div>
 
         <fieldset>
           <legend>Chế độ</legend>
           <div class="options">
             <label class="option"><input type="radio" name="mode" id="mode-review" value="review" checked>
-              <div><b>Ôn hôm nay</b><span>Thẻ đến hạn, chấm theo lịch ôn. Chậm, tối đa 3 mục tiêu, không có thua.</span></div></label>
+              <div><b>Ôn hôm nay</b><span>Thẻ đến hạn, chấm theo lịch ôn. Từng đám mây một, rơi chậm, không có thua.</span></div></label>
             <label class="option"><input type="radio" name="mode" id="mode-practice" value="practice">
-              <div><b>Luyện thêm</b><span>Từ bất kỳ trong thư viện, không tính vào lịch. Nhanh dần, báo đúng sai từng chữ khi gõ.</span></div></label>
+              <div><b>Luyện thêm</b><span>Từ bất kỳ trong thư viện, không tính vào lịch. Tối đa 3 đám mây, nhanh dần.</span></div></label>
           </div>
         </fieldset>
 
@@ -341,14 +362,13 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       <aside class="brief-side">
         <div class="mini" aria-hidden="true">
           <div class="note" style="left:52px;top:18px"><p class="note-kind"><i class="score-dot"></i>Thẻ nhớ từ</p><p class="note-prompt">hạn chót</p></div>
-          <div class="note locked" style="left:96px;top:96px"><p class="note-kind"><i class="score-dot"></i>Nhớ nghĩa · hỏi ngược</p><p class="note-prompt"><mark>bên liên quan</mark></p><p class="note-skel">s _ _ _ _ _ _ _ _ _ _</p></div>
+          <div class="note locked" style="left:96px;top:96px"><p class="note-kind"><i class="score-dot"></i>Nhớ nghĩa · hỏi ngược</p><p class="note-prompt"><mark>bên liên quan</mark></p><p class="note-skel"><span class="slot typed">s</span><span class="slot typed">t</span><span class="slot typed">a</span><span class="slot next"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span></p></div>
           <svg class="plane" viewBox="0 0 64 64"><use href="#plane-shape"></use></svg>
         </div>
         <div class="panel" style="padding:18px">
           <div class="keys">
-            <kbd>Enter</kbd><span>Bắn</span>
-            <kbd>Tab</kbd><span>Đổi mục tiêu (hoặc bấm vào mẩu giấy)</span>
-            <kbd>↑</kbd><span>Thêm một chữ cái gợi ý, chấm tối đa Khó</span>
+            <kbd>a–z</kbd><span>Mỗi chữ cái là một phát đạn</span>
+            <kbd>↑</kbd><span>Hiện thêm một chữ cái, chấm tối đa Khó</span>
             <kbd>↓</kbd><span>Chịu, xem đáp án</span>
             <kbd>Esc</kbd><span>Tạm dừng</span>
           </div>
@@ -408,11 +428,10 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     <div class="dock">
       <p class="target-line" id="target-line" aria-live="polite"></p>
       <div class="input-row">
-        <label class="sr-only" for="answer">Đáp án tiếng Anh</label>
-        <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" placeholder="Gõ từ tiếng Anh…">
+        <label class="sr-only" for="answer">Đáp án tiếng Anh, mỗi chữ cái là một phát đạn</label>
+        <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" placeholder="Gõ từ tiếng Anh, mỗi chữ là một phát…">
         <button class="key-btn" id="btn-hint" type="button"><kbd>↑</kbd><span class="label">Gợi ý</span></button>
         <button class="key-btn" id="btn-giveup" type="button"><kbd>↓</kbd><span class="label">Chịu</span></button>
-        <button class="key-btn fire" id="btn-fire" type="button"><span>Bắn</span><kbd>⏎</kbd></button>
       </div>
     </div>
     <p class="sr-only" id="announcer" aria-live="assertive"></p>
@@ -474,7 +493,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     { id: 'w16', text: 'controversy', pos: 'n', vi: 'tranh cãi', type: 'RECALL_MEANING', due: true },
     { id: 'w17', text: 'well-known', pos: 'adj', vi: 'nổi tiếng, được nhiều người biết', type: 'RECALL_MEANING', due: true },
     { id: 'w18', text: 'take over', pos: 'phr', vi: 'tiếp quản', type: 'RECALL_MEANING', due: true },
-    { id: 'w19', text: 'tenacious', pos: 'adj', vi: 'bền bỉ, ngoan cường', type: 'RECALL_MEANING', synonymOf: ['w01'], mistakes: true },
+    { id: 'w19', text: 'tenacious', pos: 'adj', vi: 'bền bỉ, ngoan cường', type: 'RECALL_MEANING', mistakes: true },
     { id: 'w20', text: 'efficient', pos: 'adj', vi: 'hiệu quả', type: 'RECALL_MEANING', mistakes: true },
     { id: 'w21', text: 'coordinate', pos: 'v', vi: 'phối hợp', type: 'RECALL_MEANING' },
     { id: 'w22', text: 'estimate', pos: 'v', vi: 'ước tính', type: 'RECALL_MEANING' },
@@ -504,14 +523,16 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   const MOCK_DAYS = { RECALL_MEANING: { 3: 3, 2: 1 }, RECALL_TERM: { 3: 12, 2: 5 }, CLOZE: { 3: 35, 2: 14 } };
 
   const CFG = {
-    review: { max: 3, fall: 16, slow: 0.25, gap: 2.6, prefix: false, hold: 1400, chip: 'Ôn · tính vào lịch' },
-    practice: { max: 5, fall: 10, slow: 0.6, gap: 1.5, prefix: true, hold: 900, chip: 'Luyện · không tính' },
-    intro: { max: 3, fall: 16, slow: 0.25, gap: 2.6, prefix: false, hold: 1400, chip: 'Làm quen · không tính' },
+    // fall: seconds to fall plus perLetter per letter; slow: speed factor while the player is typing at the note.
+    review: { max: 1, fall: 14, perLetter: 0.6, slow: 0.35, gap: 0.6, hold: 1400, chip: 'Ôn · tính vào lịch' },
+    practice: { max: 3, fall: 8, perLetter: 0.35, slow: 0.6, gap: 1.8, hold: 900, chip: 'Luyện · không tính' },
+    intro: { max: 1, fall: 14, perLetter: 0.6, slow: 0.35, gap: 0.6, hold: 1400, chip: 'Làm quen · không tính' },
   };
+  const MAX_MISSES = 3;
   const WAVE_SIZE = 8;
   const RATING_LABEL = { 1: 'Lại', 2: 'Khó', 3: 'Tốt' };
   const RATING_CLASS = { 1: 'r-again', 2: 'r-hard', 3: 'r-good' };
-  const HIT = new Set(['correct', 'near-miss', 'assisted']);
+  const HIT = new Set(['correct', 'slip', 'assisted']);
 
   // ---------- Helpers ----------
   function uuid() {
@@ -545,19 +566,6 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   function chunk(list, size) { const out = []; for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size)); return out; }
   function norm(s) {
     return String(s || '').normalize('NFKC').toLocaleLowerCase().replace(/[’‘]/g, "'").replace(/[-‐‑–]/g, ' ').trim().replace(/\s+/g, ' ');
-  }
-  // Optimal string alignment distance (Damerau–Levenshtein with adjacent swaps).
-  function osa(a, b) {
-    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-    for (let j = 1; j <= b.length; j++) d[0][j] = j;
-    for (let i = 1; i <= a.length; i++) {
-      for (let j = 1; j <= b.length; j++) {
-        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
-        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-      }
-    }
-    return d[a.length][b.length];
   }
   const letterCount = (text) => [...text].filter((c) => /\p{L}/u.test(c)).length;
   function skeleton(text, shown) {
@@ -647,10 +655,10 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     const asym = item.grading === 'fsrs-asym';
     switch (outcome) {
       case 'correct': return 3;
-      case 'near-miss': return asym ? 3 : 2;
+      case 'slip': return asym ? 3 : 2; // exactly one bounce
       case 'assisted': return 2;
       case 'revealed': return asym ? null : 1;
-      default: return null; // escaped, synonym: no review is sent. Easy (4) is never automatic.
+      default: return null; // escaped: no review is sent. Easy (4) is never automatic.
     }
   }
   function finalRating(r) {
@@ -768,18 +776,24 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   $('load-back').addEventListener('click', () => { show('brief'); });
 
   // ---------- Game ----------
+  // Every key is a shot. A right letter sticks to the note; a wrong one bounces off and the note keeps falling
+  // until the word is complete. Grading counts the bounces (research doc §4.3).
   const sky = $('sky');
   const plane = $('plane');
   const answer = $('answer');
   let G = null;
+
+  const isSep = (c) => /[\s\-‐‑–'’]/.test(c);
+  const sameKey = (a, b) => a.normalize('NFKC').toLocaleLowerCase() === b.normalize('NFKC').toLocaleLowerCase();
+  const lettersBefore = (n) => n.chars.slice(0, n.pos).filter((c) => !isSep(c)).length;
+  const committed = (n) => n.pos > 0 || n.misses.length > 0 || n.hint > 0;
 
   function startSession(mode, waves, extra) {
     if (!waves || !waves.length) return;
     G = {
       mode, waves, waveIndex: 0, committed: [], results: [], notes: [], queue: [], lockedId: null,
       score: 0, waveStartScore: 0, combo: 0, running: false, paused: false, last: 0, lastSpawn: -1e9, holdUntil: 0,
-      fall: CFG[mode].fall, scroll: 0, pending: 0, raf: 0, saved: extra ? extra.saved : false,
-      library: mode === 'intro' ? [] : libraryFor(S.scenario),
+      fall: CFG[mode].fall, scroll: 0, raf: 0, saved: extra ? extra.saved : false,
     };
     show('game');
     startWave();
@@ -813,7 +827,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     $('hud-dots').replaceChildren(...wave.map((_, i) => {
       const r = G.results[i];
       let cls = 'dot';
-      if (r) cls += r.outcome === 'correct' || r.outcome === 'near-miss' ? ' hit' : r.outcome === 'assisted' ? ' soft' : ' miss';
+      if (r) cls += r.outcome === 'correct' || r.outcome === 'slip' ? ' hit' : r.outcome === 'assisted' ? ' soft' : ' miss';
       return el('span', { class: cls });
     }));
   }
@@ -844,18 +858,19 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       G.scroll = (G.scroll + dt * 14) % 32;
       sky.style.setProperty('--scroll', `${G.scroll}px`);
     }
-    const typing = answer.value.trim().length > 0;
     for (const n of G.notes.slice()) {
-      if (n.state !== 'active' || S.static) continue;
-      const speed = (geo.escapeY + n.h) / G.fall;
-      const factor = n.id === G.lockedId && typing ? cfg.slow : 1;
+      // Nothing falls before the play field has a height (first frame, or a window too small to lay out).
+      if (n.state !== 'active' || S.static || geo.escapeY <= 0) continue;
+      // A note takes longer to fall the longer its word is, and slows down while the player is typing at it.
+      const speed = (geo.escapeY + n.h) / (G.fall + cfg.perLetter * letterCount(n.item.word.text));
+      const factor = now - n.lastKey < 2500 ? cfg.slow : 1;
       n.y += speed * dt * factor;
       if (n.y + n.h >= geo.escapeY) { escapeNote(n); continue; }
       place(n);
     }
     ensureLock();
     aim(geo);
-    if (!G.queue.length && !G.notes.length && G.pending === 0) endWave();
+    if (!G.queue.length && !G.notes.length) endWave();
   }
 
   function kindLabel(item) {
@@ -876,25 +891,27 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     } else {
       node.append(el('p', { class: 'note-prompt' }, el('mark', { text: item.prompt })), el('p', { class: 'note-meta', text: POS[item.word.pos] }));
     }
-    node.append(el('p', { class: 'note-skel', hidden: true }), el('div', { class: 'note-answer', hidden: true }));
+    node.append(el('p', { class: 'note-skel', 'aria-hidden': 'true' }), el('div', { class: 'note-answer', hidden: true }));
     node.style.transform = 'translate(-9999px, 0)';
     sky.append(node);
     const n = {
-      id: uuid(), item, el: node, w: node.offsetWidth, h: node.offsetHeight, x: 0, y: 0, attempts: 0, hint: 0,
-      reveal: item.base, typed: [], state: 'active', born: now, lockStart: null, slot: -1,
+      id: uuid(), item, el: node, w: 0, h: 0, x: 0, y: 0, chars: [...item.word.text], pos: 0, misses: [], hint: 0,
+      reveal: item.base, keys: '', copy: item.promptKind === 'intro', recorded: false, state: 'active',
+      born: now, lockStart: null, lastKey: -1e9, slot: -1,
     };
     node.addEventListener('pointerdown', (e) => { e.preventDefault(); if (n.state === 'active') lock(n.id); answer.focus(); });
+    renderNote(n);
+    n.w = node.offsetWidth;
+    n.h = node.offsetHeight;
     if (S.static) {
       const used = new Set(G.notes.map((m) => m.slot));
       n.slot = [0, 1, 2].find((s) => !used.has(s)) ?? 0;
       G.notes.push(n);
-      renderNote(n);
       layoutStatic(geo);
     } else {
       n.x = chooseX(n.w, geo);
       n.y = -n.h - 4;
       G.notes.push(n);
-      renderNote(n);
       place(n);
     }
   }
@@ -926,30 +943,42 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   }
   const place = (n) => { n.el.style.transform = `translate(${n.x}px, ${n.y}px)`; };
 
-  function renderNote(n) {
+  // One box per letter: typed letters in ink, hint letters in grey dashed boxes, the rest empty.
+  function renderNote(n, filled = -1) {
     const skel = n.el.querySelector('.note-skel');
-    if (n.item.promptKind !== 'intro' && n.reveal > 0) {
-      skel.hidden = false;
-      skel.textContent = skeleton(n.item.word.text, n.reveal);
-    } else skel.hidden = true;
+    let next = n.pos;
+    while (next < n.chars.length && isSep(n.chars[next])) next++;
+    let k = 0;
+    skel.replaceChildren(...n.chars.map((c, i) => {
+      if (isSep(c)) return el('span', { class: 'slot-sep', text: c === ' ' ? '' : c });
+      let cls = 'slot';
+      let text = '';
+      if (i < n.pos) { cls += ' typed'; text = c; if (i === filled) cls += ' pop'; }
+      else if (n.copy || k < n.reveal) { cls += ' shown'; text = c; }
+      if (i === next) cls += ' next';
+      k++;
+      return el('span', { class: cls, 'data-i': String(i), text });
+    }));
     const h = n.el.offsetHeight;
-    if (h && h !== n.h) {
+    if (h && n.h && h !== n.h) {
       n.h = h;
       if (S.static && n.slot >= 0 && G.notes.includes(n)) layoutStatic(geometry());
     }
   }
 
-  const lockedNote = () => G.notes.find((n) => n.id === G.lockedId) || null;
+  const lockedNote = () => (G && G.notes.find((n) => n.id === G.lockedId)) || null;
+  const activeLowestFirst = () => G.notes.filter((n) => n.state === 'active').sort((a, b) => b.y - a.y);
   function ensureLock() {
     const cur = lockedNote();
-    if (cur && (cur.state === 'active' || cur.state === 'flying')) return;
-    const candidates = G.notes.filter((n) => n.state === 'active').sort((a, b) => b.y - a.y);
+    if (cur && cur.state === 'active') return;
+    const candidates = activeLowestFirst();
     if (candidates.length) lock(candidates[0].id);
     else if (G.lockedId !== null || G.targetShown) unlock();
   }
   function unlock() {
     G.lockedId = null;
     for (const n of G.notes) n.el.classList.remove('locked');
+    syncAnswer();
     updateTarget();
   }
   function lock(id) {
@@ -958,26 +987,29 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     G.lockedId = id;
     const n = lockedNote();
     if (n && n.lockStart == null) n.lockStart = performance.now();
-    updatePrefix();
+    syncAnswer();
     updateTarget();
   }
-  function cycle(dir) {
-    const list = G.notes.filter((n) => n.state === 'active').sort((a, b) => b.y - a.y);
-    if (list.length < 2) return;
-    const idx = list.findIndex((n) => n.id === G.lockedId);
-    lock(list[(idx + dir + list.length) % list.length].id);
+  // The input mirrors the letters that stuck to the locked note; it never holds wrong letters.
+  function syncAnswer() {
+    const n = lockedNote();
+    answer.value = n ? n.chars.slice(0, n.pos).join('') : '';
   }
   function updateTarget() {
     const line = $('target-line');
-    const n = G && lockedNote();
+    const n = lockedNote();
     if (G) G.targetShown = !!n;
     if (!n) { line.textContent = G && G.queue.length ? 'Mục tiêu tiếp theo đang tới…' : ''; return; }
     const { item } = n;
     const parts = [];
     if (item.promptKind === 'intro') parts.push(el('span', { text: 'Chép lại: ' }), el('b', { text: item.word.text }), ` (${item.word.vi})`);
+    else if (n.copy) parts.push(el('span', { text: 'Chép nốt: ' }), el('b', { text: item.word.text }), ' · không tính điểm');
     else if (item.promptKind === 'cloze') parts.push(el('span', { text: 'Điền vào câu: ' }), el('b', { text: item.prompt }));
     else parts.push(el('span', { text: 'Mục tiêu: ' }), el('b', { text: item.prompt }), ` · ${POS[item.word.pos]}`);
-    if (item.promptKind !== 'intro' && n.reveal > 0) parts.push(` · ${letterCount(item.word.text)} chữ cái, bắt đầu bằng “${item.word.text[0]}”`);
+    if (!n.copy) {
+      parts.push(` · ${letterCount(item.word.text)} chữ cái`);
+      if (n.misses.length) parts.push(` · nảy ${n.misses.length}/${MAX_MISSES}`);
+    }
     line.replaceChildren(...parts);
   }
   function aim(geo) {
@@ -989,100 +1021,98 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   }
   function announce(text) { $('announcer').textContent = ''; requestAnimationFrame(() => { $('announcer').textContent = text; }); }
 
-  function updatePrefix() {
-    answer.classList.remove('prefix-ok', 'prefix-bad');
-    if (!G || !CFG[G.mode].prefix) return;
-    const n = lockedNote();
-    const v = norm(answer.value);
-    if (!n || !v) return;
-    answer.classList.add(norm(n.item.word.text).startsWith(v) ? 'prefix-ok' : 'prefix-bad');
-  }
-  function shakeInput() { answer.classList.remove('shake'); void answer.offsetWidth; answer.classList.add('shake'); }
-
-  function judge(n, typed) {
-    const t = norm(typed);
-    const ans = norm(n.item.word.text);
-    if (t === ans) return { kind: 'match' };
-    if (n.attempts === 0 && n.hint === 0 && ans.replace(/ /g, '').length >= 5 && osa(t, ans) === 1) return { kind: 'near' };
-    const w = n.item.word;
-    const other = G.library.find((o) => o.id !== w.id && norm(o.text) === t && ((o.synonymOf || []).includes(w.id) || (w.synonymOf || []).includes(o.id)));
-    if (other) return { kind: 'synonym', other };
-    return { kind: 'wrong' };
+  // Before any key has stuck, a key goes to the lowest note whose next letter matches it.
+  function targetFor(ch) {
+    const cur = lockedNote();
+    if (cur && cur.state === 'active' && committed(cur)) return cur;
+    const list = activeLowestFirst();
+    const match = list.find((n) => { let p = 0; while (p < n.chars.length && isSep(n.chars[p])) p++; return p < n.chars.length && sameKey(ch, n.chars[p]); });
+    const n = match || cur || list[0];
+    if (n) lock(n.id);
+    return n || null;
   }
 
-  function fire() {
+  function pressKey(ch) {
     if (!G || !G.running || G.paused) return;
-    const n = lockedNote();
-    const typed = answer.value;
+    const n = targetFor(ch);
     if (!n || n.state !== 'active') return;
-    if (!typed.trim()) { shakeInput(); return; }
-    n.typed.push(typed.trim());
-    answer.value = '';
-    updatePrefix();
-    const verdict = judge(n, typed);
-    n.state = 'flying';
-    G.pending++;
-    shoot(n).then(() => {
-      G && G.pending--;
-      if (!G || !G.running || n.gone) return;
-      apply(n, verdict);
-    });
-  }
-  function shoot(n) {
-    if (S.static || reducedMotion) return Promise.resolve();
-    const geo = geometry();
-    const sx = geo.planeX - 2;
-    const sy = geo.planeY - 30;
-    const ex = n.x + n.w / 2 - 2;
-    const ey = n.y + n.h / 2;
-    const ang = (Math.atan2(ex - sx, -(ey - sy)) * 180) / Math.PI;
-    const ink = el('div', { class: 'ink' });
-    sky.append(ink);
-    const anim = ink.animate([
-      { transform: `translate(${sx}px, ${sy}px) rotate(${ang}deg)` },
-      { transform: `translate(${ex}px, ${ey}px) rotate(${ang}deg)` },
-    ], { duration: 170, easing: 'linear' });
-    return anim.finished.catch(() => {}).then(() => ink.remove());
-  }
-
-  function apply(n, verdict) {
-    if (verdict.kind === 'match') return hit(n, n.attempts === 0 && n.hint === 0 ? 'correct' : 'assisted');
-    if (verdict.kind === 'near') return hit(n, 'near-miss');
-    if (verdict.kind === 'synonym') {
-      const ansBox = n.el.querySelector('.note-answer');
-      ansBox.hidden = false;
-      ansBox.replaceChildren(`Bạn gõ “${verdict.other.text}”, cũng là từ trong thư viện. Từ cần tìm:`, el('b', { text: n.item.word.text }));
-      record(n, 'synonym', { other: verdict.other });
-      return revealThenLeave(n);
+    let expected = n.chars[n.pos];
+    if (isSep(ch)) {
+      // A space or hyphen only counts where the word has one; anywhere else it is ignored, not a miss.
+      if (!isSep(expected)) return;
+      while (n.pos < n.chars.length && isSep(n.chars[n.pos])) n.pos++;
+      n.keys += ch;
+      n.lastKey = performance.now();
+      renderNote(n); syncAnswer();
+      return;
     }
-    n.attempts++;
+    n.keys += ch;
+    n.lastKey = performance.now();
+    while (isSep(expected)) { n.pos++; expected = n.chars[n.pos]; }
+    const slotIndex = n.pos;
+    if (sameKey(ch, expected)) {
+      n.pos++;
+      if (!n.copy) G.score += 5;
+      renderNote(n, slotIndex);
+      shoot(n, ch, slotIndex, true);
+      if (n.pos >= n.chars.length) return complete(n);
+      syncAnswer(); renderHud();
+      return;
+    }
+    shoot(n, ch, slotIndex, false);
+    n.el.classList.remove('shake'); void n.el.offsetWidth; n.el.classList.add('shake');
+    if (n.copy) return;
+    n.misses.push({ at: lettersBefore(n), key: ch });
     G.combo = 0;
     renderHud();
-    if (n.attempts >= 2) {
-      announce(`Chưa đúng. Đáp án là ${n.item.word.text}.`);
-      return reveal(n, 'revealed');
+    if (n.misses.length >= MAX_MISSES) {
+      announce(`Nảy ${MAX_MISSES} phát. Đáp án là ${n.item.word.text}. Chép nốt để gỡ đám mây.`);
+      return revealNote(n);
     }
-    n.state = 'active';
-    if (n.item.promptKind !== 'intro') n.reveal = Math.min(n.reveal + 1, letterCount(n.item.word.text) - 1);
-    renderNote(n);
-    n.el.classList.remove('shake'); void n.el.offsetWidth; n.el.classList.add('shake');
     updateTarget();
-    announce('Chưa đúng. Đã thêm một chữ cái gợi ý, bắn lại được một lần.');
+    announce(`Nảy: chữ ${ch} chưa đúng. Còn ${MAX_MISSES - n.misses.length} phát trước khi hiện đáp án.`);
   }
 
-  function hit(n, outcome) {
+  // The typed letter flies from the plane to its box. A wrong letter hits the box, bounces off and drops away.
+  function shoot(n, ch, slotIndex, ok) {
+    if (S.static || reducedMotion) return;
+    const geo = geometry();
+    const sx = geo.planeX;
+    const sy = geo.planeY - 34;
+    const slot = n.el.querySelector(`.slot[data-i="${slotIndex}"]`);
+    const skyBox = sky.getBoundingClientRect();
+    const box = slot ? slot.getBoundingClientRect() : null;
+    const ex = box ? box.left - skyBox.left + box.width / 2 : n.x + n.w / 2;
+    const ey = box ? box.top - skyBox.top + box.height / 2 : n.y + n.h - 10;
+    const shot = el('span', { class: `shot${ok ? '' : ' bounce'}`, text: ch });
+    sky.append(shot);
+    const frames = [
+      { transform: `translate(${sx}px, ${sy}px) scale(0.8)`, opacity: 1 },
+      { transform: `translate(${ex}px, ${ey + (ok ? 0 : 24)}px) scale(1)`, opacity: 1 },
+    ];
+    if (!ok) frames.push({ transform: `translate(${ex + (ex < sx ? -70 : 70)}px, ${ey + 120}px) rotate(${ex < sx ? -200 : 200}deg)`, opacity: 0 });
+    shot.animate(frames, { duration: ok ? 110 : 420, easing: 'ease-out' }).finished.catch(() => {}).then(() => shot.remove());
+  }
+
+  function complete(n) {
     n.state = 'leaving';
-    if (outcome === 'assisted') G.combo = 0; else G.combo++;
-    const bonus = outcome === 'assisted' ? 0 : Math.min(G.combo - 1, 8) * 15;
-    G.score += (outcome === 'assisted' ? 40 : outcome === 'near-miss' ? 70 : 100) + bonus;
-    record(n, outcome);
-    const stamp = el('div', { class: `stamp${outcome === 'near-miss' ? ' near' : ''}`, style: `left:${n.x + n.w / 2}px;top:${n.y + n.h / 2}px` },
-      outcome === 'near-miss' ? `${n.typed[n.typed.length - 1]} → ${n.item.word.text} ` : `${n.item.word.text} ✓ `, el('span', { text: n.item.word.vi }));
-    sky.append(stamp);
-    setTimeout(() => stamp.remove(), 1000);
-    announce(`Trúng: ${n.item.word.text}, ${n.item.word.vi}.`);
-    if (S.speak && 'speechSynthesis' in window) {
-      try { const u = new SpeechSynthesisUtterance(n.item.word.text); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* no speech */ }
+    if (n.recorded) {
+      // The player copied out a revealed answer: nothing more to grade.
+      announce(`Đã chép xong ${n.item.word.text}.`);
+    } else {
+      const outcome = n.hint > 0 || n.misses.length >= 2 ? 'assisted' : n.misses.length === 1 ? 'slip' : 'correct';
+      if (outcome === 'assisted') G.combo = 0; else G.combo++;
+      const bonus = outcome === 'assisted' ? 0 : Math.min(G.combo - 1, 8) * 15;
+      G.score += (outcome === 'assisted' ? 40 : outcome === 'slip' ? 70 : 100) + bonus;
+      record(n, outcome);
+      const stamp = el('div', { class: `stamp${outcome === 'correct' ? '' : ' near'}`, style: `left:${n.x + n.w / 2}px;top:${n.y + n.h / 2}px` },
+        `${n.item.word.text} ✓ `, el('span', { text: n.item.word.vi }));
+      sky.append(stamp);
+      setTimeout(() => stamp.remove(), 1000);
+      announce(`Trúng: ${n.item.word.text}, ${n.item.word.vi}.`);
+      if (S.speak && 'speechSynthesis' in window) {
+        try { const u = new SpeechSynthesisUtterance(n.item.word.text); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* no speech */ }
+      }
     }
     if (G.lockedId === n.id) unlock();
     n.el.classList.add('crumple');
@@ -1090,28 +1120,28 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     renderHud();
   }
 
-  function reveal(n, outcome) {
+  // Third bounce or ↓: show the answer, grade it as revealed, and let the player copy the rest.
+  function revealNote(n) {
+    n.copy = true;
+    G.combo = 0;
+    record(n, 'revealed');
+    n.el.classList.add('revealed');
     const ansBox = n.el.querySelector('.note-answer');
     ansBox.hidden = false;
-    ansBox.replaceChildren('Đáp án', el('b', { text: n.item.word.text }));
-    record(n, outcome);
-    revealThenLeave(n);
-  }
-  function revealThenLeave(n) {
-    n.state = 'revealing';
-    n.el.classList.add('revealed');
+    ansBox.replaceChildren('Đáp án', el('b', { text: n.item.word.text }), 'Gõ chép nốt để gỡ đám mây.');
+    G.holdUntil = performance.now() + CFG[G.mode].hold;
+    n.lastKey = performance.now();
     renderNote(n);
-    if (G.lockedId === n.id) unlock();
-    n.el.classList.remove('locked');
-    const hold = CFG[G.mode].hold;
-    G.holdUntil = performance.now() + hold;
-    setTimeout(() => leave(n), hold - 100);
+    updateTarget();
+    renderHud();
   }
   function escapeNote(n) {
     n.state = 'leaving';
-    G.combo = 0;
-    record(n, 'escaped');
-    announce(`Trôi qua: ${n.item.word.text}. Không tính điểm.`);
+    if (!n.recorded) {
+      G.combo = 0;
+      record(n, 'escaped');
+      announce(`Trôi qua: ${n.item.word.text}. Không tính điểm.`);
+    }
     leave(n);
   }
   function leave(n) {
@@ -1132,17 +1162,21 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     n.el.remove();
     if (G) {
       G.notes = G.notes.filter((m) => m !== n);
-      if (G.lockedId === n.id) G.lockedId = null;
+      if (G.lockedId === n.id) { G.lockedId = null; syncAnswer(); }
+      G.holdUntil = Math.max(G.holdUntil, performance.now() + 300);
     }
   }
 
+  // ↑ shows one more letter in grey. It never shows the last letter, and caps the grade at Hard.
   function hint() {
     if (!G || !G.running || G.paused) return;
     const n = lockedNote();
-    if (!n || n.state !== 'active' || n.item.promptKind === 'intro') return;
-    if (n.reveal >= letterCount(n.item.word.text) - 1) return;
+    if (!n || n.state !== 'active' || n.copy) return;
+    const next = Math.max(n.reveal, lettersBefore(n)) + 1;
+    if (next > letterCount(n.item.word.text) - 1) return;
+    n.reveal = next;
     n.hint++;
-    n.reveal++;
+    n.lastKey = performance.now();
     renderNote(n);
     updateTarget();
     announce(`Gợi ý: ${skeleton(n.item.word.text, n.reveal).replace(/_/g, 'trống')}`);
@@ -1150,21 +1184,17 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   function giveUp() {
     if (!G || !G.running || G.paused) return;
     const n = lockedNote();
-    if (!n || n.state !== 'active') return;
-    if (answer.value.trim()) n.typed.push(answer.value.trim());
-    answer.value = '';
-    updatePrefix();
-    G.combo = 0;
-    announce(`Đáp án là ${n.item.word.text}.`);
-    reveal(n, 'revealed');
-    renderHud();
+    if (!n || n.state !== 'active' || n.copy) return;
+    announce(`Đáp án là ${n.item.word.text}. Chép nốt để gỡ đám mây.`);
+    revealNote(n);
   }
 
-  function record(n, outcome, extra) {
+  function record(n, outcome) {
+    n.recorded = true;
     const r = {
-      key: n.item.key, item: n.item, outcome, attempts: n.attempts, hint: n.hint, typed: n.typed.slice(),
+      key: n.item.key, item: n.item, outcome, misses: n.misses.slice(), hint: n.hint, keys: n.keys,
       durationMs: Math.round(performance.now() - (n.lockStart ?? n.born)), answeredAt: new Date().toISOString(),
-      clientReviewId: uuid(), auto: autoRating(n.item, outcome), override: null, retyped: false, ...extra,
+      clientReviewId: uuid(), auto: autoRating(n.item, outcome), override: null, retyped: false,
     };
     G.results.push(r);
     if (G.mode === 'practice') adapt();
@@ -1173,23 +1203,28 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   function adapt() {
     const tail = G.results.slice(-6);
     if (tail.length < 4) return;
-    const acc = tail.filter((r) => r.outcome === 'correct' || r.outcome === 'near-miss').length / tail.length;
-    if (acc > 0.85) G.fall = Math.max(6, G.fall * 0.92);
-    else if (acc < 0.6) G.fall = Math.min(14, G.fall * 1.1);
+    const acc = tail.filter((r) => r.outcome === 'correct' || r.outcome === 'slip').length / tail.length;
+    if (acc > 0.85) G.fall = Math.max(5, G.fall * 0.92);
+    else if (acc < 0.6) G.fall = Math.min(12, G.fall * 1.1);
   }
 
-  // Input
+  // Input: letters arrive through beforeinput so physical keyboards, IMEs and virtual keyboards behave the same.
+  answer.addEventListener('beforeinput', (e) => {
+    if (e.inputType === 'insertCompositionText') return; // handled on compositionend
+    e.preventDefault();
+    if (e.inputType === 'insertText' && e.data) for (const ch of e.data) pressKey(ch);
+  });
+  answer.addEventListener('compositionend', (e) => { for (const ch of e.data || '') pressKey(ch); syncAnswer(); });
+  answer.addEventListener('input', () => { if (G) syncAnswer(); });
+  answer.addEventListener('paste', (e) => e.preventDefault());
   answer.addEventListener('keydown', (e) => {
     if (!G || !G.running) return;
     if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Enter') { e.preventDefault(); fire(); }
-    else if (e.key === 'Tab') { e.preventDefault(); cycle(e.shiftKey ? -1 : 1); }
+    if (e.key === 'Enter' || e.key === 'Tab') e.preventDefault();
     else if (e.key === 'ArrowUp') { e.preventDefault(); hint(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); giveUp(); }
     else if (e.key === 'Escape') { e.preventDefault(); pause(); }
   });
-  answer.addEventListener('input', updatePrefix);
-  $('btn-fire').addEventListener('click', () => { fire(); answer.focus(); });
   $('btn-hint').addEventListener('click', () => { hint(); answer.focus(); });
   $('btn-giveup').addEventListener('click', () => { giveUp(); answer.focus(); });
   $('btn-pause').addEventListener('click', () => pause());
@@ -1259,20 +1294,22 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     show('recap');
   }
 
+  const bounced = (r) => r.misses.map((m) => `“${m.key}” ở chữ thứ ${m.at + 1}`).join(', ');
   function missWhy(r) {
     const scored = r.item.grading !== 'practice';
-    if (r.outcome === 'synonym') return { chip: 'Không tính', cls: 'r-none', why: `Bạn gõ “${r.other.text}” (${r.other.vi}), một từ khác trong thư viện. Không chấm thẻ này.` };
     if (r.outcome === 'escaped') return scored
-      ? { chip: 'Không tính', cls: 'r-none', why: 'Chưa trả lời nên không chấm. Thẻ vẫn đến hạn.' }
+      ? { chip: 'Không tính', cls: 'r-none', why: 'Chưa gõ xong nên không chấm. Thẻ vẫn đến hạn.' }
       : { chip: 'Luyện', cls: 'r-none', why: 'Trôi qua. Không tính vào lịch ôn.' };
-    if (!scored) return { chip: 'Luyện', cls: 'r-none', why: 'Không tính vào lịch ôn.' };
-    if (r.item.grading === 'fsrs-asym') return { chip: 'Không tính', cls: 'r-none', why: 'Game hỏi khó hơn thẻ nhớ nghĩa, nên trượt chưa chắc là quên. Thẻ này sẽ được lật ở Study.' };
-    return { chip: RATING_LABEL[1], cls: RATING_CLASS[1], why: 'Tính vào lịch: Lại. Thẻ sẽ quay lại sớm.' };
+    const how = r.misses.length >= MAX_MISSES ? `Nảy ${MAX_MISSES} phát (${bounced(r)}).` : 'Bạn bấm Chịu.';
+    if (!scored) return { chip: 'Luyện', cls: 'r-none', why: `${how} Không tính vào lịch ôn.` };
+    if (r.item.grading === 'fsrs-asym') return { chip: 'Không tính', cls: 'r-none', why: `${how} Game hỏi khó hơn thẻ nhớ nghĩa, nên trượt chưa chắc là quên. Thẻ này sẽ được lật ở Study.` };
+    return { chip: RATING_LABEL[1], cls: RATING_CLASS[1], why: `${how} Tính vào lịch: Lại. Thẻ sẽ quay lại sớm.` };
   }
   function hitWhy(r) {
-    if (r.outcome === 'near-miss') return `Sai 1 ký tự: “${r.typed[r.typed.length - 1]}” → “${r.item.word.text}”.`;
-    if (r.outcome === 'assisted') return r.hint > 0 ? `Có dùng ${r.hint} gợi ý.` : 'Đúng ở lần bắn thứ hai.';
-    return 'Đúng ngay lần đầu.';
+    const parts = [];
+    if (r.misses.length) parts.push(`Nảy ${r.misses.length} phát: ${bounced(r)}.`);
+    if (r.hint) parts.push(`Có dùng ${r.hint} gợi ý.`);
+    return parts.length ? parts.join(' ') : 'Gõ đúng hết, không nảy phát nào.';
   }
 
   function payload(results) {
@@ -1293,12 +1330,12 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
         continue;
       }
       const rating = finalRating(r);
-      if (rating == null) { notSent.push(`${w.text}: ${r.outcome === 'escaped' ? 'trôi qua' : r.outcome === 'synonym' ? 'gõ từ đồng nghĩa' : 'thẻ nhớ nghĩa trượt, để lật ở Study'}`); continue; }
+      if (rating == null) { notSent.push(`${w.text}: ${r.outcome === 'escaped' ? 'trôi qua' : 'thẻ nhớ nghĩa trượt, để lật ở Study'}`); continue; }
       reviews.push({
         path: `POST /v1/reviews/${w.cardId}/answer`,
         body: {
           client_review_id: r.clientReviewId, rating, reviewed_at: r.answeredAt, schedule_version: w.sv, duration_ms: r.durationMs,
-          response_data: { mode: 'game', game: 'paper-plane', v: 1, card_type: r.item.cardType, typed: r.typed, attempts: r.attempts, hint_level: r.hint, outcome: r.outcome, auto_rating: r.auto, override: r.override },
+          response_data: { mode: 'game', game: 'paper-plane', v: 2, card_type: r.item.cardType, keys: r.keys, misses: r.misses, hint_level: r.hint, outcome: r.outcome, auto_rating: r.auto, override: r.override },
         },
       });
     }
@@ -1347,7 +1384,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
           onclick: () => { r.override = r.override === kind ? null : kind; paint(); },
         }, label);
         toggles.append(mk('guessed', 'Mình đoán mò'));
-        if (r.outcome === 'near-miss' && r.item.grading === 'fsrs-full') toggles.append(mk('typo', 'Lỗi gõ phím'));
+        if (r.outcome === 'slip' && r.item.grading === 'fsrs-full') toggles.append(mk('typo', 'Lỗi gõ phím'));
         side.append(toggles);
       }
       paint();
