@@ -265,11 +265,12 @@ func TestReadingLexiconResolvesMissesFromOfflineLexiconOnly(t *testing.T) {
 	}
 }
 
-func TestReadingExpressionLexiconReportsEntriesLemmasAndSkipsProperNames(t *testing.T) {
+// Proper names are not filtered here: the lexicon builder drops name entries
+// ("new york" is absent), and the extractor already skips capitalized windows.
+func TestReadingExpressionLexiconReportsEntriesAndNormalizesTerms(t *testing.T) {
 	lookup := readingLookupFake{
 		"ramp":          {{Headword: "ramp", PartOfSpeech: "noun"}, {Headword: "ramp", PartOfSpeech: "verb"}},
 		"interest rate": {{Headword: "interest rate", PartOfSpeech: "noun"}},
-		"new york":      {{Headword: "New York", PartOfSpeech: "noun"}},
 	}
 	expressions := readingExpressionLexicon{lookup: lookup}
 	if got := expressions.PartsOfSpeech("ramp"); len(got) != 2 || got[1] != "verb" {
@@ -294,6 +295,9 @@ func TestReadingExpressionLexiconOnEmbeddedWiktionary(t *testing.T) {
 		if expressions.PartsOfSpeech(entry) == nil {
 			t.Errorf("lexicalized expression %q not found", entry)
 		}
+	}
+	if got := expressions.PartsOfSpeech("new york"); got != nil {
+		t.Errorf("proper-name entries must not be in the lexicon: %v", got)
 	}
 	for _, verb := range []string{"ramp", "stands", "played", "cut"} {
 		if !slices.Contains(expressions.PartsOfSpeech(verb), "verb") {

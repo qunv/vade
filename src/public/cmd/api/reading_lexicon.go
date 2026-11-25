@@ -6,7 +6,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	readingprovider "vade.dev/core/reading/provider"
 	"vade.dev/core/vocab/enrich"
@@ -327,20 +326,15 @@ func (r readingExpressionLexicon) PartsOfSpeech(term string) []string {
 		return nil
 	}
 	// Lookup lemmatizes the first and the last word ("ramps up", "interest rates").
+	// Proper names never reach here: the lexicon builder drops name entries and
+	// keys every headword in lower case.
 	entries := r.lookup.Lookup(key)
-	out := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if hasUpper(entry.Headword) {
-			continue // proper names ("New York") are not vocabulary
-		}
-		out = append(out, entry.PartOfSpeech)
-	}
-	if len(out) == 0 {
+	if len(entries) == 0 {
 		return nil
 	}
+	out := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		out = append(out, entry.PartOfSpeech)
+	}
 	return out
-}
-
-func hasUpper(value string) bool {
-	return strings.IndexFunc(value, unicode.IsUpper) >= 0
 }
