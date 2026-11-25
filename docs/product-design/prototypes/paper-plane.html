@@ -237,6 +237,10 @@ mark { background: transparent; color: inherit; }
 .dock { display: grid; gap: 6px; }
 .target-line { font-size: 14px; color: var(--muted); min-height: 22px; overflow-wrap: anywhere; }
 .target-line b { color: var(--text); }
+.ime-note {
+  font-size: 14px; color: var(--warning); background: var(--warning-soft); border: 1px solid var(--warning);
+  border-radius: 10px; padding: 8px 12px;
+}
 .input-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
 #answer {
   flex: 1 1 240px; min-width: 0; min-height: 54px; padding: 10px 14px; font-size: 22px; font-weight: 600;
@@ -423,6 +427,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     </div>
     <div class="dock">
       <p class="target-line" id="target-line" aria-live="polite"></p>
+      <p class="ime-note" id="ime-note" role="status" hidden>Bộ gõ tiếng Việt đang bật. Chuyển bàn phím sang EN để chơi. Chữ do bộ gõ tạo ra không bị tính là nảy.</p>
       <div class="input-row">
         <label class="sr-only" for="answer">Đáp án tiếng Anh, mỗi chữ cái là một phát đạn</label>
         <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" placeholder="Gõ từ tiếng Anh, mỗi chữ là một phát…">
@@ -805,6 +810,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     G.running = true; G.paused = false; G.last = 0; G.lastSpawn = -1e9; G.lastKey = -1e9; G.holdUntil = 0;
     answer.value = '';
     answer.className = '';
+    $('ime-note').hidden = true;
     renderHud();
     updateTarget();
     answer.focus();
@@ -1021,7 +1027,18 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   }
   function announce(text) { $('announcer').textContent = ''; requestAnimationFrame(() => { $('announcer').textContent = text; }); }
 
-  function pressKey(ch) {
+  // A Vietnamese input method (Telex/VNI) rewrites or replays keys (đ, â, é…), either through composition events or
+  // by sending backspaces plus replacement letters. Such keys are never counted as bounces: the player is asked to
+  // switch to an EN keyboard instead, so a word they know is not graded Again because of their keyboard.
+  const IME_QUIET_MS = 150;
+  function imeDetected() {
+    if (!G) return;
+    G.imeQuietUntil = performance.now() + IME_QUIET_MS;
+    G.cleanKeys = 0;
+    $('ime-note').hidden = false;
+  }
+
+  function pressKey(ch, viaIme = false) {
     if (!G || !G.running || G.paused) return;
     ensureLock();
     const n = lockedNote();
@@ -1041,6 +1058,8 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     while (isSep(expected)) { n.pos++; expected = n.chars[n.pos]; }
     const slotIndex = n.pos;
     if (sameKey(ch, expected)) {
+      // A few plain keys in a row mean the keyboard is back on EN.
+      if (!viaIme && /^[a-z0-9]$/i.test(ch) && ++G.cleanKeys >= 4) $('ime-note').hidden = true;
       n.pos++;
       if (!n.copy) G.score += 5;
       renderNote(n, slotIndex);
@@ -1049,6 +1068,9 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       syncAnswer(); renderHud();
       return;
     }
+    const foreign = /[^\x00-\x7F]/.test(ch); // đ, â, é…: only an input method produces these here
+    if (foreign) imeDetected();
+    if (viaIme || foreign || performance.now() < (G.imeQuietUntil || 0)) return; // input-method noise, not a bounce
     shoot(n, ch, slotIndex, false);
     n.el.classList.remove('shake'); void n.el.offsetWidth; n.el.classList.add('shake');
     if (n.copy) return;
@@ -1206,9 +1228,12 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   answer.addEventListener('beforeinput', (e) => {
     if (e.inputType === 'insertCompositionText') return; // handled on compositionend
     e.preventDefault();
+    // The game never needs Backspace; a delete is usually an input method about to replay letters.
+    if (e.inputType.startsWith('delete') && G) G.imeQuietUntil = performance.now() + IME_QUIET_MS;
     if (e.inputType === 'insertText' && e.data) for (const ch of e.data) pressKey(ch);
   });
-  answer.addEventListener('compositionend', (e) => { for (const ch of e.data || '') pressKey(ch); syncAnswer(); });
+  answer.addEventListener('compositionstart', () => imeDetected());
+  answer.addEventListener('compositionend', (e) => { for (const ch of e.data || '') pressKey(ch, true); syncAnswer(); });
   answer.addEventListener('input', () => { if (G) syncAnswer(); });
   answer.addEventListener('paste', (e) => e.preventDefault());
   answer.addEventListener('keydown', (e) => {
