@@ -406,9 +406,10 @@ interface GameItem {
 
 interface GameResult {
   itemId: string;
-  outcome: "correct" | "near-miss" | "correct-2nd" | "wrong" | "revealed" | "escaped";
+  // assisted = đúng ở lần bắn thứ 2 hoặc sau khi xin thêm chữ cái; synonym = gõ từ khác cùng nghĩa (§4.5), không chấm
+  outcome: "correct" | "near-miss" | "assisted" | "revealed" | "synonym" | "escaped";
   attempts: number;
-  hintLevel: 0 | 1 | 2;
+  hintLevel: number;             // số chữ cái xin thêm bằng ↑, từ 0 tới (số chữ cái - 1)
   typed: string[];
   durationMs: number;
   answeredAt: string;            // làm reviewed_at

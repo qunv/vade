@@ -1,3 +1,7 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Máy bay giấy</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -55,7 +59,7 @@
 [tabindex="-1"]:focus { outline: none; }
 html, body { height: 100%; }
 body {
-  background: var(--page); color: var(--text); font-family: var(--font-ui); font-size: 16px; line-height: 1.55;
+  margin: 0; background: var(--page); color: var(--text); font-family: var(--font-ui); font-size: 16px; line-height: 1.55;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.25; }
@@ -595,10 +599,17 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   const introItem = (w, source) => ({ key: uuid(), word: w, source, grading: 'practice', promptKind: 'intro', prompt: w.vi, base: 0 });
   const recallNewItem = (w, source) => ({ key: uuid(), word: w, source, grading: 'practice', promptKind: 'meaning', prompt: w.vi, base: 1, recallOfNew: true });
 
-  // Due cards first; the last wave is topped up with library words that never touch the schedule.
+  // Due RECALL_TERM/CLOZE first, then due RECALL_MEANING (research doc §4.4), up to the 30-card queue limit,
+  // then shuffled so graded types are spread across waves. The last wave is topped up with library words
+  // that never touch the schedule.
+  const MAX_DUE = 30;
   function composeReview(sc) {
     const lib = libraryFor(sc);
-    const due = shuffle(lib.filter((w) => w.due && !w.isNew)).slice(0, 24);
+    const dueAll = lib.filter((w) => w.due && !w.isNew);
+    const due = shuffle([
+      ...shuffle(dueAll.filter((w) => w.type !== 'RECALL_MEANING')),
+      ...shuffle(dueAll.filter((w) => w.type === 'RECALL_MEANING')),
+    ].slice(0, MAX_DUE));
     if (!due.length) return null;
     const waves = chunk(due, WAVE_SIZE).map((ws) => ws.map(reviewItem));
     const last = waves[waves.length - 1];
@@ -766,7 +777,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     if (!waves || !waves.length) return;
     G = {
       mode, waves, waveIndex: 0, committed: [], results: [], notes: [], queue: [], lockedId: null,
-      score: 0, combo: 0, running: false, paused: false, last: 0, lastSpawn: -1e9, holdUntil: 0,
+      score: 0, waveStartScore: 0, combo: 0, running: false, paused: false, last: 0, lastSpawn: -1e9, holdUntil: 0,
       fall: CFG[mode].fall, scroll: 0, pending: 0, raf: 0, saved: extra ? extra.saved : false,
       library: mode === 'intro' ? [] : libraryFor(S.scenario),
     };
@@ -779,6 +790,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     G.notes = [];
     G.queue = G.waves[G.waveIndex].slice();
     G.results = [];
+    G.waveStartScore = G.score;
     G.lockedId = null;
     G.running = true; G.paused = false; G.last = 0; G.lastSpawn = -1e9; G.holdUntil = 0;
     $('margin-tabs').replaceChildren();
@@ -1223,7 +1235,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     const buttons = [];
     if (answered) {
       buttons.push(el('button', { class: 'btn-primary', type: 'button', onclick: () => { closeOverlay(); stopGame(); G.committed.push(...G.results); renderSummary(); } }, `Lưu ${answered} kết quả và kết thúc`));
-      buttons.push(el('button', { class: 'btn', type: 'button', onclick: () => { closeOverlay(); stopGame(); G.committed.length ? renderSummary() : (G = null, show('brief')); } }, 'Bỏ kết quả đợt này'));
+      buttons.push(el('button', { class: 'btn', type: 'button', onclick: () => { closeOverlay(); stopGame(); G.score = G.waveStartScore; G.committed.length ? renderSummary() : (G = null, show('brief')); } }, 'Bỏ kết quả đợt này'));
     } else {
       buttons.push(el('button', { class: 'btn-primary', type: 'button', onclick: () => { closeOverlay(); stopGame(); G.committed.length ? renderSummary() : (G = null, show('brief')); } }, 'Kết thúc'));
     }
@@ -1376,7 +1388,8 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   function renderSummary() {
     stopGame();
     const all = G.committed;
-    const hits = all.filter((r) => HIT.has(r.outcome) && finalRating(r) !== 1);
+    // Copy turns show the answer on the note, so they never count as recalled.
+    const hits = all.filter((r) => HIT.has(r.outcome) && finalRating(r) !== 1 && r.item.promptKind !== 'intro');
     const review = all.filter((r) => !HIT.has(r.outcome) || finalRating(r) === 1);
     const flip = all.filter((r) => r.item.grading === 'fsrs-asym' && finalRating(r) == null && r.outcome !== 'escaped');
     const stillDue = all.filter((r) => r.item.grading !== 'practice' && r.outcome === 'escaped');
