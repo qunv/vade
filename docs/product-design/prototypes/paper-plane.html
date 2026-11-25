@@ -427,7 +427,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     </div>
     <div class="dock">
       <p class="target-line" id="target-line" aria-live="polite"></p>
-      <p class="ime-note" id="ime-note" role="status" hidden>Bộ gõ tiếng Việt đang bật. Chuyển bàn phím sang EN để chơi. Chữ do bộ gõ tạo ra không bị tính là nảy.</p>
+      <p class="ime-note" id="ime-note" role="status" hidden>Bộ gõ tiếng Việt đang bật. Chuyển bàn phím sang EN để chơi; đám mây đang gõ sẽ không được chấm vào lịch ôn.</p>
       <div class="input-row">
         <label class="sr-only" for="answer">Đáp án tiếng Anh, mỗi chữ cái là một phát đạn</label>
         <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" placeholder="Gõ từ tiếng Anh, mỗi chữ là một phát…">
@@ -664,7 +664,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     }
   }
   function finalRating(r) {
-    if (r.item.grading === 'practice') return null;
+    if (r.item.grading === 'practice' || r.ime) return null; // input-method noise: the card is not graded
     if (r.override === 'guessed') return 1;
     if (r.override === 'typo') return 3;
     return r.auto;
@@ -1030,12 +1030,17 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   // A Vietnamese input method (Telex/VNI) rewrites or replays keys (đ, â, é…), either through composition events or
   // by sending backspaces plus replacement letters. Such keys are never counted as bounces: the player is asked to
   // switch to an EN keyboard instead, so a word they know is not graded Again because of their keyboard.
+  // The cloud being typed is then not graded at all: ignoring the noise would otherwise turn into free guesses.
   const IME_QUIET_MS = 150;
+  const IME_WHY = 'Bộ gõ tiếng Việt đang bật nên không chấm thẻ này. Thẻ vẫn đến hạn.';
   function imeDetected() {
     if (!G) return;
     G.imeQuietUntil = performance.now() + IME_QUIET_MS;
     G.cleanKeys = 0;
     $('ime-note').hidden = false;
+    ensureLock();
+    const n = lockedNote();
+    if (n && !n.recorded) n.ime = true;
   }
 
   function pressKey(ch, viaIme = false) {
@@ -1209,7 +1214,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     const r = {
       key: n.item.key, item: n.item, outcome, misses: n.misses.slice(), hint: n.hint, keys: n.keys,
       durationMs: Math.round(performance.now() - (n.lockStart ?? n.born)), answeredAt: new Date().toISOString(),
-      clientReviewId: uuid(), auto: autoRating(n.item, outcome), override: null, retyped: false,
+      clientReviewId: uuid(), auto: n.ime ? null : autoRating(n.item, outcome), override: null, retyped: false, ime: !!n.ime,
     };
     G.results.push(r);
     n.resultIndex = G.results.length - 1;
@@ -1228,8 +1233,9 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   answer.addEventListener('beforeinput', (e) => {
     if (e.inputType === 'insertCompositionText') return; // handled on compositionend
     e.preventDefault();
-    // The game never needs Backspace; a delete is usually an input method about to replay letters.
-    if (e.inputType.startsWith('delete') && G) G.imeQuietUntil = performance.now() + IME_QUIET_MS;
+    // The game never needs Backspace. Once an input method has shown up, a delete means it is about to replay letters;
+    // on a plain EN keyboard a delete does nothing at all.
+    if (e.inputType.startsWith('delete') && G && !$('ime-note').hidden) imeDetected();
     if (e.inputType === 'insertText' && e.data) for (const ch of e.data) pressKey(ch);
   });
   answer.addEventListener('compositionstart', () => imeDetected());
@@ -1316,6 +1322,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
   const bounced = (r) => r.misses.map((m) => `“${m.key}” ở chữ thứ ${m.at + 1}`).join(', ');
   function missWhy(r) {
     const scored = r.item.grading !== 'practice';
+    if (scored && r.ime) return { chip: 'Không tính', cls: 'r-none', why: IME_WHY };
     if (r.outcome === 'escaped') return scored
       ? { chip: 'Không tính', cls: 'r-none', why: 'Chưa gõ xong nên không chấm. Thẻ vẫn đến hạn.' }
       : { chip: 'Luyện', cls: 'r-none', why: 'Trôi qua. Không tính vào lịch ôn.' };
@@ -1349,7 +1356,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
         continue;
       }
       const rating = finalRating(r);
-      if (rating == null) { notSent.push(`${w.text}: ${r.outcome === 'escaped' ? 'trôi qua' : 'thẻ nhớ nghĩa trượt, để lật ở Study'}`); continue; }
+      if (rating == null) { notSent.push(`${w.text}: ${r.ime ? 'bộ gõ tiếng Việt đang bật' : r.outcome === 'escaped' ? 'trôi qua' : 'thẻ nhớ nghĩa trượt, để lật ở Study'}`); continue; }
       reviews.push({
         path: `POST /v1/reviews/${w.cardId}/answer`,
         body: {
@@ -1391,12 +1398,12 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       const side = el('div', { class: 'row-side' }, chip);
       const paint = () => {
         const rating = finalRating(r);
-        if (rating == null) { chip.className = 'rating r-none'; chip.textContent = 'Luyện ✓'; }
+        if (rating == null) { chip.className = 'rating r-none'; chip.textContent = r.ime && r.item.grading !== 'practice' ? 'Không tính' : 'Luyện ✓'; }
         else { chip.className = `rating ${RATING_CLASS[rating]}`; chip.textContent = RATING_LABEL[rating]; }
         side.querySelectorAll('.toggle').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === r.override)));
         refreshPayload();
       };
-      if (r.item.grading !== 'practice') {
+      if (r.item.grading !== 'practice' && !r.ime) {
         const toggles = el('div', { class: 'toggles' });
         const mk = (kind, label) => el('button', {
           class: 'toggle', type: 'button', 'data-kind': kind, 'aria-pressed': 'false',
@@ -1410,7 +1417,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
       return el('div', { class: 'row' },
         el('div', { class: 'row-main' },
           el('p', { class: 'word' }, r.item.word.text, el('small', { text: `${POS[r.item.word.pos]} · ${r.item.word.vi}` })),
-          el('p', { class: 'why', text: `${kindLabel(r.item)} · ${hitWhy(r)}` })),
+          el('p', { class: 'why', text: r.ime && r.item.grading !== 'practice' ? `${kindLabel(r.item)} · ${IME_WHY}` : `${kindLabel(r.item)} · ${hitWhy(r)}` })),
         side);
     });
     refreshPayload();
@@ -1445,10 +1452,11 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     stopGame();
     const all = G.committed;
     // Copy turns show the answer on the note, so they never count as recalled.
-    const hits = all.filter((r) => HIT.has(r.outcome) && finalRating(r) !== 1 && r.item.promptKind !== 'intro');
+    // Ungraded input-method turns are counted under "still due" instead.
+    const hits = all.filter((r) => HIT.has(r.outcome) && finalRating(r) !== 1 && r.item.promptKind !== 'intro' && !(r.ime && r.item.grading !== 'practice'));
     const review = all.filter((r) => !HIT.has(r.outcome) || finalRating(r) === 1);
-    const flip = all.filter((r) => r.item.grading === 'fsrs-asym' && finalRating(r) == null && r.outcome !== 'escaped');
-    const stillDue = all.filter((r) => r.item.grading !== 'practice' && r.outcome === 'escaped');
+    const flip = all.filter((r) => r.item.grading === 'fsrs-asym' && finalRating(r) == null && r.outcome !== 'escaped' && !r.ime);
+    const stillDue = all.filter((r) => r.item.grading !== 'practice' && (r.outcome === 'escaped' || r.ime));
     const graded = all.filter((r) => finalRating(r) != null);
     const counts = { 3: 0, 2: 0, 1: 0 };
     graded.forEach((r) => { counts[finalRating(r)]++; });
@@ -1481,7 +1489,7 @@ pre { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; overflow
     const stats = [el('div', { class: 'stat' }, el('b', { text: String(hits.length) }), el('span', { text: G.mode === 'intro' ? 'lượt nhớ đúng' : 'từ được củng cố' }))];
     if (review.length) stats.push(el('div', { class: 'stat' }, el('b', { text: String(review.length) }), el('span', { text: 'từ cần xem lại' })));
     if (flip.length) stats.push(el('div', { class: 'stat' }, el('b', { text: String(flip.length) }), el('span', { text: 'thẻ nên lật ở Study' })));
-    if (stillDue.length) stats.push(el('div', { class: 'stat' }, el('b', { text: String(stillDue.length) }), el('span', { text: 'thẻ chưa trả lời, vẫn đến hạn' })));
+    if (stillDue.length) stats.push(el('div', { class: 'stat' }, el('b', { text: String(stillDue.length) }), el('span', { text: 'thẻ chưa chấm, vẫn đến hạn' })));
 
     let line;
     if (G.mode === 'intro') line = G.saved
