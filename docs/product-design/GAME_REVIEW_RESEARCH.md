@@ -233,7 +233,7 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
 - Các mục tiêu có chấm được rải xen kẽ, không để ra cùng lúc. Từ bị trượt quay lại ở Lề sổ, không quay lại trong trận
   để chấm lần nữa.
 - Từ làm quen (nguồn 4 và 5) xuất hiện hai lần: lần đầu hiện cả EN và VI để gõ chép (ghi nhớ ban đầu), lần sau chỉ hiện
-  nghĩa và khung chữ để nhớ lại.
+  nghĩa và hàng ô (ô đầu hiện sẵn chữ cái đầu) để nhớ lại.
 - Từ không chấm ghi `PracticeEvent { domain: VOCABULARY, activity: "game_paper_plane", target_key, correct }` để nuôi
   màn Mistakes. `target_key` là `user_vocabulary_id`, hoặc mã mục topic nếu người chơi chọn "Chỉ chơi, không lưu".
 
@@ -248,6 +248,14 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
   này hiếm; nếu xảy ra thì người chơi nảy và thấy đáp án ở Lề sổ. Giai đoạn sau có thể chấp nhận các từ đồng nghĩa đã duyệt.
 - Ô nhập là `<input>` thật. Chữ đi vào qua sự kiện `beforeinput`, nên bàn phím thật, bộ gõ (IME) và bàn phím ảo cùng một
   đường; trong lúc bộ gõ đang ghép chữ thì chờ `compositionend` rồi mới bắn.
+- **Bộ gõ tiếng Việt (Telex/VNI) đang bật** là trường hợp thường gặp với người dùng Vade. Bộ gõ đổi phím trước khi game nhận
+  (gõ `dead` thành `đea`): hoặc qua sự kiện ghép chữ (macOS, Linux, bàn phím ảo), hoặc bằng cách gửi Backspace rồi gõ lại chữ
+  đã đổi (Unikey, EVKey trên Windows). Nếu tính các phím đó là nảy thì từ người học đã nhớ sẽ bị chấm Again. Quy tắc:
+  - Chữ ngoài bảng ASCII (đ, â, é…) mà không khớp đáp án, và mọi chữ đến từ sự kiện ghép chữ, **không bao giờ tính là nảy**; chữ đúng
+    vẫn rơi vào ô.
+  - Trong 150ms sau một lần xoá (game không dùng Backspace, nên xoá thường là bộ gõ sắp gõ lại chữ), chữ sai cũng không tính.
+  - Khi gặp các dấu hiệu trên, hiện ngay một dòng nhắc "Bộ gõ tiếng Việt đang bật. Chuyển bàn phím sang EN để chơi"; dòng
+    nhắc tự ẩn sau vài phím `a–z` gõ đúng liên tiếp.
 
 ---
 
