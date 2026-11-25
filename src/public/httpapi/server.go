@@ -39,7 +39,6 @@ type apiServer struct {
 	metrics         *httpMetrics
 	enrichmentStats func() enrich.ProviderStats
 	jobQueueStats   func(ctx context.Context, now time.Time) ([]model.JobQueueStat, error)
-	translationJobs func() model.TranslationJobStats
 }
 
 // Dependencies contains the runtime services required by the HTTP transport.
@@ -61,7 +60,6 @@ type Dependencies struct {
 	Reading         *readingapp.Service
 	EnrichmentStats func() enrich.ProviderStats
 	JobQueueStats   func(ctx context.Context, now time.Time) ([]model.JobQueueStat, error)
-	TranslationJobs func() model.TranslationJobStats
 }
 
 // NewRouter wires the HTTP transport around already-constructed application services.
@@ -82,7 +80,6 @@ func NewRouter(deps Dependencies, cfg appconfig.Config) (*gin.Engine, error) {
 		reading:         deps.Reading,
 		enrichmentStats: deps.EnrichmentStats,
 		jobQueueStats:   deps.JobQueueStats,
-		translationJobs: deps.TranslationJobs,
 	}
 	return newRouter(server, cfg)
 }
@@ -230,7 +227,7 @@ func (s *apiServer) httpMetrics(c *gin.Context) {
 		stats := s.reading.Stats()
 		snapshot.Reading = &stats
 	}
-	if s.jobQueueStats != nil || s.translationJobs != nil {
+	if s.jobQueueStats != nil {
 		snapshot.Jobs = s.jobsMetrics(c.Request.Context())
 	}
 	writeOK(c, snapshot)
@@ -241,10 +238,6 @@ func (s *apiServer) httpMetrics(c *gin.Context) {
 // to an error marker.
 func (s *apiServer) jobsMetrics(ctx context.Context) *jobsMetricsSnapshot {
 	jobs := &jobsMetricsSnapshot{}
-	if s.translationJobs != nil {
-		stats := s.translationJobs()
-		jobs.Translation = &stats
-	}
 	if s.jobQueueStats != nil {
 		queryCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()

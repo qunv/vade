@@ -22,7 +22,6 @@ func validConfigForTest() Config {
 	cfg.App.HTTP.AllowedOrigins = []string{"*"}
 	cfg.App.HTTP.AuthRateLimitPerMinute = 30
 	cfg.App.Enrichment.DictionaryBaseURL = "https://api.dictionaryapi.dev/api/v2/entries/en/"
-	cfg.App.Enrichment.TranslationBaseURL = "https://api.mymemory.translated.net/get"
 	cfg.App.Enrichment.TimeoutMS = 8000
 	cfg.App.Enrichment.CacheTTLMinutes = 360
 	cfg.App.Enrichment.MaxRequestsPerMinute = 120

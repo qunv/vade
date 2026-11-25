@@ -20,7 +20,6 @@ app:
     dir: "../../frontend/dist/web"
   enrichment:
     dictionaryBaseUrl: "https://api.dictionaryapi.dev/api/v2/entries/en/"
-    translationBaseUrl: "https://api.mymemory.translated.net/get"
     timeoutMs: 8000
     cacheTtlMinutes: 360
     maxRequestsPerMinute: 120

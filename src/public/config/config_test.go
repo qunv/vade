@@ -22,7 +22,6 @@ func validConfigForTest() Config {
 	cfg.App.HTTP.AllowedOrigins = []string{"*"}
 	cfg.App.HTTP.AuthRateLimitPerMinute = 30
 	cfg.App.Enrichment.DictionaryBaseURL = "https://api.dictionaryapi.dev/api/v2/entries/en/"
-	cfg.App.Enrichment.TranslationBaseURL = "https://api.mymemory.translated.net/get"
 	cfg.App.Enrichment.TimeoutMS = 8000
 	cfg.App.Enrichment.CacheTTLMinutes = 360
 	cfg.App.Enrichment.MaxRequestsPerMinute = 120
@@ -102,7 +101,6 @@ func TestValidateProductionRequiresHTTPSEnrichmentEndpoints(t *testing.T) {
 		t.Fatalf("expected HTTP provider rejection, got %v", err)
 	}
 	cfg.App.Enrichment.DictionaryBaseURL = "https://dictionary.example.com"
-	cfg.App.Enrichment.TranslationBaseURL = "https://translate.example.com"
 	if err := validateConfig(cfg); err != nil {
 		t.Fatalf("valid production enrichment config: %v", err)
 	}
@@ -232,7 +230,6 @@ func TestApplyEnvReadsEnrichmentControls(t *testing.T) {
 	t.Setenv("VADE_ENRICH_MAX_CONCURRENT_REQUESTS", "6")
 	t.Setenv("VADE_ENRICH_WORKERS", "3")
 	t.Setenv("VADE_ENRICH_DICTIONARY_BASE_URL", "https://dictionary.example.com/api")
-	t.Setenv("VADE_ENRICH_TRANSLATION_BASE_URL", "https://translate.example.com/api")
 	if err := applyEnv(&cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +239,7 @@ func TestApplyEnvReadsEnrichmentControls(t *testing.T) {
 }
 
 func TestApplyEnvRejectsMalformedNumericConfiguration(t *testing.T) {
-	for _, key := range []string{"DATABASE_URL", "VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_DB_MAX_OPEN_CONNS", "VADE_DB_MAX_IDLE_CONNS", "VADE_DB_CONN_MAX_LIFETIME_MINUTES", "VADE_DB_CONN_MAX_IDLE_TIME_MINUTES", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE", "VADE_ENRICH_TIMEOUT_MS", "VADE_ENRICH_CACHE_TTL_MINUTES", "VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "VADE_ENRICH_MAX_CONCURRENT_REQUESTS", "VADE_ENRICH_WORKERS", "VADE_ENRICH_DICTIONARY_BASE_URL", "VADE_ENRICH_TRANSLATION_BASE_URL", "VADE_SSO_ATTEMPT_TTL_MINUTES", "VADE_SSO_EXCHANGE_TTL_MINUTES", "VADE_SSO_EXTENSION_IDS", "VADE_GOOGLE_CLIENT_ID", "VADE_GOOGLE_CLIENT_SECRET", "VADE_GOOGLE_CALLBACK_URL", "VADE_GOOGLE_AUTHORIZATION_URL", "VADE_GOOGLE_TOKEN_URL", "VADE_GOOGLE_JWKS_URL", "VADE_APPLE_CLIENT_ID", "VADE_APPLE_TEAM_ID", "VADE_APPLE_KEY_ID", "VADE_APPLE_PRIVATE_KEY", "VADE_APPLE_CALLBACK_URL", "VADE_APPLE_AUTHORIZATION_URL", "VADE_APPLE_TOKEN_URL", "VADE_APPLE_JWKS_URL"} {
+	for _, key := range []string{"DATABASE_URL", "VADE_ENV", "VADE_PORT", "VADE_DB_HOST", "VADE_DB_PORT", "VADE_DB_NAME", "VADE_DB_USER", "VADE_DB_PASSWORD", "VADE_DB_SSLMODE", "VADE_DB_MAX_OPEN_CONNS", "VADE_DB_MAX_IDLE_CONNS", "VADE_DB_CONN_MAX_LIFETIME_MINUTES", "VADE_DB_CONN_MAX_IDLE_TIME_MINUTES", "VADE_JWT_SECRET", "VADE_OPS_TOKEN", "VADE_CORS_ORIGINS", "VADE_TRUSTED_PROXIES", "VADE_AUTH_RATE_LIMIT_PER_MINUTE", "VADE_ENRICH_TIMEOUT_MS", "VADE_ENRICH_CACHE_TTL_MINUTES", "VADE_ENRICH_MAX_REQUESTS_PER_MINUTE", "VADE_ENRICH_MAX_CONCURRENT_REQUESTS", "VADE_ENRICH_WORKERS", "VADE_ENRICH_DICTIONARY_BASE_URL", "VADE_SSO_ATTEMPT_TTL_MINUTES", "VADE_SSO_EXCHANGE_TTL_MINUTES", "VADE_SSO_EXTENSION_IDS", "VADE_GOOGLE_CLIENT_ID", "VADE_GOOGLE_CLIENT_SECRET", "VADE_GOOGLE_CALLBACK_URL", "VADE_GOOGLE_AUTHORIZATION_URL", "VADE_GOOGLE_TOKEN_URL", "VADE_GOOGLE_JWKS_URL", "VADE_APPLE_CLIENT_ID", "VADE_APPLE_TEAM_ID", "VADE_APPLE_KEY_ID", "VADE_APPLE_PRIVATE_KEY", "VADE_APPLE_CALLBACK_URL", "VADE_APPLE_AUTHORIZATION_URL", "VADE_APPLE_TOKEN_URL", "VADE_APPLE_JWKS_URL"} {
 		t.Setenv(key, "")
 	}
 	cfg := validConfigForTest()

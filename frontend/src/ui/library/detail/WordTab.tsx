@@ -10,6 +10,7 @@ import styles from "../Detail.module.css";
 import { statusLabel } from "./labels";
 import { SynonymChips } from "./SynonymChips";
 import { useDetailMutation } from "./useDetailMutation";
+import { EnglishDefinitionTag, isEnglishDefinition } from "../../components/EnglishDefinitionTag";
 import { WiktionaryCredit } from "../../components/WiktionaryCredit";
 
 interface MeaningDraft {
@@ -97,7 +98,10 @@ function MeaningCard({ detail }: { detail: VocabularyDetail }) {
                     .join(" · ")}
                 </small>
                 <div className={styles.meaningHead}>
-                  <strong>{meaning.meaning_text}</strong>
+                  <strong lang={isEnglishDefinition(meaning.source_name) ? "en" : undefined}>
+                    {meaning.meaning_text}
+                  </strong>
+                  <EnglishDefinitionTag source={meaning.source_name} />
                   {current.primary === meaning.id ? (
                     <span className={styles.primaryBadge}>{t("word.primary")}</span>
                   ) : null}

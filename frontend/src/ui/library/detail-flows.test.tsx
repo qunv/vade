@@ -118,6 +118,26 @@ describe("Word detail", () => {
     );
   });
 
+  it("labels an untranslated English definition", async () => {
+    open("/library/w1", {
+      detail: () =>
+        detailFixture({
+          meanings: [
+            meaning("m1", "To increase rapidly.", {
+              selected: true,
+              is_primary: true,
+              source_name: "dictionaryapi_en",
+            }),
+            meaning("m2", "tăng tốc", { source_name: "wiktionary" }),
+          ],
+        }),
+    });
+    const english = await screen.findByText("To increase rapidly.");
+    expect(english).toHaveAttribute("lang", "en");
+    expect(screen.getAllByText(t("word.englishDefinition"))).toHaveLength(1);
+    expect(screen.getByText("tăng tốc")).not.toHaveAttribute("lang");
+  });
+
   it("shows no attribution for meanings from other sources", async () => {
     open("/library/w1");
     expect(await screen.findByText("kiên cường")).toBeInTheDocument();

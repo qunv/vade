@@ -90,18 +90,16 @@ func main() {
 		fatal("load offline lexicon", err)
 	}
 	enrichmentProvider := freeenrich.NewProviderWithConfig(freeenrich.Config{
-		Lexicon:           offlineLexicon,
-		DictionaryBaseURL: cfg.App.Enrichment.DictionaryBaseURL, TranslationBaseURL: cfg.App.Enrichment.TranslationBaseURL,
+		Lexicon:               offlineLexicon,
+		DictionaryBaseURL:     cfg.App.Enrichment.DictionaryBaseURL,
 		Timeout:               time.Duration(cfg.App.Enrichment.TimeoutMS) * time.Millisecond,
 		CacheTTL:              time.Duration(cfg.App.Enrichment.CacheTTLMinutes) * time.Minute,
 		MaxRequestsPerMinute:  cfg.App.Enrichment.MaxRequestsPerMinute,
 		MaxConcurrentRequests: cfg.App.Enrichment.MaxConcurrentRequests,
 	})
 	vocabulary := vocabapp.NewVocabularyService(repository)
-	// Curated topic words get their editorial meaning first; translation jobs
-	// use the plain provider.
+	// Curated topic words get their editorial meaning first.
 	lexical := vocabapp.NewLexicalService(repository, vocabapp.NewEditorialProvider(enrichmentProvider))
-	translations := vocabapp.NewTranslationService(repository, enrichmentProvider)
 	study := vocabapp.NewStudyService(repository, repository, repository)
 	library := vocabapp.NewLibraryService(repository)
 	topics := vocabapp.NewTopicService(repository, vocabulary)
@@ -178,18 +176,7 @@ func main() {
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
-		var group sync.WaitGroup
-		group.Add(2)
-		go func() {
-			defer group.Done()
-			runEnrichmentWorkers(ctx, "lexical_enrichment_worker", lexical, cfg.App.Enrichment.Workers)
-		}()
-		go func() {
-			defer group.Done()
-			// Translation shares one MyMemory quota; a single worker drains it.
-			runEnrichmentWorkers(ctx, "translation_worker", translations, 1)
-		}()
-		group.Wait()
+		runEnrichmentWorkers(ctx, "lexical_enrichment_worker", lexical, cfg.App.Enrichment.Workers)
 	}()
 
 	router, err := httpapi.NewRouter(httpapi.Dependencies{
@@ -209,7 +196,6 @@ func main() {
 		Reading:         reading,
 		EnrichmentStats: enrichmentProvider.Stats,
 		JobQueueStats:   repository.JobQueueStats,
-		TranslationJobs: translations.Stats,
 	}, cfg)
 	if err != nil {
 		fatal("configure HTTP router", err)

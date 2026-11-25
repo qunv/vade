@@ -224,12 +224,6 @@ func (r *Repository) CompleteEnrichment(ctx context.Context, job model.Enrichmen
 		if err := tx.Raw(`SELECT id,user_id FROM vocab.user_vocabularies WHERE vocabulary_item_id=? AND translation_language_code=?`, job.VocabularyItemID, job.TranslationLanguage).Scan(&users).Error; err != nil {
 			return err
 		}
-		if len(users) > 0 {
-			// Meanings were just (re)written; fill the translations enrichment skipped.
-			if err := queueTranslationJobTx(tx, job.VocabularyItemID, job.TranslationLanguage); err != nil {
-				return err
-			}
-		}
 		for _, userVocabulary := range users {
 			if err := r.rerankContextualMeaningsTx(ctx, tx, userVocabulary.ID, job.VocabularyItemID, job.TranslationLanguage); err != nil {
 				return err

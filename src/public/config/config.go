@@ -127,7 +127,6 @@ type Config struct {
 		Web        WebConfig `yaml:"web"`
 		Enrichment struct {
 			DictionaryBaseURL     string `yaml:"dictionaryBaseUrl"`
-			TranslationBaseURL    string `yaml:"translationBaseUrl"`
 			TimeoutMS             int    `yaml:"timeoutMs"`
 			CacheTTLMinutes       int    `yaml:"cacheTtlMinutes"`
 			MaxRequestsPerMinute  int    `yaml:"maxRequestsPerMinute"`
@@ -245,9 +244,6 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if strings.TrimSpace(cfg.App.Enrichment.DictionaryBaseURL) == "" {
 		cfg.App.Enrichment.DictionaryBaseURL = "https://api.dictionaryapi.dev/api/v2/entries/en/"
-	}
-	if strings.TrimSpace(cfg.App.Enrichment.TranslationBaseURL) == "" {
-		cfg.App.Enrichment.TranslationBaseURL = "https://api.mymemory.translated.net/get"
 	}
 	if cfg.App.Enrichment.TimeoutMS == 0 {
 		cfg.App.Enrichment.TimeoutMS = 8000
@@ -564,9 +560,6 @@ func applyEnv(cfg *Config) error {
 	}
 	if v := strings.TrimSpace(os.Getenv("VADE_ENRICH_DICTIONARY_BASE_URL")); v != "" {
 		cfg.App.Enrichment.DictionaryBaseURL = v
-	}
-	if v := strings.TrimSpace(os.Getenv("VADE_ENRICH_TRANSLATION_BASE_URL")); v != "" {
-		cfg.App.Enrichment.TranslationBaseURL = v
 	}
 	if err := applyPositiveIntEnv("VADE_ENRICH_TIMEOUT_MS", &cfg.App.Enrichment.TimeoutMS); err != nil {
 		return err
@@ -932,7 +925,7 @@ func validateConfig(cfg Config) error {
 			return fmt.Errorf("invalid reading topic ranking weight")
 		}
 	}
-	for _, endpoint := range []string{cfg.App.Enrichment.DictionaryBaseURL, cfg.App.Enrichment.TranslationBaseURL} {
+	for _, endpoint := range []string{cfg.App.Enrichment.DictionaryBaseURL} {
 		u, err := url.Parse(endpoint)
 		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 			return fmt.Errorf("invalid enrichment endpoint %q", endpoint)
