@@ -251,11 +251,14 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
 - **Bộ gõ tiếng Việt (Telex/VNI) đang bật** là trường hợp thường gặp với người dùng Vade. Bộ gõ đổi phím trước khi game nhận
   (gõ `dead` thành `đea`): hoặc qua sự kiện ghép chữ (macOS, Linux, bàn phím ảo), hoặc bằng cách gửi Backspace rồi gõ lại chữ
   đã đổi (Unikey, EVKey trên Windows). Nếu tính các phím đó là nảy thì từ người học đã nhớ sẽ bị chấm Again. Quy tắc:
-  - Chữ ngoài bảng ASCII (đ, â, é…) mà không khớp đáp án, và mọi chữ đến từ sự kiện ghép chữ, **không bao giờ tính là nảy**; chữ đúng
-    vẫn rơi vào ô.
-  - Trong 150ms sau một lần xoá (game không dùng Backspace, nên xoá thường là bộ gõ sắp gõ lại chữ), chữ sai cũng không tính.
-  - Khi gặp các dấu hiệu trên, hiện ngay một dòng nhắc "Bộ gõ tiếng Việt đang bật. Chuyển bàn phím sang EN để chơi"; dòng
-    nhắc tự ẩn sau vài phím `a–z` gõ đúng liên tiếp.
+  - Dấu hiệu bộ gõ: một chữ ngoài bảng ASCII (đ, â, é…) không khớp đáp án, hoặc sự kiện ghép chữ (`compositionstart`).
+  - Đám mây đang gõ khi gặp dấu hiệu đó **không được chấm FSRS** (như trôi qua: thẻ vẫn đến hạn, Lề sổ ghi "Không tính: bộ gõ
+    tiếng Việt đang bật", không có lựa chọn sửa điểm). Người chơi vẫn gõ cho xong. Chữ của bộ gõ không tính là nảy, nhưng vì
+    đám mây không được chấm nên việc bỏ qua chữ sai không thành đoán miễn phí.
+  - Sau khi đã phát hiện bộ gõ, trong 150ms sau một lần xoá (bộ gõ sắp gõ lại chữ) chữ sai cũng không tính. Với bàn phím EN,
+    Backspace không có tác dụng gì, để không ai có thể "xoá rồi đoán lại" mà không bị tính nảy.
+  - Hiện ngay một dòng nhắc "Bộ gõ tiếng Việt đang bật. Chuyển bàn phím sang EN để chơi"; dòng nhắc tự ẩn sau vài phím `a–z`
+    gõ đúng liên tiếp.
 
 ---
 
