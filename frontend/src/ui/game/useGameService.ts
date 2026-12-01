@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { ApiClient } from "../../core/api/client";
 import { ApiError } from "../../core/api/errors";
@@ -7,6 +8,7 @@ import { usePlatform } from "../PlatformContext";
 
 export function useGameService() {
   const platform = usePlatform();
+  const cache = useQueryClient();
   const auth = useAuthState();
   const userId = auth.status === "signedIn" ? auth.user.id : null;
   const game = useMemo(() => {
@@ -24,10 +26,19 @@ export function useGameService() {
   }, [platform, userId]);
   useEffect(() => {
     if (!game) return;
-    const flush = () => void game.flush().catch(() => undefined);
+    const flush = () =>
+      void game
+        .flush()
+        .then(({ sent, conflicts }) => {
+          if (!sent && !conflicts) return;
+          return Promise.all(
+            ["home", "library", "vocabulary", "progress"].map((key) => cache.invalidateQueries({ queryKey: [key] })),
+          );
+        })
+        .catch(() => undefined);
     flush();
     window.addEventListener("online", flush);
     return () => window.removeEventListener("online", flush);
-  }, [game]);
+  }, [cache, game]);
   return game;
 }

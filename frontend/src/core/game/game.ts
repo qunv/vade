@@ -11,7 +11,7 @@ export interface GameItem {
   partOfSpeech: string;
   promptKind: "meaning" | "cloze" | "intro";
   givenLetters: number;
-  grading: "fsrs-full" | "practice";
+  grading: "fsrs-full" | "new" | "practice";
   cardId?: string;
   scheduleVersion?: number;
   cardType?: CardType;
@@ -29,6 +29,7 @@ export interface GameResult {
   clientReviewId: string;
   imeAffected: boolean;
   override?: "guessed" | "typo" | "wrong-word";
+  meaningReview?: { rating: 1 | 3; reviewedAt: string };
 }
 
 export const WAVE_SIZE = 8;
@@ -135,10 +136,42 @@ export function composeWaves(
     if (claim(item)) items.push(item);
   }
 
-  // Fill only the last wave, including one practice wave for an empty due queue.
+  // Fill only the last wave, including one wave for an empty due queue.
   const limit = Math.min(GAME_LIMIT, Math.max(1, Math.ceil(items.length / WAVE_SIZE)) * WAVE_SIZE);
   for (const card of due) {
     if (!card.source_language || /^en(?:-|$)/i.test(card.source_language)) used.add(recallKey(card.display_text ?? ""));
+  }
+  const recalls: GameItem[] = [];
+  const newWords: GameItem[] = [];
+  function addNew(item: GameItem) {
+    if (items.length + recalls.length + 2 > limit || !claim(item)) return;
+    items.push({
+      ...item,
+      id: `intro:${item.id}`,
+      promptKind: "intro",
+      givenLetters: item.term.length,
+      grading: "practice",
+      cardId: undefined,
+      scheduleVersion: undefined,
+    });
+    recalls.push(item);
+  }
+  // The study queue supplies the new cards available under the learner's daily limit.
+  for (const card of cards) {
+    if (!card.is_new) continue;
+    const item = vocabularyItem(`new:${card.card_id}`, card);
+    if (!item || !viableMeaning(item)) continue;
+    const canIntroduce =
+      (card.card_type ?? "RECALL_MEANING") === "RECALL_MEANING" &&
+      !!card.card_id &&
+      Number.isInteger(card.schedule_version) &&
+      card.schedule_version > 0;
+    item.userVocabularyId = card.user_vocabulary_id;
+    if (canIntroduce) {
+      addNew({ ...item, grading: "new", cardId: card.card_id, scheduleVersion: card.schedule_version });
+    } else {
+      newWords.push(item);
+    }
   }
   const sorted = library
     .filter((x) => !x.archived_at && x.learning_state !== "DUE")
@@ -148,30 +181,19 @@ export function composeWaves(
     mistakes.filter((m) => !m.domain || m.domain === "VOCABULARY"),
     (x) => recallKey(x.display_text ?? ""),
   );
-  const newWords: GameItem[] = [];
   for (const row of ranked) {
-    if (items.length >= limit) break;
+    if (items.length + recalls.length >= limit) break;
     const item = vocabularyItem(`library:${row.id}`, row);
     if (!item || !viableMeaning(item)) continue;
     item.userVocabularyId = row.id;
     if (row.learning_state === "NEW") newWords.push(item);
     else if (claim(item)) items.push(item);
   }
-  for (const card of cards.filter((c) => c.is_new)) {
-    const item = vocabularyItem(`new:${card.card_id}`, card);
-    if (item && viableMeaning(item)) newWords.push({ ...item, userVocabularyId: card.user_vocabulary_id });
-  }
-  const recalls: GameItem[] = [];
-  for (const item of newWords) {
-    if (items.length + recalls.length + 2 > limit) break;
-    if (!claim(item)) continue;
-    items.push({ ...item, id: `intro:${item.id}`, promptKind: "intro", givenLetters: item.term.length });
-    recalls.push(item);
-  }
+  for (const item of newWords) addNew(item);
   items.push(...recalls);
   // Distribute ungraded items throughout the session. Preserve their order so
   // every intro appears before its matching recall, even across a wave boundary.
-  const practice = items.filter((item) => item.grading === "practice");
+  const practice = items.filter((item) => item.grading !== "fsrs-full");
   const graded = items.filter((item) => item.grading === "fsrs-full");
   const mixed: GameItem[] = [];
   let nextPractice = 0;
@@ -292,8 +314,12 @@ export function finishResult(
 }
 
 export function finalRating(item: GameItem, result: GameResult): 1 | 2 | 3 | null {
-  if (item.id !== result.itemId || item.grading !== "fsrs-full" || result.imeAffected || result.outcome === "escaped")
-    return null;
+  if (item.id !== result.itemId) return null;
+  if (item.grading === "new") {
+    const rating = result.meaningReview?.rating;
+    return rating === 1 || rating === 3 ? rating : null;
+  }
+  if (item.grading !== "fsrs-full" || result.imeAffected || result.outcome === "escaped") return null;
   if (result.outcome === "revealed" || result.override === "guessed") return 1;
   if (result.outcome === "slip") {
     if (result.override === "typo") return 2;
@@ -306,7 +332,7 @@ export function finalRating(item: GameItem, result: GameResult): 1 | 2 | 3 | nul
 export function practiceCorrect(item: GameItem, result: GameResult): boolean | null {
   if (
     item.id !== result.itemId ||
-    item.grading !== "practice" ||
+    (item.grading !== "practice" && (item.grading !== "new" || finalRating(item, result) !== null)) ||
     item.promptKind === "intro" ||
     result.imeAffected ||
     result.outcome === "escaped"

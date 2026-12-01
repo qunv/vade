@@ -215,7 +215,11 @@ function GameSession({
   function land() {
     const snap = current.current;
     if (snap?.phase !== "flight") return;
-    update({ ...snap, target: undefined, phase: snap.results.length ? "margin" : "summary" });
+    const wave = snap.waves[snap.index];
+    const hasRecall = wave?.some(
+      (item) => item.promptKind !== "intro" && snap.results.some((result) => result.itemId === item.id),
+    );
+    update({ ...snap, target: undefined, phase: hasRecall ? "margin" : "summary" });
   }
 
   function save() {
@@ -229,7 +233,8 @@ function GameSession({
       for (const item of items) {
         const result = draft.results.find((r) => r.itemId === item.id);
         if (result && practiceCorrect(item, result) !== null) practiced++;
-        if (item.cardId && (!result || finalRating(item, result) === null)) remaining.add(item.cardId);
+        if (item.grading !== "new" && item.cardId && (!result || finalRating(item, result) === null))
+          remaining.add(item.cardId);
       }
       update({
         ...draft,
@@ -241,7 +246,7 @@ function GameSession({
       });
       await writes.current;
       await Promise.all(
-        ["home", "mistakes", "study-session-state", "library"].map((key) =>
+        ["home", "mistakes", "study-session-state", "library", "vocabulary", "progress"].map((key) =>
           cache.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -302,13 +307,14 @@ function GameSession({
   const brief = draft.phase === "brief" || resume;
   const finished = draft.phase === "summary";
   const margin = draft.phase === "margin";
-  const total = (key: "applied" | "pending" | "failed" | "conflicts" | "practiceFailed") =>
-    draft.receipts.reduce((n, r) => n + r[key], 0);
+  const total = (key: "applied" | "introduced" | "pending" | "failed" | "conflicts" | "practiceFailed") =>
+    draft.receipts.reduce((n, r) => n + (r[key] ?? 0), 0);
   const due = draft.receipts
     .flatMap((r) => r.dueDates)
     .filter((v) => Number.isFinite(Date.parse(v)))
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
   const eligible = items.filter((i) => i.grading === "fsrs-full").length;
+  const newCards = items.filter((i) => i.grading === "new").length;
   function start() {
     if (!draft) return;
     if (resume) {
@@ -318,7 +324,11 @@ function GameSession({
     update({
       ...draft,
       phase: "flight",
-      waves: graded ? draft.waves : draft.waves.map((w) => w.map((i) => ({ ...i, grading: "practice" }))),
+      waves: graded
+        ? draft.waves
+        : draft.waves.map((w) =>
+            w.map((i) => ({ ...i, grading: "practice", cardId: i.grading === "new" ? undefined : i.cardId })),
+          ),
     });
   }
   if (brief)
@@ -331,7 +341,8 @@ function GameSession({
             <p className={styles.menuStats}>
               {t("game.counts", { total: items.length, graded: graded ? eligible : 0 })}
             </p>
-            {!resume && eligible > 0 && (
+            {graded && newCards > 0 && <p className={styles.menuStats}>{t("game.newCards", { count: newCards })}</p>}
+            {!resume && eligible + newCards > 0 && (
               <label className={styles.scheduleToggle}>
                 <input type="checkbox" checked={graded} onChange={(e) => setGraded(e.target.checked)} />{" "}
                 {t("game.practiceToggle")}
@@ -372,8 +383,12 @@ function GameSession({
         {margin && (
           <>
             <p>{t("game.marginIntro")}</p>
+            {items.some(
+              (item) => item.grading === "new" && draft.results.some((result) => result.itemId === item.id),
+            ) && <p>{t("game.newRecall")}</p>}
             <ul className={styles.rows}>
               {items.map((item) => {
+                if (item.promptKind === "intro") return null;
                 const result = draft.results.find((r) => r.itemId === item.id);
                 return (
                   result && <MarginRow key={item.id} item={item} result={result} onChange={record} disabled={busy} />
@@ -399,6 +414,7 @@ function GameSession({
             <p className={styles.counts} data-tone={total("applied") > 0 ? "success" : undefined}>
               {t("game.applied", { count: total("applied") })}
             </p>
+            {total("introduced") > 0 && <p>{t("game.newLearned", { count: total("introduced") })}</p>}
             {draft.practiceAnswers > 0 && <p>{t("game.practiceCount", { count: draft.practiceAnswers })}</p>}
             {(["pending", "failed", "conflicts", "practiceFailed"] as const).map((key) => {
               const count = total(key);

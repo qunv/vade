@@ -83,16 +83,17 @@ describe("game review persistence", () => {
     expect(await outbox.get(null)).toEqual({});
   });
 
-  it("loads due cards first, fills spare slots from mistakes, and keeps unseen words practice-only", async () => {
+  it("keeps due cards first and uses new card identity from the study queue ahead of library-only matches", async () => {
     const { game, request } = setup((path) => {
-      if (path.startsWith("/v1/study/queue")) return { items: [card("able"), { ...card("begin"), is_new: true }] };
+      if (path.startsWith("/v1/study/queue"))
+        return { items: [card("able"), { ...card("begin", "RECALL_MEANING"), is_new: true }] };
       if (path.startsWith("/v1/library"))
         return {
-          items: ["right", "wrong"].map((id) => ({
+          items: ["right", "wrong", "begin"].map((id) => ({
             id,
             display_text: id,
             primary_meaning: "nghĩa",
-            learning_state: "LEARNING",
+            learning_state: id === "begin" ? "NEW" : "LEARNING",
           })),
         };
       if (path.startsWith("/v1/practice/mistakes"))
@@ -103,8 +104,46 @@ describe("game review persistence", () => {
     });
     const items = (await game.loadWaves()).flat();
     expect(request.mock.calls[0]?.[0]).toBe("/v1/study/queue?limit=30");
-    expect(items.map((item) => item.term)).toEqual(["able", "wrong", "right", "begin", "begin"]);
+    expect(items.map((item) => item.term)).toEqual(["able", "begin", "wrong", "right", "begin"]);
     expect(items.filter((item) => item.grading === "fsrs-full").map((item) => item.cardId)).toEqual(["able"]);
+    expect(items.at(-1)).toMatchObject({ grading: "new", cardId: "begin" });
+  });
+
+  it("queues only the explicit meaning rating while offline and starts the new schedule once after reconnect", async () => {
+    let online = false;
+    const { game, outbox, request } = setup(() => {
+      if (!online) throw new ApiError({ code: "CLIENT_NETWORK_ERROR" });
+      return { due_at: "2026-10-15T12:05:00Z" };
+    });
+    const wave = composeWaves([{ ...card("fresh", "RECALL_MEANING"), is_new: true }]).flat();
+    const [intro, recall] = wave;
+    if (!intro || !recall) throw new Error("Expected an introduction and recall");
+    const typed = correct(recall.id);
+    const meaningReview = { rating: 3 as const, reviewedAt: "2026-10-10T10:21:00Z" };
+    const results = [correct(intro.id), { ...typed, meaningReview }];
+    expect(await game.saveWave(wave, results)).toMatchObject({ applied: 0, introduced: 0, pending: 1 });
+    expect(Object.values(await outbox.get(null))).toEqual([
+      expect.objectContaining({
+        cardId: "fresh",
+        payload: expect.objectContaining({
+          client_review_id: typed.clientReviewId,
+          schedule_version: 3,
+          rating: 3,
+          reviewed_at: meaningReview.reviewedAt,
+          response_data: {
+            mode: "game",
+            game: "paper-plane",
+            v: 2,
+            prompt_kind: "first-meaning-recall",
+            self_assessed: true,
+          },
+        }),
+      }),
+    ]);
+    online = true;
+    expect(await game.flush()).toMatchObject({ sent: 1, pending: 0 });
+    await game.saveWave(wave, results);
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/v1/reviews/fresh/answer", "/v1/reviews/fresh/answer"]);
   });
 
   it("reports an unconfirmed practice POST without duplicating it when the same draft is saved twice", async () => {

@@ -19,6 +19,7 @@ import {
 
 export interface WaveReceipt {
   applied: number;
+  introduced?: number;
   pending: number;
   failed: number;
   conflicts: number;
@@ -56,31 +57,38 @@ export function createGameService(api: ApiClient, session: StorageArea, outbox: 
     const previous = journal.receipts[waveKey];
     if (previous) return previous;
     const reviews: ReviewSubmission[] = [];
+    const firstReviews = new Set<string>();
     const practice = [];
     for (const result of results) {
       const item = items.find((candidate) => candidate.id === result.itemId);
       if (!item) throw new Error("Game result has no matching target");
       const rating = finalRating(item, result);
       if (rating !== null && item.cardId && item.scheduleVersion) {
+        const meaningReview = item.grading === "new" ? result.meaningReview : undefined;
+        if (meaningReview) firstReviews.add(result.clientReviewId);
         reviews.push(
           buildReviewSubmission({ card_id: item.cardId, schedule_version: item.scheduleVersion }, rating, {
             clientReviewId: result.clientReviewId,
-            reviewedAt: result.answeredAt,
-            durationMs: Math.min(result.durationMs, 3600000),
+            reviewedAt: meaningReview?.reviewedAt ?? result.answeredAt,
+            durationMs: meaningReview ? undefined : Math.min(result.durationMs, 3600000),
             responseData: {
               mode: "game",
               game: "paper-plane",
               v: 2,
-              keys: result.keys,
-              misses: result.misses,
-              hint_level: result.hintLevel,
-              outcome: result.outcome,
-              auto_rating: finalRating(item, { ...result, override: undefined }),
-              override: result.override,
+              ...(meaningReview
+                ? { prompt_kind: "first-meaning-recall", self_assessed: true }
+                : {
+                    keys: result.keys,
+                    misses: result.misses,
+                    hint_level: result.hintLevel,
+                    outcome: result.outcome,
+                    auto_rating: finalRating(item, { ...result, override: undefined }),
+                    override: result.override,
+                  }),
             },
           }),
         );
-      } else if (item.grading === "practice") {
+      } else {
         const correct = practiceCorrect(item, result);
         if (correct !== null)
           practice.push({
@@ -121,6 +129,9 @@ export function createGameService(api: ApiClient, session: StorageArea, outbox: 
     }
     const receipt: WaveReceipt = {
       applied: batch.sent,
+      ...(firstReviews.size > 0 && {
+        introduced: batch.results.filter(({ clientReviewId }) => firstReviews.has(clientReviewId)).length,
+      }),
       pending: batch.pending,
       failed: batch.failed,
       conflicts: batch.conflicts,

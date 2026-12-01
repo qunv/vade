@@ -107,7 +107,7 @@ export function Flight({
   });
   const done = Boolean(target?.outcome);
   const index = done ? results.length - 1 : results.length;
-  const practiceWave = items.every((item) => item.grading === "practice");
+  const practiceWave = items.every((item) => item.grading !== "fsrs-full");
   const visible = items.slice(index, index + (practiceWave && !training ? 4 : 3));
   const fallMs = Math.max(practiceWave ? 11000 : 22000, ...items.map((item) => item.term.length * 750));
   const term = target?.item.term ?? "";
