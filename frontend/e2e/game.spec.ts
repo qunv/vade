@@ -68,12 +68,14 @@ test("Play to learn opens in the app and can return from full screen without res
     expect(content.x).toBeGreaterThan(sidebar.x + sidebar.width);
   }
 
-  await main.getByRole("button", { name: "Full screen", exact: true }).click();
+  const enter = main.getByRole("button", { name: "Full screen", exact: true });
+  await expect(enter).toHaveCount(0);
+  await main.getByRole("button", { name: "Quick play" }).click();
+  await enter.click();
   const exit = main.getByRole("button", { name: "Exit full screen", exact: true });
   await expect(exit).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
   await expect(nav).toBeHidden();
-  await main.getByRole("button", { name: "Quick play" }).click();
   const input = main.getByRole("textbox", { name: "Type the English word" });
   await input.press("b");
   await exit.click();
@@ -83,6 +85,14 @@ test("Play to learn opens in the app and can return from full screen without res
   await expect(input).toBeInViewport();
   await page.keyboard.press("o");
   await expect(input).toHaveValue("bo");
+
+  await enter.click();
+  await expect(exit).toBeVisible();
+  await main.getByRole("button", { name: "Finish wave" }).click();
+  await expect(main.getByRole("heading", { name: /Training complete/ })).toBeVisible();
+  await expect(nav).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expect(enter.or(exit)).toHaveCount(0);
 });
 
 test("Orbit fills the app when the browser denies native full screen", async ({ page, request }) => {
@@ -103,6 +113,11 @@ test("Orbit fills the app when the browser denies native full screen", async ({ 
   await expect(nav).toBeVisible();
   await expect(input).toHaveValue("bo");
   await expect(input).toBeFocused();
+  await page.getByRole("button", { name: "Full screen", exact: true }).click();
+  await expect(nav).toBeHidden();
+  await page.getByRole("button", { name: "Finish wave" }).click();
+  await expect(nav).toBeVisible();
+  await expect(page.getByRole("button", { name: /full screen/i })).toHaveCount(0);
 });
 
 test("Orbit keeps the Vietnamese controls readable at 320px and 200% text", async ({ page, request, isMobile }) => {
