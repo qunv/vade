@@ -1,16 +1,19 @@
 import { ApiError, isRecord } from "../../core/api/errors";
 import { requestJSON, type FetchLike } from "../../core/api/http";
+import { createSSOProof } from "../../core/auth/sso-proof";
 import {
   parseAuthUser,
   type AuthSession,
   type AuthState,
   type AuthUser,
+  type PasswordSetupProof,
   type SSOProvider,
 } from "../../core/auth/types";
 
 const WEB_CLIENT_HEADERS = { "Content-Type": "application/json", "X-Vade-Client": "web" } as const;
 export const REFRESH_LOCK = "vade-web-refresh";
 export const SSO_CALLBACK_PATH = "/auth/sso/callback";
+const SSO_TRANSACTION_KEY = "vade.sso.transaction";
 
 /** The subset of the Web Locks API this module needs (injectable for tests). */
 export interface LockManagerLike {
@@ -44,6 +47,7 @@ export function createWebAuthSession({
   let state: AuthState = { status: "loading" };
   let accessToken: string | null = null;
   let inFlight: Promise<boolean> | null = null;
+  let passwordProof: PasswordSetupProof | null = null;
   const listeners = new Set<(state: AuthState) => void>();
 
   const setState = (next: AuthState) => {
@@ -64,6 +68,7 @@ export function createWebAuthSession({
     if (!isRecord(data) || typeof data.access_token !== "string" || !user) {
       throw new ApiError({ code: "CLIENT_AUTH_INVALID_RESPONSE" });
     }
+    if (state.status === "signedIn" && state.user.id !== user.id) passwordProof = null;
     accessToken = data.access_token;
     setState({ status: "signedIn", user });
     return user;
@@ -71,6 +76,7 @@ export function createWebAuthSession({
 
   const signedOut = () => {
     accessToken = null;
+    passwordProof = null;
     setState({ status: "signedOut" });
   };
 
@@ -94,6 +100,43 @@ export function createWebAuthSession({
     }
     return inFlight;
   };
+
+  async function startSSO(provider: SSOProvider, passwordSetup: boolean) {
+    const { verifier, challenge } = await createSSOProof();
+    const body = { redirect_uri: `${base}${SSO_CALLBACK_PATH}`, challenge };
+    let data: unknown;
+    if (passwordSetup) {
+      if (!accessToken) throw new ApiError({ code: "CLIENT_AUTH_REQUIRED" });
+      data = await requestJSON(fetchImpl, `${base}/v1/auth/web/password/start/${provider}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { ...WEB_CLIENT_HEADERS, Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify(body),
+      });
+    } else {
+      data = await post(`/v1/auth/sso/start/${provider}`, body);
+    }
+    const url = isRecord(data) ? data.authorization_url : undefined;
+    if (typeof url !== "string" || !/^https?:\/\//.test(url)) {
+      throw new ApiError({ code: "CLIENT_SSO_INVALID_RESPONSE" });
+    }
+    sessionStorage.setItem(SSO_TRANSACTION_KEY, JSON.stringify({ passwordSetup, verifier }));
+    navigate(url);
+  }
+
+  function takeVerifier(passwordSetup: boolean): string {
+    const raw = sessionStorage.getItem(SSO_TRANSACTION_KEY);
+    const transaction: unknown = raw && JSON.parse(raw);
+    if (
+      !isRecord(transaction) ||
+      transaction.passwordSetup !== passwordSetup ||
+      typeof transaction.verifier !== "string"
+    ) {
+      throw new ApiError({ code: "CLIENT_SSO_INVALID_CODE" });
+    }
+    sessionStorage.removeItem(SSO_TRANSACTION_KEY);
+    return transaction.verifier;
+  }
 
   return {
     getState: () => state,
@@ -129,19 +172,24 @@ export function createWebAuthSession({
       const record = isRecord(data) ? data : {};
       return { google: record.google === true, apple: record.apple === true };
     },
-    async startSSO(provider: SSOProvider) {
-      const data = await post(`/v1/auth/sso/start/${provider}`, { redirect_uri: `${base}${SSO_CALLBACK_PATH}` });
-      const url = isRecord(data) ? data.authorization_url : undefined;
-      if (typeof url !== "string" || !/^https?:\/\//.test(url)) {
-        throw new ApiError({ code: "CLIENT_SSO_INVALID_RESPONSE" });
-      }
-      navigate(url);
-    },
+    startSSO: (provider) => startSSO(provider, false),
     async exchangeSSOCode(code) {
-      return acceptSession(await post("/v1/auth/web/sso/exchange", { code }));
+      return acceptSession(await post("/v1/auth/web/sso/exchange", { code, verifier: takeVerifier(false) }));
     },
     async exchangeHandoffCode(code) {
       return acceptSession(await post("/v1/auth/web/handoff/exchange", { code }));
+    },
+    passwordSetup: {
+      start: (provider) => startSSO(provider, true),
+      finish(code) {
+        if (state.status !== "signedIn") throw new ApiError({ code: "CLIENT_AUTH_REQUIRED" });
+        passwordProof = { code, verifier: takeVerifier(true) };
+      },
+      takeProof() {
+        const proof = passwordProof;
+        passwordProof = null;
+        return proof;
+      },
     },
   };
 }

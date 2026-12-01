@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { changePassword, createPassword, getPasswordStatus } from "../../../core/api/account";
 import { messageKeyFor } from "../../../core/api/errors";
+import type { SSOProvider } from "../../../core/auth/types";
 import { useAuthState } from "../../auth";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
@@ -29,7 +30,14 @@ function StateLine({ state }: { state: FormState }) {
 
 function PasswordSetupForm({ onCreated }: { onCreated: () => void }) {
   const { t } = useI18n();
-  const { api } = usePlatform();
+  const { api, auth } = usePlatform();
+  const [proof, setProof] = useState(() => auth.passwordSetup?.takeProof() ?? null);
+  const providers = useQuery({
+    queryKey: ["sso-providers"],
+    queryFn: () => auth.ssoProviders(),
+    enabled: proof === null && Boolean(auth.passwordSetup),
+    retry: false,
+  });
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [state, setState] = useState<FormState>(IDLE);
@@ -37,21 +45,50 @@ function PasswordSetupForm({ onCreated }: { onCreated: () => void }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!proof) return;
     if (password !== confirmation) {
       setState({ tone: "error", message: t("settings.passwordMismatch") });
       return;
     }
     setState({ tone: "saving", message: t("settings.creatingPassword") });
     try {
-      await createPassword(api, password);
+      await createPassword(api, password, proof);
       setPassword("");
       setConfirmation("");
       onCreated();
     } catch (error) {
       setPassword("");
       setConfirmation("");
+      setProof(null);
       setState({ tone: "error", message: t(messageKeyFor(error)) });
     }
+  }
+
+  async function verify(provider: SSOProvider) {
+    setState({ tone: "saving", message: "" });
+    try {
+      await auth.passwordSetup?.start(provider);
+    } catch (error) {
+      setState({ tone: "error", message: t(messageKeyFor(error)) });
+    }
+  }
+
+  if (!proof) {
+    return (
+      <div className={styles.passwordForm}>
+        <p className="muted">{t("settings.verifyPasswordSetup")}</p>
+        <div className={styles.passwordActions}>
+          <StateLine state={state} />
+          {(["google", "apple"] as const)
+            .filter((provider) => providers.data?.[provider])
+            .map((provider) => (
+              <Button key={provider} disabled={busy} onClick={() => void verify(provider)}>
+                {t(provider === "google" ? "auth.continueGoogle" : "auth.continueApple")}
+              </Button>
+            ))}
+        </div>
+      </div>
+    );
   }
 
   return (

@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -34,10 +36,12 @@ var (
 
 type ssoStartRequest struct {
 	RedirectURI string `json:"redirect_uri" binding:"required,max=2048"`
+	Challenge   string `json:"challenge" binding:"required,len=64"`
 }
 
 type ssoExchangeRequest struct {
 	Code       string `json:"code" binding:"required,max=1024"`
+	Verifier   string `json:"verifier" binding:"required,len=43"`
 	IDFA       string `json:"idfa" binding:"omitempty,max=256"`
 	ClientType string `json:"client_type" binding:"omitempty,max=40"`
 }
@@ -53,6 +57,15 @@ func (a *authAPI) ssoProviders(c *gin.Context) {
 }
 
 func (a *authAPI) ssoStart(c *gin.Context) {
+	a.startSSO(c, nil)
+}
+
+func (a *authAPI) passwordSetupStart(c *gin.Context) {
+	sessionID := currentSession(c)
+	a.startSSO(c, &sessionID)
+}
+
+func (a *authAPI) startSSO(c *gin.Context, setupSessionID *uuid.UUID) {
 	providerName := strings.ToLower(strings.TrimSpace(c.Param("provider")))
 	provider, ok := a.provider(providerName)
 	if !ok {
@@ -60,7 +73,8 @@ func (a *authAPI) ssoStart(c *gin.Context) {
 		return
 	}
 	var req ssoStartRequest
-	if err := c.ShouldBindJSON(&req); err != nil || a.validateClientRedirectURI(req.RedirectURI) != nil {
+	if err := c.ShouldBindJSON(&req); err != nil || a.validateClientRedirectURI(req.RedirectURI) != nil ||
+		!validExchangeChallenge(req.Challenge) || (setupSessionID != nil && !a.isWebSSORedirect(req.RedirectURI)) {
 		writeError(c, http.StatusBadRequest, "Invalid SSO redirect")
 		return
 	}
@@ -85,7 +99,8 @@ func (a *authAPI) ssoStart(c *gin.Context) {
 	_ = a.service.DeleteExpiredSSO(c, now.Add(-time.Hour))
 	if err := a.service.CreateOAuthAttempt(c, authmodel.OAuthAttempt{
 		Provider: providerName, StateHash: opaqueHash(state), CodeVerifier: verifier, Nonce: nonce,
-		ClientRedirectURI: req.RedirectURI, CreatedAt: now, ExpiresAt: expiresAt,
+		ClientRedirectURI: req.RedirectURI, ExchangeChallenge: req.Challenge, SetupSessionID: setupSessionID,
+		CreatedAt: now, ExpiresAt: expiresAt,
 	}); err != nil {
 		writeError(c, http.StatusInternalServerError, "Could not start SSO")
 		return
@@ -109,36 +124,68 @@ func (a *authAPI) ssoCallback(c *gin.Context, providerName string) {
 	}
 	state := requestFormOrQuery(c, "state")
 	attempt, err := a.consumeOAuthAttempt(c, providerName, state)
-	if err != nil {
+	if err != nil || !validExchangeChallenge(attempt.ExchangeChallenge) {
 		writeError(c, http.StatusBadRequest, "Invalid or expired SSO attempt")
 		return
 	}
 	if providerError := requestFormOrQuery(c, "error"); providerError != "" {
-		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "authorization_cancelled")
+		result := "authentication_failed"
+		if providerError == "access_denied" {
+			result = "authorization_cancelled"
+		}
+		slog.Warn("sso_callback_failed", "provider", providerName, "stage", "authorization", "result", result)
+		a.redirectSSOResult(c, attempt, "", result)
 		return
 	}
 	code := requestFormOrQuery(c, "code")
 	if strings.TrimSpace(code) == "" {
-		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "authentication_failed")
+		slog.Warn("sso_callback_failed", "provider", providerName, "stage", "missing_authorization_code")
+		a.redirectSSOResult(c, attempt, "", "authentication_failed")
 		return
 	}
 
 	identity, err := provider.Authenticate(c, code, attempt.CodeVerifier, attempt.Nonce)
 	if err != nil {
-		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "authentication_failed")
+		a.redirectSSOResult(c, attempt, "", "authentication_failed")
 		return
 	}
-	user, err := a.findOrLinkSSOIdentity(c, identity)
+	audience := authmodel.SSOAudienceExtension
+	if a.isWebSSORedirect(attempt.ClientRedirectURI) {
+		audience = authmodel.SSOAudienceWeb
+	}
+	var user authUser
+	if attempt.SetupSessionID != nil {
+		audience = authmodel.SSOAudiencePassword
+		user, err = a.service.FindProviderUser(c, identity.Provider, identity.Subject)
+		if err == nil {
+			var setupUser uuid.UUID
+			setupUser, err = a.service.ActiveSessionUser(c, *attempt.SetupSessionID)
+			if err == nil && setupUser != user.ID {
+				err = authapp.ErrSSOLinkConflict
+			}
+		}
+	} else {
+		user, err = a.service.ResolveProviderIdentity(c, identity)
+	}
 	if err != nil {
-		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "account_link_failed")
+		reason := "internal"
+		switch {
+		case errors.Is(err, errSSOVerifiedEmailNeeded):
+			reason = "verified_email_needed"
+		case errors.Is(err, authapp.ErrSSOLinkConflict):
+			reason = "link_conflict"
+		}
+		slog.Warn("sso_callback_failed", "provider", providerName, "stage", "account_link", "reason", reason)
+		a.redirectSSOResult(c, attempt, "", "account_link_failed")
 		return
 	}
-	exchangeCode, err := a.createSSOExchangeCode(c, user.ID, providerName)
+	exchangeCode, err := a.createSSOExchangeCode(c, user.ID, audience, attempt)
 	if err != nil {
-		a.redirectSSOResult(c, attempt.ClientRedirectURI, "", "authentication_failed")
+		slog.Warn("sso_callback_failed", "provider", providerName, "stage", "web_exchange_code")
+		a.redirectSSOResult(c, attempt, "", "authentication_failed")
 		return
 	}
-	a.redirectSSOResult(c, attempt.ClientRedirectURI, exchangeCode, "")
+	a.redirectSSOResult(c, attempt, exchangeCode, "")
 }
 
 func (a *authAPI) ssoExchange(c *gin.Context) {
@@ -147,7 +194,7 @@ func (a *authAPI) ssoExchange(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "Invalid SSO exchange")
 		return
 	}
-	user, err := a.consumeSSOExchangeCode(c, strings.TrimSpace(req.Code))
+	user, err := a.consumeSSOExchangeCode(c, req.Code, req.Verifier, authmodel.SSOAudienceExtension)
 	if err != nil {
 		writeError(c, http.StatusUnauthorized, "Invalid or expired SSO exchange")
 		return
@@ -175,11 +222,7 @@ func (a *authAPI) consumeOAuthAttempt(ctx context.Context, provider, state strin
 	return a.service.ConsumeOAuthAttempt(ctx, provider, opaqueHash(state), time.Now().UTC())
 }
 
-func (a *authAPI) findOrLinkSSOIdentity(ctx context.Context, identity providerIdentity) (authUser, error) {
-	return a.service.ResolveProviderIdentity(ctx, identity)
-}
-
-func (a *authAPI) createSSOExchangeCode(ctx context.Context, userID uuid.UUID, provider string) (string, error) {
+func (a *authAPI) createSSOExchangeCode(ctx context.Context, userID uuid.UUID, audience string, attempt oauthAttempt) (string, error) {
 	code, err := randomOpaque(32)
 	if err != nil {
 		return "", err
@@ -187,21 +230,35 @@ func (a *authAPI) createSSOExchangeCode(ctx context.Context, userID uuid.UUID, p
 	now := time.Now().UTC()
 	expiresAt := now.Add(time.Duration(a.cfg.App.Auth.SSO.ExchangeTTLMinutes) * time.Minute)
 	if err := a.service.CreateSSOExchangeCode(ctx, authmodel.SSOExchangeCode{
-		CodeHash: opaqueHash(code), UserID: userID, Provider: provider, CreatedAt: now, ExpiresAt: expiresAt,
+		CodeHash: opaqueHash(code), UserID: userID, Provider: attempt.Provider, Audience: audience,
+		ExchangeChallenge: attempt.ExchangeChallenge, SetupSessionID: attempt.SetupSessionID,
+		CreatedAt: now, ExpiresAt: expiresAt,
 	}); err != nil {
 		return "", err
 	}
 	return code, nil
 }
 
-func (a *authAPI) consumeSSOExchangeCode(ctx context.Context, code string) (authUser, error) {
-	if strings.TrimSpace(code) == "" {
+func (a *authAPI) consumeSSOExchangeCode(ctx context.Context, code, verifier, audience string) (authUser, error) {
+	code = strings.TrimSpace(code)
+	if code == "" || !validExchangeVerifier(verifier) {
 		return authUser{}, errSSOInvalidAttempt
 	}
-	return a.service.ConsumeSSOExchangeCode(ctx, opaqueHash(code), time.Now().UTC())
+	return a.service.ConsumeSSOExchangeCode(ctx, opaqueHash(code), audience, opaqueHash(verifier), time.Now().UTC())
 }
 
-func (a *authAPI) redirectSSOResult(c *gin.Context, redirectURI, code, errorCode string) {
+func validExchangeChallenge(challenge string) bool {
+	raw, err := hex.DecodeString(challenge)
+	return err == nil && len(raw) == 32 && challenge == strings.ToLower(challenge)
+}
+
+func validExchangeVerifier(verifier string) bool {
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(verifier)
+	return err == nil && len(verifier) == 43 && len(raw) == 32
+}
+
+func (a *authAPI) redirectSSOResult(c *gin.Context, attempt oauthAttempt, code, errorCode string) {
+	redirectURI := attempt.ClientRedirectURI
 	u, err := url.Parse(redirectURI)
 	if err != nil || a.validateClientRedirectURI(redirectURI) != nil {
 		writeError(c, http.StatusBadRequest, "Invalid SSO redirect")
@@ -215,6 +272,9 @@ func (a *authAPI) redirectSSOResult(c *gin.Context, redirectURI, code, errorCode
 		result.Set("error", errorCode)
 	}
 	if a.isWebSSORedirect(redirectURI) {
+		if attempt.SetupSessionID != nil {
+			result.Set("password_setup", "1")
+		}
 		// The web callback reads the code from the fragment, which never reaches
 		// server logs or the Referer header.
 		u.Fragment = ""

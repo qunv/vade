@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createWorker } from "./worker";
+import { smartIndexStorage } from "./smart-capture";
 import {
+  ACCOUNT,
   API,
   baseSettings,
   EXTENSION_ID,
@@ -33,7 +35,11 @@ const resilient = {
 
 async function setup(handler: Parameters<typeof fakeFetch>[0] = () => ok({}), settings: object = {}, signedIn = true) {
   const fake = fakeChrome();
-  await fake.local.set({ settings: { ...baseSettings, ...settings }, installationId: "inst-1" });
+  await fake.local.set({
+    settings: { ...baseSettings, ...settings },
+    installationId: "inst-1",
+    installationOwner: ACCOUNT,
+  });
   if (signedIn) await seedSession(fake);
   const { fetchImpl, calls } = fakeFetch(handler);
   const worker = createWorker(fake.chrome, { fetchImpl, languages: () => ["en-US"] });
@@ -46,7 +52,7 @@ const body = (call: { init: RequestInit } | undefined) => JSON.parse(String(call
 describe("smart.lookup", () => {
   it("returns the exact item for the saved language pair, with copy and privacy config", async () => {
     const { fake, send } = await setup(undefined, { savePageTitle: false, themeMode: "dark" });
-    await fake.local.set({ smartCaptureIndex: [resilient] });
+    await smartIndexStorage(fake.local, ACCOUNT).set({ smartCaptureIndex: [resilient] });
     const reply = await send("smart.lookup", { text: " RESILIENT " });
     expect(reply).toMatchObject({
       ok: true,
@@ -62,7 +68,9 @@ describe("smart.lookup", () => {
 
   it("falls back to another language pair and asks for a meaning preview", async () => {
     const { fake, send } = await setup();
-    await fake.local.set({ smartCaptureIndex: [{ ...resilient, translationLanguage: "ja" }] });
+    await smartIndexStorage(fake.local, ACCOUNT).set({
+      smartCaptureIndex: [{ ...resilient, translationLanguage: "ja" }],
+    });
     expect(await send("smart.lookup", { text: "resilient" })).toMatchObject({
       ok: true,
       data: { item: { translationLanguage: "ja" }, needsMeaningPreview: true },
@@ -71,7 +79,7 @@ describe("smart.lookup", () => {
 
   it("asks for a preview when the exact item has no meaning yet", async () => {
     const { fake, send } = await setup();
-    await fake.local.set({ smartCaptureIndex: [{ ...resilient, primaryMeaning: "" }] });
+    await smartIndexStorage(fake.local, ACCOUNT).set({ smartCaptureIndex: [{ ...resilient, primaryMeaning: "" }] });
     expect(await send("smart.lookup", { text: "resilient" })).toMatchObject({
       ok: true,
       data: { needsMeaningPreview: true },
@@ -80,7 +88,7 @@ describe("smart.lookup", () => {
 
   it("does not reveal the index when signed out", async () => {
     const { fake, send } = await setup(undefined, {}, false);
-    await fake.local.set({ smartCaptureIndex: [resilient] });
+    await smartIndexStorage(fake.local, ACCOUNT).set({ smartCaptureIndex: [resilient] });
     expect(await send("smart.lookup", { text: "resilient" })).toMatchObject({
       ok: true,
       data: { authenticated: false, item: null, needsMeaningPreview: false },
@@ -213,7 +221,7 @@ describe("smart.capture", () => {
       ok: true,
       data: { pending: 1, failed: 0, item: { id: null, normalized: "resilient", enrichmentStatus: "PENDING_SYNC" } },
     });
-    expect((await fake.local.get("smartCaptureIndex")).smartCaptureIndex).toHaveLength(1);
+    expect((await smartIndexStorage(fake.local, ACCOUNT).get("smartCaptureIndex")).smartCaptureIndex).toHaveLength(1);
     expect(Object.keys(await fake.local.get(null)).some((key) => key.startsWith("captureOutbox:"))).toBe(true);
   });
 

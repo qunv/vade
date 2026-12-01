@@ -17,6 +17,7 @@ const API_ERROR_KEYS: Readonly<Record<string, string>> = Object.freeze({
   AUTH_INVALID_PASSWORD_SETUP: "errors.authInvalidPasswordSetup",
   AUTH_PASSWORD_ALREADY_SET: "errors.authPasswordAlreadySet",
   AUTH_PASSWORD_SETUP_FAILED: "errors.authPasswordSetupFailed",
+  AUTH_PASSWORD_PROOF_REQUIRED: "settings.verifyPasswordSetup",
   AUTH_PASSWORD_STATUS_FAILED: "errors.authPasswordStatusFailed",
   AUTH_INVALID_PASSWORD_CHANGE: "errors.authInvalidPasswordChange",
   AUTH_CURRENT_PASSWORD_INVALID: "errors.authCurrentPasswordInvalid",

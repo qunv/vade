@@ -1,8 +1,8 @@
 // Worker-owned session for the extension, ported from extension/chrome/lib/api.js.
-// Tokens live only in chrome.storage.session (legacy keys, so an upgrade keeps them while the
-// browser stays open). The worker is the single refresher: refresh tokens rotate on every use.
+// Tokens live only in chrome.storage.session and are bound to the API base that issued them.
 import { ApiError, isRecord } from "../../core/api/errors";
 import { requestJSON, type FetchLike } from "../../core/api/http";
+import { createSSOProof } from "../../core/auth/sso-proof";
 import {
   parseAuthUser,
   type AuthSession,
@@ -12,7 +12,13 @@ import {
 } from "../../core/auth/types";
 import type { StorageArea } from "../../core/storage-area";
 
-export const SESSION_KEYS = { access: "auth.access", refresh: "auth.refresh", user: "user" } as const;
+export const SESSION_KEYS = {
+  access: "auth.access",
+  refresh: "auth.refresh",
+  user: "user",
+  base: "auth.base",
+  id: "auth.id",
+} as const;
 export const INSTALLATION_KEY_KEY = "installationKey";
 export const INSTALLATION_ID_KEY = "installationId";
 export const SSO_REDIRECT_PATH = "vade-sso";
@@ -24,6 +30,25 @@ export interface WorkerAuth extends AuthSession {
   hydrate(): Promise<void>;
   status(): Promise<{ authenticated: boolean; user: AuthUser | null }>;
   signInWithSSO(provider: SSOProvider): Promise<AuthUser>;
+  readSession(): Promise<WorkerSession | null>;
+  refreshSession(session: WorkerSession): Promise<boolean>;
+  discardOtherServerSession(): Promise<void>;
+}
+
+export interface ExtensionAccount {
+  readonly baseUrl: string;
+  readonly userId: string;
+}
+
+export interface WorkerSession extends ExtensionAccount {
+  readonly id: string;
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly user: AuthUser;
+}
+
+export function sameAccount(account: ExtensionAccount, other: unknown): boolean {
+  return isRecord(other) && account.baseUrl === other.baseUrl && account.userId === other.userId;
 }
 
 export interface WorkerAuthOptions {
@@ -74,7 +99,8 @@ export function createWorkerAuth({
 }: WorkerAuthOptions): WorkerAuth {
   let accessToken: string | null = null;
   let state: AuthState = { status: "loading" };
-  let inFlight: Promise<boolean> | null = null;
+  let sessionWrites = Promise.resolve<unknown>(undefined);
+  let authOperation = 0;
   const listeners = new Set<(state: AuthState) => void>();
 
   const setState = (next: AuthState) => {
@@ -82,73 +108,112 @@ export function createWorkerAuth({
     for (const listener of listeners) listener(state);
   };
 
-  const post = async (path: string, body?: unknown, headers: Record<string, string> = {}) => {
-    const base = (await getBaseUrl()).replace(/\/+$/, "");
+  const post = (base: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     return requestJSON(fetchImpl, `${base}${path}`, {
       method: "POST",
+      redirect: "error",
       headers: body === undefined ? headers : { "Content-Type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   };
 
-  const storedString = async (key: string): Promise<string | null> => {
-    const value = (await session.get(key))[key];
-    return typeof value === "string" && value ? value : null;
-  };
+  function serialize<T>(run: () => Promise<T>): Promise<T> {
+    const pending = sessionWrites.then(run);
+    sessionWrites = pending.catch(() => undefined);
+    return pending;
+  }
+
+  async function readSession(): Promise<WorkerSession | null> {
+    const stored = await session.get(Object.values(SESSION_KEYS));
+    const baseUrl = await getBaseUrl();
+    const access = stored[SESSION_KEYS.access];
+    const refresh = stored[SESSION_KEYS.refresh];
+    const id = stored[SESSION_KEYS.id];
+    const user = parseAuthUser(stored[SESSION_KEYS.user]);
+    if (
+      stored[SESSION_KEYS.base] !== baseUrl ||
+      typeof id !== "string" ||
+      !user ||
+      typeof access !== "string" ||
+      !access ||
+      typeof refresh !== "string" ||
+      !refresh
+    )
+      return null;
+    return { baseUrl, userId: user.id, id, user, accessToken: access, refreshToken: refresh };
+  }
 
   async function hydrate(): Promise<void> {
-    const stored = await session.get([SESSION_KEYS.access, SESSION_KEYS.user]);
-    const access = stored[SESSION_KEYS.access];
-    accessToken = typeof access === "string" && access ? access : null;
-    const user = parseAuthUser(stored[SESSION_KEYS.user]);
-    setState(accessToken && user ? { status: "signedIn", user } : { status: "signedOut" });
+    const current = await readSession();
+    accessToken = current?.accessToken ?? null;
+    setState(current ? { status: "signedIn", user: current.user } : { status: "signedOut" });
   }
 
   async function clearLocalSession(): Promise<void> {
     accessToken = null;
-    await session.remove([SESSION_KEYS.access, SESSION_KEYS.refresh, SESSION_KEYS.user]);
+    await session.remove(Object.values(SESSION_KEYS));
     setState({ status: "signedOut" });
     await onSignedOut?.();
   }
 
-  async function persist(data: unknown): Promise<AuthUser> {
+  async function persist(baseUrl: string, operation: number, data: unknown): Promise<AuthUser> {
     const user = isRecord(data) ? parseAuthUser(data.user) : null;
     if (!isRecord(data) || typeof data.access_token !== "string" || typeof data.refresh_token !== "string" || !user) {
       throw new ApiError({ code: "CLIENT_AUTH_INVALID_RESPONSE" });
     }
-    await session.set({
-      [SESSION_KEYS.access]: data.access_token,
-      [SESSION_KEYS.refresh]: data.refresh_token,
-      [SESSION_KEYS.user]: data.user,
+    const tokens = { access: data.access_token, refresh: data.refresh_token, user: data.user };
+    return serialize(async () => {
+      if ((await getBaseUrl()) !== baseUrl || operation !== authOperation) {
+        throw new ApiError({ code: "CLIENT_AUTH_REQUIRED" });
+      }
+      await session.set({
+        [SESSION_KEYS.access]: tokens.access,
+        [SESSION_KEYS.refresh]: tokens.refresh,
+        [SESSION_KEYS.user]: tokens.user,
+        [SESSION_KEYS.base]: baseUrl,
+        [SESSION_KEYS.id]: crypto.randomUUID(),
+      });
+      accessToken = tokens.access;
+      setState({ status: "signedIn", user });
+      return user;
     });
-    accessToken = data.access_token;
-    setState({ status: "signedIn", user });
-    return user;
   }
 
-  async function performRefresh(): Promise<boolean> {
-    const refreshToken = await storedString(SESSION_KEYS.refresh);
-    if (!refreshToken) return false;
-    try {
-      const data = await post("/v1/auth/refresh", undefined, { Authorization: `Bearer ${refreshToken}` });
-      if (!isRecord(data) || typeof data.access_token !== "string" || !data.access_token) return false;
-      const values: Record<string, unknown> = { [SESSION_KEYS.access]: data.access_token };
-      // The server rotates the refresh token: keeping the old one would be treated as reuse.
-      if (typeof data.refresh_token === "string" && data.refresh_token)
-        values[SESSION_KEYS.refresh] = data.refresh_token;
-      await session.set(values);
-      accessToken = data.access_token;
-      return true;
-    } catch {
-      await clearLocalSession();
-      return false;
-    }
+  function refreshSession(expected: WorkerSession): Promise<boolean> {
+    return serialize(async () => {
+      const current = await readSession();
+      if (!current || current.id !== expected.id || !sameAccount(current, expected)) return false;
+      if (current.accessToken !== expected.accessToken) return true;
+      try {
+        const data = await post(current.baseUrl, "/v1/auth/refresh", undefined, {
+          Authorization: `Bearer ${current.refreshToken}`,
+        });
+        if ((await getBaseUrl()) !== current.baseUrl) return false;
+        if (
+          !isRecord(data) ||
+          typeof data.access_token !== "string" ||
+          !data.access_token ||
+          typeof data.refresh_token !== "string" ||
+          !data.refresh_token
+        )
+          return false;
+        await session.set({ [SESSION_KEYS.access]: data.access_token, [SESSION_KEYS.refresh]: data.refresh_token });
+        accessToken = data.access_token;
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) await clearLocalSession();
+        return false;
+      }
+    });
   }
 
   async function signInWithSSO(provider: SSOProvider): Promise<AuthUser> {
     if (provider !== "google" && provider !== "apple") throw new ApiError({ code: "CLIENT_SSO_UNSUPPORTED_PROVIDER" });
+    const operation = ++authOperation;
+    const baseUrl = await getBaseUrl();
     const redirectURI = identity.getRedirectURL(SSO_REDIRECT_PATH);
-    const start = await post(`/v1/auth/sso/start/${provider}`, { redirect_uri: redirectURI });
+    const { verifier, challenge } = await createSSOProof();
+    const start = await post(baseUrl, `/v1/auth/sso/start/${provider}`, { redirect_uri: redirectURI, challenge });
     const authorizationUrl = isRecord(start) ? start.authorization_url : undefined;
     if (typeof authorizationUrl !== "string" || !authorizationUrl) {
       throw new ApiError({ code: "CLIENT_SSO_INVALID_RESPONSE" });
@@ -164,7 +229,13 @@ export function createWorkerAuth({
     }
     const code = parseSSORedirect(finalURL, redirectURI);
     const idfa = await ensureInstallationKey(local);
-    return persist(await post("/v1/auth/sso/exchange", { code, idfa, client_type: CLIENT_TYPE }));
+    if ((await getBaseUrl()) !== baseUrl || operation !== authOperation)
+      throw new ApiError({ code: "CLIENT_AUTH_REQUIRED" });
+    return persist(
+      baseUrl,
+      operation,
+      await post(baseUrl, "/v1/auth/sso/exchange", { code, verifier, idfa, client_type: CLIENT_TYPE }),
+    );
   }
 
   const unsupported = (): never => {
@@ -173,6 +244,18 @@ export function createWorkerAuth({
 
   return {
     hydrate,
+    readSession,
+    refreshSession,
+    discardOtherServerSession: () =>
+      serialize(async () => {
+        const stored = await session.get([SESSION_KEYS.base, SESSION_KEYS.access, SESSION_KEYS.refresh]);
+        if (
+          (stored[SESSION_KEYS.access] || stored[SESSION_KEYS.refresh]) &&
+          stored[SESSION_KEYS.base] !== (await getBaseUrl())
+        ) {
+          await clearLocalSession();
+        }
+      }),
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
@@ -183,38 +266,50 @@ export function createWorkerAuth({
       await hydrate();
       return state;
     },
-    refresh() {
-      // Concurrent callers share one request: a second refresh would reuse a rotated token.
-      inFlight ??= performRefresh().finally(() => {
-        inFlight = null;
-      });
-      return inFlight;
+    async refresh() {
+      const current = await readSession();
+      return current ? refreshSession(current) : false;
     },
     async status() {
       await hydrate();
       return { authenticated: accessToken !== null, user: state.status === "signedIn" ? state.user : null };
     },
     async signIn(email, password) {
+      const operation = ++authOperation;
+      const baseUrl = await getBaseUrl();
       const idfa = await ensureInstallationKey(local);
-      return persist(await post("/v1/auth/signin", { email, password, idfa, client_type: CLIENT_TYPE }));
+      return persist(
+        baseUrl,
+        operation,
+        await post(baseUrl, "/v1/auth/signin", { email, password, idfa, client_type: CLIENT_TYPE }),
+      );
     },
     async signUp(displayName, email, password) {
       if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) {
         throw new ApiError({ code: "CLIENT_PASSWORD_TOO_LONG" });
       }
       // Signup creates an account, not a session: the learner signs in explicitly.
-      await post("/v1/auth/signup", { display_name: displayName.trim(), email: email.trim(), password });
+      await post(await getBaseUrl(), "/v1/auth/signup", {
+        display_name: displayName.trim(),
+        email: email.trim(),
+        password,
+      });
     },
-    async signOut() {
-      const refreshToken = await storedString(SESSION_KEYS.refresh);
-      if (refreshToken) {
-        try {
-          await post("/v1/auth/logout", undefined, { Authorization: `Bearer ${refreshToken}` });
-        } catch {
-          // Local sign-out must always succeed; server-side expiry covers the offline case.
+    signOut() {
+      authOperation += 1;
+      return serialize(async () => {
+        const current = await readSession();
+        await clearLocalSession();
+        if (current) {
+          try {
+            await post(current.baseUrl, "/v1/auth/logout", undefined, {
+              Authorization: `Bearer ${current.refreshToken}`,
+            });
+          } catch {
+            // Local sign-out still succeeds when the server is unreachable.
+          }
         }
-      }
-      await clearLocalSession();
+      });
     },
     async ssoProviders() {
       const base = (await getBaseUrl()).replace(/\/+$/, "");

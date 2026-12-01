@@ -3,12 +3,15 @@ package auth
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	"vade.dev/core/auth/model"
 )
 
 func TestCreatePasswordIfMissingEnablesLocalSigninCredentialOnce(t *testing.T) {
@@ -34,11 +37,27 @@ func TestCreatePasswordIfMissingEnablesLocalSigninCredentialOnce(t *testing.T) {
 	if has, err := repository.HasPassword(t.Context(), userID); err != nil || has {
 		t.Fatalf("initial has=%v err=%v", has, err)
 	}
-	created, err := repository.CreatePasswordIfMissing(t.Context(), userID, "hash-one")
+	now := time.Now().UTC()
+	sessionID := uuid.New()
+	if err := repository.CreateSession(t.Context(), model.Session{
+		ID: sessionID, UserID: userID, RefreshTokenHash: uuid.NewString() + "0123456789012345678901234567",
+		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	codeHash := uuid.NewString() + "0123456789012345678901234567"
+	challenge := strings.Repeat("a", 64)
+	if err := repository.CreateSSOExchangeCode(t.Context(), model.SSOExchangeCode{
+		CodeHash: codeHash, UserID: userID, Provider: "google", Audience: model.SSOAudiencePassword,
+		ExchangeChallenge: challenge, SetupSessionID: &sessionID, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := repository.CreatePasswordIfMissing(t.Context(), userID, sessionID, "hash-one", codeHash, challenge, now)
 	if err != nil || !created {
 		t.Fatalf("created=%v err=%v", created, err)
 	}
-	created, err = repository.CreatePasswordIfMissing(t.Context(), userID, "hash-two")
+	created, err = repository.CreatePasswordIfMissing(t.Context(), userID, sessionID, "hash-two", codeHash, challenge, now)
 	if err != nil || created {
 		t.Fatalf("second created=%v err=%v", created, err)
 	}

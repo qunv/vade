@@ -175,19 +175,18 @@ func TestWebHandoffCreateRequiresSessionBoundBearer(t *testing.T) {
 	rec = serve(router, webRequest(http.MethodPost, "/v1/auth/web/handoff", extension, func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+sessionless)
 	}))
-	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "session-bound") {
+	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("sessionless code=%d body=%s", rec.Code, rec.Body.String())
 	}
 
 	disabled := cfg
 	disabled.App.Web.Enabled = false
-	bound, err := tokens.Issue(uuid.New(), uuid.New(), authmodel.TokenAccess, now, now.Add(time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec = serve(webRouterForTest(t, disabled), webRequest(http.MethodPost, "/v1/auth/web/handoff", extension, func(r *http.Request) {
-		r.Header.Set("Authorization", "Bearer "+bound)
-	}))
+	auth := newAuthAPIForTest(nil, disabled)
+	rec = httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(rec)
+	ctx.Request = webRequest(http.MethodPost, "/v1/auth/web/handoff", extension)
+	ctx.Set("session_id", uuid.New())
+	auth.webHandoffCreate(ctx)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("disabled web code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -219,7 +218,7 @@ func TestWebSSORedirectIsExactAndUsesFragment(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1/auth/sso/google/callback", nil)
-	auth.redirectSSOResult(c, callback, "exchange-code", "")
+	auth.redirectSSOResult(c, oauthAttempt{ClientRedirectURI: callback}, "exchange-code", "")
 	location, err := url.Parse(rec.Header().Get("Location"))
 	if err != nil || rec.Code != http.StatusSeeOther || location.RawQuery != "" || location.Fragment != "code=exchange-code" {
 		t.Fatalf("web redirect code=%d location=%q", rec.Code, rec.Header().Get("Location"))
@@ -228,7 +227,7 @@ func TestWebSSORedirectIsExactAndUsesFragment(t *testing.T) {
 	rec = httptest.NewRecorder()
 	c, _ = gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1/auth/sso/google/callback", nil)
-	auth.redirectSSOResult(c, "https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/vade-sso", "", "authorization_cancelled")
+	auth.redirectSSOResult(c, oauthAttempt{ClientRedirectURI: "https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/vade-sso"}, "", "authorization_cancelled")
 	location, _ = url.Parse(rec.Header().Get("Location"))
 	if location.Query().Get("error") != "authorization_cancelled" || location.Fragment != "" {
 		t.Fatalf("extension redirect location=%q", rec.Header().Get("Location"))

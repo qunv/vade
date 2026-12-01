@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	authrepo "vade.dev/core/auth/repo"
@@ -25,7 +26,7 @@ func (r *passwordSetupRepo) GetPasswordHash(context.Context, uuid.UUID) (string,
 	return r.passwordHash, r.hasPassword, nil
 }
 
-func (r *passwordSetupRepo) CreatePasswordIfMissing(_ context.Context, _ uuid.UUID, hash string) (bool, error) {
+func (r *passwordSetupRepo) CreatePasswordIfMissing(_ context.Context, _, _ uuid.UUID, hash, _, _ string, _ time.Time) (bool, error) {
 	r.createdHash = hash
 	if !r.allowCreate || r.hasPassword {
 		return false, nil
@@ -69,7 +70,7 @@ func TestCreatePasswordForPasswordlessAuthenticatedAccount(t *testing.T) {
 	hasher := &passwordSetupHasher{}
 	service := NewService(repo, hasher, nil, Config{})
 	userID := uuid.New()
-	if err := service.CreatePassword(context.Background(), userID, "secure-pass"); err != nil {
+	if err := service.CreatePassword(context.Background(), userID, uuid.New(), "secure-pass", "code-hash", "challenge"); err != nil {
 		t.Fatal(err)
 	}
 	if !repo.hasPassword || repo.createdHash != "hashed:secure-pass" || hasher.calls != 1 {
@@ -84,7 +85,7 @@ func TestCreatePasswordDoesNotOverwriteExistingPassword(t *testing.T) {
 	repo := &passwordSetupRepo{hasPassword: true, allowCreate: true}
 	hasher := &passwordSetupHasher{}
 	service := NewService(repo, hasher, nil, Config{})
-	if err := service.CreatePassword(context.Background(), uuid.New(), "secure-pass"); !errors.Is(err, ErrPasswordAlreadySet) {
+	if err := service.CreatePassword(context.Background(), uuid.New(), uuid.New(), "secure-pass", "code-hash", "challenge"); !errors.Is(err, ErrPasswordAlreadySet) {
 		t.Fatalf("err=%v", err)
 	}
 	if hasher.calls != 0 || repo.createdHash != "" {
@@ -96,7 +97,7 @@ func TestCreatePasswordRejectsBcryptOversizePassword(t *testing.T) {
 	repo := &passwordSetupRepo{allowCreate: true}
 	hasher := &passwordSetupHasher{}
 	service := NewService(repo, hasher, nil, Config{})
-	if err := service.CreatePassword(context.Background(), uuid.New(), string(make([]byte, 73))); !errors.Is(err, ErrInvalidPassword) {
+	if err := service.CreatePassword(context.Background(), uuid.New(), uuid.New(), string(make([]byte, 73)), "code-hash", "challenge"); !errors.Is(err, ErrInvalidPassword) {
 		t.Fatalf("err=%v", err)
 	}
 	if hasher.calls != 0 {
