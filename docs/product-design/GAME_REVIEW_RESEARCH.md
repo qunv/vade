@@ -1,10 +1,10 @@
 # Máy bay giấy — nghiên cứu ý tưởng ôn từ bằng game bắn chữ
 
-> Trạng thái: **nghiên cứu / đề xuất**, chưa triển khai · 25/11/2026
+> Trạng thái: **nghiên cứu / đề xuất**, chưa triển khai · cập nhật 01/12/2026
 > Phạm vi: đánh giá ý tưởng, persona, use case, user flow, information architecture, UI/UX và danh sách tính năng.
 > Liên quan: [DESIGN.md](../../DESIGN.md) §10 xếp gamification vào nhóm "cần phạm vi riêng"; tài liệu này là phạm vi đó.
 > Tên "Máy bay giấy" là tên tạm.
-> Prototype chơi được (dữ liệu mẫu, một file HTML): [prototypes/paper-plane.html](prototypes/paper-plane.html).
+> Prototype minh hoạ vòng chơi cũ (dữ liệu mẫu, luật chấm và phím tắt khác §4 và §8.3): [prototypes/paper-plane.html](prototypes/paper-plane.html).
 
 ---
 
@@ -19,7 +19,7 @@ thư viện ít từ thì gợi ý thêm từ kho từ của Vade.
    thanh; đáp án là từ tiếng Anh. Nếu chướng ngại vật hiện chính từ cần gõ thì game chỉ còn là luyện gõ phím (kiểu
    ZType): không có truy hồi trí nhớ, và nếu kết quả đó đi vào FSRS thì lịch ôn sẽ sai.
 2. **Có hợp đồng chấm điểm rõ ràng** (§4.3). Chỉ ghi review khi người chơi thực sự trả lời, không bao giờ tự chấm Easy,
-   trôi qua vì hết giờ không bị tính là quên, và thẻ RECALL_MEANING được chấm bất đối xứng.
+   trôi qua vì hết giờ không bị tính là quên, và chỉ thẻ đến hạn `RECALL_TERM` hoặc `CLOZE` có đề hợp lệ mới được chấm.
 3. **Từ gợi ý từ kho Vade không được đưa thẳng vào trận để "ôn".** Từ chưa học thì chưa có gì để ôn. Từ gợi ý đi qua
    bước *Nạp đạn* (xem nghĩa, chủ động lưu), và trong trận chỉ là luyện, không chấm điểm. "Lưu không phải là học."
 
@@ -42,7 +42,7 @@ Vì vậy nên làm MVP nhỏ, chỉ ở frontend (các API cần dùng đều �
 | --- | --- | --- |
 | Lịch ôn | FSRS chạy ở server, 4 mức Again/Hard/Good/Easy (`src/core/vocab/srs/scheduler.go`) | Game chỉ gửi mức nhớ; không tự tính lịch |
 | Loại thẻ | `RECALL_MEANING` (thấy từ EN → nhớ nghĩa); `RECALL_TERM` (thấy nghĩa → nhớ từ EN), mở sau ≥3 lần ôn và ≥7 ngày; `CLOZE` (câu ngữ cảnh có chỗ trống), mở sau ≥5 lần ôn và ≥21 ngày, cần có ngữ cảnh (`src/core/vocab/adaptive/cards.go`) | `RECALL_TERM` và `CLOZE` khớp đúng việc "gõ từ EN". `RECALL_MEANING`, loại phổ biến nhất ở từ mới, thì không khớp |
-| Hàng đợi | Thẻ đến hạn trước, sau đó thẻ mới trong giới hạn `NewCardsPerDay`; tối đa 30 thẻ (`study_service.go`) | Lấy trực tiếp làm nguồn cho trận |
+| Hàng đợi | Thẻ đến hạn trước, sau đó thẻ mới trong giới hạn `NewCardsPerDay`; API mặc định trả 20 thẻ, tối đa 100 (`study_service.go`) | Lấy trực tiếp làm nguồn cho trận |
 | Gửi review | `client_review_id` (idempotent), `schedule_version`, `reviewed_at`, `duration_ms`, `response_data` ≤16 KB; đi qua outbox (`frontend/src/core/study/review.ts`) | Ghi được `mode: "game"` vào `response_data` để đối chứng chất lượng về sau |
 | Practice | Không chấm điểm, ghi `PracticeEvent` (domain `VOCABULARY`), nuôi màn Mistakes; đã có chế độ Typing trong Word Detail; so đáp án bằng `checkPracticeAnswer` (chuẩn hoá NFKC, khớp chính xác) | Từ không chấm điểm trong game ghi vào đây |
 | Kho từ của Vade | Topic catalog: 8 chủ đề × 20 = **160 từ** đã biên tập, có dải tần suất (`topics.en-vi.v2.json`), có API lưu cả lô. Lexicon offline EN–VI từ Wiktionary dùng để *tra nghĩa*, không phải danh sách học. Expression từ Reading | Nguồn gợi ý khi thư viện ít từ. 160 từ đủ cho MVP nhưng mỏng nếu game thành kênh chính |
@@ -55,7 +55,7 @@ Vì vậy nên làm MVP nhỏ, chỉ ở frontend (các API cần dùng đều �
 ### 2.1. Điểm mạnh
 
 - **Gõ đáp án là truy hồi chủ động (productive recall).** Việc này khó hơn lật thẻ rồi tự chấm, và là một "độ khó có
-  ích" cho trí nhớ. Kết quả cũng được chấm khách quan: người học không phải tự đánh giá mình.
+  ích" cho trí nhớ. Game có thể kiểm tra đáp án khớp chính xác ngay khi người học bấm Enter.
 - **Cơ chế chơi chính là hành động học.** Habgood & Ainsworth (2011) so sánh hai phiên bản một game toán. Ở phiên bản
   mà nội dung học nằm ngay trong cơ chế chơi (intrinsic integration), trẻ học được nhiều hơn khi chơi cùng thời lượng,
   và chơi lâu gấp khoảng 7 lần khi được tự chọn. Một nghiên cứu đăng ký trước năm 2022 (n=210) cũng cho kết quả học
@@ -160,7 +160,12 @@ Hàng ô cho biết số chữ cái của đáp án. Cơ chế bắn từng ch�
 gõ nhầm sang một từ cùng nghĩa nhưng khác độ dài (§4.5).
 
 Nếu từ chỉ có định nghĩa tiếng Anh (`meaning_language = en`, từ không có trong lexicon offline) thì đề là định nghĩa
-tiếng Anh, vẫn là truy hồi hợp lệ.
+tiếng Anh. Trước khi xếp một mục tiêu có chấm, kiểm tra đề có nghĩa hoặc ngữ cảnh thực và không chứa đáp án.
+
+Với `CLOZE`, phải tìm được từ hoặc cụm từ đích trong câu gốc và che **mọi** lần xuất hiện, kể cả khác hoa thường.
+Ví dụ, “People change when circumstances change” thành “People ______ when circumstances ______”.
+Nếu câu chỉ có dạng biến đổi chưa hỗ trợ, còn lộ đáp án, hoặc che xong không còn ngữ cảnh, bỏ thẻ khỏi trận và giữ cho Study.
+Hàm `clozePrompt` của Study hiện chỉ thay lần khớp đầu và có phương án dự phòng khi không khớp. Game phải kiểm tra câu gốc trước khi chấm.
 
 ### 4.2. Nhịp độ và độ khó
 
@@ -178,8 +183,7 @@ nhau kể cả khi bầu trời đang chậm lại. Vì tốc độ không phụ
 | Mạng / thua | không có; đợt kết thúc khi xử lý hết mục tiêu | tuỳ chọn "Thử thách": 3 lớp khiên giấy |
 | Điểm | điểm + chuỗi đúng liên tiếp, chỉ để vui | kỷ lục cá nhân theo chế độ và chủ đề |
 
-Một đợt có **8 mục tiêu** (khoảng 2–3 phút). Một phiên có tối đa 3–4 đợt (≤30 thẻ, bằng giới hạn hàng đợi), và sau
-mỗi đợt có điểm dừng rõ ràng.
+Một đợt có **8 mục tiêu** (khoảng 2–3 phút). Game yêu cầu hàng đợi với `limit=30` và giới hạn phiên Ôn ở 30 mục tiêu để phiên ngắn. Đợt cuối có thể ít hơn 8 mục tiêu. Sau mỗi đợt người chơi có thể dừng.
 
 ### 4.3. Hợp đồng chấm điểm FSRS (chế độ Ôn)
 
@@ -203,7 +207,7 @@ chưa kết luận được gì, nên không chấm, và để người chơi l�
 
 Các quy tắc đi kèm:
 
-- **Thẻ mới (`is_new`) không vào chế độ Ôn.** Việc đưa từ mới vào lịch ôn vẫn diễn ra ở Study, trong giới hạn `NewCardsPerDay`.
+- **Thẻ mới (`is_new`) chỉ được dùng làm mục tiêu luyện.** Việc đưa từ mới vào lịch ôn vẫn diễn ra ở Study, trong giới hạn `NewCardsPerDay`.
 - **Gửi kết quả theo đợt.** Kết quả được giữ trong bộ nhớ và session storage cho đến màn Lề sổ, rồi mới đẩy vào review
   outbox hiện có. Mỗi kết quả có `client_review_id` và `reviewed_at` lấy tại thời điểm trả lời, `duration_ms` tính từ
   lúc khoá mục tiêu đến lúc bắn, và
@@ -222,14 +226,15 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
 
 | Ưu tiên | Nguồn | Chấm FSRS |
 | --- | --- | --- |
-| 1 | Thẻ đến hạn `RECALL_TERM`, `CLOZE` | Có |
-| 2 | Thẻ đến hạn `RECALL_MEANING` | Có (bất đối xứng) |
+| 1 | Thẻ đến hạn `RECALL_TERM`, `CLOZE` có đề hợp lệ | Có |
+| 2 | Thẻ đến hạn `RECALL_MEANING` | Không; ôn đúng chiều ở Study |
 | 3 | Từ trong thư viện chưa đến hạn: hay sai (Mistakes) trước, sắp đến hạn sau | Không (ôn sớm không có ích cho FSRS) |
 | 4 | Từ trong thư viện chưa học (New) | Không; xuất hiện trước dưới dạng thẻ làm quen |
 | 5 | Kho từ Vade (topic catalog), chỉ sau bước *Nạp đạn* | Không |
 
 - **"Ít từ"** nghĩa là nguồn 1 và 2 cộng lại không đủ 8. Khi đó lấy thêm từ nguồn 3 và 4. Nếu vẫn thiếu thì mở màn
   *Nạp đạn* và gợi ý 5 từ chưa lưu từ một chủ đề, ưu tiên dải tần suất `common`.
+- Briefing đếm mục tiêu đủ điều kiện chấm từ nguồn 1. Nếu con số này bằng 0, ghi “Đợt này chỉ luyện” và cho mở Study.
 - Các mục tiêu có chấm được rải xen kẽ, không để ra cùng lúc. Từ bị trượt quay lại ở Lề sổ, không quay lại trong trận
   để chấm lần nữa.
 - Từ làm quen (nguồn 4 và 5) xuất hiện hai lần: lần đầu hiện cả EN và VI để gõ chép (ghi nhớ ban đầu), lần sau chỉ hiện
@@ -267,7 +272,7 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
 | ID | Tên | Tác nhân | Kích hoạt | Điều kiện | Luồng chính | Kết quả |
 | --- | --- | --- | --- | --- | --- | --- |
 | UC1 | Ôn thẻ đến hạn bằng game | P1, P2 | Today → "Ôn bằng Máy bay giấy" | Đã đăng nhập, có ≥8 thẻ đến hạn phù hợp | Briefing → chơi các đợt → Lề sổ → gửi kết quả | Thẻ đã chấm có lịch mới; thẻ không chấm vẫn đến hạn |
-| UC2 | Ít thẻ đến hạn | P1 | Như UC1 | Nguồn 1+2 < 8 | Briefing ghi rõ "3 thẻ đến hạn + 5 từ luyện thêm" → chơi | Chỉ 3 thẻ được chấm |
+| UC2 | Ít thẻ đến hạn | P1 | Như UC1 | Nguồn 1 < 8 | Briefing ghi rõ "3 thẻ đến hạn + 5 từ luyện thêm" → chơi | Tối đa 3 thẻ được chấm |
 | UC3 | Thư viện trống hoặc ít | P3 | Today (trạng thái rỗng) hoặc Briefing | Không đủ từ cho một đợt | Nạp đạn → chọn chủ đề → xem 5 từ → "Lưu 5 từ và cất cánh" → chơi (làm quen rồi nhớ lại) → "Bắt đầu học 5 từ này" | Từ được lưu vào thư viện ở trạng thái New; không có review FSRS nào |
 | UC4 | Luyện theo bộ lọc thư viện | P2 | Library (đã lọc) → "Luyện bằng game" | ≥1 từ | Chế độ Luyện với danh sách đang lọc | Ghi PracticeEvent; lịch không đổi |
 | UC5 | Luyện lại từ hay sai | P2 | Mistakes → "Luyện bằng game" | Có lỗi ở domain VOCABULARY | Chế độ Luyện | Cập nhật Mistakes |
@@ -275,7 +280,7 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
 | UC7 | Mất mạng giữa trận | Tất cả | Offline | Đang chơi | Vẫn chơi được với hàng đợi đã tải; kết quả nằm trong outbox | Ghi "Đang chờ đồng bộ"; không báo lịch ôn mới khi chưa có phản hồi server |
 | UC8 | Xung đột thiết bị | P1 | Server trả 409 | Thẻ đã được ôn ở nơi khác | Outbox xử lý theo hợp đồng hiện có | Tổng kết ghi nhẹ, không báo thành công giả |
 | UC9 | Chơi khi bật giảm chuyển động | P4 | Hệ điều hành bật reduce motion | — | Chế độ tĩnh: mục tiêu xếp chồng, không rơi, không giới hạn thời gian | Cùng hợp đồng chấm điểm |
-| UC10 | Lật nốt thẻ chưa kết luận | P1 | Tổng kết → "Lật 3 thẻ" | Có thẻ `RECALL_MEANING` không chấm | Mở Study chỉ với các thẻ đó | Hết thẻ đến hạn |
+| UC10 | Lật nốt thẻ chưa kết luận | P1 | Tổng kết → "Lật 3 thẻ" | Còn thẻ đến hạn từ trận chưa được chấm | Mở Study chỉ với các thẻ đó | Hoàn tất các thẻ đã chọn |
 
 Ngoài phạm vi: mở game từ thông báo (thông báo vẫn mở đúng thẻ trong Study), chơi trong popup extension (popup chỉ để
 lưu từ nhanh).
@@ -325,7 +330,7 @@ Nạp đạn
  ├─ 5 thẻ từ: từ · từ loại · nghĩa · (ví dụ nếu có); bỏ chọn được từng từ
  ├─ [ Lưu 5 từ vào thư viện và cất cánh ]   gọi API lưu theo chủ đề
  │     → từ vào thư viện ở trạng thái New
- └─ Chỉ chơi, không lưu                      chơi thử, ghi PracticeEvent theo mã mục topic
+ └─ Chỉ chơi, không lưu                      chơi thử, ghi PracticeEvent theo khoá recall của từ
       ▼
 Trận Luyện: mỗi từ ra 2 lần (làm quen EN+VI → nhớ lại VI→EN)
       ▼
@@ -403,7 +408,7 @@ Extension: popup không có game. "Ôn ngay" trong popup vẫn mở Study; game 
 | Briefing | "Trận này gồm gì, có tính vào lịch không?" | Số từ, số từ có chấm, chế độ, CTA Cất cánh, đường quay về lật thẻ | Số liệu FSRS, nhiều CTA ngang nhau |
 | Nạp đạn | "Học thêm từ nào?" | Chủ đề, 5 từ kèm nghĩa, CTA lưu ghi rõ số từ, "Chỉ chơi" | Tự lưu khi người dùng chưa bấm |
 | Trận | "Mục tiêu nào, đáp án là gì?" | Mục tiêu đang khoá nổi bật, ô nhập lớn, tiến độ đợt, nút tạm dừng | Thanh điều hướng, cài đặt, lịch ôn từng thẻ |
-| Lề sổ | "Mình sai gì, sửa thế nào?" | Đáp án, nghĩa, gõ lại, hai lựa chọn sửa điểm | Ngôn ngữ chê trách |
+| Lề sổ | "Mình sai gì, sửa thế nào?" | Đáp án, nghĩa, gõ lại, xác nhận đáp án gần đúng | Ngôn ngữ chê trách |
 | Tổng kết | "Xong chưa, tiếp theo làm gì?" | Số từ củng cố, thời điểm quay lại, thẻ cần lật | Bảng xếp hạng, streak gây áp lực |
 
 ### 7.3. Mô hình dữ liệu phía client
@@ -412,7 +417,7 @@ Extension: popup không có game. "Ôn ngay" trong popup vẫn mở Study; game 
 // src/core/game/types.ts (đề xuất)
 type GameSource = "due" | "library" | "library-new" | "bank";
 type PromptKind = "meaning" | "cloze" | "intro";       // giai đoạn sau: "audio"
-type Grading = "fsrs-full" | "fsrs-asymmetric" | "practice";
+type Grading = "fsrs-full" | "practice";
 
 interface GameItem {
   id: string;                    // khoá cục bộ
@@ -441,7 +446,7 @@ interface GameResult {
   answeredAt: string;            // làm reviewed_at
   clientReviewId?: string;       // tạo lúc trả lời
   autoRating?: 1 | 2 | 3;        // không bao giờ 4
-  override?: "guessed" | "typo";
+  override?: "guessed" | "typo" | "wrong-word";
 }
 ```
 
@@ -536,7 +541,7 @@ thì dùng lại được.
 | CTA Nạp đạn | Lưu 5 từ vào thư viện và cất cánh | Save 5 words and take off |
 | Hết đợt | Qua tầng mây 1 | Cloud layer 1 cleared |
 | Lề sổ | Dán lề: 2 từ cần xem lại | In the margin: 2 words to revisit |
-| Sửa điểm | Mình đoán mò · Lỗi gõ phím | I guessed · Just a typo |
+| Sửa điểm | Mình đoán mò · Mình chỉ gõ nhầm · Mình nhớ nhầm từ · Bỏ qua | I guessed · Just a typo · I recalled a different word · Skip |
 | Tổng kết | 18 từ được củng cố. Chúng sẽ quay lại trong 2–9 ngày. | 18 words strengthened. They'll be back in 2–9 days. |
 | Thẻ chưa kết luận | 3 từ nên lật thẻ để chắc chắn | 3 words are worth a quick flip |
 
@@ -576,7 +581,7 @@ thì dùng lại được.
 | --- | --- | --- |
 | **MVP** | Chế độ Ôn: hàng đợi đến hạn, đề theo loại thẻ, đám mây rơi nối đuôi và bắn theo thứ tự, mỗi phím một phát, chữ sai nảy ra, 3 phát nảy thì hiện đáp án, gợi ý chữ cái | M |
 | | Hợp đồng chấm §4.3, gửi theo đợt qua outbox, `response_data.mode = "game"` | S |
-| | Lề sổ (gõ lại, hai lựa chọn sửa điểm), Tổng kết, "Lật N thẻ" | S |
+| | Lề sổ (gõ lại, xác nhận đáp án gần đúng), Tổng kết, "Lật N thẻ" | S |
 | | Bù thiếu bằng từ thư viện (nguồn 3 và 4, không chấm, ghi PracticeEvent) | S |
 | | Lối vào phụ ở Today; Briefing; chế độ tĩnh khi giảm chuyển động; câu chữ EN/VI; tự tạm dừng | S |
 | **v1.1** | Nạp đạn từ topic catalog (lưu cả lô / chỉ chơi), luồng làm quen → nhớ lại | M |
@@ -596,7 +601,7 @@ Không xây hệ thống analytics mới (DESIGN.md §10). Dùng `response_data`
 
 | Nhóm | Chỉ số | Cách đo |
 | --- | --- | --- |
-| **Chất lượng chấm điểm (quan trọng nhất)** | Tỉ lệ nhớ ở *lần ôn kế tiếp* của thẻ có lần ôn trước bằng game, so với thẻ ôn bằng Study | Ghép các review theo thẻ, so sánh theo `response_data.mode` |
+| **Chất lượng chấm điểm (quan trọng nhất)** | Tỉ lệ nhớ ở *lần ôn kế tiếp* của thẻ có lần ôn trước bằng game, so với thẻ ôn bằng Study | Ghép từng review với lượt kế tiếp cùng thẻ. So tỉ lệ rating khác Again giữa game và Study trong cùng loại thẻ và nhóm khoảng cách thực tế giữa hai lần ôn. Báo số thẻ đã có lượt kế tiếp ở mỗi nhóm |
 | Hiệu quả | Số ngày trong tuần có số thẻ đến hạn về 0 | Server |
 | Mức dùng | % phiên ôn bằng game; số đợt mỗi phiên; % thoát giữa đợt | Server (review) + client |
 | Học tập | Tỉ lệ gõ xong không nảy phát nào, số phát nảy trung bình, tỉ lệ dùng gợi ý, theo loại thẻ | `response_data` |
