@@ -31,6 +31,7 @@ async function routes(page: Page) {
     "/grammar/present-perfect",
     "/ipa",
     "/ipa?tab=listening",
+    "/play",
     "/library",
     String(detail),
     "/progress",

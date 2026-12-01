@@ -9,6 +9,7 @@ export const APP_SECTIONS = Object.freeze([
   "mistakes",
   "settings",
   "review",
+  "play",
 ] as const);
 export type AppSection = (typeof APP_SECTIONS)[number];
 export const DEFAULT_APP_PATH = "/home";

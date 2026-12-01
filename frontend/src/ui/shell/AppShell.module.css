@@ -149,8 +149,20 @@
   padding: 44px 40px 72px;
 }
 
+.mainPlay {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 24px;
+}
+
 .main:focus {
   outline: none;
+}
+
+.layout:has(:is(:fullscreen, [data-orbit-expanded])) :is(.sidebar, .mobileTopbar),
+.skipLink:has(+ .layout :is(:fullscreen, [data-orbit-expanded])) {
+  visibility: hidden;
 }
 
 @media (max-width: 780px) {
@@ -172,7 +184,8 @@
   .brand,
   .utility,
   .navGroupTitle,
-  .labelFull {
+  .labelFull,
+  .navLink.desktopPlay {
     display: none;
   }
 
@@ -182,7 +195,7 @@
 
   .nav {
     width: 100%;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
   }
 

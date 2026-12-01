@@ -1,9 +1,9 @@
 # Máy bay giấy — nghiên cứu ý tưởng ôn từ bằng game bắn chữ
 
-> Trạng thái: **nghiên cứu / đề xuất**, chưa triển khai · cập nhật 01/12/2026
+> Trạng thái: **đề xuất sản phẩm, đã có bản chơi trên web tại `/play`** · cập nhật 01/12/2026
 > Phạm vi: đánh giá ý tưởng, persona, use case, user flow, information architecture, UI/UX và danh sách tính năng.
 > Liên quan: [DESIGN.md](../../DESIGN.md) §10 xếp gamification vào nhóm "cần phạm vi riêng"; tài liệu này là phạm vi đó.
-> Tên "Máy bay giấy" là tên tạm.
+> Bản web mang tên **Vade Orbit**. Theo hướng thiết kế đã chọn, tàu địch tiến vào vùng ngắm, người chơi bắn bằng cách gõ đáp án và xem lại kết quả sau mỗi đợt. Các mô tả máy bay giấy và lề sổ bên dưới ghi lại ý tưởng ban đầu.
 > Prototype minh hoạ cơ chế bắn từng chữ (dữ liệu mẫu, luật chấm và phím tắt khác §4 và §8.3): [prototypes/paper-plane.html](prototypes/paper-plane.html).
 
 ---
@@ -551,7 +551,7 @@ thì dùng lại được.
 - **Giảm chuyển động** (theo hệ điều hành hoặc cài đặt): *chế độ tĩnh*. Mục tiêu xếp thành một cột từ dưới lên theo thứ
   tự (đám cần bắn trước nằm gần máy bay nhất), không rơi, không giới hạn thời gian, không parallax; hợp đồng chấm điểm giữ
   nguyên.
-- **Trình đọc màn hình:** dựng bằng DOM, không dùng canvas. Có `aria-live="polite"` thông báo mục tiêu đang khoá
+- **Trình đọc màn hình:** đề, ô chữ, điểm và các điều khiển nằm trong DOM. Phong cảnh vẽ trên canvas trang trí có `aria-hidden`. Có `aria-live="polite"` thông báo mục tiêu đang khoá
   ("Mục tiêu: kiên cường, tính từ, 9 chữ cái") và mỗi phát nảy ("Chữ x chưa đúng, còn 2 phát trước khi hiện đáp án").
   Chữ đúng không đọc riêng: ô nhập chứa các chữ đã đúng nên trình đọc màn hình đọc theo khi gõ.
 - Không có gì chớp quá 3 lần mỗi giây (WCAG 2.3.1). Đúng/sai không chỉ thể hiện bằng màu.
@@ -568,8 +568,9 @@ thì dùng lại được.
 
 ### 8.9. Ghi chú kỹ thuật
 
-- Dựng bằng **DOM + CSS transform + `requestAnimationFrame`**, không dùng engine game hay canvas. Trên màn hình chỉ có
-  ≤10 đối tượng; chữ tiếng Việt có dấu hiển thị đúng font; dùng lại token theme; hợp CSP của web và MV3; bundle nhỏ.
+- Bản web dùng DOM cho đề bài và ô chữ. Canvas 2D vẽ phi thuyền, sao, đạn plasma và các tia văng tại điểm va chạm. Mỗi phát đạn có quỹ đạo và thời gian sống riêng. CSS dịch các lớp với tốc độ khác nhau và dừng khi tạm dừng hoặc bật chế độ tĩnh.
+- Tham khảo cơ chế gõ để bắn của **ZType**. Trong lượt ôn, phi thuyền nhắm mục tiêu đi đầu, người chơi nhớ từ qua đề bài. Nút **Chơi thử** mở đội hình từ mẫu kể cả khi thư viện trống. Phím đầu chọn tàu, gõ hết từ làm nổ tàu. Lượt thử chỉ tính điểm trong trận. Bản hiện tại chọn bối cảnh không gian theo ZType. **Alto’s Odyssey** được tham khảo ở bước thử phong cảnh nhiều lớp. [ZType](https://zty.pe/) · [Alto’s Odyssey](https://www.altosodyssey.com/)
+- **Phaser** có scene, đồng hồ và tween tích hợp, phù hợp nếu phát triển nhiều màn với luật chuyển cảnh riêng. **PixiJS** có renderer WebGL/WebGPU, phù hợp nếu cần nhiều sprite và bộ lọc. Với màn gõ chữ hiện tại, Canvas 2D và DOM dùng được vòng lặp sẵn có, giữ nguyên luồng nhập IME và trình đọc màn hình mà không thêm thư viện. [Phaser Scenes](https://docs.phaser.io/phaser/concepts/scenes) · [PixiJS](https://pixijs.com/8.x/guides/getting-started/intro)
 - Route `/play` tải khi cần (lazy) như các màn phụ khác trong `src/ui/routes.tsx`.
 - **MVP không cần sửa backend:** `/v1/study/queue`, `/v1/reviews/:card_id/answer`, `/v1/practice/events`,
   `/v1/practice/mistakes`, `/v1/vocabulary/topics/:slug(/save)`, `/v1/library` đều đã có.

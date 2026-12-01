@@ -35,22 +35,46 @@ export async function enqueueReview(
   storage: StorageArea,
   now = Date.now(),
 ): Promise<ReviewOutboxEntry> {
-  if (!submission?.clientReviewId || !submission.cardId || !submission.payload) {
-    throw new Error("Invalid review submission");
-  }
-  const state = await storage.get(null);
-  if (entries(state, OUTBOX_PREFIX).length >= MAX_ITEMS) throw new ReviewQueueFullError();
-  const entry: ReviewOutboxEntry = { ...submission, createdAt: now, attempts: 0 };
-  await storage.set({ [`${OUTBOX_PREFIX}${submission.clientReviewId}`]: entry });
+  const [entry] = await enqueueReviews([submission], storage, now);
+  if (!entry) throw new Error("Invalid review submission");
   return entry;
+}
+
+/** Store a whole wave before attempting delivery. A retry keeps its original answer. */
+export async function enqueueReviews(
+  submissions: readonly ReviewSubmission[],
+  storage: StorageArea,
+  now = Date.now(),
+): Promise<ReviewOutboxEntry[]> {
+  if (!submissions.length) return [];
+  const state = await storage.get(null);
+  const records: Record<string, ReviewOutboxEntry> = {};
+  for (const submission of submissions) {
+    if (!submission?.clientReviewId || !submission.cardId || !submission.payload)
+      throw new Error("Invalid review submission");
+    const key = OUTBOX_PREFIX + submission.clientReviewId;
+    records[key] = (state[key] as ReviewOutboxEntry | undefined) ?? { ...submission, createdAt: now, attempts: 0 };
+  }
+  const added = Object.keys(records).filter((key) => !(key in state)).length;
+  if (entries(state, OUTBOX_PREFIX).length + added > MAX_ITEMS) throw new ReviewQueueFullError();
+  await storage.set(records);
+  return Object.values(records);
+}
+
+export async function pendingReviewCards(storage: StorageArea): Promise<Set<string>> {
+  return new Set(entries(await storage.get(null), OUTBOX_PREFIX).map(({ value }) => value.cardId));
 }
 
 export async function flushReviewOutbox<T>(
   send: (cardId: string, payload: ReviewSubmission["payload"]) => Promise<T>,
   storage: StorageArea,
+  onlyIds?: ReadonlySet<string>,
 ): Promise<ReviewFlushResult<T>> {
   const state = await storage.get(null);
-  const queued = entries(state, OUTBOX_PREFIX).sort((a, b) => a.value.createdAt - b.value.createdAt);
+  const selected = (entry: { value: ReviewOutboxEntry }) => !onlyIds || onlyIds.has(entry.value.clientReviewId);
+  const queued = entries(state, OUTBOX_PREFIX)
+    .filter(selected)
+    .sort((a, b) => a.value.createdAt - b.value.createdAt);
   let sent = 0;
   let conflicts = 0;
   const results: ReviewFlushResult<T>["results"] = [];
@@ -75,7 +99,7 @@ export async function flushReviewOutbox<T>(
       }
     }
   }
-  return { sent, conflicts, ...(await finalizeReviewOutboxStatus(storage)), results };
+  return { sent, conflicts, ...(await finalizeReviewOutboxStatus(storage, onlyIds)), results };
 }
 
 export async function getReviewOutboxStatus(storage: StorageArea): Promise<{ pending: number; failed: number }> {
@@ -89,12 +113,13 @@ function entries(state: Record<string, unknown>, prefix: string): { key: string;
     .map(([key, value]) => ({ key, value: value as ReviewOutboxEntry }));
 }
 
-async function finalizeReviewOutboxStatus(storage: StorageArea) {
+async function finalizeReviewOutboxStatus(storage: StorageArea, onlyIds?: ReadonlySet<string>) {
   const state = await storage.get(null);
-  const pending = entries(state, OUTBOX_PREFIX).length;
+  const selected = (entry: { value: ReviewOutboxEntry }) => !onlyIds || onlyIds.has(entry.value.clientReviewId);
+  const pending = entries(state, OUTBOX_PREFIX).filter(selected).length;
   const failed = entries(state, FAILED_PREFIX).sort((a, b) => a.value.createdAt - b.value.createdAt);
   if (failed.length > MAX_ITEMS) await storage.remove(failed.slice(0, failed.length - MAX_ITEMS).map((x) => x.key));
-  return { pending, failed: Math.min(failed.length, MAX_ITEMS) };
+  return { pending, failed: failed.slice(-MAX_ITEMS).filter(selected).length };
 }
 
 function errorField(error: unknown, field: "status" | "retriable"): unknown {

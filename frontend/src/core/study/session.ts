@@ -210,6 +210,29 @@ export function createStudySessionController({
   return { start, current, status, peek, advance, summary, reset };
 }
 
+/** Drop cards handled by another study mode from the unplayed part of this tab's session. */
+export async function removeUpcomingStudyCards(storage: StudySessionStorage, cardIds: ReadonlySet<string>) {
+  if (!cardIds.size) return;
+  const stored = (await storage.get(STORAGE.ACTIVE_STUDY_SESSION))[STORAGE.ACTIVE_STUDY_SESSION] as
+    StudySession | undefined;
+  if (!Array.isArray(stored?.cards)) return;
+  const cards = stored.cards.filter((card, index) => index < stored.index || !cardIds.has(card.card_id ?? ""));
+  if (cards.length === stored.cards.length) return;
+  const next = cards[stored.index];
+  if (!next) {
+    await storage.remove([STORAGE.ACTIVE_STUDY_SESSION, STORAGE.ACTIVE_REVIEW_CARD]);
+    return;
+  }
+  await storage.set({
+    [STORAGE.ACTIVE_STUDY_SESSION]: {
+      ...stored,
+      cards,
+      dueCount: Math.max(0, stored.dueCount - (stored.cards.length - cards.length)),
+    },
+    [STORAGE.ACTIVE_REVIEW_CARD]: next,
+  });
+}
+
 export function studySessionStatus(session?: Partial<StudySession> | null): StudySessionStatus {
   const cards = Array.isArray(session?.cards) ? session.cards : [];
   const index = Math.max(0, Number(session?.index || 0));

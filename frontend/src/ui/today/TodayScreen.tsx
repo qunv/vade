@@ -114,8 +114,8 @@ export function TodayScreen() {
               <div className={styles.commitment}>{renderText(i18n, model.commitment.text, { time })}</div>
             ) : null}
           </div>
-          {model.primaryAction ? (
-            <div className={styles.actions}>
+          <div className={styles.actions}>
+            {model.primaryAction ? (
               <Button
                 variant="primary"
                 busyLabel={starting ? t("common.opening") : null}
@@ -123,8 +123,11 @@ export function TodayScreen() {
               >
                 {renderText(i18n, model.primaryAction.label)}
               </Button>
-            </div>
-          ) : null}
+            ) : null}
+            <Link to="/play?mode=review&source=today" className={styles.gameLink}>
+              {t("game.entry")}
+            </Link>
+          </div>
         </div>
         {model.metrics.length ? (
           <div className={styles.numbers} aria-label={t("home.availabilityA11y")}>
