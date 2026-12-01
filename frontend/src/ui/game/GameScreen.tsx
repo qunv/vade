@@ -12,7 +12,7 @@ import { Icon } from "../components/Icon";
 import { useI18n } from "../i18n";
 import { usePlatform } from "../PlatformContext";
 import { SessionStatus } from "../screens/SessionStatus";
-import { GameFrame } from "./GameFrame";
+import { FlightPage, GameFrame } from "./GameFrame";
 import { LaunchMenu } from "./LaunchMenu";
 import { trainingWave } from "./training-wave";
 import { Flight } from "./Flight";
@@ -33,14 +33,6 @@ interface Draft {
 }
 
 export function GameScreen() {
-  return (
-    <GameFrame>
-      <Orbit />
-    </GameFrame>
-  );
-}
-
-function Orbit() {
   const service = useGameService();
   const auth = useAuthState();
   const { t } = useI18n();
@@ -59,7 +51,7 @@ function Orbit() {
   const touchOnly = window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches;
   if (training)
     return (
-      <div className={styles.flightPage}>
+      <FlightPage>
         <Flight
           training
           items={trainingWave}
@@ -72,7 +64,7 @@ function Orbit() {
           onFinish={endTraining}
           onExit={endTraining}
         />
-      </div>
+      </FlightPage>
     );
   const tryFlight = (
     <Button variant="primary" onClick={startTraining}>
@@ -105,7 +97,9 @@ function Orbit() {
   return service && auth.status === "signedIn" ? (
     <GameSession key={auth.user.id} service={service} userId={auth.user.id} startTraining={startTraining} />
   ) : (
-    <SessionStatus />
+    <GameFrame>
+      <SessionStatus />
+    </GameFrame>
   );
 }
 
@@ -260,31 +254,35 @@ function GameSession({
     </p>
   );
   if (!draft)
-    return error ? (
-      <Card className={styles.sheet} padded={false}>
-        {problem}
-        <div className={styles.controls}>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setError("");
-              setAttempt((n) => n + 1);
-            }}
-          >
-            {t("common.tryAgain")}
-          </Button>
-          <Button variant="text" onClick={startTraining}>
-            {t("game.training")}
-          </Button>
-        </div>
-      </Card>
-    ) : (
-      <SessionStatus message={t("common.loading")} />
+    return (
+      <GameFrame>
+        {error ? (
+          <Card className={styles.sheet} padded={false}>
+            {problem}
+            <div className={styles.controls}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setError("");
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                {t("common.tryAgain")}
+              </Button>
+              <Button variant="text" onClick={startTraining}>
+                {t("game.training")}
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <SessionStatus message={t("common.loading")} />
+        )}
+      </GameFrame>
     );
 
   if (draft.phase === "flight" && !resume) {
     return (
-      <div className={styles.flightPage}>
+      <FlightPage>
         {problem}
         <Flight
           key={draft.index}
@@ -301,7 +299,7 @@ function GameSession({
           autoPronounce={preferences.data?.auto_play_pronunciation ?? false}
           pronunciationLocale={preferences.data?.preferred_pronunciation_locale}
         />
-      </div>
+      </FlightPage>
     );
   }
   const brief = draft.phase === "brief" || resume;
@@ -364,7 +362,7 @@ function GameSession({
         {problem}
       </LaunchMenu>
     );
-  return (
+  const resultsPage = (
     <div className={styles.page}>
       {margin && (
         <Link className={styles.back} to="/home">
@@ -489,4 +487,5 @@ function GameSession({
       </Card>
     </div>
   );
+  return <GameFrame>{resultsPage}</GameFrame>;
 }

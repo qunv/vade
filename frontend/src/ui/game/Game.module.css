@@ -47,11 +47,6 @@
   margin-inline: auto;
 }
 
-.frame:is(:fullscreen, [data-orbit-expanded]) > .launch {
-  width: min(100%, 58rem);
-  margin-block: auto;
-}
-
 .page,
 .flightPage {
   min-width: 0;
