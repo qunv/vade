@@ -4,7 +4,7 @@
 > Phạm vi: đánh giá ý tưởng, persona, use case, user flow, information architecture, UI/UX và danh sách tính năng.
 > Liên quan: [DESIGN.md](../../DESIGN.md) §10 xếp gamification vào nhóm "cần phạm vi riêng"; tài liệu này là phạm vi đó.
 > Tên "Máy bay giấy" là tên tạm.
-> Prototype minh hoạ vòng chơi cũ (dữ liệu mẫu, luật chấm và phím tắt khác §4 và §8.3): [prototypes/paper-plane.html](prototypes/paper-plane.html).
+> Prototype minh hoạ cơ chế bắn từng chữ (dữ liệu mẫu, luật chấm và phím tắt khác §4 và §8.3): [prototypes/paper-plane.html](prototypes/paper-plane.html).
 
 ---
 
@@ -55,7 +55,7 @@ Vì vậy nên làm MVP nhỏ, chỉ ở frontend (các API cần dùng đều �
 ### 2.1. Điểm mạnh
 
 - **Gõ đáp án là truy hồi chủ động (productive recall).** Việc này khó hơn lật thẻ rồi tự chấm, và là một "độ khó có
-  ích" cho trí nhớ. Game có thể kiểm tra đáp án khớp chính xác ngay khi người học bấm Enter.
+  ích" cho trí nhớ. Game có thể kiểm tra đáp án khớp chính xác khi người học điền hết các ô chữ.
 - **Cơ chế chơi chính là hành động học.** Habgood & Ainsworth (2011) so sánh hai phiên bản một game toán. Ở phiên bản
   mà nội dung học nằm ngay trong cơ chế chơi (intrinsic integration), trẻ học được nhiều hơn khi chơi cùng thời lượng,
   và chơi lâu gấp khoảng 7 lần khi được tự chọn. Một nghiên cứu đăng ký trước năm 2022 (n=210) cũng cho kết quả học
@@ -71,7 +71,7 @@ Vì vậy nên làm MVP nhỏ, chỉ ở frontend (các API cần dùng đều �
 | --- | --- | --- | --- |
 | R1 | **Gõ lại chữ đang hiện = luyện gõ phím**, không truy hồi. Nếu ghi vào FSRS thì người học "thuộc" trong game nhưng quên ngoài đời | Nghiêm trọng | Chướng ngại vật chỉ hiện đề; đáp án ẩn (§4.1) |
 | R2 | **Áp lực thời gian.** Trượt vì gõ chậm, không phải vì quên; Again làm giảm mạnh độ ổn định của thẻ. Vaughn, Hausman & Kornell (2016): cho 5, 10 hay 30 giây để truy hồi đều cho kết quả kiểm tra như nhau, còn 0 giây thì kém hơn. Cần đủ thời gian tối thiểu, không cần nhiều | Cao | Chế độ Ôn rơi chậm, cả bầu trời chậm thêm khi đang gõ; trôi qua thì không chấm (§4.2, §4.3) |
-| R3 | **Lệch hướng thẻ.** Phần lớn thẻ của người mới là `RECALL_MEANING` (EN→VI). Gõ tiếng Việt có dấu bằng Telex/IME trong game hành động rất dễ sai và chậm | Cao | Game luôn hỏi theo hướng VI→EN; chấm bất đối xứng cho `RECALL_MEANING` (§4.3) |
+| R3 | **Lệch hướng thẻ.** Phần lớn thẻ của người mới là `RECALL_MEANING` (EN→VI). Gõ tiếng Việt có dấu bằng Telex/IME trong game hành động rất dễ sai và chậm | Cao | Game luôn hỏi theo hướng VI→EN; dùng `RECALL_MEANING` để luyện và ôn đúng chiều ở Study (§4.3) |
 | R4 | **Từ gợi ý chưa học.** Bắn từ mình chưa từng gặp thì chắc chắn trượt, dễ nản; tự lưu thì vi phạm "lưu ≠ học" | Cao | Bước *Nạp đạn*: xem nghĩa → chủ động lưu → trong trận làm quen trước, nhớ lại sau, không chấm (§4.4, F4) |
 | R5 | **Lệch bản sắc.** Game bắn súng màu neon, "hết mạng", "Game over" đi ngược tinh thần "Sổ học ấm áp, không áp lực" | Trung bình | Phong cách *máy bay giấy trên trang sổ*; chế độ Ôn không có mạng/thua; từ trượt được "dán lề" thành tab trên mép trang (§8.1) |
 | R6 | **Sự hứng thú nhạt dần.** Quizlet Gravity bị gỡ vì ít dùng | Trung bình | Làm chế độ phụ, MVP nhỏ, có tiêu chí dừng đầu tư (§10) |
@@ -189,21 +189,20 @@ Một đợt có **8 mục tiêu** (khoảng 2–3 phút). Game yêu cầu hàng
 
 Mỗi phím là một phát đạn, nên kết quả được chấm theo **số phát nảy** (chữ gõ sai) trước khi gõ xong từ:
 
-| Diễn biến | `RECALL_TERM` / `CLOZE` | `RECALL_MEANING` (game hỏi ngược, có chữ đầu) |
-| --- | --- | --- |
-| Gõ hết, không nảy phát nào, không xin gợi ý | **Good** | **Good** |
-| Nảy đúng 1 phát (thường là gõ nhầm phím) | **Hard** | **Good** (gõ nhầm không có nghĩa là không nhận ra nghĩa) |
-| Nảy 2 phát, hoặc có bấm ↑ xin thêm chữ cái | **Hard** | **Hard** |
-| Nảy phát thứ 3, hoặc bấm ↓ Chịu | Hiện đáp án, người chơi gõ chép nốt (không chấm thêm) → **Again** | **Không chấm**; thêm vào danh sách "Lật thẻ sau trận" |
-| Chạm đáy khi chưa gõ xong | Không chấm, thẻ vẫn đến hạn | Không chấm |
-| Easy | **Không bao giờ tự chấm** | **Không bao giờ tự chấm** |
+Chỉ chấm thẻ đến hạn `RECALL_TERM` và `CLOZE` có đề hợp lệ (§4.1). Khi bộ gõ can thiệp, giữ thẻ đến hạn theo §4.5.
+
+| Diễn biến trên thẻ đủ điều kiện | Kết quả |
+| --- | --- |
+| Gõ hết, không nảy và không xin gợi ý | Good |
+| Gõ hết, nảy đúng 1 phát và không xin gợi ý | Lề sổ hiện chữ gõ nhầm và đáp án để người chơi xác nhận. Gõ nhầm phím → Hard. Nhớ nhầm từ → Again. Bỏ qua → giữ thẻ đến hạn |
+| Gõ hết sau 2 phát nảy hoặc đã xin gợi ý | Hard |
+| Nảy phát thứ 3 hoặc bấm ↓ Chịu | Again. Phần gõ chép sau khi hiện đáp án chỉ để luyện |
+| Chạm đáy khi chưa xong | Giữ thẻ đến hạn |
 
 Ngưỡng 3 phát chặn việc thử lần lượt từng chữ cho tới khi trúng (R9): người chơi chỉ còn 2 lần đoán sai cho cả từ, và
 từ phát thứ 3 trở đi mọi phím chỉ là gõ chép. Phím cách hoặc gạch nối gõ thừa không bị tính là nảy.
 
-Lý do chấm bất đối xứng cho `RECALL_MEANING`: thẻ này hỏi *nhận ra nghĩa*, còn game hỏi *nhớ ra từ*, một việc khó
-hơn. Làm được việc khó hơn thì chắc chắn qua việc dễ hơn, nên chấm Good là an toàn. Không làm được việc khó hơn thì
-chưa kết luận được gì, nên không chấm, và để người chơi lật thẻ đó ở Study sau trận.
+Game đã cho sẵn nghĩa và chữ đầu của thẻ `RECALL_MEANING`. Gõ được từ chưa kiểm tra khả năng tự nhớ nghĩa khi nhìn từ tiếng Anh. Mọi lượt chơi loại thẻ này đều là luyện. Người chơi ôn đúng chiều ở Study sau trận.
 
 Các quy tắc đi kèm:
 
@@ -213,8 +212,7 @@ Các quy tắc đi kèm:
   lúc khoá mục tiêu đến lúc bắn, và
   `response_data = { mode: "game", game: "paper-plane", v: 2, keys, misses, hint_level, outcome, auto_rating, override }`
   (`keys` là chuỗi phím đã gõ, `misses` là danh sách phát nảy kèm vị trí).
-- **Cho sửa điểm theo hướng trung thực**, chỉ hai lựa chọn ở Lề sổ: "Mình đoán mò" (→ Again) và "Lỗi gõ phím" (Hard do
-  nảy đúng 1 phát → Good).
+- Người chơi có thể chọn “Mình đoán mò” trên thẻ đủ điều kiện chấm để ghi Again. Với một phát nảy chưa xác nhận, bỏ trống `auto_rating` và giữ thẻ ngoài outbox. Game không tự chấm Easy.
 - **Xung đột** (`schedule_version` đã đổi vì thẻ được ôn ở thiết bị khác): outbox xử lý theo hợp đồng hiện có; màn tổng kết
   ghi nhẹ "1 thẻ đã được ôn ở thiết bị khác".
 - Ngưỡng "nảy 2 phát → Hard" và "nảy phát thứ 3 → hiện đáp án" là **tham số cần kiểm chứng** bằng chỉ số đối chứng chất
@@ -239,8 +237,10 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
   để chấm lần nữa.
 - Từ làm quen (nguồn 4 và 5) xuất hiện hai lần: lần đầu hiện cả EN và VI để gõ chép (ghi nhớ ban đầu), lần sau chỉ hiện
   nghĩa và hàng ô (ô đầu hiện sẵn chữ cái đầu) để nhớ lại.
-- Từ không chấm ghi `PracticeEvent { domain: VOCABULARY, activity: "game_paper_plane", target_key, correct }` để nuôi
-  màn Mistakes. `target_key` là `user_vocabulary_id`, hoặc mã mục topic nếu người chơi chọn "Chỉ chơi, không lưu".
+- Khi người chơi thử nhớ một từ luyện và có kết quả đúng/sai, ghi `PracticeEvent` với domain `VOCABULARY`, activity
+  `game_paper_plane` và cùng khoá với Word Detail: `target_key = "recall:" + word.trim().toLocaleLowerCase()`.
+  Khi đọc Mistakes, tạo khoá từ chữ tiếng Anh theo cùng quy tắc để ghép lỗi với từ trong thư viện hoặc topic.
+  Từ topic giữ nguyên khoá sau khi lưu. Bỏ qua lượt chép mẫu, lượt trôi qua và lượt nảy một phát chưa xác nhận và lượt bị bộ gõ can thiệp.
 
 ### 4.5. So khớp đáp án
 
@@ -343,7 +343,7 @@ Tổng kết: "Bạn vừa làm quen 5 từ." [ Bắt đầu học 5 từ này ]
 Lề sổ (sau mỗi đợt)
  ├─ Từ trượt: hiện đáp án + nghĩa + phát âm; gõ lại 1 lần (không chấm, sửa sai ngay)
  ├─ Từ đúng: danh sách gọn; mỗi dòng có "Mình đoán mò"
- ├─ Từ Hard vì nảy đúng 1 phát: có "Lỗi gõ phím"
+ ├─ Nảy 1 phát, không xin gợi ý: xác nhận gõ nhầm, nhớ nhầm hoặc bỏ qua
  └─ [ Lưu kết quả và bay tiếp ]  → đẩy kết quả vào outbox
 Tổng kết phiên
  ├─ "18 từ được củng cố · 3 từ cần xem lại · 3 thẻ cần lật"
@@ -356,11 +356,11 @@ Tổng kết phiên
 
 ```text
 spawned → queued (chờ tới lượt) → locked (đám ra trước) → typing ─┬─ đủ ô, 0 phát nảy ───────────► correct  → graded(Good) | practice
-   (mỗi phím: chữ vào ô                                           ├─ đủ ô, 1 phát nảy ───────────► slip     → graded(Hard | Good*)
+   (mỗi phím: chữ vào ô                                           ├─ đủ ô, 1 phát nảy ───────────► slip     → xác nhận theo §4.3
     hoặc nảy)                                                     ├─ đủ ô, 2 phát nảy / có gợi ý ► assisted → graded(Hard)
                                                                   ├─ nảy phát 3 / Chịu ──────────► revealed → graded(Again | none*) → copying → done
                                                                   └─ chạm đáy khi chưa xong ─────► escaped  → none
-(* theo loại thẻ, xem §4.3)
+(Chỉ ghi rating cho thẻ đủ điều kiện theo §4.3. Mục tiêu luyện ghi PracticeEvent theo §4.4.)
 ```
 
 ---
@@ -506,12 +506,13 @@ Vitest, không phụ thuộc React hay `chrome.*`, đúng quy tắc lớp trong 
 
 | Phím | Tác dụng | Ghi chú |
 | --- | --- | --- |
-| Chữ cái | Bắn một phát (chữ đó là viên đạn) | Focus luôn ở ô nhập; bỏ qua khi bộ gõ đang ghép chữ |
+| Chữ cái | Bắn một phát (chữ đó là viên đạn) | Đặt focus ở ô nhập khi bắt đầu hoặc tiếp tục trận; bỏ qua khi bộ gõ đang ghép chữ |
 | Khoảng trắng, `-`, `'` | Đi qua dấu ngăn trong cụm từ | Gõ ở chỗ khác thì bỏ qua, không tính là nảy |
 | ↑ | Hiện thêm 1 chữ cái (mờ) trong ô | Chấm tối đa Hard; không bao giờ hiện chữ cuối |
 | ↓ | Chịu, xem đáp án | Như nảy phát thứ 3 |
 | Esc | Tạm dừng | Tự tạm dừng khi tab hoặc cửa sổ mất focus |
-| Enter, Backspace, Tab | Không dùng | Chữ sai không ở lại ô nhập nên không có gì để xoá; mục tiêu luôn là đám mây ra trước |
+| Tab / Shift+Tab | Di chuyển focus | Tới được nút tạm dừng, thoát và ô nhập. Enter trên nút kích hoạt nút đó |
+| Enter, Backspace trong ô nhập | Không dùng | Chữ sai không ở lại ô nhập nên không có gì để xoá; mục tiêu luôn là đám mây ra trước |
 
 Không dùng phím tắt chữ cái của Study (Space/H/P/1–4) trong trận vì xung đột với việc gõ đáp án. Ở Lề sổ và Tổng kết
 thì dùng lại được.
@@ -603,15 +604,16 @@ Không xây hệ thống analytics mới (DESIGN.md §10). Dùng `response_data`
 | --- | --- | --- |
 | **Chất lượng chấm điểm (quan trọng nhất)** | Tỉ lệ nhớ ở *lần ôn kế tiếp* của thẻ có lần ôn trước bằng game, so với thẻ ôn bằng Study | Ghép từng review với lượt kế tiếp cùng thẻ. So tỉ lệ rating khác Again giữa game và Study trong cùng loại thẻ và nhóm khoảng cách thực tế giữa hai lần ôn. Báo số thẻ đã có lượt kế tiếp ở mỗi nhóm |
 | Hiệu quả | Số ngày trong tuần có số thẻ đến hạn về 0 | Server |
-| Mức dùng | % phiên ôn bằng game; số đợt mỗi phiên; % thoát giữa đợt | Server (review) + client |
-| Học tập | Tỉ lệ gõ xong không nảy phát nào, số phát nảy trung bình, tỉ lệ dùng gợi ý, theo loại thẻ | `response_data` |
-| Kích hoạt người mới | % người dùng P3 lưu từ qua Nạp đạn và quay lại ngày hôm sau | Server |
+| Mức dùng | Số người có review game được lưu, số ngày họ quay lại ôn bằng game | Đếm theo người dùng và ngày từ review có `response_data.mode = "game"` |
+| Học tập | Tỉ lệ gõ hết không nảy, dùng gợi ý và xác nhận gõ nhầm trong các lượt game đã ghi review, theo loại thẻ | `outcome`, `misses`, `hint_level` và `override` trong `response_data` |
+| Kích hoạt người mới (v1.1) | % người dùng P3 lưu từ qua Nạp đạn và quay lại ngày hôm sau | Server |
+
+Review và PracticeEvent chỉ xuất hiện sau khi người học đã thực hiện một hành động. MVP vì vậy chỉ đánh giá mức dùng ở nhóm có review game đã lưu. Nếu cần đo bỏ đợt, phải ghi nhận lúc bắt đầu và hoàn tất bằng cùng mã phiên và số đợt, kể cả đợt có 0 câu trả lời. Khi đó tính số đợt đã bắt đầu nhưng chưa hoàn tất sau cửa sổ quan sát chia cho tổng số đợt đã bắt đầu. Hoãn chỉ số này đến khi có hai mốc đó.
 
 **Ngưỡng điều chỉnh:**
 
-- Nếu thẻ ôn bằng game bị quên ở lần ôn sau nhiều hơn rõ rệt so với Study thì chấm chặt hơn: nảy 2 phát → hiện đáp án
-  (Again), và nảy 1 phát của `RECALL_MEANING` → Hard.
-- Nếu sau 4–6 tuần, phần lớn người dùng chỉ chơi 1–2 lần rồi thôi thì giữ game ở mức hiện tại, không đầu tư v2 (bài học
+- Nếu thẻ ôn bằng game bị quên ở lần ôn sau nhiều hơn rõ rệt so với Study thì chấm chặt hơn: xem lại ngưỡng hai phát nảy, đánh giá riêng các lượt người chơi xác nhận gõ nhầm trước khi đổi quy tắc.
+- Nếu sau 4–6 tuần, phần lớn người đã lưu review game chỉ dùng game trong 1–2 ngày thì giữ game ở mức hiện tại, không đầu tư v2 (bài học
   từ Quizlet Gravity).
 
 ---
