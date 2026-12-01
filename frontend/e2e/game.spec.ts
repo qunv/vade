@@ -427,16 +427,18 @@ test("An empty library can play, select a second ship by its initial and fire vi
   expect(learningWrites).toEqual([]);
 });
 
-test("Orbit honours reduced motion and remembers an explicit effects choice", async ({ page, request }) => {
+test("Orbit reads the effects choice from Settings and honours reduced motion", async ({ page, request }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await learnerWithWords(page, request, []);
-  await page.goto("/play");
-  const picker = page.getByRole("combobox", { name: "Effects", exact: true });
+  await page.goto("/settings");
+  const picker = page.getByRole("combobox", { name: "Orbit effects", exact: true });
   await expect(picker).toHaveValue("system");
-  await expect(picker).toHaveAccessibleDescription("Off in system settings");
+  await expect(picker).toHaveAccessibleDescription(/Off in system settings/);
   await picker.selectOption("on");
   await page.reload();
   await expect(picker).toHaveValue("on");
+  await page.goto("/play");
+  await expect(picker).toHaveCount(0);
   await page.getByRole("button", { name: "Quick play" }).click();
   const sky = page.locator("[data-still]");
   await expect(sky).toHaveAttribute("data-still", "false");
@@ -447,11 +449,19 @@ test("Orbit honours reduced motion and remembers an explicit effects choice", as
   await input.press("b");
   await expect(input).toHaveValue("b");
   await expect.poll(() => litPixels(page)).toBeGreaterThan(30);
+  await expect(picker).toHaveCount(0);
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Flight paused" })).toBeVisible();
+  await expect(picker).toHaveCount(0);
+
+  await page.goto("/settings");
   await picker.selectOption("system");
+  await page.goto("/play");
+  await page.getByRole("button", { name: "Quick play" }).click();
   await expect(sky).toHaveAttribute("data-still", "true");
   await expect(input).toBeFocused();
-  await page.keyboard.press("o");
-  await expect(input).toHaveValue("bo");
+  await page.keyboard.press("b");
+  await expect(input).toHaveValue("b");
   expect(await litPixels(page)).toBe(0);
   expect(await sky.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
 });

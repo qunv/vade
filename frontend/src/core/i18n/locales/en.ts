@@ -12,7 +12,8 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "game.trainingIntro":
       "Type the first letter to lock onto a ship. Finish the word to destroy it. This flight uses Vade sample words.",
     "game.replay": "Play again",
-    "game.effects": "Effects",
+    "game.effects": "Orbit effects",
+    "game.effectsCopy": "Controls moving targets and visual effects in Vade Orbit.",
     "game.effectsSystem": "System",
     "game.effectsSystemOff": "Off in system settings",
     "game.effectsSystemOn": "On in system settings",
