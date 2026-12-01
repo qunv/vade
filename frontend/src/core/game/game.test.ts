@@ -87,17 +87,19 @@ describe("game queue", () => {
     const wave = composeWaves([card("fresh", "RECALL_MEANING", { is_new: true })], fillers, [
       { domain: "VOCABULARY", target_key: recallKey("trouble"), recent_wrong: 2 },
     ]).flat();
-    expect(wave.map((i) => i.term)).toEqual(["Trouble", "early", "late", "newbie", "fresh", "newbie", "fresh"]);
+    expect(wave.map((i) => i.term)).toEqual(["fresh", "Trouble", "early", "late", "newbie", "fresh", "newbie"]);
     expect(wave.map((i) => i.promptKind)).toEqual([
-      "meaning",
-      "meaning",
-      "meaning",
       "intro",
+      "meaning",
+      "meaning",
+      "meaning",
       "intro",
       "meaning",
       "meaning",
     ]);
-    expect(wave.every((item) => item.grading === "practice")).toBe(true);
+    expect(wave.filter((item) => item.grading === "new")).toEqual([
+      expect.objectContaining({ term: "fresh", cardId: "freshRECALL_MEANING", scheduleVersion: 1 }),
+    ]);
   });
 });
 

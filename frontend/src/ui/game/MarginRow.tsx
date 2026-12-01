@@ -1,19 +1,54 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { finalRating, type GameItem, type GameResult } from "../../core/game/game";
+import { Button } from "../components/Button";
 import { useI18n } from "../i18n";
 import styles from "./Game.module.css";
 
-export function MarginRow({
-  item,
-  result,
-  onChange,
-  disabled,
-}: {
+interface RowProps {
   item: GameItem;
   result: GameResult;
   onChange: (result: GameResult) => void;
   disabled: boolean;
-}) {
+}
+
+export function MarginRow(props: RowProps) {
+  return props.item.grading === "new" ? <NewWordRow {...props} /> : <ReviewRow {...props} />;
+}
+
+function NewWordRow({ item, result, onChange, disabled }: RowProps) {
+  const { t } = useI18n();
+  const meaningId = useId();
+  const [revealed, setRevealed] = useState(result.meaningReview !== undefined);
+  function rate(rating: 1 | 3) {
+    const meaningReview =
+      result.meaningReview?.rating === rating ? undefined : { rating, reviewedAt: new Date().toISOString() };
+    onChange({ ...result, meaningReview });
+  }
+  return (
+    <li className={styles.row}>
+      <header>
+        <strong>{item.term}</strong>
+        <small>{t("status.new")}</small>
+      </header>
+      <Button variant="text" aria-expanded={revealed} aria-controls={meaningId} onClick={() => setRevealed(!revealed)}>
+        {t(revealed ? "game.hideMeaning" : "game.revealMeaning")}
+      </Button>
+      <div id={meaningId} hidden={!revealed}>
+        <p>{item.meaning}</p>
+        <div className={styles.options} role="group" aria-label={t("game.meaningRating", { word: item.term })}>
+          <Button disabled={disabled} aria-pressed={result.meaningReview?.rating === 1} onClick={() => rate(1)}>
+            {t("game.meaningForgot")}
+          </Button>
+          <Button disabled={disabled} aria-pressed={result.meaningReview?.rating === 3} onClick={() => rate(3)}>
+            {t("game.meaningRemembered")}
+          </Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function ReviewRow({ item, result, onChange, disabled }: RowProps) {
   const { t } = useI18n();
   const [copy, setCopy] = useState("");
   const rate = finalRating(item, result);

@@ -126,7 +126,7 @@ test("Orbit keeps the Vietnamese controls readable at 320px and 200% text", asyn
   expect(await width()).toBe(320);
 });
 
-test("Vade Orbit practises a newly saved word without advancing its schedule", async ({ page, request, isMobile }) => {
+test("Vade Orbit practises a newly saved word without a meaning rating", async ({ page, request, isMobile }) => {
   const { token } = await learnerWithWords(page, request, []);
   const capture = await request.post("/v1/vocabulary/captures", {
     headers: { Authorization: `Bearer ${token}` },
@@ -195,6 +195,77 @@ test("Vade Orbit practises a newly saved word without advancing its schedule", a
   });
   await expect(page.getByText("Scheduled reviews saved: 0")).toBeVisible();
   expect(reviews).toEqual([]);
+});
+
+test("Orbit starts a new word's review schedule when the learner recalls its meaning and saves", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Scheduled flights are available on the desktop game");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { token } = await learnerWithWords(page, request, []);
+  const headers = { Authorization: `Bearer ${token}` };
+  const capture = await request.post("/v1/vocabulary/captures", {
+    headers,
+    data: {
+      client_capture_id: crypto.randomUUID(),
+      source_language: "en",
+      translation_language: "vi",
+      item_type: "WORD",
+      text: "patient",
+      custom_meaning: "kiên nhẫn",
+      source_type: "WEB",
+      captured_at: new Date().toISOString(),
+    },
+  });
+  expect(capture.ok(), await capture.text()).toBe(true);
+  const before = await request.get("/v1/library", { headers });
+  expect(before.ok()).toBe(true);
+  const [word] = (await before.json()).data.items as {
+    id: string;
+    learning_state: string;
+    introduced_at: string | null;
+  }[];
+  expect(word?.learning_state).toBe("NEW");
+  if (!word) throw new Error("Expected a newly saved word in Library");
+
+  await page.goto("/play");
+  await expect(page.getByText("New cards you can add to your review schedule: 1")).toBeVisible();
+  await page.getByRole("button", { name: "Take off" }).click();
+  const input = page.getByRole("textbox", { name: "Type the English word" });
+  await input.pressSequentially("patient");
+  await expect(input).toHaveValue("");
+  await input.pressSequentially("patient");
+  await expect(page.getByRole("heading", { name: "Wave results" })).toBeVisible();
+  await expect(page.getByText("kiên nhẫn", { exact: true })).toBeHidden();
+
+  await page.getByRole("button", { name: "Show meaning" }).click();
+  await expect(page.getByText("kiên nhẫn", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "I remembered the meaning" }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "I remembered the meaning" })).toHaveAttribute("aria-pressed", "true");
+
+  const answer = page.waitForResponse((response) => response.url().endsWith("/answer") && response.ok());
+  await page.getByRole("button", { name: "Save wave" }).click();
+  expect((await answer).request().postDataJSON()).toMatchObject({
+    rating: 3,
+    response_data: { mode: "game", prompt_kind: "first-meaning-recall", self_assessed: true },
+  });
+  await expect(page.getByText("New cards added to your review schedule: 1")).toBeVisible();
+  const after = await request.get("/v1/library", { headers });
+  expect(after.ok()).toBe(true);
+  const [studied] = (await after.json()).data.items as (typeof word)[];
+  expect(studied?.id).toBe(word.id);
+  expect(studied?.learning_state).not.toBe("NEW");
+  expect(studied?.introduced_at).toBeTruthy();
+  const home = await request.get("/v1/home", { headers });
+  expect((await home.json()).data.introduced_today).toBe(1);
+  await page.goto("/library");
+  await page.getByRole("link", { name: /patient/ }).click();
+  await page.getByRole("tab", { name: "Learning" }).click();
+  await expect(page.getByText(/next review/i).first()).toBeVisible();
+  await expect(page.getByText("Not studied yet")).toBeHidden();
 });
 
 test("Vade Orbit preserves a hint across reload and syncs a rated card after reconnect", async ({

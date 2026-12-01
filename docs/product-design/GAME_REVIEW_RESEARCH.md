@@ -206,7 +206,7 @@ Game đã cho sẵn nghĩa và chữ đầu của thẻ `RECALL_MEANING`. Gõ đ
 
 Các quy tắc đi kèm:
 
-- **Thẻ mới (`is_new`) chỉ được dùng làm mục tiêu luyện.** Việc đưa từ mới vào lịch ôn vẫn diễn ra ở Study, trong giới hạn `NewCardsPerDay`.
+- **Thẻ mới (`is_new`) trong hàng đợi Study** có thể vào lịch ôn ngay trong Orbit. Sau bước làm quen và luyện gõ, màn kết quả đưa từ tiếng Anh để người học thử nhớ nghĩa, xem nghĩa rồi tự chọn Again hoặc Good. Kết quả gõ vẫn chỉ là luyện; chỉ lựa chọn nhớ nghĩa đã được lưu mới bắt đầu lịch ôn của thẻ `RECALL_MEANING`. Hàng đợi Study áp dụng giới hạn `NewCardsPerDay`.
 - **Gửi kết quả theo đợt.** Kết quả được giữ trong bộ nhớ và session storage cho đến màn Lề sổ, rồi mới đẩy vào review
   outbox hiện có. Mỗi kết quả có `client_review_id` và `reviewed_at` lấy tại thời điểm trả lời, `duration_ms` tính từ
   lúc khoá mục tiêu đến lúc bắn, và
@@ -226,16 +226,16 @@ Thứ tự lấy từ cho một đợt 8 mục tiêu:
 | --- | --- | --- |
 | 1 | Thẻ đến hạn `RECALL_TERM`, `CLOZE` có đề hợp lệ | Có |
 | 2 | Thẻ đến hạn `RECALL_MEANING` | Không; ôn đúng chiều ở Study |
-| 3 | Từ trong thư viện chưa đến hạn: hay sai (Mistakes) trước, sắp đến hạn sau | Không (ôn sớm không có ích cho FSRS) |
-| 4 | Từ trong thư viện chưa học (New) | Không; xuất hiện trước dưới dạng thẻ làm quen |
+| 3 | Thẻ từ mới còn trong hạn mức của hàng đợi Study | Có sau khi tự đánh giá nhớ nghĩa và lưu đợt |
+| 4 | Từ trong thư viện chưa đến hạn, hoặc từ mới ngoài hàng đợi Study | Không; với từ mới vẫn có lượt làm quen |
 | 5 | Kho từ Vade (topic catalog), chỉ sau bước *Nạp đạn* | Không |
 
 - **"Ít từ"** nghĩa là nguồn 1 và 2 cộng lại không đủ 8. Khi đó lấy thêm từ nguồn 3 và 4. Nếu vẫn thiếu thì mở màn
   *Nạp đạn* và gợi ý 5 từ chưa lưu từ một chủ đề, ưu tiên dải tần suất `common`.
-- Briefing đếm mục tiêu đủ điều kiện chấm từ nguồn 1. Nếu con số này bằng 0, ghi “Đợt này chỉ luyện” và cho mở Study.
+- Màn đầu đếm riêng thẻ ôn và thẻ từ mới có thể đưa vào lịch, đồng thời cho mở Study.
 - Các mục tiêu có chấm được rải xen kẽ, không để ra cùng lúc. Từ bị trượt quay lại ở Lề sổ, không quay lại trong trận
   để chấm lần nữa.
-- Từ làm quen (nguồn 4 và 5) xuất hiện hai lần: lần đầu hiện cả EN và VI để gõ chép (ghi nhớ ban đầu), lần sau chỉ hiện
+- Từ làm quen từ hàng đợi, thư viện hoặc kho từ xuất hiện hai lần: lần đầu hiện cả EN và VI để gõ chép (ghi nhớ ban đầu), lần sau chỉ hiện
   nghĩa và hàng ô (ô đầu hiện sẵn chữ cái đầu) để nhớ lại.
 - Khi người chơi thử nhớ một từ luyện và có kết quả đúng/sai, ghi `PracticeEvent` với domain `VOCABULARY`, activity
   `game_paper_plane` và cùng khoá với Word Detail: `target_key = "recall:" + word.trim().toLocaleLowerCase()`.
