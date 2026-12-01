@@ -411,6 +411,7 @@ export function Flight({
             <span>
               {score} {c.points}
             </span>
+            <span>{target?.item.grading === "fsrs-full" && !target.imeAffected ? c.grade : c.practice}</span>
           </div>
           <div className={styles.hudActions}>
             <Button
@@ -554,52 +555,55 @@ export function Flight({
             </section>
           )}
         </div>
-      </div>
-      <div className={styles.controls} hidden={paused}>
-        <div className={styles.inputHeading}>
-          <label htmlFor="flight-answer">{target?.copying ? c.copy : c.answer}</label>
-          <span>{target?.item.grading === "fsrs-full" && !target.imeAffected ? c.grade : c.practice}</span>
-        </div>
-        <div className={styles.actions}>
-          <input
-            id="flight-answer"
-            ref={input}
-            type="text"
-            aria-label={c.answer}
-            aria-describedby="flight-prompt"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            onPaste={(e) => e.preventDefault()}
-            onDrop={(e) => e.preventDefault()}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || composing.current || !live.current) return;
-              if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                e.preventDefault();
-                update(e.key === "ArrowUp" ? hintTarget(live.current) : giveUpTarget(live.current));
-              } else if (e.key === "Enter") e.preventDefault();
-            }}
-          />
-          <Button
-            disabled={done || target?.copying}
-            onClick={() => {
-              if (live.current) update(hintTarget(live.current));
-              input.current?.focus();
-            }}
-          >
-            ↑ {c.hint}
-          </Button>
-          <Button
-            variant="text"
-            disabled={done || target?.copying}
-            onClick={() => {
-              if (live.current) update(giveUpTarget(live.current));
-              input.current?.focus();
-            }}
-          >
-            {c.reveal}
-          </Button>
+        <div className={styles.controls} hidden={paused}>
+          <label className={styles.answerLabel} htmlFor="flight-answer">
+            {target?.copying ? c.copy : c.answer}
+          </label>
+          <div className={styles.actions}>
+            <input
+              id="flight-answer"
+              ref={input}
+              className={styles.answer}
+              type="text"
+              aria-label={c.answer}
+              aria-describedby="flight-prompt"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              onPaste={(e) => e.preventDefault()}
+              onDrop={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || composing.current || !live.current) return;
+                if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  update(e.key === "ArrowUp" ? hintTarget(live.current) : giveUpTarget(live.current));
+                } else if (e.key === "Enter") e.preventDefault();
+              }}
+            />
+            <Button
+              variant="text"
+              aria-keyshortcuts="ArrowUp"
+              disabled={done || target?.copying}
+              onClick={() => {
+                if (live.current) update(hintTarget(live.current));
+                input.current?.focus();
+              }}
+            >
+              ↑ {c.hint}
+            </Button>
+            <Button
+              variant="text"
+              aria-keyshortcuts="ArrowDown"
+              disabled={done || target?.copying}
+              onClick={() => {
+                if (live.current) update(giveUpTarget(live.current));
+                input.current?.focus();
+              }}
+            >
+              <span aria-hidden="true">↓</span> {c.reveal}
+            </Button>
+          </div>
         </div>
       </div>
       <div id="flight-prompt" className="sr-only" role="status" aria-atomic="true">
