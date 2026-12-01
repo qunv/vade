@@ -1,6 +1,4 @@
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import { useI18n } from "../i18n";
-import styles from "./Game.module.css";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 const storageKey = "vade.orbit.motion";
 const mediaQuery = "(prefers-reduced-motion: reduce)";
@@ -45,37 +43,4 @@ export function useGameMotion() {
     }
   }
   return { mode, reduced, enabled: mode === "system" ? !reduced : mode === "on", select };
-}
-
-export function MotionPicker({
-  motion,
-  onSelect,
-}: {
-  motion: ReturnType<typeof useGameMotion>;
-  onSelect?: () => void;
-}) {
-  const { t } = useI18n();
-  const statusId = useId();
-  return (
-    <div className={styles.motionSetting}>
-      <label className={styles.motionPicker}>
-        {t("game.effects")}
-        <select
-          aria-describedby={motion.mode === "system" ? statusId : undefined}
-          value={motion.mode}
-          onChange={(event) => {
-            motion.select(event.target.value);
-            onSelect?.();
-          }}
-        >
-          <option value="system">{t("game.effectsSystem")}</option>
-          <option value="on">{t("game.effectsOn")}</option>
-          <option value="off">{t("game.effectsOff")}</option>
-        </select>
-      </label>
-      {motion.mode === "system" && (
-        <small id={statusId}>{t(motion.reduced ? "game.effectsSystemOff" : "game.effectsSystemOn")}</small>
-      )}
-    </div>
-  );
 }

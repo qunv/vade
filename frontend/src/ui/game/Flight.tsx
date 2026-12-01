@@ -15,7 +15,7 @@ import {
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
 import { useI18n } from "../i18n";
-import { MotionPicker, useGameMotion } from "./GameMotion";
+import { useGameMotion } from "./useGameMotion";
 import { createPlasma } from "./plasma";
 import { playFlightSound } from "./flight-sound";
 import { flightCopy } from "./flight-copy";
@@ -58,8 +58,8 @@ export function Flight({
 }: Props) {
   const { locale } = useI18n();
   const c = flightCopy[locale];
-  const motion = useGameMotion();
-  const still = !motion.enabled;
+  const { enabled } = useGameMotion();
+  const still = !enabled;
   const [items, setItems] = useState(sourceItems);
   const effectsCanvas = useRef<HTMLCanvasElement>(null);
   const effects = useRef<ReturnType<typeof createPlasma> | null>(null);
@@ -463,7 +463,7 @@ export function Flight({
             ref={stage}
             className={styles.stage}
             data-still={still}
-            data-game-motion={motion.enabled ? "on" : "off"}
+            data-game-motion={enabled ? "on" : "off"}
             aria-hidden="true"
             onPointerDown={(event) => {
               if (!paused && event.button === 0) {
@@ -551,7 +551,6 @@ export function Flight({
                   {c.exit}
                 </Button>
               </div>
-              <MotionPicker motion={motion} />
             </section>
           )}
         </div>
@@ -602,7 +601,6 @@ export function Flight({
             {c.reveal}
           </Button>
         </div>
-        <MotionPicker motion={motion} onSelect={() => input.current?.focus({ preventScroll: true })} />
       </div>
       <div id="flight-prompt" className="sr-only" role="status" aria-atomic="true">
         {target && (
