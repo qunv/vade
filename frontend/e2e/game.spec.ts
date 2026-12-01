@@ -23,7 +23,14 @@ test("Orbit uses the desktop content pane with the sidebar still visible", async
   const sidebar = page.getByRole("complementary");
   const input = page.getByRole("textbox", { name: "Type the English word" });
   await expect(sidebar).toBeVisible();
-  await expect(input).toBeInViewport();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveCSS("clip-path", "inset(50%)");
+  const arenaFrame = page
+    .getByRole("region", { name: "Wave", exact: true })
+    .locator("div")
+    .filter({ has: input })
+    .first();
+  await expect(arenaFrame).toHaveCSS("outline-width", "2px");
   await page.getByRole("button", { name: "Pause", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Flight paused" })).toBeVisible();
@@ -82,7 +89,10 @@ test("Play to learn opens in the app and can return from full screen without res
   await expect(nav).toBeVisible();
   await expect(input).toHaveValue("b");
   await expect(input).toBeFocused();
-  await expect(input).toBeInViewport();
+  if (isMobile) {
+    await expect(input).toHaveCSS("clip-path", "none");
+    await expect(input).toBeInViewport();
+  }
   await page.keyboard.press("o");
   await expect(input).toHaveValue("bo");
 
@@ -137,7 +147,6 @@ test("Orbit keeps the Vietnamese controls readable at 320px and 200% text", asyn
   await quick.click();
   const input = page.getByRole("textbox", { name: "Gõ từ tiếng Anh", exact: true });
   await expect(input).toBeFocused();
-  await expect(input).toBeInViewport();
   expect(await width()).toBe(320);
 });
 
