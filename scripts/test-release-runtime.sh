@@ -74,7 +74,7 @@ echo "enrichment_claim_lease_and_library_pagination=PASS"
 (
   cd "$ROOT_DIR/src"
   VADE_AUTH_TEST_DSN="postgresql://$DB_USER@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable" \
-    go test ./public/httpapi -run '^(TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession|TestSSOAccountLinkingAndExchangeCodes|TestWebCookieSessionRotatesAndDetectsReplay|TestWebHandoffOpensSeparateSessionOnce|TestRefreshGraceAcceptsOnlyTheLatestSupersededToken)$' -count=1
+    go test ./public/httpapi -run '^(TestLegacyRefreshTokenUpgradesOnceThenReplayRevokesSession|TestSSOAccountLinkingAndExchangeCodes|TestWebSSORequiresTheInitiatingBrowser|TestPasswordlessSSOAccountCanCreatePasswordAndThenSignInLocally|TestWebCookieSessionRotatesAndDetectsReplay|TestWebHandoffOpensSeparateSessionOnce|TestRefreshGraceAcceptsOnlyTheLatestSupersededToken)$' -count=1
 )
 echo "auth_session_and_sso_linking=PASS"
 

@@ -70,10 +70,12 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
     identity: api.identity,
     onSignedOut: () => hooks.signedOut(),
   });
-  const client = createWorkerApi({ auth, getBaseUrl, fetchImpl });
+  const client = createWorkerApi({ auth, fetchImpl });
+  const currentAccount = auth.readSession;
   const outbox = createWorkerOutbox({
-    api: client,
+    api: client.forAccount,
     local,
+    currentAccount,
     action: api.action,
     onCapturesSent: () => hooks.capturesSent(),
   });
@@ -90,14 +92,29 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
     await reminders.clear();
     await session.remove(LEGACY_SESSION_KEYS);
     await local.remove(LEGACY_LOCAL_KEYS);
+    await outbox.updateBadge();
   };
-  const manualCapture = createManualCapture({ api: client, local, getSettings, outbox, version });
-  const selectionCapture = createSelectionCapture({ local, scripting: api.scripting, getSettings, outbox, version });
+  const manualCapture = createManualCapture({
+    api: client.forAccount,
+    local,
+    currentAccount,
+    getSettings,
+    outbox,
+    version,
+  });
+  const selectionCapture = createSelectionCapture({
+    local,
+    currentAccount,
+    scripting: api.scripting,
+    getSettings,
+    outbox,
+    version,
+  });
   const contextMenu = createContextMenu({ contextMenus: api.contextMenus, getI18n });
   const openWeb = createWebOpener({ api: client, auth, getBaseUrl, tabs: api.tabs });
   const smartCapture = createSmartCapture({
-    api: client,
-    auth,
+    api: client.forAccount,
+    currentAccount,
     local,
     getSettings,
     getI18n,
@@ -114,7 +131,8 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
   });
 
   async function finishAuthentication() {
-    await bestEffort(() => registerClient({ api: client, local, version }));
+    const account = await currentAccount();
+    if (account) await bestEffort(() => registerClient({ api: client.forAccount(account), local, version, account }));
     await bestEffort(outbox.flushAll);
     await bestEffort(smartCapture.refreshIndex);
     await bestEffort(reminders.synchronize);
@@ -171,6 +189,7 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
   /** Shared by onInstalled and onStartup. */
   async function start() {
     await restrictStorageAccess();
+    await bestEffort(auth.discardOtherServerSession);
     await bestEffort(contextMenu.sync);
     await bestEffort(smartRegistration.sync);
     await bestEffort(reminders.ensureSafetyAlarm);
@@ -206,7 +225,11 @@ export function createWorker(api: WorkerChrome, { fetchImpl, languages }: Worker
     onStorageChanged(changes: Record<string, unknown>, area: string) {
       if (area !== "local" || !(EXTENSION_SETTINGS_KEY in changes)) return Promise.resolve();
       // Settings drive the context menu and, through smartCaptureEnabled and the granted permissions, the content script.
-      return Promise.all([bestEffort(contextMenu.sync), bestEffort(smartRegistration.sync)]).then(() => undefined);
+      return Promise.all([
+        bestEffort(auth.discardOtherServerSession),
+        bestEffort(contextMenu.sync),
+        bestEffort(smartRegistration.sync),
+      ]).then(() => undefined);
     },
     onTabActivated({ tabId }: { tabId: number }) {
       return bestEffort(() => smartRegistration.injectIfEnabled(tabId));

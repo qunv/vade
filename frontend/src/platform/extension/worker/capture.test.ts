@@ -11,25 +11,34 @@ import {
   MENU_CAPTURE_SELECTION,
 } from "./capture";
 import { createWorkerOutbox } from "./outbox";
-import { API, fakeChrome, fakeFetch, json, ok } from "./testing";
+import { ACCOUNT, API, fakeChrome, fakeFetch, json, ok } from "./testing";
 
 const auth = { getAccessToken: () => "token", refresh: async () => false } as unknown as AuthSession;
 
 function setup(settings: Partial<ExtensionSettings> = {}, handler: Parameters<typeof fakeFetch>[0] = () => ok({})) {
   const fake = fakeChrome();
   const { fetchImpl, calls } = fakeFetch(handler);
-  const api = createApiClient({ baseUrl: API, auth, fetchImpl });
-  const outbox = createWorkerOutbox({ api, local: fake.local, action: fake.api.action });
+  const client = createApiClient({ baseUrl: API, auth, fetchImpl });
+  const api = () => client;
+  const currentAccount = async () => ACCOUNT;
+  const outbox = createWorkerOutbox({ api, local: fake.local, currentAccount, action: fake.api.action });
   const merged = { ...DEFAULT_EXTENSION_SETTINGS, ...settings };
   const getSettings = async () => merged;
-  return { fake, calls, outbox, api, getSettings };
+  return { fake, calls, outbox, api, currentAccount, getSettings };
 }
 
 describe("manual capture", () => {
   it("queues in the unprefixed local outbox, sends and updates the badge", async () => {
-    const { fake, calls, outbox, api, getSettings } = setup();
-    await fake.local.set({ installationId: "inst-1" });
-    const capture = createManualCapture({ api, local: fake.local, getSettings, outbox, version: "9.9.9" });
+    const { fake, calls, outbox, api, currentAccount, getSettings } = setup();
+    await fake.local.set({ installationId: "inst-1", installationOwner: ACCOUNT });
+    const capture = createManualCapture({
+      api,
+      local: fake.local,
+      currentAccount,
+      getSettings,
+      outbox,
+      version: "9.9.9",
+    });
     expect(await capture.captureManual({ text: "  ephemeral " })).toEqual({ outcome: "sent" });
     expect(calls).toHaveLength(1);
     expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({
@@ -44,18 +53,32 @@ describe("manual capture", () => {
   });
 
   it("keeps the capture queued (and badged) when the server is unavailable", async () => {
-    const { fake, outbox, api, getSettings } = setup({}, () => json(503, {}));
-    const capture = createManualCapture({ api, local: fake.local, getSettings, outbox, version: "9.9.9" });
+    const { fake, outbox, api, currentAccount, getSettings } = setup({}, () => json(503, {}));
+    const capture = createManualCapture({
+      api,
+      local: fake.local,
+      currentAccount,
+      getSettings,
+      outbox,
+      version: "9.9.9",
+    });
     expect(await capture.captureManual({ text: "later" })).toEqual({ outcome: "pending" });
     expect(Object.keys(await fake.local.get(null)).some((key) => key.startsWith("captureOutbox:"))).toBe(true);
     expect(fake.api.action.setBadgeText).toHaveBeenLastCalledWith({ text: "1" });
   });
 
   it("previews senses with the saved languages", async () => {
-    const { fake, calls, outbox, api, getSettings } = setup({ translationLanguage: "ja" }, () =>
+    const { fake, calls, outbox, api, currentAccount, getSettings } = setup({ translationLanguage: "ja" }, () =>
       ok({ meanings: [{ position: 1 }] }),
     );
-    const capture = createManualCapture({ api, local: fake.local, getSettings, outbox, version: "9.9.9" });
+    const capture = createManualCapture({
+      api,
+      local: fake.local,
+      currentAccount,
+      getSettings,
+      outbox,
+      version: "9.9.9",
+    });
     expect(await capture.previewSenses("run")).toEqual([{ position: 1 }]);
     expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ translation_language: "ja", item_type: "WORD" });
     expect(await capture.previewSenses("   ")).toEqual([]);
@@ -78,9 +101,10 @@ describe("selection capture", () => {
 
   async function run(settings: Partial<ExtensionSettings>, executeScript = vi.fn(async () => [{ result: context }])) {
     const s = setup(settings);
-    await s.fake.local.set({ installationId: "inst-1" });
+    await s.fake.local.set({ installationId: "inst-1", installationOwner: ACCOUNT });
     const capture = createSelectionCapture({
       local: s.fake.local,
+      currentAccount: s.currentAccount,
       scripting: { executeScript } as never,
       getSettings: s.getSettings,
       outbox: s.outbox,

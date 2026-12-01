@@ -69,6 +69,7 @@ func stableErrorCode(status int, message string) string {
 		"Forbidden web request":                    "AUTH_WEB_FORBIDDEN",
 		"Web app is not enabled":                   "WEB_DISABLED",
 		"Invalid handoff":                          "AUTH_HANDOFF_INVALID",
+		"Password setup requires SSO confirmation": "AUTH_PASSWORD_PROOF_REQUIRED",
 		"Invalid or expired handoff":               "AUTH_HANDOFF_EXPIRED",
 		"Could not create handoff":                 "AUTH_HANDOFF_FAILED",
 		"Could not complete handoff":               "AUTH_HANDOFF_FAILED",

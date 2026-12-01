@@ -203,6 +203,8 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "errors.ssoUnsupportedProvider": "Unsupported SSO provider",
     "errors.ssoBrowserUnavailable": "Browser SSO is unavailable",
     "errors.ssoMissingAuthorizationUrl": "SSO response did not contain an authorization URL",
+    "errors.ssoAuthentication": "Sign-in verification failed. Please try again.",
+    "errors.ssoAccountLink": "Vade could not link this account. Try signing in with another method.",
     "errors.ssoCancelled": "SSO was cancelled",
     "errors.ssoInvalidRedirect": "Invalid SSO redirect",
     "errors.ssoUnexpectedRedirect": "Unexpected SSO redirect",
@@ -1250,6 +1252,7 @@ export const EN_LOCALE: LocaleCatalog = Object.freeze({
     "settings.passwordChangeCopy":
       "Enter your current password to protect this sign-in method. Your linked SSO sign-ins are not affected.",
     "settings.createPassword": "Create password",
+    "settings.verifyPasswordSetup": "Confirm your account with your sign-in provider to create a password.",
     "settings.creatingPassword": "Creating password…",
     "settings.passwordCreated": "Password created. You can now sign in with email and password too.",
     "settings.changePassword": "Change password",

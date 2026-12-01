@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "../../core/api/client";
 import { ApiError } from "../../core/api/errors";
 import { createWebAuthSession, REFRESH_LOCK, type LockManagerLike } from "./auth";
 
 const ORIGIN = "http://localhost:18081";
 const user = { id: "u1", email: "a@example.com", display_name: "Ann" };
+
+afterEach(() => sessionStorage.clear());
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -128,7 +130,10 @@ describe("web auth session", () => {
     const auth = createWebAuthSession({ baseUrl: ORIGIN, fetchImpl, navigate });
     await auth.startSSO("google");
     expect(calls[0]?.url).toBe(`${ORIGIN}/v1/auth/sso/start/google`);
-    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ redirect_uri: `${ORIGIN}/auth/sso/callback` });
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      redirect_uri: `${ORIGIN}/auth/sso/callback`,
+      challenge: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
     expect(navigate).toHaveBeenCalledWith("https://accounts.example/auth?x=1");
 
     const bad = createWebAuthSession({
@@ -138,6 +143,26 @@ describe("web auth session", () => {
     });
     await expect(bad.startSSO("google")).rejects.toMatchObject({ code: "CLIENT_SSO_INVALID_RESPONSE" });
     expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires an originating tab and consumes its verifier on SSO exchange", async () => {
+    const { fetchImpl, calls } = fakeFetch((url) =>
+      url.endsWith("/exchange")
+        ? session("new-session")
+        : json(200, { data: { authorization_url: "https://accounts.example/auth" } }),
+    );
+    const options = { baseUrl: ORIGIN, fetchImpl, navigate: vi.fn() };
+    const callback = createWebAuthSession(options);
+    await expect(callback.exchangeSSOCode("code")).rejects.toMatchObject({ code: "CLIENT_SSO_INVALID_CODE" });
+    expect(calls).toHaveLength(0);
+    await createWebAuthSession(options).startSSO("google");
+    await expect(callback.exchangeSSOCode("code")).resolves.toMatchObject({ id: "u1" });
+    expect(JSON.parse(String(calls[1]?.init.body))).toEqual({
+      code: "code",
+      verifier: expect.stringMatching(/^[a-zA-Z0-9_-]{43}$/),
+    });
+    await expect(callback.exchangeSSOCode("code")).rejects.toMatchObject({ code: "CLIENT_SSO_INVALID_CODE" });
+    expect(calls).toHaveLength(2);
   });
 });
 

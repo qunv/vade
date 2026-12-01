@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"net/mail"
@@ -61,6 +62,12 @@ type providerTokenResponse struct {
 	IDToken string `json:"id_token"`
 	Error   string `json:"error"`
 }
+
+var (
+	errJWKNotFound = errors.New("matching JWK not found")
+	errJWKFetch    = errors.New("could not fetch signing keys")
+	errJWKResponse = errors.New("invalid signing key response")
+)
 
 type jwkSet struct {
 	Keys []jwk `json:"keys"`
@@ -128,9 +135,14 @@ func (p *Provider) AuthorizationURL(state, verifier, nonce string) (string, erro
 func (p *Provider) Authenticate(ctx context.Context, code, verifier, nonce string) (model.ProviderIdentity, error) {
 	idToken, err := p.exchangeCode(ctx, code, verifier)
 	if err != nil {
+		slog.Warn("oidc_authentication_failed", "provider", p.name, "stage", "token_exchange")
 		return model.ProviderIdentity{}, err
 	}
-	return p.verifyIDToken(ctx, idToken, nonce)
+	identity, err := p.verifyIDToken(ctx, idToken, nonce)
+	if err != nil {
+		slog.Warn("oidc_authentication_failed", "provider", p.name, "stage", "identity_verification", "reason", err.Error())
+	}
+	return identity, err
 }
 
 func (p *Provider) exchangeCode(ctx context.Context, code, verifier string) (string, error) {
@@ -166,14 +178,42 @@ func (p *Provider) exchangeCode(ctx context.Context, code, verifier string) (str
 		return "", err
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 || payload.Error != "" || strings.TrimSpace(payload.IDToken) == "" {
+		reason := "unknown"
+		switch payload.Error {
+		case "invalid_client", "invalid_grant", "invalid_request", "unauthorized_client", "redirect_uri_mismatch", "deleted_client":
+			reason = payload.Error
+		}
+		slog.Warn("oidc_token_rejected", "provider", p.name, "status", response.StatusCode, "reason", reason)
 		return "", errors.New("provider token exchange failed")
 	}
 	return payload.IDToken, nil
 }
 
+const googleIssuedAtLeeway = 30 * time.Second
+
+type googleIDTokenClaims jwt.MapClaims
+
+func (c googleIDTokenClaims) Valid() error {
+	claims := jwt.MapClaims(c)
+	err := claims.Valid()
+	var validation *jwt.ValidationError
+	// Accept only small issuer clock differences on iat. Preserve expiration and nbf validation.
+	if errors.As(err, &validation) && validation.Errors == jwt.ValidationErrorIssuedAt &&
+		claims.VerifyIssuedAt(jwt.TimeFunc().Add(googleIssuedAtLeeway).Unix(), true) {
+		return nil
+	}
+	return err
+}
+
 func (p *Provider) verifyIDToken(ctx context.Context, raw, nonce string) (model.ProviderIdentity, error) {
 	parser := jwt.NewParser(jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}))
-	token, err := parser.Parse(raw, func(token *jwt.Token) (any, error) {
+	claims := jwt.MapClaims{}
+	var validationClaims jwt.Claims = claims
+	if p.name == authprovider.Google {
+		googleClaims := googleIDTokenClaims(claims)
+		validationClaims = &googleClaims
+	}
+	token, err := parser.ParseWithClaims(raw, validationClaims, func(token *jwt.Token) (any, error) {
 		kid, _ := token.Header["kid"].(string)
 		if strings.TrimSpace(kid) == "" {
 			return nil, errors.New("missing key id")
@@ -181,11 +221,20 @@ func (p *Provider) verifyIDToken(ctx context.Context, raw, nonce string) (model.
 		return p.fetchRSAJWK(ctx, kid)
 	})
 	if err != nil || !token.Valid {
-		return model.ProviderIdentity{}, errors.New("invalid identity token")
-	}
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		return model.ProviderIdentity{}, errors.New("invalid identity claims")
+		switch {
+		case errors.Is(err, errJWKNotFound), errors.Is(err, errJWKFetch), errors.Is(err, errJWKResponse):
+			return model.ProviderIdentity{}, errors.Unwrap(err)
+		case errors.Is(err, jwt.ErrTokenUsedBeforeIssued):
+			return model.ProviderIdentity{}, errors.New("identity token issued in the future")
+		case errors.Is(err, jwt.ErrTokenNotValidYet):
+			return model.ProviderIdentity{}, errors.New("identity token not yet valid")
+		case errors.Is(err, jwt.ErrTokenExpired):
+			return model.ProviderIdentity{}, errors.New("identity token expired")
+		case errors.Is(err, jwt.ErrTokenSignatureInvalid):
+			return model.ProviderIdentity{}, errors.New("identity token signature invalid")
+		default:
+			return model.ProviderIdentity{}, errors.New("invalid identity token")
+		}
 	}
 	now := time.Now().UTC().Unix()
 	if !claims.VerifyExpiresAt(now, true) || !claims.VerifyAudience(p.clientID, true) {
@@ -210,9 +259,15 @@ func (p *Provider) verifyIDToken(ctx context.Context, raw, nonce string) (model.
 	}
 	displayName, _ := claims["name"].(string)
 	displayName = safeDisplayName(displayName, email)
+	emailVerified := truthyClaim(claims["email_verified"])
+	if p.name == authprovider.Google {
+		// Google does not continuously verify ownership of third-party email.
+		hostedDomain, _ := claims["hd"].(string)
+		emailVerified = emailVerified && (strings.HasSuffix(email, "@gmail.com") || strings.TrimSpace(hostedDomain) != "")
+	}
 	identity := model.ProviderIdentity{
 		Provider: p.name, Subject: subject, Email: email,
-		EmailVerified: truthyClaim(claims["email_verified"]), DisplayName: displayName,
+		EmailVerified: emailVerified, DisplayName: displayName,
 		AuthTime: time.Now().UTC(),
 	}
 	if authTime, ok := numericDateClaim(claims["auth_time"]); ok {
@@ -224,19 +279,19 @@ func (p *Provider) verifyIDToken(ctx context.Context, raw, nonce string) (model.
 func (p *Provider) fetchRSAJWK(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.jwksURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, errJWKFetch
 	}
 	response, err := p.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, errJWKFetch
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, errors.New("JWKS fetch failed")
+		return nil, errJWKFetch
 	}
 	var set jwkSet
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&set); err != nil {
-		return nil, err
+		return nil, errJWKResponse
 	}
 	for _, key := range set.Keys {
 		if key.Kid != kid || key.Kty != "RSA" || (key.Alg != "" && key.Alg != "RS256") {
@@ -244,22 +299,22 @@ func (p *Provider) fetchRSAJWK(ctx context.Context, kid string) (*rsa.PublicKey,
 		}
 		modulusBytes, err := base64.RawURLEncoding.DecodeString(key.N)
 		if err != nil {
-			return nil, err
+			return nil, errJWKResponse
 		}
 		exponentBytes, err := base64.RawURLEncoding.DecodeString(key.E)
 		if err != nil || len(exponentBytes) == 0 || len(exponentBytes) > 4 {
-			return nil, errors.New("invalid RSA exponent")
+			return nil, errJWKResponse
 		}
 		exponent := 0
 		for _, value := range exponentBytes {
 			exponent = exponent<<8 | int(value)
 		}
 		if exponent < 3 {
-			return nil, errors.New("invalid RSA exponent")
+			return nil, errJWKResponse
 		}
 		return &rsa.PublicKey{N: new(big.Int).SetBytes(modulusBytes), E: exponent}, nil
 	}
-	return nil, errors.New("matching JWK not found")
+	return nil, errJWKNotFound
 }
 
 func validProviderEmail(value string) bool {

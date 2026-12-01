@@ -31,6 +31,8 @@ type signinRequest struct {
 
 type createPasswordRequest struct {
 	Password string `json:"password" binding:"required,min=6,max=72"`
+	Code     string `json:"code" binding:"required,len=43"`
+	Verifier string `json:"verifier" binding:"required,len=43"`
 }
 
 type changePasswordRequest struct {
@@ -128,16 +130,18 @@ func (a *authAPI) passwordStatus(c *gin.Context) {
 
 func (a *authAPI) createPassword(c *gin.Context) {
 	var req createPasswordRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil || !validExchangeVerifier(req.Verifier) {
 		writeError(c, http.StatusBadRequest, "Invalid password setup request")
 		return
 	}
-	if err := a.service.CreatePassword(c, currentUser(c), req.Password); err != nil {
+	if err := a.service.CreatePassword(c, currentUser(c), currentSession(c), req.Password, opaqueHash(req.Code), opaqueHash(req.Verifier)); err != nil {
 		switch {
 		case errors.Is(err, authapp.ErrInvalidPassword):
 			writeError(c, http.StatusBadRequest, "Invalid password setup request")
 		case errors.Is(err, authapp.ErrPasswordAlreadySet):
 			writeError(c, http.StatusConflict, "Password is already set")
+		case errors.Is(err, authapp.ErrPasswordProof):
+			writeError(c, http.StatusForbidden, "Password setup requires SSO confirmation")
 		default:
 			writeError(c, http.StatusInternalServerError, "Could not create password")
 		}
@@ -210,9 +214,13 @@ func (a *authAPI) revokeSession(c *gin.Context) {
 
 func (a *authAPI) middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		userID, sessionID, err := a.service.AuthenticateAccess(bearer(c))
+		userID, sessionID, err := a.service.AuthenticateAccess(c.Request.Context(), bearer(c))
 		if err != nil {
-			writeError(c, http.StatusUnauthorized, "Unauthorized")
+			if errors.Is(err, authapp.ErrInvalidAccessToken) {
+				writeError(c, http.StatusUnauthorized, "Unauthorized")
+			} else {
+				writeError(c, http.StatusServiceUnavailable, "Could not validate session")
+			}
 			c.Abort()
 			return
 		}

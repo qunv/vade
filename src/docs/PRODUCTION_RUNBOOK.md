@@ -190,6 +190,12 @@ Enrichment failure never blocks capture. Provider endpoints, timeout, cache TTL,
 
 If PostgreSQL is unavailable, liveness remains UP while readiness becomes DOWN. Preserve structured logs/request IDs and diagnose datasource/platform state before repeatedly restarting the API.
 
+### Auth migration 000006
+
+Drain API instances running the old SSO handlers before applying `000006_auth_security` and starting the updated API. Release the updated web and Chrome clients with the API so their SSO requests include the exchange verifier. In-flight SSO attempts are invalidated during migration. Chrome sessions stored before API binding require a fresh sign-in. Legacy outbox entries without an account and API URL are retained locally for recovery after their ownership is established.
+
+The migration places accounts with evidence of an earlier automatic merge under an ownership hold and revokes their sessions. Identify those accounts with `SELECT id FROM auth.users WHERE ownership_review_required` using the restricted operator connection. Confirm ownership through an independent channel and retire any credentials or provider links belonging to a different person before clearing a hold. Learner data and credential records remain available for the ownership review.
+
 ## External responsibilities
 
 These require deployment/store infrastructure or credentials and cannot be completed by repository code alone:

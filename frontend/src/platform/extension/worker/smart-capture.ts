@@ -2,7 +2,7 @@
 // ported from extension/chrome/service-worker.js. The content script is untrusted page-side code: it only
 // sends the selection and page facts, and everything privacy- or identity-related is decided here.
 import type { ApiClient } from "../../../core/api/client";
-import { isRecord } from "../../../core/api/errors";
+import { ApiError, isRecord } from "../../../core/api/errors";
 import { getVocabularyDetail } from "../../../core/api/library";
 import {
   applyCapturePrivacy,
@@ -25,16 +25,24 @@ import {
 import type { ExtensionSettings } from "../../../core/extension/settings";
 import type { SmartCaptureRequest, SmartLookupResult } from "../../../core/extension/messages";
 import type { I18n } from "../../../core/i18n/types";
-import type { StorageArea } from "../../../core/storage-area";
-import { INSTALLATION_ID_KEY, type WorkerAuth } from "../auth";
+import { scopedStorageArea, type StorageArea } from "../../../core/storage-area";
+import type { ExtensionAccount } from "../auth";
 import type { WorkerOutbox } from "./outbox";
+import { installationIdFor } from "./registration";
 
 export const SMART_INDEX_KEY = "smartCaptureIndex";
 const SMART_INDEX_LIMIT = 100;
 
+export function smartIndexStorage(local: StorageArea, account: ExtensionAccount): StorageArea {
+  return scopedStorageArea(
+    local,
+    `smart:${encodeURIComponent(account.baseUrl)}:${encodeURIComponent(account.userId)}:`,
+  );
+}
+
 export function createSmartCapture({
   api,
-  auth,
+  currentAccount,
   local,
   getSettings,
   getI18n,
@@ -42,36 +50,44 @@ export function createSmartCapture({
   openWeb,
   version,
 }: {
-  api: ApiClient;
-  auth: Pick<WorkerAuth, "status">;
+  api: (account: ExtensionAccount) => ApiClient;
+  currentAccount: () => Promise<ExtensionAccount | null>;
   local: StorageArea;
   getSettings: () => Promise<ExtensionSettings>;
   getI18n: () => Promise<I18n>;
-  outbox: Pick<WorkerOutbox, "flushAll" | "updateBadge">;
+  outbox: Pick<WorkerOutbox, "storage" | "flushAll" | "updateBadge">;
   openWeb: (next: string) => Promise<{ url: string; handoff: boolean }>;
   version: string;
 }) {
-  async function readIndex(): Promise<SmartIndexItem[]> {
-    const stored = (await local.get(SMART_INDEX_KEY))[SMART_INDEX_KEY];
+  async function readIndex(account: ExtensionAccount): Promise<SmartIndexItem[]> {
+    const stored = (await smartIndexStorage(local, account).get(SMART_INDEX_KEY))[SMART_INDEX_KEY];
     return Array.isArray(stored) ? (stored as SmartIndexItem[]) : [];
   }
 
-  async function requireSignedIn(): Promise<void> {
-    if (!(await auth.status()).authenticated) throw new Error((await getI18n()).t("smart.signInRequired"));
+  async function requireAccount(): Promise<ExtensionAccount> {
+    const account = await currentAccount();
+    if (!account)
+      throw new ApiError({
+        status: 401,
+        code: "CLIENT_AUTH_REQUIRED",
+        serverMessage: (await getI18n()).t("smart.signInRequired"),
+      });
+    return account;
   }
 
   async function lookup(text: string): Promise<SmartLookupResult> {
-    const [status, settings, index, i18n] = await Promise.all([auth.status(), getSettings(), readIndex(), getI18n()]);
-    const exactItem = status.authenticated
+    const [account, settings, i18n] = await Promise.all([currentAccount(), getSettings(), getI18n()]);
+    const index = account ? await readIndex(account) : [];
+    const exactItem = account
       ? findSmartIndexItem(index, text, {
           sourceLanguage: settings.sourceLanguage,
           translationLanguage: settings.translationLanguage,
         })
       : null;
-    const fallbackItem = status.authenticated && !exactItem ? findSmartIndexItem(index, text) : null;
+    const fallbackItem = account && !exactItem ? findSmartIndexItem(index, text) : null;
     const item = exactItem ?? fallbackItem;
     return {
-      authenticated: status.authenticated,
+      authenticated: account !== null,
       copy: buildSmartCaptureCopy(i18n, {
         sourceLanguage: settings.sourceLanguage,
         translationLanguage: settings.translationLanguage,
@@ -93,13 +109,13 @@ export function createSmartCapture({
     existingId?: string | null;
     contextSentence?: string | null;
   }): Promise<SmartSensePreview> {
-    await requireSignedIn();
+    const client = api(await requireAccount());
     const settings = await getSettings();
     const text = normalizeSelectedText(input.text);
     if (!text) return buildSmartSensePreview({ meanings: [] });
     if (input.existingId) {
       try {
-        const detail = await getVocabularyDetail(api, input.existingId);
+        const detail = await getVocabularyDetail(client, input.existingId);
         const sameTarget =
           String(detail.translation_language ?? "").toLowerCase() ===
           String(settings.translationLanguage).toLowerCase();
@@ -118,7 +134,7 @@ export function createSmartCapture({
         // Fall through to the lexical preview so a stale detail never blocks the translation display.
       }
     }
-    const result = await api.request<SmartPreviewInput>("/v1/vocabulary/senses/preview", {
+    const result = await client.request<SmartPreviewInput>("/v1/vocabulary/senses/preview", {
       method: "POST",
       body: JSON.stringify({
         text,
@@ -132,16 +148,17 @@ export function createSmartCapture({
   }
 
   async function refreshIndex(): Promise<SmartIndexItem[]> {
-    if (!(await auth.status()).authenticated) return [];
-    const page = await api.request<unknown>("/v1/vocabulary?limit=100");
+    const account = await currentAccount();
+    if (!account) return [];
+    const page = await api(account).request<unknown>("/v1/vocabulary?limit=100");
     const index = buildSmartIndex(isRecord(page) && Array.isArray(page.items) ? page.items : []);
-    await local.set({ [SMART_INDEX_KEY]: index });
+    await smartIndexStorage(local, account).set({ [SMART_INDEX_KEY]: index });
     return index;
   }
 
   /** The bubble shows a just-saved word as saved before the server has enriched it. */
-  async function rememberPendingItem(text: string): Promise<void> {
-    const index = await readIndex();
+  async function rememberPendingItem(account: ExtensionAccount, text: string): Promise<void> {
+    const index = await readIndex(account);
     const normalized = normalizeSmartTerm(text);
     if (!normalized || index.some((item) => item?.normalized === normalized)) return;
     index.unshift({
@@ -155,15 +172,14 @@ export function createSmartCapture({
       learningState: "NEW",
       enrichmentStatus: "PENDING_SYNC",
     });
-    await local.set({ [SMART_INDEX_KEY]: index.slice(0, SMART_INDEX_LIMIT) });
+    await smartIndexStorage(local, account).set({ [SMART_INDEX_KEY]: index.slice(0, SMART_INDEX_LIMIT) });
   }
 
   async function capture(
     input: SmartCaptureRequest,
   ): Promise<{ pending: number; failed: number; item: SmartIndexItem | null }> {
-    await requireSignedIn();
+    const account = await requireAccount();
     const settings = await getSettings();
-    const installation = (await local.get(INSTALLATION_ID_KEY))[INSTALLATION_ID_KEY];
     const retained = applyCapturePrivacy(
       {
         pageUrl: input.pageUrl ?? null,
@@ -180,7 +196,7 @@ export function createSmartCapture({
       sourceLanguage: settings.sourceLanguage,
       translationLanguage: settings.translationLanguage,
       sourceType: "WEB",
-      installationId: typeof installation === "string" && installation ? installation : null,
+      installationId: await installationIdFor(local, account),
       pageUrl: retained.pageUrl,
       pageTitle: retained.pageTitle,
       contextSentence: retained.contextSentence,
@@ -190,8 +206,8 @@ export function createSmartCapture({
       preferredSense: input.preferredSense ?? null,
       metadata: { extension_version: version, capture_surface: "selection_bubble" },
     });
-    await enqueueCapture(payload, local);
-    await rememberPendingItem(payload.text);
+    await enqueueCapture(payload, outbox.storage(account));
+    await rememberPendingItem(account, payload.text);
     await outbox.updateBadge();
     const result = await outbox.flushAll();
     const { item } = await lookup(payload.text);

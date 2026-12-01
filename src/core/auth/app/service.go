@@ -27,6 +27,7 @@ var (
 	ErrPasswordAlreadySet     = errors.New("password already set")
 	ErrPasswordNotSet         = errors.New("password not set")
 	ErrInvalidCurrentPassword = errors.New("invalid current password")
+	ErrPasswordProof          = authrepo.ErrPasswordProof
 	ErrInvalidHandoff         = errors.New("invalid web handoff code")
 	ErrUserNotFound           = errors.New("user not found")
 )
@@ -83,12 +84,15 @@ func (s *Service) HasPassword(ctx context.Context, userID uuid.UUID) (bool, erro
 	return s.repository.HasPassword(ctx, userID)
 }
 
-func (s *Service) CreatePassword(ctx context.Context, userID uuid.UUID, password string) error {
+func (s *Service) CreatePassword(ctx context.Context, userID, sessionID uuid.UUID, password, codeHash, challenge string) error {
 	if userID == uuid.Nil {
 		return ErrInvalidAccessToken
 	}
 	if !validPasswordLength(password) {
 		return ErrInvalidPassword
+	}
+	if sessionID == uuid.Nil || codeHash == "" || challenge == "" {
+		return ErrPasswordProof
 	}
 	hasPassword, err := s.repository.HasPassword(ctx, userID)
 	if err != nil {
@@ -101,7 +105,7 @@ func (s *Service) CreatePassword(ctx context.Context, userID uuid.UUID, password
 	if err != nil {
 		return err
 	}
-	created, err := s.repository.CreatePasswordIfMissing(ctx, userID, hash)
+	created, err := s.repository.CreatePasswordIfMissing(ctx, userID, sessionID, hash, codeHash, challenge, time.Now().UTC())
 	if err != nil {
 		return err
 	}
@@ -253,9 +257,16 @@ func (s *Service) Logout(ctx context.Context, raw, userAgentValue string) {
 	}, now, "LOGOUT")
 }
 
-func (s *Service) AuthenticateAccess(raw string) (uuid.UUID, uuid.UUID, error) {
+func (s *Service) AuthenticateAccess(ctx context.Context, raw string) (uuid.UUID, uuid.UUID, error) {
 	claims, err := s.tokens.Parse(raw, model.TokenAccess)
-	if err != nil || claims.UserID == uuid.Nil {
+	if err != nil || claims.UserID == uuid.Nil || claims.SessionID == uuid.Nil || claims.ExpiresAt.IsZero() {
+		return uuid.Nil, uuid.Nil, ErrInvalidAccessToken
+	}
+	userID, err := s.repository.ActiveSessionUser(ctx, claims.SessionID, time.Now().UTC())
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if userID != claims.UserID {
 		return uuid.Nil, uuid.Nil, ErrInvalidAccessToken
 	}
 	return claims.UserID, claims.SessionID, nil
@@ -302,11 +313,23 @@ func (s *Service) ResolveProviderIdentity(ctx context.Context, identity model.Pr
 		return model.User{}, ErrVerifiedEmailNeeded
 	}
 	identity.DisplayName = safeDisplayName(identity.DisplayName, identity.Email)
-	user, err = s.repository.LinkOrCreateProviderIdentity(ctx, identity)
+	user, err = s.repository.CreateProviderIdentity(ctx, identity)
 	if errors.Is(err, authrepo.ErrSSOLinkConflict) {
 		return model.User{}, ErrSSOLinkConflict
 	}
 	return user, err
+}
+
+func (s *Service) FindProviderUser(ctx context.Context, provider, subject string) (model.User, error) {
+	user, found, err := s.repository.FindUserByProviderSubject(ctx, provider, subject)
+	if err == nil && !found {
+		err = ErrSSOLinkConflict
+	}
+	return user, err
+}
+
+func (s *Service) ActiveSessionUser(ctx context.Context, sessionID uuid.UUID) (uuid.UUID, error) {
+	return s.repository.ActiveSessionUser(ctx, sessionID, time.Now().UTC())
 }
 
 func (s *Service) CreateSSOExchangeCode(ctx context.Context, code model.SSOExchangeCode) error {
@@ -328,8 +351,8 @@ func (s *Service) ConsumeWebHandoffCode(ctx context.Context, codeHash string, no
 	return user, err
 }
 
-func (s *Service) ConsumeSSOExchangeCode(ctx context.Context, codeHash string, now time.Time) (model.User, error) {
-	user, err := s.repository.ConsumeSSOExchangeCode(ctx, codeHash, now)
+func (s *Service) ConsumeSSOExchangeCode(ctx context.Context, codeHash, audience, challenge string, now time.Time) (model.User, error) {
+	user, err := s.repository.ConsumeSSOExchangeCode(ctx, codeHash, audience, challenge, now)
 	if errors.Is(err, authrepo.ErrInvalidSSOAttempt) {
 		return model.User{}, ErrInvalidSSOAttempt
 	}

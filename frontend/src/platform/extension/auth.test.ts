@@ -11,19 +11,36 @@ function setup(handler: Parameters<typeof fakeFetch>[0], launch = vi.fn(async ()
   const local = createMemoryStorageArea();
   const onSignedOut = vi.fn(async () => undefined);
   const { fetchImpl, calls } = fakeFetch(handler);
+  let apiBase = API;
   const auth = createWorkerAuth({
     session,
     local,
-    getBaseUrl: async () => API,
+    getBaseUrl: async () => apiBase,
     fetchImpl,
     identity: { getRedirectURL: () => CALLBACK, launchWebAuthFlow: launch },
     onSignedOut,
   });
-  return { auth, session, local, calls, onSignedOut, launch };
+  return {
+    auth,
+    session,
+    local,
+    calls,
+    onSignedOut,
+    launch,
+    changeBase: (base: string) => {
+      apiBase = base;
+    },
+  };
 }
 
 const seed = (session: ReturnType<typeof createMemoryStorageArea>) =>
-  session.set({ "auth.access": "access-old", "auth.refresh": "refresh-old", user: USER });
+  session.set({
+    "auth.access": "access-old",
+    "auth.refresh": "refresh-old",
+    "auth.base": API,
+    "auth.id": "session-1",
+    user: USER,
+  });
 
 describe("worker auth refresh", () => {
   it("shares one request between concurrent callers and stores the rotated refresh token", async () => {
@@ -40,10 +57,10 @@ describe("worker auth refresh", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("keeps the old refresh token when the server does not rotate it", async () => {
+  it("rejects a refresh response without a rotated refresh token", async () => {
     const { auth, session } = setup(() => ok({ access_token: "access-new" }));
     await seed(session);
-    expect(await auth.refresh()).toBe(true);
+    expect(await auth.refresh()).toBe(false);
     expect((await session.get("auth.refresh"))["auth.refresh"]).toBe("refresh-old");
   });
 
@@ -74,7 +91,12 @@ describe("worker auth session", () => {
     const stored = await local.get(null);
     expect(body.idfa).toBe(stored.installationKey);
     expect(JSON.stringify(stored)).not.toContain('"a"');
-    expect(await session.get(null)).toEqual({ "auth.access": "a", "auth.refresh": "r", user: USER });
+    expect(await session.get(null)).toMatchObject({
+      "auth.access": "a",
+      "auth.refresh": "r",
+      "auth.base": API,
+      user: USER,
+    });
     expect(await auth.status()).toEqual({ authenticated: true, user });
   });
 
@@ -82,6 +104,17 @@ describe("worker auth session", () => {
     const { auth, session } = setup(() => ok({ user: USER }));
     await expect(auth.signIn("a@example.com", "pw")).rejects.toMatchObject({ code: "CLIENT_AUTH_INVALID_RESPONSE" });
     expect(await session.get(null)).toEqual({});
+  });
+
+  it("discards the previous server session and sends no token after changing API URL", async () => {
+    const { auth, session, changeBase, calls } = setup(() => ok({}));
+    await seed(session);
+    changeBase("https://other.example");
+    expect(await auth.status()).toEqual({ authenticated: false, user: null });
+    expect(await auth.refresh()).toBe(false);
+    await auth.discardOtherServerSession();
+    expect(await session.get(null)).toEqual({});
+    expect(calls).toHaveLength(0);
   });
 
   it("refuses passwords over 72 bytes before any request", async () => {
@@ -141,9 +174,13 @@ describe("SSO", () => {
     const user = await auth.signInWithSSO("google");
     expect(user.id).toBe("u1");
     expect(launch).toHaveBeenCalledWith({ url: "https://accounts.example/authorize", interactive: true });
-    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ redirect_uri: CALLBACK });
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      redirect_uri: CALLBACK,
+      challenge: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
     expect(JSON.parse(String(calls[1]?.init.body))).toMatchObject({
       code: "exchange-code",
+      verifier: expect.stringMatching(/^[a-zA-Z0-9_-]{43}$/),
       client_type: "CHROME_EXTENSION",
     });
     expect((await session.get("auth.refresh"))["auth.refresh"]).toBe("r");

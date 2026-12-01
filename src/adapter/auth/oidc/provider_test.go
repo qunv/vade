@@ -98,8 +98,8 @@ func TestGoogleAuthenticateExchangesCodeAndVerifiesIdentity(t *testing.T) {
 			}
 			raw := signedRS256Token(t, privateKey, kid, jwt.MapClaims{
 				"iss": "https://accounts.google.com", "aud": "google-client", "sub": "subject",
-				"nonce": "nonce", "email": "learner@example.com", "email_verified": true,
-				"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
+				"nonce": "nonce", "email": "learner@gmail.com", "email_verified": true,
+				"iat": now.Add(10 * time.Second).Unix(), "exp": now.Add(5 * time.Minute).Unix(),
 			})
 			_ = json.NewEncoder(w).Encode(map[string]any{"id_token": raw})
 		case "/jwks":
@@ -117,7 +117,7 @@ func TestGoogleAuthenticateExchangesCodeAndVerifiesIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if identity.Provider != "google" || identity.Subject != "subject" || identity.Email != "learner@example.com" || !identity.EmailVerified {
+	if identity.Provider != "google" || identity.Subject != "subject" || identity.Email != "learner@gmail.com" || !identity.EmailVerified {
 		t.Fatalf("identity=%+v", identity)
 	}
 }
@@ -135,7 +135,7 @@ func TestVerifyGoogleIDTokenChecksSignatureAudienceIssuerNonceAndVerifiedEmail(t
 	claims := jwt.MapClaims{
 		"iss": "https://accounts.google.com", "aud": "google-client", "sub": "google-subject",
 		"nonce": "nonce-123", "email": "Learner@Example.com", "email_verified": true,
-		"name": "Google Learner", "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
+		"name": "Google Learner", "hd": "example.com", "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
 	}
 	raw := signedRS256Token(t, privateKey, kid, claims)
 	identity, err := provider.verifyIDToken(t.Context(), raw, "nonce-123")
@@ -145,12 +145,36 @@ func TestVerifyGoogleIDTokenChecksSignatureAudienceIssuerNonceAndVerifiedEmail(t
 	if identity.Subject != "google-subject" || identity.Email != "learner@example.com" || !identity.EmailVerified || identity.DisplayName != "Google Learner" {
 		t.Fatalf("identity=%+v", identity)
 	}
+	delete(claims, "hd")
+	external, err := provider.verifyIDToken(t.Context(), signedRS256Token(t, privateKey, kid, claims), "nonce-123")
+	if err != nil || external.EmailVerified || external.Subject != identity.Subject {
+		t.Fatalf("external Google email treated as authoritative: %+v err=%v", external, err)
+	}
 	if _, err := provider.verifyIDToken(t.Context(), raw, "wrong-nonce"); err == nil {
 		t.Fatal("wrong nonce was accepted")
 	}
 	claims["aud"] = "other-client"
 	if _, err := provider.verifyIDToken(t.Context(), signedRS256Token(t, privateKey, kid, claims), "nonce-123"); err == nil {
 		t.Fatal("wrong audience was accepted")
+	}
+	claims["aud"] = "google-client"
+	if _, err := provider.verifyIDToken(t.Context(), signedRS256Token(t, privateKey, "missing-key", claims), "nonce-123"); err != errJWKNotFound {
+		t.Fatalf("missing signing key error = %v", err)
+	}
+	claims["iat"] = now.Add(time.Minute).Unix()
+	if _, err := provider.verifyIDToken(t.Context(), signedRS256Token(t, privateKey, kid, claims), "nonce-123"); err == nil || err.Error() != "identity token issued in the future" {
+		t.Fatalf("future issued-at error = %v", err)
+	}
+	claims["iat"] = now.Add(10 * time.Second).Unix()
+	claims["nbf"] = now.Add(10 * time.Second).Unix()
+	if _, err := provider.verifyIDToken(t.Context(), signedRS256Token(t, privateKey, kid, claims), "nonce-123"); err == nil {
+		t.Fatal("token with a future not-before time was accepted")
+	}
+	delete(claims, "nbf")
+	claims["iat"] = now.Add(-2 * time.Minute).Unix()
+	claims["exp"] = now.Add(-time.Minute).Unix()
+	if _, err := provider.verifyIDToken(t.Context(), signedRS256Token(t, privateKey, kid, claims), "nonce-123"); err == nil || err.Error() != "identity token expired" {
+		t.Fatalf("expired token error = %v", err)
 	}
 }
 

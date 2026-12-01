@@ -16,6 +16,8 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	authmodel "vade.dev/core/auth/model"
+	authprovider "vade.dev/core/auth/provider"
 )
 
 type legacyTokenClaims struct {
@@ -47,21 +49,60 @@ func TestPasswordlessSSOAccountCanCreatePasswordAndThenSignInLocally(t *testing.
 	}
 	defer func() { _ = db.Exec(`DELETE FROM auth.users WHERE id=?`, userID).Error }()
 
-	auth := newAuthAPIForTest(db, validConfigForTest())
+	cfg := webConfigForTest()
+	auth := newAuthAPIForTest(db, cfg)
+	auth.providers = map[string]authprovider.IdentityProvider{ssoGoogle: &stubSSOProvider{
+		identity: providerIdentity{Provider: ssoGoogle, Subject: "google-" + userID.String()},
+	}}
+	router, err := newRouter(&apiServer{auth: auth}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	before := performPasswordStatusRequest(t, auth, userID)
 	if before.Code != http.StatusOK || !bytes.Contains(before.Body.Bytes(), []byte(`"has_password":false`)) {
 		t.Fatalf("before status=%d body=%s", before.Code, before.Body.String())
 	}
-	created := performPasswordSetupRequest(t, auth, userID, "sso-local-pass")
+	account := authmodel.User{ID: userID, Email: email}
+	session, err := auth.service.CreateSession(t.Context(), account, "", webClientType, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if denied := performPasswordSetupRequest(router, session.AccessToken, "sso-local-pass", "", ""); denied.Code != http.StatusBadRequest {
+		t.Fatalf("missing proof status=%d", denied.Code)
+	}
+	verifier, err := randomOpaque(32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragment := startAndCompleteSSO(t, router, "/v1/auth/web/password/start/google", session.AccessToken, verifier)
+	code := fragment.Get("code")
+	if code == "" || fragment.Get("password_setup") != "1" {
+		t.Fatalf("missing password proof: %v", fragment.Get("error"))
+	}
+	if _, err := auth.consumeSSOExchangeCode(t.Context(), code, verifier, authmodel.SSOAudienceWeb); err == nil {
+		t.Fatal("password proof must not create a web session")
+	}
+	otherSession, err := auth.service.CreateSession(t.Context(), account, "", webClientType, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if denied := performPasswordSetupRequest(router, otherSession.AccessToken, "sso-local-pass", code, verifier); denied.Code != http.StatusForbidden {
+		t.Fatalf("different session status=%d body=%s", denied.Code, denied.Body.String())
+	}
+	created := performPasswordSetupRequest(router, session.AccessToken, "sso-local-pass", code, verifier)
 	if created.Code != http.StatusOK {
 		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
 	}
-	second := performPasswordSetupRequest(t, auth, userID, "replacement-pass")
+	second := performPasswordSetupRequest(router, session.AccessToken, "replacement-pass", code, verifier)
 	if second.Code != http.StatusConflict {
 		t.Fatalf("second setup status=%d body=%s", second.Code, second.Body.String())
 	}
 	if _, err := auth.service.SignIn(t.Context(), email, "sso-local-pass", "test-client", "CHROME_EXTENSION", "integration-test"); err != nil {
 		t.Fatalf("local sign-in after password setup: %v", err)
+	}
+	auth.service.Logout(t.Context(), session.RefreshToken, "")
+	if revoked := performPasswordSetupRequest(router, session.AccessToken, "sso-local-pass", code, verifier); revoked.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked access token got status=%d", revoked.Code)
 	}
 }
 
@@ -149,19 +190,11 @@ func performPasswordStatusRequest(t *testing.T, auth *authAPI, userID uuid.UUID)
 	return recorder
 }
 
-func performPasswordSetupRequest(t *testing.T, auth *authAPI, userID uuid.UUID, password string) *httptest.ResponseRecorder {
-	t.Helper()
-	recorder := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(recorder)
-	body, err := json.Marshal(gin.H{"password": password})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/auth/password", bytes.NewReader(body))
-	ctx.Request.Header.Set("Content-Type", "application/json")
-	ctx.Set("user_id", userID)
-	auth.createPassword(ctx)
-	return recorder
+func performPasswordSetupRequest(router http.Handler, token, password, code, verifier string) *httptest.ResponseRecorder {
+	body := fmt.Sprintf(`{"password":%q,"code":%q,"verifier":%q}`, password, code, verifier)
+	req := webJSON(http.MethodPost, "/v1/auth/web/password", body)
+	req.Header.Set("Authorization", "Bearer "+token)
+	return serve(router, req)
 }
 
 func performRefreshRequest(t *testing.T, auth *authAPI, token string) *httptest.ResponseRecorder {

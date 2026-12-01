@@ -46,7 +46,7 @@ func TestWebCookieSessionRotatesAndDetectsReplay(t *testing.T) {
 	assertSessionClientType(t, db, body.Data.SessionID, webClientType)
 
 	// Access tokens from the web session work on ordinary Bearer endpoints.
-	if _, _, err := auth.service.AuthenticateAccess(body.Data.AccessToken); err != nil {
+	if _, _, err := auth.service.AuthenticateAccess(t.Context(), body.Data.AccessToken); err != nil {
 		t.Fatalf("web access token rejected: %v", err)
 	}
 

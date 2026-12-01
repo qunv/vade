@@ -14,6 +14,18 @@ interface FragmentParams {
   code: string;
   error: string;
   next: string;
+  passwordSetup: boolean;
+}
+
+function ssoErrorKey(error: string): string {
+  switch (error) {
+    case "authorization_cancelled":
+      return "errors.ssoCancelled";
+    case "account_link_failed":
+      return "errors.ssoAccountLink";
+    default:
+      return "errors.ssoAuthentication";
+  }
 }
 
 /**
@@ -25,7 +37,12 @@ function takeFragment(): FragmentParams {
   if (window.location.hash) {
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
   }
-  return { code: params.get("code") ?? "", error: params.get("error") ?? "", next: params.get("next") ?? "" };
+  return {
+    code: params.get("code") ?? "",
+    error: params.get("error") ?? "",
+    next: params.get("next") ?? "",
+    passwordSetup: params.get("password_setup") === "1",
+  };
 }
 
 function takeSSONext(): string {
@@ -52,7 +69,7 @@ export function CodeExchangeScreen({ kind }: { kind: "handoff" | "sso" }) {
   // A missing code or provider error is known up front; exchange failures arrive later.
   const immediateFailure = fragment.error
     ? kind === "sso"
-      ? "errors.ssoCancelled"
+      ? ssoErrorKey(fragment.error)
       : "web.handoff.failed"
     : !fragment.code
       ? kind === "sso"
@@ -71,11 +88,21 @@ export function CodeExchangeScreen({ kind }: { kind: "handoff" | "sso" }) {
     }
     if (immediateFailure) return;
     started.current = true;
+    if (kind === "sso" && fragment.passwordSetup) {
+      Promise.resolve()
+        .then(() => {
+          if (!auth.passwordSetup) throw new Error("Password setup unavailable");
+          auth.passwordSetup.finish(fragment.code);
+          return navigate("/settings", { replace: true });
+        })
+        .catch((error: unknown) => setExchangeFailure(messageKeyFor(error)));
+      return;
+    }
     const exchange = kind === "sso" ? auth.exchangeSSOCode(fragment.code) : auth.exchangeHandoffCode(fragment.code);
     exchange
       .then(() => navigate(next, { replace: true }))
       .catch((error: unknown) => setExchangeFailure(messageKeyFor(error)));
-  }, [state.status, kind, fragment.code, immediateFailure, next, auth, navigate]);
+  }, [state.status, kind, fragment.code, fragment.passwordSetup, immediateFailure, next, auth, navigate]);
 
   // An existing web session makes a stale handoff link harmless: just continue.
   const failureKey = state.status === "signedIn" && kind === "handoff" ? null : (exchangeFailure ?? immediateFailure);

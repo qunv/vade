@@ -202,6 +202,8 @@ export const VI_LOCALE: LocaleCatalog = Object.freeze({
     "errors.ssoUnsupportedProvider": "Nhà cung cấp SSO không được hỗ trợ",
     "errors.ssoBrowserUnavailable": "Trình duyệt không hỗ trợ SSO",
     "errors.ssoMissingAuthorizationUrl": "Phản hồi SSO không có URL xác thực",
+    "errors.ssoAuthentication": "Không xác thực được lượt đăng nhập. Hãy thử lại.",
+    "errors.ssoAccountLink": "Vade không thể liên kết tài khoản này. Hãy thử phương thức đăng nhập khác.",
     "errors.ssoCancelled": "Đã hủy đăng nhập SSO",
     "errors.ssoInvalidRedirect": "Redirect SSO không hợp lệ",
     "errors.ssoUnexpectedRedirect": "Redirect SSO không đúng dự kiến",
@@ -1206,6 +1208,7 @@ export const VI_LOCALE: LocaleCatalog = Object.freeze({
     "settings.passwordChangeCopy":
       "Nhập mật khẩu hiện tại để bảo vệ phương thức đăng nhập này. Các đăng nhập SSO đã liên kết không bị ảnh hưởng.",
     "settings.createPassword": "Tạo mật khẩu",
+    "settings.verifyPasswordSetup": "Xác nhận tài khoản qua nhà cung cấp đăng nhập trước khi tạo mật khẩu.",
     "settings.creatingPassword": "Đang tạo mật khẩu…",
     "settings.passwordCreated": "Đã tạo mật khẩu. Giờ bạn cũng có thể đăng nhập bằng email và mật khẩu.",
     "settings.changePassword": "Đổi mật khẩu",

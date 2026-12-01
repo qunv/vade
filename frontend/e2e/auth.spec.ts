@@ -97,3 +97,15 @@ test("a bad handoff link explains itself and offers sign-in", async ({ page }) =
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/signin\?next=%2Fgrammar$/);
 });
+
+test("SSO callback distinguishes verification failures from user cancellation", async ({ page }) => {
+  await page.goto("/auth/sso/callback#error=authentication_failed");
+  await expect(page.getByRole("alert")).toContainText("Sign-in verification failed");
+  expect(new URL(page.url()).hash).toBe("");
+
+  await page.goto("/auth/sso/callback?test=cancellation#error=authorization_cancelled");
+  await expect(page.getByRole("alert")).toContainText("SSO was cancelled");
+
+  await page.goto("/auth/sso/callback?test=linking#error=account_link_failed");
+  await expect(page.getByRole("alert")).toContainText("Vade could not link this account");
+});

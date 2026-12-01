@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { REVIEW_ALARM, REVIEW_NOTIFICATION, REVIEW_SAFETY_ALARM } from "../../../core/study/review";
 import { registerServiceWorker } from "./register";
 import { createWorker } from "./worker";
+import { smartIndexStorage } from "./smart-capture";
 import {
+  ACCOUNT,
   API,
   baseSettings,
   EXTENSION_ID,
@@ -71,7 +73,7 @@ describe("service worker", () => {
       return ok({ items: [] });
     });
     await route(worker, "auth.signin", { email: "a@example.com", password: "pw" });
-    expect((await fake.local.get("smartCaptureIndex")).smartCaptureIndex).toMatchObject([
+    expect((await smartIndexStorage(fake.local, ACCOUNT).get("smartCaptureIndex")).smartCaptureIndex).toMatchObject([
       { normalized: "resilient", id: "v1" },
     ]);
   });
@@ -107,17 +109,75 @@ describe("service worker", () => {
     expect(fake.api.notifications.clear).toHaveBeenCalledWith(REVIEW_NOTIFICATION);
   });
 
-  it("answers outbox.flush with the combined status and flushes legacy review entries", async () => {
+  it("answers outbox.flush with the combined status and flushes owned review entries", async () => {
     const { fake, calls, worker } = await setup(() => ok({}));
     await seedSession(fake);
     await fake.local.set({
-      "reviewOutbox:r1": { clientReviewId: "r1", cardId: "card-1", payload: { rating: 3 }, createdAt: 1, attempts: 0 },
+      "reviewOutbox:r1": {
+        owner: ACCOUNT,
+        clientReviewId: "r1",
+        cardId: "card-1",
+        payload: { rating: 3 },
+        createdAt: 1,
+        attempts: 0,
+      },
     });
     expect(await route(worker, "outbox.flush")).toEqual({
       ok: true,
       data: { capture: { pending: 0, failed: 0 }, review: { pending: 0, failed: 0 }, pending: 0, failed: 0 },
     });
     expect(calls.map((call) => call.path)).toEqual(["/v1/reviews/card-1/answer"]);
+  });
+
+  it("does not refresh or send protected requests with credentials from the previous API URL", async () => {
+    const { fake, calls, worker } = await setup(() => ok({}));
+    await seedSession(fake);
+    await fake.local.set({ settings: { ...baseSettings, apiBaseUrl: "https://other.example" } });
+    expect(await route(worker, "api.request", { path: "/v1/library", method: "GET" })).toMatchObject({ ok: false });
+    await worker.onStorageChanged({ settings: {} }, "local");
+    expect(await fake.session.get(null)).toEqual({});
+    expect(calls).toHaveLength(0);
+  });
+
+  it("does not retry a pending capture with a different account's session", async () => {
+    let entered: () => void = () => undefined;
+    const captureStarted = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let release: () => void = () => undefined;
+    const allowFailure = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { fake, calls, worker } = await setup(async (url) => {
+      if (url.endsWith("/v1/auth/signin")) {
+        return ok({
+          access_token: "account-2-access",
+          refresh_token: "account-2-refresh",
+          user: { ...USER, id: "u2" },
+        });
+      }
+      if (url.endsWith("/v1/vocabulary/captures")) {
+        entered();
+        await allowFailure;
+        return json(401, {});
+      }
+      return ok({ items: [] });
+    });
+    await seedSession(fake);
+    const pending = route(worker, "capture.manual", { capture: { text: "pending note" } });
+    await captureStarted;
+    try {
+      const next = await route(worker, "auth.signin", { email: "b@example.com", password: "pw" });
+      expect(next).toMatchObject({ data: { user: { id: "u2" } } });
+    } finally {
+      release();
+    }
+    await expect(pending).resolves.toMatchObject({ ok: true, data: { outcome: "pending" } });
+    expect(
+      calls.filter((call) => call.path === "/v1/vocabulary/captures").map((call) => call.headers.get("Authorization")),
+    ).toEqual(["Bearer access-1"]);
+    expect(calls.some((call) => call.path === "/v1/auth/refresh")).toBe(false);
+    expect(await route(worker, "outbox.status")).toMatchObject({ data: { pending: 0 } });
   });
 
   it("a notification click clears it, flushes and opens /review through a handoff", async () => {
