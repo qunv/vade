@@ -207,6 +207,11 @@ a:not([class]) {
   *::after {
     scroll-behavior: auto !important;
     transition: none !important;
+  }
+  /* Orbit can opt its playfield into animation through its own effects control. */
+  :where(*):not(:where([data-game-motion="on"] *)),
+  :where(*):not(:where([data-game-motion="on"] *))::before,
+  :where(*):not(:where([data-game-motion="on"] *))::after {
     animation: none !important;
   }
 }

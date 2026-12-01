@@ -12,6 +12,7 @@ import { TodayScreen } from "./today/TodayScreen";
 // carries Today/Study/Library and not the grammar and IPA lesson data.
 const grammar = () => import("./grammar/GrammarScreen").then((m) => ({ Component: m.GrammarScreen }));
 const ipa = () => import("./ipa/IpaScreen").then((m) => ({ Component: m.IpaScreen }));
+const play = () => import("./game/GameScreen").then((m) => ({ Component: m.GameScreen }));
 const reading = () => import("./reading/ReadingScreen").then((m) => ({ Component: m.ReadingScreen }));
 const progress = () => import("./progress/ProgressScreen").then((m) => ({ Component: m.ProgressScreen }));
 const mistakes = () => import("./mistakes/MistakesScreen").then((m) => ({ Component: m.MistakesScreen }));
@@ -45,6 +46,7 @@ export const webRoutes: RouteObject[] = [
       { path: "/home", element: <TodayScreen /> },
       { path: "/library", element: <LibraryScreen /> },
       { path: "/reading", lazy: reading },
+      { path: "/play", lazy: play },
       { path: "/ipa", lazy: ipa },
       { path: "/grammar", lazy: grammar },
       { path: "/grammar/group/:groupId", lazy: grammar },

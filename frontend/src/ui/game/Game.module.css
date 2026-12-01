@@ -1,0 +1,285 @@
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-lg);
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: clamp(1.625rem, 3.2vw, 2rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.frame[data-orbit-expanded] {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+}
+
+:global(body):has(.frame[data-orbit-expanded]) {
+  overflow: hidden;
+}
+
+.frame:is(:fullscreen, [data-orbit-expanded]) {
+  width: 100%;
+  height: 100%;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  overflow: auto;
+  color: var(--color-text);
+  background: var(--color-page);
+  --orbit-stage-height: max(17rem, calc(100dvh - 20rem));
+}
+
+.frame:is(:fullscreen, [data-orbit-expanded]) > * {
+  width: min(100%, 64rem);
+  margin-inline: auto;
+}
+
+.frame:is(:fullscreen, [data-orbit-expanded]) > .launch {
+  width: min(100%, 58rem);
+  margin-block: auto;
+}
+
+.page,
+.flightPage {
+  min-width: 0;
+}
+
+.flightPage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.launch,
+.sheet {
+  width: min(100%, 58rem);
+  padding: var(--space-lg);
+  box-shadow: var(--paper-shadow);
+}
+
+.launch,
+.launchCopy {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.launch {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 15rem);
+  align-items: center;
+  border-radius: var(--radius-xl);
+}
+
+.launchCopy {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 12px;
+}
+
+.launchCopy h2,
+.sheet h2 {
+  margin: 0 0 4px;
+  font-size: clamp(1.25rem, 2.7vw, 1.5rem);
+  line-height: 1.35;
+}
+
+.launchCopy p {
+  max-width: 54ch;
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.launchCopy .menuStats {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview {
+  position: relative;
+  isolation: isolate;
+  justify-self: center;
+  width: min(100%, 15rem);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: #17202b;
+}
+
+.previewShip {
+  position: absolute;
+  inset: auto auto 12% 22%;
+  width: 50px;
+  height: 55px;
+  transform: rotate(25deg);
+}
+
+.previewTarget {
+  position: absolute;
+  inset: 16% 17% auto auto;
+  transform: rotate(-10deg) scale(0.8);
+}
+
+.controls,
+.row header,
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.controls {
+  margin-top: var(--space-md);
+}
+
+.launchCopy .controls {
+  margin-top: 4px;
+}
+
+.back,
+.controls a,
+.options label,
+.scheduleToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.back {
+  margin-bottom: var(--space-sm);
+  color: var(--color-link);
+  text-underline-offset: 0.2em;
+}
+
+.scheduleToggle {
+  max-width: 100%;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.rows {
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  padding: var(--space-md) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.row header {
+  align-items: baseline;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.row small {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.row input[type="text"] {
+  display: block;
+  width: min(100%, 22rem);
+  min-height: 44px;
+  margin-block: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  background: var(--color-surface-subtle);
+}
+
+.counts,
+.status,
+.error {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+}
+
+.counts {
+  margin-top: 12px;
+  font-weight: 600;
+  background: var(--color-surface-subtle);
+}
+
+.counts[data-tone="success"] {
+  color: var(--color-success);
+  background: var(--color-success-soft);
+}
+
+.status[data-tone="warning"] {
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.status[data-tone="error"],
+.error,
+.launchCopy .error {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.motionSetting {
+  display: grid;
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+  gap: 4px;
+  color: var(--color-muted);
+}
+
+.motionPicker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 44px;
+  max-width: 100%;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.motionSetting small {
+  font-size: 0.8125rem;
+}
+
+.motionPicker select {
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  background: var(--color-surface);
+  font-size: 1rem;
+}
+
+@media (max-width: 720px) {
+  .frame {
+    gap: var(--space-md);
+  }
+
+  .launch,
+  .sheet {
+    padding: var(--space-md);
+  }
+
+  .launch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
