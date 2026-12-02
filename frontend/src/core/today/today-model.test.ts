@@ -55,10 +55,9 @@ describe("buildTodayModel", () => {
   it("offers new words with the daily quota once reviews are clear", () => {
     const model = buildTodayModel(home({ new_available: 4, introduced_today: 6, new_count: 4 }), null, null);
     expect(model.mode).toBe("new");
-    expect(model.metrics).toEqual([
-      { value: "4", label: { key: "home.newAvailable" } },
-      { value: "6/10", label: { key: "home.newStudiedToday" } },
-    ]);
+    expect(model.headline).toEqual({ key: "home.today" });
+    expect(model.commitment?.text).toMatchObject({ key: "home.newCommitment", count: 4 });
+    expect(model.metrics).toEqual([{ value: "6/10", label: { key: "home.newStudiedToday" } }]);
   });
 
   it("distinguishes a first visit from a finished day", () => {

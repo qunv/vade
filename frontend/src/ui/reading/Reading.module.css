@@ -1,14 +1,7 @@
 /* Port of the extension's .reading-* / .topic-evidence rules onto design tokens. */
 .head {
   max-width: 760px;
-  margin-bottom: 13px;
-}
-.head :global(.eyebrow) {
-  width: fit-content;
-  padding: 4px 10px;
-  border-radius: 8px;
-  color: var(--color-text);
-  background: var(--subject-reading);
+  margin-bottom: 8px;
 }
 .head h1 {
   margin-bottom: 12px;
@@ -195,8 +188,7 @@
   gap: 16px;
   margin-bottom: 13px;
 }
-.sectionHead :global(.eyebrow),
-.startPrimaryHead :global(.eyebrow) {
+.sectionHead :global(.eyebrow) {
   margin-bottom: 3px;
 }
 .sectionHead h2,
@@ -212,7 +204,7 @@
     "primary-head secondary-head"
     "feature secondary";
   column-gap: 14px;
-  row-gap: 13px;
+  row-gap: 12px;
   align-items: stretch;
 }
 .startGrid.single {
@@ -356,9 +348,7 @@
 .noticeLabel {
   color: var(--color-text);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.045em;
+  font-weight: 600;
 }
 .notice > small {
   color: var(--color-subtle);
@@ -707,8 +697,6 @@
 .expression small {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .saveRow {
   position: sticky;

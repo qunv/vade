@@ -32,6 +32,10 @@
   box-shadow: var(--paper-shadow);
 }
 
+.learningNew:not(:has(.numbers)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .caughtUp {
   grid-template-columns: minmax(0, 1fr) auto;
   background-color: var(--color-success-soft);
@@ -40,7 +44,7 @@
 .focusMain {
   min-width: 0;
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 .focusCopy {
@@ -48,11 +52,11 @@
 }
 
 .focusCopy :global(.eyebrow) {
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
 .focusCopy h2 {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   font-size: 1.5rem;
   line-height: 1.35;
 }
@@ -75,7 +79,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+.secondaryStudy {
+  display: flex;
+  margin-top: 4px;
 }
 
 .gameLink {
@@ -93,7 +102,7 @@
 
 .numbers > span {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   padding: 16px 0 16px 24px;
   border-left: 1px solid var(--color-border-strong);
 }
@@ -193,7 +202,7 @@
 
 .coachList {
   display: grid;
-  gap: 9px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -206,7 +215,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
-  padding: 18px;
+  padding: 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   color: var(--color-text);
@@ -330,18 +339,31 @@
 
 @media (max-width: 780px) {
   .head {
-    margin-bottom: 14px;
+    margin-bottom: 16px;
   }
 
   .focus,
   .caughtUp {
     grid-template-columns: 1fr;
-    gap: 14px;
-    padding: 18px;
+    gap: 16px;
+    padding: 16px;
   }
 
   .numbers {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .learningNew .numbers {
+    grid-template-columns: 1fr;
+  }
+
+  .learningNew .numbers > span {
+    display: flex;
+    align-items: baseline;
+  }
+
+  .learningNew .numbers strong {
+    font-size: 0.875rem;
   }
 
   .numbers > span {
