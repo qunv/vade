@@ -29,9 +29,6 @@
 
 .hud {
   justify-content: space-between;
-}
-
-.hud {
   padding: 8px 16px;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
@@ -44,6 +41,10 @@
 
 .progress strong {
   color: var(--color-text);
+}
+
+.score {
+  color: var(--color-subtle);
 }
 
 .hud .hudIcon {
@@ -85,6 +86,10 @@
 
 .tabs li[data-state="saved"] {
   background: var(--color-warning);
+}
+
+.alternateTargets {
+  display: none;
 }
 
 .arena {
@@ -130,11 +135,11 @@
 }
 
 .stage .scenery canvas[data-stars] {
-  opacity: 0.24;
+  opacity: 0.16;
 }
 
 .stage[data-still="false"] .scenery canvas[data-stars="2"] {
-  animation: drift 38s linear infinite;
+  animation: drift 72s linear infinite;
 }
 
 @keyframes drift {
@@ -306,7 +311,6 @@
 .exhaust {
   position: absolute;
   inset: 0;
-  transform-origin: 50% 80%;
 }
 
 .exhaust::before,
@@ -326,19 +330,6 @@
 
 .exhaust::after {
   right: 28%;
-}
-
-.stage[data-still="false"] .exhaust {
-  animation: thrust 460ms ease-in-out alternate infinite;
-}
-
-@keyframes thrust {
-  from {
-    scale: 1 0.78;
-  }
-  to {
-    scale: 1 1.25;
-  }
 }
 
 .stage[data-still="false"] .contact[data-stamped="true"] {
@@ -448,6 +439,28 @@
   font-weight: 600;
 }
 
+.assists {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.assists kbd {
+  display: inline-grid;
+  min-width: 20px;
+  min-height: 20px;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  color: var(--color-muted);
+  font: inherit;
+}
+
+.typingCue {
+  display: none;
+}
+
 .answer {
   flex: 1 1 9rem;
   min-width: 0;
@@ -463,6 +476,13 @@
   .actions {
     position: relative;
     justify-content: flex-end;
+  }
+
+  .typingCue {
+    display: block;
+    margin-inline-end: auto;
+    color: var(--color-muted);
+    font-size: 0.875rem;
   }
 
   .answerLabel,
@@ -486,6 +506,50 @@
   .console:has(.answer:focus-visible) {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+  .stage,
+  .stage[data-still="true"] {
+    min-height: var(--orbit-stage-height, clamp(13rem, calc(100svh - 35rem), 18rem));
+  }
+
+  .alternateTargets {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 8px 12px;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    list-style: none;
+  }
+
+  .alternateTargets li {
+    padding: 4px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    text-align: center;
+  }
+
+  .alternateTargets li::first-letter {
+    color: var(--color-text);
+    font-weight: 700;
+  }
+
+  .contact[data-training="true"][data-active="false"] .lock {
+    visibility: hidden;
+  }
+
+  .controls .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .assists {
+    justify-content: space-between;
   }
 }
 

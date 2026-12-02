@@ -398,7 +398,7 @@ export function Flight({
   );
   const result = done ? results.at(-1) : undefined;
   return (
-    <section ref={flight} className={styles.flight} data-paused={paused} aria-label={c.wave}>
+    <section ref={flight} className={styles.flight} data-orbit-flight="" data-paused={paused} aria-label={c.wave}>
       <div className={styles.console}>
         <header className={styles.hud}>
           <div className={styles.progress}>
@@ -408,10 +408,10 @@ export function Flight({
             <span>
               {c.target} {Math.min(index + 1, items.length)}/{items.length}
             </span>
-            <span>
+            <span>{target?.item.grading === "fsrs-full" && !target.imeAffected ? c.grade : c.practice}</span>
+            <span className={styles.score}>
               {score} {c.points}
             </span>
-            <span>{target?.item.grading === "fsrs-full" && !target.imeAffected ? c.grade : c.practice}</span>
           </div>
           <div className={styles.hudActions}>
             <Button
@@ -459,6 +459,13 @@ export function Flight({
             );
           })}
         </ol>
+        {training && visible.length > 1 && (
+          <ul className={styles.alternateTargets} aria-label={c.otherTargets}>
+            {visible.slice(1).map((item) => (
+              <li key={item.id}>{item.term}</li>
+            ))}
+          </ul>
+        )}
         <div className={styles.arena}>
           <div
             ref={stage}
@@ -517,7 +524,7 @@ export function Flight({
                     </div>
                     {active && miss && !done && target.filled === miss.at && (
                       <small key={target.misses.length} className={styles.miss}>
-                        {miss.key} · {c.wrong}
+                        {c.wrong.replace("{letter}", miss.key)}
                       </small>
                     )}
                   </div>
@@ -560,6 +567,9 @@ export function Flight({
             {target?.copying ? c.copy : c.answer}
           </label>
           <div className={styles.actions}>
+            {index === 0 && target?.filled === 0 && !target.misses.length && !done && (
+              <span className={styles.typingCue}>{c.typeToFire}</span>
+            )}
             <input
               id="flight-answer"
               ref={input}
@@ -581,28 +591,30 @@ export function Flight({
                 } else if (e.key === "Enter") e.preventDefault();
               }}
             />
-            <Button
-              variant="text"
-              aria-keyshortcuts="ArrowUp"
-              disabled={done || target?.copying}
-              onClick={() => {
-                if (live.current) update(hintTarget(live.current));
-                input.current?.focus();
-              }}
-            >
-              ↑ {c.hint}
-            </Button>
-            <Button
-              variant="text"
-              aria-keyshortcuts="ArrowDown"
-              disabled={done || target?.copying}
-              onClick={() => {
-                if (live.current) update(giveUpTarget(live.current));
-                input.current?.focus();
-              }}
-            >
-              <span aria-hidden="true">↓</span> {c.reveal}
-            </Button>
+            <div className={styles.assists}>
+              <Button
+                variant="text"
+                aria-keyshortcuts="ArrowUp"
+                disabled={done || target?.copying}
+                onClick={() => {
+                  if (live.current) update(hintTarget(live.current));
+                  input.current?.focus();
+                }}
+              >
+                <kbd>↑</kbd> {c.hint}
+              </Button>
+              <Button
+                variant="text"
+                aria-keyshortcuts="ArrowDown"
+                disabled={done || target?.copying}
+                onClick={() => {
+                  if (live.current) update(giveUpTarget(live.current));
+                  input.current?.focus();
+                }}
+              >
+                <kbd aria-hidden="true">↓</kbd> {c.reveal}
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -622,7 +634,7 @@ export function Flight({
             )}
             {miss && !done && (
               <>
-                {miss.key} {c.wrong}, {Math.max(0, 3 - target.misses.length)} {c.left}.
+                {c.wrong.replace("{letter}", miss.key)}, {Math.max(0, 3 - target.misses.length)} {c.left}.
               </>
             )}
             {result && (

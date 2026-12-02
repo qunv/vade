@@ -28,9 +28,24 @@
   border-color: var(--color-success);
 }
 
+:global(body:has([data-orbit-flight])) .region {
+  right: auto;
+  left: 16px;
+  max-width: 216px;
+}
+
 @media (max-width: 780px) {
   .region {
     right: 16px;
     bottom: calc(90px + env(safe-area-inset-bottom));
+  }
+
+  :global(body:has([data-orbit-flight])) .region {
+    top: max(8px, env(safe-area-inset-top));
+    right: 64px;
+    bottom: auto;
+    left: 64px;
+    justify-items: center;
+    max-width: none;
   }
 }

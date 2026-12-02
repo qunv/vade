@@ -336,16 +336,25 @@ function GameSession({
         <p>{t(resume ? "game.resumeCopy" : items.length ? "game.brief" : "game.trainingIntro")}</p>
         {!!items.length && (
           <>
-            <p className={styles.menuStats}>
-              {t("game.counts", { total: items.length, graded: graded ? eligible : 0 })}
-            </p>
-            {graded && newCards > 0 && <p className={styles.menuStats}>{t("game.newCards", { count: newCards })}</p>}
-            {!resume && eligible + newCards > 0 && (
-              <label className={styles.scheduleToggle}>
-                <input type="checkbox" checked={graded} onChange={(e) => setGraded(e.target.checked)} />{" "}
-                {t("game.practiceToggle")}
-              </label>
-            )}
+            <p className={styles.menuStats}>{i18n.plural("game.targets", items.length, { count: items.length })}</p>
+            <div className={styles.schedule}>
+              {!resume && eligible + newCards > 0 && (
+                <label className={styles.scheduleToggle}>
+                  <input type="checkbox" checked={graded} onChange={(e) => setGraded(e.target.checked)} />
+                  {t("game.practiceToggle")}
+                </label>
+              )}
+              <p className={styles.menuStats}>
+                {graded && eligible + newCards > 0
+                  ? [
+                      eligible ? i18n.plural("game.dueCards", eligible, { count: eligible }) : "",
+                      newCards ? i18n.plural("game.newCards", newCards, { count: newCards }) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : t("game.practiceOnly")}
+              </p>
+            </div>
           </>
         )}
         <div className={styles.controls}>
@@ -381,9 +390,6 @@ function GameSession({
         {margin && (
           <>
             <p>{t("game.marginIntro")}</p>
-            {items.some(
-              (item) => item.grading === "new" && draft.results.some((result) => result.itemId === item.id),
-            ) && <p>{t("game.newRecall")}</p>}
             <ul className={styles.rows}>
               {items.map((item) => {
                 if (item.promptKind === "intro") return null;
@@ -409,10 +415,14 @@ function GameSession({
         )}
         {!margin && (
           <>
-            <p className={styles.counts} data-tone={total("applied") > 0 ? "success" : undefined}>
-              {t("game.applied", { count: total("applied") })}
-            </p>
-            {total("introduced") > 0 && <p>{t("game.newLearned", { count: total("introduced") })}</p>}
+            <div className={styles.counts} data-tone={total("applied") > 0 ? "success" : undefined}>
+              <p>
+                {total("introduced") > 0
+                  ? t("game.appliedIncludingNew", { count: total("applied"), introduced: total("introduced") })
+                  : t("game.applied", { count: total("applied") })}
+              </p>
+              {due && <p className={styles.nextReview}>{t("game.due", { date: i18n.formatDate(due) })}</p>}
+            </div>
             {draft.practiceAnswers > 0 && <p>{t("game.practiceCount", { count: draft.practiceAnswers })}</p>}
             {(["pending", "failed", "conflicts", "practiceFailed"] as const).map((key) => {
               const count = total(key);
@@ -428,7 +438,6 @@ function GameSession({
                 )
               );
             })}
-            {due && <p>{t("game.due", { date: i18n.formatDate(due) })}</p>}
             <div className={styles.controls}>
               {!finished && draft.index + 1 < draft.waves.length && (
                 <Button
