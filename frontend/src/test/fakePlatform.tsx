@@ -58,6 +58,7 @@ export function renderApp(
   auth: AuthSession,
   locales: readonly string[] = ["en-US"],
   apiHandler: ApiHandler = () => ({}),
+  studyStorage?: Platform["studyStorage"],
 ) {
   window.localStorage.clear();
   const studyAreas = { session: createMemoryStorageArea(), outbox: createMemoryStorageArea() };
@@ -67,7 +68,7 @@ export function renderApp(
     auth,
     api: { request: vi.fn(async (p: string, init?: RequestInit) => apiHandler(p, init)) as Platform["api"]["request"] },
     settings: createWebSettingsStore(createWebKvStore(window.localStorage), window.localStorage),
-    studyStorage: () => studyAreas,
+    studyStorage: studyStorage ?? (() => studyAreas),
     browserLocales: locales,
   };
   const router = createMemoryRouter(webRoutes, { initialEntries: [path] });

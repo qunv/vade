@@ -32,6 +32,7 @@ export type CoachCard = StudyCoachCard | RecoveryCoachCard | ReadingCoachCard;
 
 export interface CoachReadingPick {
   readonly title?: string;
+  readonly publisher?: string;
   readonly source_name?: string;
   readonly source?: string;
 }
@@ -80,7 +81,7 @@ export function buildDailyFocus({
     cards.push({
       kind: "reading",
       title: String(readingPick.title),
-      source: String(readingPick.source_name || readingPick.source || ""),
+      source: String(readingPick.publisher || readingPick.source_name || readingPick.source || "").trim(),
       href: "#/reading",
     });
   }

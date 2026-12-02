@@ -502,6 +502,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   border: 0;
   border-radius: 9px;
@@ -523,16 +524,14 @@
   color: var(--color-subtle);
 }
 .launcher.feature {
-  min-height: 56px;
-  margin: auto -26px -26px;
-  padding: 10px 26px;
-  border-top: 1px solid var(--color-border);
-  border-radius: 0;
-  justify-content: flex-start;
-  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
 }
-.launcher.feature .savedInline {
-  margin-left: auto;
+.launcher.feature:hover {
+  background: var(--color-primary-soft);
 }
 .launcher.compact {
   width: 100%;
@@ -545,6 +544,11 @@
   width: auto;
   padding: 2px 3px;
   border-radius: 7px;
+}
+.queuedInline {
+  color: var(--color-warning);
+  font-size: 0.8125rem;
+  font-weight: 800;
 }
 .savedInline {
   color: var(--color-success);
@@ -698,14 +702,19 @@
   color: var(--color-subtle);
   font-size: 0.8125rem;
 }
+.expression .queuedStatus {
+  color: var(--color-warning);
+}
+.expression .failedStatus {
+  color: var(--color-danger);
+}
 .saveRow {
-  position: sticky;
-  bottom: -16px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
-  margin: 14px -18px -16px;
   padding: 12px 18px 16px;
   border-top: 1px solid var(--color-border);
   background: color-mix(in srgb, var(--color-surface) 96%, transparent);
@@ -1121,9 +1130,6 @@
     gap: 14px;
   }
   .launcher.feature {
-    min-height: 52px;
-    margin: auto -18px -18px;
-    padding: 10px 18px;
     font-size: 0.875rem;
   }
   .featureCard h3 {
@@ -1148,6 +1154,7 @@
   .featureActions {
     align-items: stretch;
     flex-direction: column;
+    padding-inline: 16px;
   }
   .primaryLink {
     width: 100%;
@@ -1197,6 +1204,7 @@
   .saveRow {
     align-items: stretch;
     flex-direction: column;
+    padding-inline: 16px;
   }
   .selectionState {
     margin-right: 0;

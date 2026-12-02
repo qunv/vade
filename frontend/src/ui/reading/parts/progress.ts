@@ -19,14 +19,15 @@ function strings(value: unknown): string[] {
 }
 
 /** sessionStorage can be unavailable or hold garbage: fall back to an empty state. */
-export function loadProgress(date: string | undefined): ReadingProgress {
+export function loadProgress(date: string | undefined, userId: string | null): ReadingProgress {
   try {
     const raw: unknown = JSON.parse(window.sessionStorage.getItem(storageKey(date)) ?? "null");
     if (typeof raw !== "object" || raw === null) return EMPTY;
     const record = raw as Record<string, unknown>;
+    // Older "saved" receipts also included captures still in the outbox.
     const saved: Record<string, string[]> = {};
-    if (typeof record.saved === "object" && record.saved !== null) {
-      for (const [id, ids] of Object.entries(record.saved)) saved[id] = strings(ids);
+    if (record.savedBy === userId && typeof record.confirmedSaved === "object" && record.confirmedSaved !== null) {
+      for (const [id, ids] of Object.entries(record.confirmedSaved)) saved[id] = strings(ids);
     }
     return { opened: strings(record.opened), read: strings(record.read), saved };
   } catch {
@@ -34,9 +35,12 @@ export function loadProgress(date: string | undefined): ReadingProgress {
   }
 }
 
-export function saveProgress(date: string | undefined, progress: ReadingProgress): void {
+export function saveProgress(date: string | undefined, progress: ReadingProgress, userId: string | null): void {
   try {
-    window.sessionStorage.setItem(storageKey(date), JSON.stringify(progress));
+    window.sessionStorage.setItem(
+      storageKey(date),
+      JSON.stringify({ opened: progress.opened, read: progress.read, confirmedSaved: progress.saved, savedBy: userId }),
+    );
   } catch {
     // Storage is a convenience only.
   }

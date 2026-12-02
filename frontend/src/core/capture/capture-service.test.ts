@@ -114,7 +114,7 @@ describe("reading capture", () => {
       { id: "e1", text: "cautious", kind: "WORD" },
       { id: "e2", text: "rein in", kind: "PHRASE" },
     ]);
-    expect(result).toEqual({ requested: 2, saved: ["e1", "e2"], rejected: [] });
+    expect(result).toEqual({ requested: 2, saved: ["e1", "e2"], rejected: [], pending: [] });
     const captures = bodies.filter((b) => b.path === "/v1/vocabulary/captures").map((b) => b.body);
     expect(captures).toHaveLength(2);
     expect(captures[0]).toMatchObject({
@@ -144,12 +144,17 @@ describe("reading capture", () => {
       { id: "ok", text: "fine" },
       { id: "no", text: "bad" },
     ]);
-    expect(result).toEqual({ requested: 2, saved: ["ok"], rejected: ["no"] });
+    expect(result).toEqual({ requested: 2, saved: ["ok"], rejected: ["no"], pending: [] });
   });
 
   it("does nothing for an empty selection", async () => {
     const { service, bodies } = setup(() => ({}));
-    expect(await service.captureReading({ id: "a" }, [])).toEqual({ requested: 0, saved: [], rejected: [] });
+    expect(await service.captureReading({ id: "a" }, [])).toEqual({
+      requested: 0,
+      saved: [],
+      rejected: [],
+      pending: [],
+    });
     expect(bodies).toHaveLength(0);
   });
 });

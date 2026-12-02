@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../core/api/errors";
 import { createI18n } from "../../core/i18n/i18n";
+import { createMemoryStorageArea } from "../../core/storage-area";
 import { fakeAuth, renderApp, type ApiHandler } from "../../test/fakePlatform";
 
 const en = createI18n("en");
@@ -88,6 +89,18 @@ describe("Today", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "alpha" })).toBeInTheDocument();
   });
 
+  it("offers to reload session state when local storage cannot be read", async () => {
+    const { auth } = fakeAuth("signedIn");
+    const session = createMemoryStorageArea();
+    const outbox = createMemoryStorageArea();
+    const read = vi.spyOn(session, "get").mockRejectedValue(new Error("Storage unavailable"));
+    renderApp("/home", auth, ["en-US"], api({}), () => ({ session, outbox }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(t("home.sessionLoadError"));
+    read.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: t("common.tryAgain") }));
+    expect(await screen.findByRole("heading", { level: 1, name: t("home.firstHeadline") })).toBeInTheDocument();
+  });
+
   it("guides a first-time learner to reading", async () => {
     const { auth } = fakeAuth("signedIn");
     const { router } = renderApp("/home", auth, ["en-US"], api({}));
@@ -117,6 +130,23 @@ describe("Today", () => {
 });
 
 describe("Study", () => {
+  it("retries a card load error and restores focus to the card", async () => {
+    let unavailable = true;
+    const { auth } = fakeAuth("signedIn");
+    const respond = api({ queue: [reviewCard("alpha")] });
+    renderApp("/review", auth, ["en-US"], (path, init) => {
+      if (path.startsWith("/v1/study/queue") && unavailable) {
+        throw new ApiError({ code: "CLIENT_NETWORK_ERROR" });
+      }
+      return respond(path, init);
+    });
+    expect(await screen.findByRole("heading", { name: t("review.cardLoadError") })).toHaveFocus();
+    expect(screen.queryByText(t("review.emptyTitle"))).toBeNull();
+    unavailable = false;
+    fireEvent.click(screen.getByRole("button", { name: t("common.tryAgain") }));
+    expect(await screen.findByRole("heading", { name: "alpha" })).toHaveFocus();
+  });
+
   it("reveals, rates with server previews, then shows the summary", async () => {
     const posts: { cardId: string; body: Record<string, unknown> }[] = [];
     const { auth } = fakeAuth("signedIn");
@@ -125,11 +155,11 @@ describe("Study", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "alpha" })).toBeInTheDocument();
     expect(screen.queryByText("alpha-nghĩa")).toBeNull();
     fireEvent.keyDown(window, { key: " ", code: "Space" });
-    expect(await screen.findByText("alpha-nghĩa")).toBeInTheDocument();
+    expect(await screen.findByText("alpha-nghĩa")).toHaveFocus();
     expect(await screen.findByText(t("review.ratingDue", { interval: "3d" }))).toBeInTheDocument();
 
     await act(async () => fireEvent.keyDown(window, { key: "3" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "beta" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "beta" })).toHaveFocus();
     expect(posts[0]).toMatchObject({
       cardId: "alpha",
       body: { rating: 3, schedule_version: 3, response_data: { hint_used: false } },

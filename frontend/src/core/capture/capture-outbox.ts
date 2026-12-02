@@ -50,8 +50,8 @@ export async function flushCaptureOutbox(
     } catch (error) {
       const next: CaptureOutboxEntry = { ...entry, attempts: entry.attempts + 1, lastError: safeMessage(error) };
       if (isRecord(error) && error.retriable === false) {
-        await storage.remove(key);
         await storage.set({ [FAILED_PREFIX + entry.id]: next });
+        await storage.remove(key);
       } else {
         await storage.set({ [key]: next });
       }
@@ -66,6 +66,14 @@ export async function captureState(id: string, storage: StorageArea): Promise<"p
   if (OUTBOX_PREFIX + id in state) return "pending";
   if (FAILED_PREFIX + id in state) return "failed";
   return "sent";
+}
+
+export async function getCaptureOutboxEntries(storage: StorageArea) {
+  const state = await storage.get(null);
+  return {
+    pending: entries(state, OUTBOX_PREFIX).map(({ value }) => value.payload),
+    failed: entries(state, FAILED_PREFIX).map(({ value }) => value.payload),
+  };
 }
 
 export async function getCaptureOutboxStatus(storage: StorageArea): Promise<CaptureOutboxStatus> {

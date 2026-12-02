@@ -9,6 +9,7 @@ import { articleID, hasCapability, readingTopicLabel, type ArticleState } from "
 export interface ArticleActions {
   stateOf(id: string): ArticleState;
   savedCount(article: ReadingArticle): number;
+  queuedCount(article: ReadingArticle): number;
   onOpened(id: string): void;
   onMarkRead(id: string): void;
   onOpenExpressions(article: ReadingArticle, trigger: HTMLElement): void;
@@ -81,6 +82,7 @@ function ExpressionLauncher({
   const expressions = article.expressions ?? [];
   if (!expressions.length) return null;
   const savedCount = actions.savedCount(article);
+  const queuedCount = actions.queuedCount(article);
   return (
     <button
       type="button"
@@ -88,9 +90,16 @@ function ExpressionLauncher({
       aria-haspopup="dialog"
       onClick={(event) => actions.onOpenExpressions(article, event.currentTarget)}
     >
-      <span>{plural("reading.expressionsToNotice", expressions.length, { count: expressions.length })}</span>
+      <span>
+        {variant === "feature"
+          ? t("reading.viewAndSaveExpressions")
+          : plural("reading.expressionsToNotice", expressions.length)}
+      </span>
       {savedCount ? (
         <span className={styles.savedInline}>{t("reading.savedInLibraryCount", { count: savedCount })}</span>
+      ) : null}
+      {queuedCount ? (
+        <span className={styles.queuedInline}>{t("reading.queuedCount", { count: queuedCount })}</span>
       ) : null}
       <Icon name="chevron-right" size="sm" />
     </button>
@@ -150,6 +159,7 @@ export function FeatureCard({
       {expressions.length ? (
         <div className={styles.notice}>
           <span className={styles.noticeLabel}>{t("reading.noticeWhileReading")}</span>
+          <ExpressionLauncher article={article} variant="feature" actions={actions} />
           <div
             className={styles.expressionPreview}
             aria-label={plural("reading.expressionsToNotice", expressions.length, { count: expressions.length })}
@@ -161,7 +171,6 @@ export function FeatureCard({
           <small>{t("reading.noticeCopy")}</small>
         </div>
       ) : null}
-      <ExpressionLauncher article={article} variant="feature" actions={actions} />
     </article>
   );
 }

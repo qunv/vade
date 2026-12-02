@@ -10,12 +10,13 @@ test("learn new words from Today through to the session summary", async ({ page,
   for (let index = 0; index < 2; index += 1) {
     const prompt = page.locator("#study-prompt");
     await expect(prompt).toHaveText(/sturdy|candid/);
+    await expect(prompt).toBeFocused();
     // New card: shown with its meaning first, then recalled.
     await expect(page.getByText(/nghĩa$/)).toBeVisible();
     await page.getByRole("button", { name: /Try to recall/i }).click();
     await expect(page.getByText(/nghĩa$/)).toBeHidden();
     await page.keyboard.press("Space");
-    await expect(page.getByText(/nghĩa$/)).toBeVisible();
+    await expect(page.getByText(/nghĩa$/)).toBeFocused();
     await expect(page.getByRole("button", { name: /Good/ })).toContainText(/in \d+/);
     await page.keyboard.press("3");
     if (index === 0) await expect(page.getByRole("status").filter({ hasText: /Next review/ })).toBeVisible();

@@ -1,8 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { messageKeyFor } from "../../../core/api/errors";
-import { articleExpressionSelection, type ReadingArticle } from "../../../core/reading/reading-ui";
-import { useCaptureService } from "../../capture/useCaptureService";
+import type { ReadingCaptureResult } from "../../../core/capture/capture-service";
+import {
+  articleExpressionSelection,
+  type ReadingArticle,
+  type ReadingExpression,
+} from "../../../core/reading/reading-ui";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useToast } from "../../components/Toast";
@@ -22,23 +25,33 @@ const KIND_KEYS: Record<string, string> = {
 export function ExpressionDrawer({
   article,
   savedIds,
-  onSaved,
+  queuedIds,
+  failedIds,
+  captureReady,
+  retryAvailable,
+  onAdd,
+  onSync,
   onClose,
 }: {
   article: ReadingArticle;
   savedIds: ReadonlySet<string>;
-  onSaved: (articleId: string, ids: readonly string[]) => void;
+  queuedIds: ReadonlySet<string>;
+  failedIds: ReadonlySet<string>;
+  captureReady: boolean;
+  retryAvailable: boolean;
+  onAdd: (expressions: readonly ReadingExpression[]) => Promise<ReadingCaptureResult>;
+  onSync: () => Promise<void>;
   onClose: () => void;
 }) {
   const { t, plural } = useI18n();
-  const capture = useCaptureService();
   const toast = useToast();
-  const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const statusRef = useRef<HTMLSpanElement>(null);
   const titleId = useId();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<"add" | "sync" | null>(null);
+  const busy = action !== null;
   const expressions = article.expressions ?? [];
 
   useEffect(() => {
@@ -74,30 +87,36 @@ export function ExpressionDrawer({
     if (event.target === event.currentTarget) close();
   };
 
-  const pending = [...selected].filter((id) => !savedIds.has(id));
-  const count = pending.length;
+  const selection = [...selected].filter((id) => !savedIds.has(id) && !queuedIds.has(id));
+  const count = selection.length;
 
   async function add() {
-    if (!capture || busy) return;
-    const chosen = articleExpressionSelection(expressions, new Set(pending));
+    if (!captureReady || busy) return;
+    const chosen = articleExpressionSelection(expressions, new Set(selection));
     if (!chosen.length) return;
-    setBusy(true);
+    statusRef.current?.focus({ preventScroll: true });
+    setAction("add");
     try {
-      const result = await capture.captureReading(article, chosen);
-      // Only report what reached the Library (or is safely queued); a rejected
-      // expression stays selectable instead of being shown as saved.
-      if (result.saved.length) {
-        toast(t("reading.addedToast", { count: result.saved.length }), "success");
-        onSaved(String(article.id ?? ""), result.saved);
-      }
-      if (result.rejected.length) toast(t("errors.vocabInvalidCapture"), "error");
-      setSelected(new Set(result.rejected));
-      void queryClient.invalidateQueries({ queryKey: ["library"] });
-      void queryClient.invalidateQueries({ queryKey: ["home"] });
+      const { saved, pending, rejected } = await onAdd(chosen);
+      if (saved.length) toast(plural("reading.addedToast", saved.length), "success");
+      if (rejected.length) toast(t("reading.captureFailed"), "error");
+      setSelected((current) => new Set([...current].filter((id) => !saved.includes(id) && !pending.includes(id))));
     } catch (error) {
       toast(t(messageKeyFor(error)), "error");
     } finally {
-      setBusy(false);
+      setAction(null);
+    }
+  }
+
+  async function sync() {
+    statusRef.current?.focus({ preventScroll: true });
+    setAction("sync");
+    try {
+      await onSync();
+    } catch (error) {
+      toast(t(messageKeyFor(error)), "error");
+    } finally {
+      setAction(null);
     }
   }
 
@@ -150,54 +169,81 @@ export function ExpressionDrawer({
             {expressions.map((expression, index) => {
               const id = String(expression.id ?? "");
               const saved = savedIds.has(id);
-              const isSelected = selected.has(id) && !saved;
+              const queued = queuedIds.has(id);
+              const failed = failedIds.has(id);
+              const isSelected = selected.has(id) && !saved && !queued;
+              const meaningId = `${titleId}-meaning-${index}`;
+              const statusId = `${titleId}-status-${index}`;
               const kind = KIND_KEYS[String(expression.kind ?? "WORD").toUpperCase()] ?? "word";
               const meaning = String(expression.meaning ?? "").trim();
               const language = String(expression.meaning_language ?? "").trim();
+              const description = [meaning ? meaningId : "", queued || failed ? statusId : ""]
+                .filter(Boolean)
+                .join(" ");
               return (
                 <label
                   key={id || index}
-                  className={`${styles.expression} ${saved ? styles.saved : ""} ${isSelected ? styles.selected : ""}`}
+                  className={`${styles.expression} ${saved || queued ? styles.saved : ""} ${isSelected ? styles.selected : ""}`}
                 >
                   <input
                     type="checkbox"
                     aria-label={t("reading.expressionA11y", { expression: expression.text ?? "" })}
-                    checked={saved || isSelected}
-                    disabled={saved}
+                    aria-describedby={description || undefined}
+                    checked={saved || queued || isSelected}
+                    disabled={saved || queued || busy}
                     onChange={(event) => toggle(id, event.target.checked)}
                   />
                   <span>
                     <strong>{expression.text ?? ""}</strong>
                     {meaning ? (
-                      <span className={styles.expressionMeaning} lang={language || undefined}>
+                      <span id={meaningId} className={styles.expressionMeaning} lang={language || undefined}>
                         {meaning}
                       </span>
                     ) : null}
                     <small>
                       {[t(`reading.expressionKind.${kind}`), expression.cefr_level ?? ""].filter(Boolean).join(" · ")}
                     </small>
+                    {queued || failed ? (
+                      <small id={statusId} className={queued ? styles.queuedStatus : styles.failedStatus}>
+                        {t(queued ? "reading.captureQueued" : "reading.captureFailed")}
+                      </small>
+                    ) : null}
                   </span>
                 </label>
               );
             })}
           </div>
-          <div className={styles.saveRow}>
-            <span className={styles.selectionState} role="status" aria-live="polite">
-              {count
-                ? t("reading.selectedCount", { count })
-                : savedIds.size
-                  ? t("reading.savedCount", { count: savedIds.size })
-                  : t("reading.noneSelected")}
-            </span>
+        </div>
+        <div className={styles.saveRow}>
+          <span ref={statusRef} className={styles.selectionState} role="status" aria-live="polite" tabIndex={-1}>
+            {[
+              count ? t("reading.selectedCount", { count }) : "",
+              savedIds.size ? t("reading.savedCount", { count: savedIds.size }) : "",
+              queuedIds.size ? t("reading.queuedCount", { count: queuedIds.size }) : "",
+              failedIds.size ? t("reading.failedCount", { count: failedIds.size }) : "",
+            ]
+              .filter(Boolean)
+              .join(" · ") || t("reading.noneSelected")}
+          </span>
+          {queuedIds.size || retryAvailable ? (
+            <Button
+              disabled={busy}
+              busyLabel={action === "sync" ? t("reading.syncing") : null}
+              onClick={() => void sync()}
+            >
+              {t("reading.syncNow")}
+            </Button>
+          ) : null}
+          {count || (!queuedIds.size && !retryAvailable) ? (
             <Button
               variant="primary"
-              disabled={count === 0 || !capture}
-              busyLabel={busy ? t("reading.adding") : null}
+              disabled={count === 0 || !captureReady || busy}
+              busyLabel={action === "add" ? t("reading.adding") : null}
               onClick={() => void add()}
             >
               {count ? t("reading.addSelectedCount", { count }) : t("reading.addSelected")}
             </Button>
-          </div>
+          ) : null}
         </div>
       </div>
     </dialog>

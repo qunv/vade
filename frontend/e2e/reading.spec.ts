@@ -30,3 +30,36 @@ test("read today's stories: best pick, topic filter, opened and read state", asy
   await topics.getByRole("button", { name: /All topics/ }).click();
   await expect(page).toHaveURL(/\/reading$/);
 });
+
+test("keeps an unsent expression in the outbox and confirms it after a retry", async ({ page, request }) => {
+  await learnerWithWords(page, request, []);
+  await page.goto("/reading");
+  const launcher = page.getByRole("button", { name: /View and save expressions/ });
+  await launcher.click();
+  const drawer = page.getByRole("dialog");
+  const expression = drawer.getByRole("checkbox", { name: "Select central bank" });
+  await expression.check();
+
+  const captureRoute = "**/v1/vocabulary/captures";
+  await page.route(captureRoute, (route) => route.abort("internetdisconnected"));
+  await drawer.getByRole("button", { name: "Add 1 to Library" }).click();
+  await expect(drawer.getByText("Waiting to sync", { exact: true })).toBeVisible();
+  expect(
+    await drawer.evaluate((dialog) => {
+      return [...dialog.querySelectorAll<HTMLElement>("div")].every(
+        (element) => element.scrollWidth <= element.clientWidth,
+      );
+    }),
+  ).toBe(true);
+  await expect(expression).toBeDisabled();
+  await expect(drawer.getByRole("status")).not.toContainText("1 saved");
+
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await launcher.click();
+  await expect(drawer.getByText("Waiting to sync", { exact: true })).toBeVisible();
+  await page.unroute(captureRoute);
+  await drawer.getByRole("button", { name: "Sync now" }).click();
+  await expect(drawer.getByRole("status")).toHaveText("1 saved");
+  await expect(drawer.getByText("Waiting to sync", { exact: true })).toHaveCount(0);
+  await expect(expression).toBeDisabled();
+});

@@ -40,6 +40,8 @@ export function TodayScreen() {
   const sessionState = useQuery({
     queryKey: ["study-session-state"],
     enabled: Boolean(study),
+    networkMode: "always",
+    retry: false,
     queryFn: async () => {
       const [session, summary] = await Promise.all([study?.peek() ?? null, study?.summary() ?? null]);
       return { session, summary };
@@ -53,13 +55,18 @@ export function TodayScreen() {
     staleTime: 5 * 60_000,
   });
 
-  if (home.isError) {
+  const failedQuery = home.isError ? home : sessionState.isError ? sessionState : null;
+  if (failedQuery) {
     return (
       <EmptyState
         role="alert"
-        title={t(messageKeyFor(home.error))}
+        title={t(failedQuery === home ? messageKeyFor(failedQuery.error) : "home.sessionLoadError")}
         actions={
-          <Button variant="primary" onClick={() => void home.refetch()}>
+          <Button
+            variant="primary"
+            busyLabel={failedQuery.isFetching ? t("common.loading") : null}
+            onClick={() => void failedQuery.refetch()}
+          >
             {t("common.tryAgain")}
           </Button>
         }
@@ -220,12 +227,8 @@ function CoachLink({ card, step }: { card: CoachCard; step: number | null }) {
       <Link className={className} to={webPathFromHash(card.href)}>
         {stepBadge}
         <div>
-          <span className="eyebrow">{t("coach.input")}</span>
           <strong>{card.title}</strong>
-          <small className={styles.evidence}>
-            {t("coach.readingShort")}
-            {card.source ? ` · ${card.source}` : ""}
-          </small>
+          <small className={styles.evidence}>{card.source || t("coach.readingPick")}</small>
         </div>
         <span className={styles.coachAction}>{t("coach.read")}</span>
       </Link>

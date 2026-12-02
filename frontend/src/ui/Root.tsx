@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, useState, type ReactNode } from "react";
 import type { Platform } from "../core/ports";
+import { CaptureSync } from "./capture/useCaptureService";
 import { AuthBootstrap } from "./auth";
 import { ToastProvider } from "./components/Toast";
 import { I18nProvider } from "./i18n";
@@ -18,6 +19,7 @@ export function Root({ platform, children }: { platform: Platform; children: Rea
           <I18nProvider>
             <ThemeSync />
             <AuthBootstrap />
+            {platform.kind === "web" ? <CaptureSync /> : null}
             <ToastProvider>{children}</ToastProvider>
           </I18nProvider>
         </QueryClientProvider>

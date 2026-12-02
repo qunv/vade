@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { messageKeyFor } from "../../core/api/errors";
@@ -10,6 +10,9 @@ import {
   readingTopicSummaries,
   type ReadingArticle,
 } from "../../core/reading/reading-ui";
+import { readingCaptureKey } from "../../core/capture/capture-service";
+import { useAuthState } from "../auth";
+import { refreshReadingCaptureState, useCaptureService } from "../capture/useCaptureService";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
@@ -33,6 +36,8 @@ import styles from "./Reading.module.css";
 export function ReadingScreen() {
   const { t } = useI18n();
   const { api } = usePlatform();
+  const auth = useAuthState();
+  const userId = auth.status === "signedIn" ? auth.user.id : null;
   // Shares its key with Today's coach: the digest is slow to build, so reuse it.
   const reading = useQuery({
     queryKey: ["reading-today"],
@@ -41,7 +46,7 @@ export function ReadingScreen() {
     staleTime: 5 * 60_000,
   });
 
-  if (reading.isError && !reading.isFetching) {
+  if (!reading.data && reading.isError && !reading.isFetching) {
     return (
       <EmptyState
         role="alert"
@@ -56,18 +61,30 @@ export function ReadingScreen() {
   }
   if (!reading.data) return <ReadingPrep />;
   // Opened/read/saved state belongs to one digest date.
-  return <ReadingDigestView key={reading.data.date ?? ""} digest={reading.data} />;
+  return <ReadingDigestView key={`${userId}:${reading.data.date ?? ""}`} digest={reading.data} userId={userId} />;
 }
 
-function ReadingDigestView({ digest }: { digest: ReadingDigest }) {
+function ReadingDigestView({ digest, userId }: { digest: ReadingDigest; userId: string | null }) {
   const i18n = useI18n();
   const { t, plural, formatNumber, formatDate } = i18n;
   const [searchParams, setSearchParams] = useSearchParams();
-  const [progress, setProgress] = useState<ReadingProgress>(() => loadProgress(digest.date));
+  const [progress, setProgress] = useState<ReadingProgress>(() => loadProgress(digest.date, userId));
   const [drawerArticleId, setDrawerArticleId] = useState<string | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const capture = useCaptureService();
+  const queryClient = useQueryClient();
+  const outbox = useQuery({
+    queryKey: ["reading-capture-outbox", userId],
+    queryFn: () => capture?.readingOutbox() ?? null,
+    enabled: Boolean(capture),
+    networkMode: "always",
+  });
+  const queued = new Set(outbox.data?.pending);
+  const failed = new Set(outbox.data?.failed);
+  const queuedCount = (article: ReadingArticle) =>
+    captureIDs(article, queued, savedExpressionIDs(article, progress)).size;
 
-  useEffect(() => saveProgress(digest.date, progress), [digest.date, progress]);
+  useEffect(() => saveProgress(digest.date, progress, userId), [digest.date, progress, userId]);
 
   const { articles, topics } = digest;
   const summaries = readingTopicSummaries(articles, topics);
@@ -116,6 +133,7 @@ function ReadingDigestView({ digest }: { digest: ReadingDigest }) {
   const actions: ArticleActions = {
     stateOf: (id) => articleState(progress, id),
     savedCount: (article) => savedExpressionIDs(article, progress).size,
+    queuedCount,
     onOpened: (id) =>
       setProgress((current) =>
         current.opened.includes(id) ? current : { ...current, opened: [...current.opened, id] },
@@ -134,6 +152,12 @@ function ReadingDigestView({ digest }: { digest: ReadingDigest }) {
 
   const drawerArticle =
     drawerArticleId === null ? null : articles.find((article) => articleID(article) === drawerArticleId);
+
+  const drawerSaved = drawerArticle ? savedExpressionIDs(drawerArticle, progress) : new Set<string>();
+  const drawerQueued = drawerArticle ? captureIDs(drawerArticle, queued, drawerSaved) : new Set<string>();
+  const drawerFailed = drawerArticle
+    ? captureIDs(drawerArticle, failed, new Set([...drawerSaved, ...drawerQueued]))
+    : new Set<string>();
 
   return (
     <>
@@ -285,13 +309,38 @@ function ReadingDigestView({ digest }: { digest: ReadingDigest }) {
       {drawerArticle ? (
         <ExpressionDrawer
           article={drawerArticle}
-          savedIds={savedExpressionIDs(drawerArticle, progress)}
-          onSaved={(articleId, ids) =>
-            setProgress((current) => ({
-              ...current,
-              saved: { ...current.saved, [articleId]: [...new Set([...(current.saved[articleId] ?? []), ...ids])] },
-            }))
-          }
+          savedIds={drawerSaved}
+          queuedIds={drawerQueued}
+          failedIds={drawerFailed}
+          captureReady={Boolean(capture && outbox.isSuccess)}
+          retryAvailable={outbox.isError}
+          onAdd={async (expressions) => {
+            if (!capture) throw new Error("Capture unavailable");
+            let sent = 0;
+            try {
+              const result = await capture.captureReading(drawerArticle, expressions);
+              sent = result.saved.length;
+              if (sent) {
+                const id = articleID(drawerArticle);
+                setProgress((current) => ({
+                  ...current,
+                  saved: { ...current.saved, [id]: [...new Set([...(current.saved[id] ?? []), ...result.saved])] },
+                }));
+              }
+              return result;
+            } finally {
+              await refreshReadingCaptureState(queryClient, sent);
+            }
+          }}
+          onSync={async () => {
+            if (!capture) return;
+            let sent = 0;
+            try {
+              ({ sent } = await capture.flush());
+            } finally {
+              await refreshReadingCaptureState(queryClient, sent);
+            }
+          }}
           onClose={() => {
             setDrawerArticleId(null);
             triggerRef.current?.focus({ preventScroll: true });
@@ -300,4 +349,13 @@ function ReadingDigestView({ digest }: { digest: ReadingDigest }) {
       ) : null}
     </>
   );
+}
+
+function captureIDs(article: ReadingArticle, keys: ReadonlySet<string>, excluded: ReadonlySet<string>) {
+  const ids = new Set<string>();
+  for (const expression of article.expressions ?? []) {
+    const id = expression.id;
+    if (id && !excluded.has(id) && keys.has(readingCaptureKey(expression.text))) ids.add(id);
+  }
+  return ids;
 }

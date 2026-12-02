@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { messageKeyFor } from "../../core/api/errors";
 import { getLearningPreferences, type LearningPreferences } from "../../core/api/vade";
@@ -28,6 +28,7 @@ type Phase =
   | { kind: "loading" }
   | { kind: "card"; card: ReviewCard; presentation: ReviewPresentation }
   | { kind: "empty"; message: string }
+  | { kind: "error"; error: unknown; retrySummary: boolean }
   | { kind: "summary"; summary: StudySummary };
 
 interface Feedback {
@@ -71,7 +72,9 @@ export function StudyScreen() {
   const [busy, setBusy] = useState(false);
   const preferences = useRef<LearningPreferences | null>(null);
   const startedAt = useRef(0);
-  const revealRef = useRef<HTMLButtonElement>(null);
+  const promptRef = useRef<HTMLHeadingElement>(null);
+  const answerRef = useRef<HTMLParagraphElement>(null);
+  const errorRef = useRef<HTMLHeadingElement>(null);
 
   const speak = useCallback((card: ReviewCard) => {
     if (!card.display_text || !("speechSynthesis" in window)) return;
@@ -121,7 +124,7 @@ export function StudyScreen() {
   // handlers; a language change only re-renders text, it does not reload the card.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- async data load; state is set after awaits
-    void loadCard().catch((error: unknown) => setPhase({ kind: "empty", message: t(messageKeyFor(error)) }));
+    void loadCard().catch((error: unknown) => setPhase({ kind: "error", error, retrySummary: false }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [study]);
 
@@ -129,6 +132,28 @@ export function StudyScreen() {
   const presentation = phase.kind === "card" ? phase.presentation : null;
   const canSpeak =
     Boolean(card?.display_text) && (exposure || revealed || Boolean(presentation?.canPronounceBeforeReveal));
+
+  useLayoutEffect(() => {
+    if (revealed && phase.kind === "card") answerRef.current?.focus();
+    else if (phase.kind === "card") promptRef.current?.focus();
+    else if (phase.kind === "error") errorRef.current?.focus();
+  }, [phase, revealed]);
+
+  const loadSummary = useCallback(async () => {
+    const summary = await study?.summary();
+    setPhase(summary ? { kind: "summary", summary } : { kind: "empty", message: t("review.sessionCompleteMessage") });
+  }, [study, t]);
+
+  async function retryLoad(retrySummary: boolean) {
+    setBusy(true);
+    try {
+      await (retrySummary ? loadSummary() : loadCard());
+    } catch (error) {
+      setPhase({ kind: "error", error, retrySummary });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const goHome = useCallback(() => {
     void queryClient.invalidateQueries();
@@ -170,14 +195,10 @@ export function StudyScreen() {
                 : { message: formatNextReviewFeedback(i18n, result.review, rating), tone: "success" },
         );
         await holdReceipt();
-        if (result.sessionCompleted) {
-          const summary = await study.summary();
-          setPhase(
-            summary ? { kind: "summary", summary } : { kind: "empty", message: t("review.sessionCompleteMessage") },
-          );
-        } else {
-          await loadCard();
-          revealRef.current?.focus({ preventScroll: true });
+        try {
+          await (result.sessionCompleted ? loadSummary() : loadCard());
+        } catch (error) {
+          setPhase({ kind: "error", error, retrySummary: result.sessionCompleted });
         }
       } catch (error) {
         setSelected(null);
@@ -186,7 +207,7 @@ export function StudyScreen() {
         setBusy(false);
       }
     },
-    [study, busy, hint.used, card, i18n, t, loadCard],
+    [study, busy, hint.used, card, i18n, t, loadCard, loadSummary],
   );
 
   // Keyboard: Space reveal · H hint · P pronounce · 1–4 rate · Esc home.
@@ -206,6 +227,7 @@ export function StudyScreen() {
         event.preventDefault();
         showHint();
       } else if (event.code === "Space" && card && !revealed) {
+        if (event.target instanceof Element && event.target.closest("button, a[href]")) return;
         event.preventDefault();
         revealOrRecall();
       } else if (/^[1-4]$/.test(event.key) && card && revealed) {
@@ -227,13 +249,15 @@ export function StudyScreen() {
           }
         : { label: t("review.zeroCards"), percent: 0 };
   const statusLabel =
-    phase.kind === "summary"
-      ? t("review.complete")
-      : phase.kind === "empty"
-        ? t("review.upToDate")
-        : phase.kind === "card"
-          ? t(card?.is_new && exposure ? "review.newWord" : "review.sessionLabel")
-          : t("common.loading");
+    phase.kind === "error"
+      ? t("review.sessionLabel")
+      : phase.kind === "summary"
+        ? t("review.complete")
+        : phase.kind === "empty"
+          ? t("review.upToDate")
+          : phase.kind === "card"
+            ? t(card?.is_new && exposure ? "review.newWord" : "review.sessionLabel")
+            : t("common.loading");
 
   return (
     <main className={styles.shell}>
@@ -269,6 +293,27 @@ export function StudyScreen() {
 
       {phase.kind === "loading" ? <SessionStatus message={t("common.loading")} /> : null}
 
+      {phase.kind === "error" ? (
+        <section className={styles.emptyCard} aria-labelledby="study-load-error">
+          <h1 id="study-load-error" ref={errorRef} tabIndex={-1} aria-describedby="study-load-error-detail">
+            {t(phase.retrySummary ? "review.summaryLoadError" : "review.cardLoadError")}
+          </h1>
+          <p id="study-load-error-detail" role="alert">
+            {t(messageKeyFor(phase.error))}
+          </p>
+          <div className={styles.summaryActions}>
+            <Button
+              variant="primary"
+              busyLabel={busy ? t("common.loading") : null}
+              onClick={() => void retryLoad(phase.retrySummary)}
+            >
+              {t("common.tryAgain")}
+            </Button>
+            <Button onClick={goHome}>{t("review.backToday")}</Button>
+          </div>
+        </section>
+      ) : null}
+
       {phase.kind === "empty" ? (
         <section className={styles.emptyCard}>
           <div className={styles.emptyCheck} aria-hidden="true">
@@ -289,7 +334,7 @@ export function StudyScreen() {
                     await study.reset();
                     await loadCard();
                   } catch (error) {
-                    setPhase({ kind: "empty", message: t(messageKeyFor(error)) });
+                    setPhase({ kind: "error", error, retrySummary: false });
                   } finally {
                     setBusy(false);
                   }
@@ -318,6 +363,8 @@ export function StudyScreen() {
               try {
                 await study.reset();
                 await loadCard();
+              } catch (error) {
+                setPhase({ kind: "error", error, retrySummary: false });
               } finally {
                 setBusy(false);
               }
@@ -344,7 +391,7 @@ export function StudyScreen() {
           </div>
 
           <div className={styles.promptZone}>
-            <h1 id="study-prompt" className={styles.prompt}>
+            <h1 id="study-prompt" className={styles.prompt} ref={promptRef} tabIndex={-1}>
               {presentation.prompt}
             </h1>
             {canSpeak ? (
@@ -365,7 +412,9 @@ export function StudyScreen() {
           {exposure || revealed ? (
             <div className={styles.answer}>
               <span className="eyebrow">{answerLabel(i18n, presentation)}</span>
-              <p>{presentation.answer}</p>
+              <p ref={answerRef} tabIndex={revealed ? -1 : undefined}>
+                {presentation.answer}
+              </p>
               {card.example_sentence || card.example_translation ? (
                 <div className={styles.answerContext}>
                   {card.example_sentence ? (
@@ -386,14 +435,7 @@ export function StudyScreen() {
               <Button disabled={busy || hint.shown} onClick={showHint} aria-keyshortcuts="H">
                 {t("review.hint")} <kbd aria-hidden="true">H</kbd>
               </Button>
-              <Button
-                ref={revealRef}
-                variant="primary"
-                block
-                disabled={busy}
-                onClick={revealOrRecall}
-                aria-keyshortcuts="Space"
-              >
+              <Button variant="primary" block disabled={busy} onClick={revealOrRecall} aria-keyshortcuts="Space">
                 {t(exposure ? "review.tryRecall" : "review.revealAnswer")} <kbd aria-hidden="true">Space</kbd>
               </Button>
             </div>

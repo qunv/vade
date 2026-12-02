@@ -79,9 +79,8 @@ async function openReading(path = "/reading", data: unknown = digest()) {
   return { ...view, api };
 }
 
-/** The launcher of the best pick (its expressions to notice). */
-const featureLauncher = () =>
-  screen.getByRole("button", { name: new RegExp(en.plural("reading.expressionsToNotice", 3, { count: 3 })) });
+/** The launcher of the best pick. */
+const featureLauncher = () => screen.getByRole("button", { name: new RegExp(t("reading.viewAndSaveExpressions")) });
 
 describe("Today's Reading", () => {
   beforeEach(() => window.sessionStorage.clear());
@@ -181,7 +180,7 @@ describe("Today's Reading", () => {
     fireEvent.click(
       within(dialog).getByRole("checkbox", { name: t("reading.expressionA11y", { expression: "headwind" }) }),
     );
-    expect(within(dialog).getByText(t("reading.selectedCount", { count: 2 }))).toBeInTheDocument();
+    expect(within(dialog).getByRole("status")).toHaveTextContent(t("reading.selectedCount", { count: 2 }));
     fireEvent.click(within(dialog).getByRole("button", { name: t("reading.addSelectedCount", { count: 2 }) }));
 
     expect(await screen.findByText(t("reading.addedToast", { count: 2 }))).toBeInTheDocument();
@@ -199,6 +198,62 @@ describe("Today's Reading", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(launcher).toHaveFocus();
+  });
+
+  it("keeps offline expressions out of the saved count and updates them on reconnect", async () => {
+    let online = false;
+    let saved = false;
+    const captureIds: string[] = [];
+    const { auth } = fakeAuth("signedIn");
+    // Older tabs wrote queued captures into the same receipt as confirmed saves.
+    sessionStorage.setItem("vade.reading.2026-11-19", JSON.stringify({ saved: { a1: ["e1"] } }));
+    renderApp("/reading", auth, ["en-US"], (path, init) => {
+      if (path.startsWith("/v1/reading/today")) {
+        const data = digest();
+        if (saved)
+          data.articles[0] = article("a1", {
+            recommended_rank: 1,
+            expressions: [
+              expression("e1", "roll out", { saved: true }),
+              expression("e2", "headwind"),
+              expression("e3", "on the back foot", { saved: true }),
+            ],
+          });
+        return data;
+      }
+      if (path.endsWith("/senses/preview")) return { meanings: [] };
+      if (path === "/v1/vocabulary/captures") {
+        captureIds.push(JSON.parse(String(init?.body)).client_capture_id);
+        if (!online) throw new ApiError({ code: "CLIENT_NETWORK_ERROR" });
+        saved = true;
+        return {};
+      }
+      throw new Error(path);
+    });
+
+    await screen.findByRole("heading", { level: 1, name: t("reading.title") });
+    fireEvent.click(featureLauncher());
+    let dialog = within(await screen.findByRole("dialog"));
+    const choice = () =>
+      dialog.getByRole("checkbox", { name: t("reading.expressionA11y", { expression: "roll out" }) });
+    expect(choice()).toBeEnabled();
+    fireEvent.click(choice());
+    fireEvent.click(await dialog.findByRole("button", { name: t("reading.addSelectedCount", { count: 1 }) }));
+    await dialog.findByText(t("reading.captureQueued"));
+    expect(choice()).toBeDisabled();
+    expect(dialog.getByRole("status")).toHaveTextContent(t("reading.savedCount", { count: 1 }));
+    expect(screen.queryByText(en.plural("reading.addedToast", 1))).toBeNull();
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(featureLauncher());
+    dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(t("reading.captureQueued"))).toBeInTheDocument();
+    online = true;
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(dialog.getByRole("status")).toHaveTextContent(t("reading.savedCount", { count: 2 })));
+    expect(dialog.queryByText(t("reading.captureQueued"))).toBeNull();
+    expect(captureIds).toHaveLength(2);
+    expect(new Set(captureIds).size).toBe(1);
   });
 
   it("closes the drawer with the close button", async () => {
