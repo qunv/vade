@@ -176,7 +176,8 @@ test("Vade Orbit practises a newly saved word without a meaning rating", async (
     await expect(page.getByRole("link", { name: "Open flashcards" })).toHaveAttribute("href", "/review");
     return;
   }
-  await expect(page.getByText("2 targets · 0 eligible for scheduled review")).toBeVisible();
+  await expect(page.getByText("2 targets in this wave")).toBeVisible();
+  await expect(page.getByText("1 new word to assess")).toBeVisible();
   await page.getByRole("button", { name: "Take off" }).click();
   const input = page.getByRole("textbox", { name: "Type the English word" });
   const cloud = page.locator('[data-contact][data-active="true"]');
@@ -255,7 +256,7 @@ test("Orbit starts a new word's review schedule when the learner recalls its mea
   if (!word) throw new Error("Expected a newly saved word in Library");
 
   await page.goto("/play");
-  await expect(page.getByText("New cards you can add to your review schedule: 1")).toBeVisible();
+  await expect(page.getByText("1 new word to assess")).toBeVisible();
   await page.getByRole("button", { name: "Take off" }).click();
   const input = page.getByRole("textbox", { name: "Type the English word" });
   await input.pressSequentially("patient");
@@ -276,7 +277,7 @@ test("Orbit starts a new word's review schedule when the learner recalls its mea
     rating: 3,
     response_data: { mode: "game", prompt_kind: "first-meaning-recall", self_assessed: true },
   });
-  await expect(page.getByText("New cards added to your review schedule: 1")).toBeVisible();
+  await expect(page.getByText("Scheduled reviews saved: 1 · New words included: 1")).toBeVisible();
   const after = await request.get("/v1/library", { headers });
   expect(after.ok()).toBe(true);
   const [studied] = (await after.json()).data.items as (typeof word)[];
@@ -343,7 +344,7 @@ test("Vade Orbit preserves a hint across reload and syncs a rated card after rec
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("link", { name: "Review with Vade Orbit" }).click();
-  await expect(page.getByText(/1 eligible for scheduled review/)).toBeVisible();
+  await expect(page.getByText(/1 review due/)).toBeVisible();
   await page.getByRole("button", { name: "Take off" }).click();
   const input = page.getByRole("textbox", { name: "Type the English word" });
   const sky = page.locator("[data-still]");
@@ -399,7 +400,7 @@ test("Rapid fire ricochets on a wrong letter and freezes the scenery on pause", 
   await input.pressSequentially("hz");
   await expect(input).toHaveValue("h");
   await expect.poll(() => litPixels(page)).toBeGreaterThan(30);
-  await expect(page.getByText("z · bounced", { exact: true })).toBeVisible();
+  await expect(page.getByText("Wrong letter: z", { exact: true })).toBeVisible();
   await input.press("Escape");
   const backdrop = page.locator('[data-still] > [aria-hidden="true"] canvas').last();
   await expect.poll(() => backdrop.evaluate((el) => el.getAnimations()[0]?.playState)).toBe("paused");
@@ -416,6 +417,7 @@ test("Rapid fire ricochets on a wrong letter and freezes the scenery on pause", 
 test("An empty library can play, select a second ship by its initial and fire visible plasma", async ({
   page,
   request,
+  isMobile,
 }) => {
   await learnerWithWords(page, request, []);
   const learningWrites: string[] = [];
@@ -425,6 +427,21 @@ test("An empty library can play, select a second ship by its initial and fire vi
   await page.goto("/play");
   await page.getByRole("button", { name: "Quick play" }).click();
   const input = page.getByRole("textbox", { name: "Type the English word" });
+  if (isMobile) {
+    const choices = page.getByRole("list", { name: "Other targets you can select by typing" });
+    await expect(choices.getByRole("listitem")).toHaveText(["afford", "depend"]);
+    const afford = page.locator('[data-item="training-afford"] [data-slot]').first();
+    await expect(afford).toBeHidden();
+    const hint = page.getByRole("button", { name: "↑ Hint" });
+    const reveal = page.getByRole("button", { name: "Show word" });
+    const [inputBox, hintBox, revealBox] = await Promise.all([
+      input.boundingBox(),
+      hint.boundingBox(),
+      reveal.boundingBox(),
+    ]);
+    expect(inputBox && hintBox && hintBox.y >= inputBox.y + inputBox.height).toBe(true);
+    expect(hintBox?.y).toBe(revealBox?.y);
+  }
   await input.press("a");
   await expect(page.locator('[data-active="true"]')).toHaveAttribute("data-item", "training-afford");
   await expect(input).toHaveValue("a");

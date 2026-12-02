@@ -30,11 +30,13 @@ function NewWordRow({ item, result, onChange, disabled }: RowProps) {
         <strong>{item.term}</strong>
         <small>{t("status.new")}</small>
       </header>
+      {!revealed && <p className={styles.ratingGuide}>{t("game.recallBeforeReveal")}</p>}
       <Button variant="text" aria-expanded={revealed} aria-controls={meaningId} onClick={() => setRevealed(!revealed)}>
         {t(revealed ? "game.hideMeaning" : "game.revealMeaning")}
       </Button>
       <div id={meaningId} hidden={!revealed}>
         <p>{item.meaning}</p>
+        <p className={styles.ratingGuide}>{t("game.newRecall")}</p>
         <div className={styles.options} role="group" aria-label={t("game.meaningRating", { word: item.term })}>
           <Button disabled={disabled} aria-pressed={result.meaningReview?.rating === 1} onClick={() => rate(1)}>
             {t("game.meaningForgot")}
