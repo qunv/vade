@@ -18,6 +18,7 @@ interface Script {
   hasPassword?: boolean;
   failLearningPatch?: boolean;
   passwordError?: string;
+  passwordProof?: { code: string; verifier: string };
 }
 
 function setup(script: Script = {}) {
@@ -56,6 +57,7 @@ function setup(script: Script = {}) {
       if (script.passwordError) return Promise.reject(new ApiError({ code: script.passwordError, status: 400 }));
       return { has_password: true };
     }
+    if (path === "/v1/auth/web/password") return { has_password: true };
     if (path === "/v1/home") return {};
     throw new Error(`unexpected ${method} ${path}`);
   };
@@ -65,7 +67,19 @@ function setup(script: Script = {}) {
 const open = (script?: Script) => {
   const { auth } = fakeAuth("signedIn");
   const s = setup(script);
-  const view = renderApp("/settings", auth, ["en-US"], s.handler);
+  const view = renderApp(
+    "/settings",
+    {
+      ...auth,
+      passwordSetup: {
+        start: async () => undefined,
+        finish: () => undefined,
+        takeProof: () => script?.passwordProof ?? null,
+      },
+    },
+    ["en-US"],
+    s.handler,
+  );
   return { ...view, calls: s.calls };
 };
 
@@ -137,7 +151,8 @@ describe("Settings", () => {
   });
 
   it("lets an SSO-only account create a password after checking the confirmation", async () => {
-    const { calls } = open({ hasPassword: false });
+    const passwordProof = { code: "one-time-code", verifier: "current-tab" };
+    const { calls } = open({ hasPassword: false, passwordProof });
     expect(await screen.findByText(t("settings.ssoOnly"))).toBeInTheDocument();
     fireEvent.change(await input(t("settings.newPassword")), { target: { value: "secret1" } });
     fireEvent.change(screen.getByLabelText(t("settings.confirmPassword")), { target: { value: "secret2" } });
@@ -148,11 +163,17 @@ describe("Settings", () => {
     fireEvent.change(screen.getByLabelText(t("settings.confirmPassword")), { target: { value: "secret1" } });
     fireEvent.click(screen.getByRole("button", { name: t("settings.createPassword") }));
     await waitFor(() =>
-      expect(calls.filter((c) => c.method === "POST" && c.path === "/v1/auth/password")).toHaveLength(1),
+      expect(calls.filter((c) => c.method === "POST" && c.path === "/v1/auth/web/password")).toHaveLength(1),
     );
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ password: "secret1" });
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ password: "secret1", ...passwordProof });
     expect(await screen.findByText(t("settings.passwordEnabled"))).toBeInTheDocument();
     expect(screen.getByLabelText(t("settings.currentPassword"))).toHaveValue("");
+  });
+
+  it("asks for provider confirmation before exposing the new password form", async () => {
+    open({ hasPassword: false });
+    expect(await screen.findByText(t("settings.verifyPasswordSetup"))).toBeInTheDocument();
+    expect(screen.queryByLabelText(t("settings.newPassword"))).toBeNull();
   });
 
   it("shows the localized error when the current password is wrong", async () => {

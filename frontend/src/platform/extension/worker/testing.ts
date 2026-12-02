@@ -7,6 +7,7 @@ export const EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 export const EXTENSION_URL = `chrome-extension://${EXTENSION_ID}/`;
 export const API = "https://api.example.com";
 export const USER = { id: "u1", email: "a@example.com", display_name: "Ann" };
+export const ACCOUNT = { baseUrl: API, userId: USER.id };
 
 export const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 export const ok = (data: unknown) => json(200, { data });
@@ -75,5 +76,11 @@ export async function seedSession(
   access = "access-1",
   refresh = "refresh-1",
 ) {
-  await chromeFake.session.set({ "auth.access": access, "auth.refresh": refresh, user: USER });
+  await chromeFake.session.set({
+    "auth.access": access,
+    "auth.refresh": refresh,
+    "auth.base": API,
+    "auth.id": crypto.randomUUID(),
+    user: USER,
+  });
 }

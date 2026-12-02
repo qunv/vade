@@ -20,7 +20,10 @@ import (
 	"vade.dev/public/webui"
 )
 
-const maxRequestBodyBytes int64 = 128 * 1024
+const (
+	maxRequestBodyBytes  int64 = 128 * 1024
+	appleSSOCallbackPath       = "/auth/sso/apple/callback"
+)
 
 type apiServer struct {
 	db              *sql.DB
@@ -110,10 +113,10 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	v1.POST("/auth/signup", limitBody(), rateLimitMiddleware(authLimiter), server.auth.signup)
 	v1.POST("/auth/signin", limitBody(), rateLimitMiddleware(authLimiter), server.auth.signin)
 	v1.GET("/auth/sso/providers", rateLimitMiddleware(authLimiter), server.auth.ssoProviders)
-	v1.POST("/auth/sso/start/:provider", limitBody(), rateLimitMiddleware(authLimiter), server.auth.ssoStart)
-	v1.GET("/auth/sso/google/callback", rateLimitMiddleware(authLimiter), server.auth.googleSSOCallback)
-	v1.POST("/auth/sso/apple/callback", limitBody(), rateLimitMiddleware(authLimiter), server.auth.appleSSOCallback)
-	v1.POST("/auth/sso/exchange", limitBody(), rateLimitMiddleware(authLimiter), server.auth.ssoExchange)
+	v1.POST("/auth/sso/start/:provider", noStore(), limitBody(), rateLimitMiddleware(authLimiter), server.auth.ssoStart)
+	v1.GET("/auth/sso/google/callback", noStore(), rateLimitMiddleware(authLimiter), server.auth.googleSSOCallback)
+	v1.POST(appleSSOCallbackPath, noStore(), limitBody(), rateLimitMiddleware(authLimiter), server.auth.appleSSOCallback)
+	v1.POST("/auth/sso/exchange", noStore(), limitBody(), rateLimitMiddleware(authLimiter), server.auth.ssoExchange)
 	v1.POST("/auth/refresh", rateLimitMiddleware(authLimiter), server.auth.refresh)
 	v1.GET("/auth/refresh", rateLimitMiddleware(authLimiter), server.auth.refresh) // backward compatibility for pre-V2 clients
 	v1.POST("/auth/logout", rateLimitMiddleware(authLimiter), server.auth.logout)
@@ -124,6 +127,8 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	web.POST("/logout", server.auth.webLogout)
 	web.POST("/handoff/exchange", limitBody(), server.auth.webHandoffExchange)
 	web.POST("/sso/exchange", limitBody(), server.auth.webSSOExchange)
+	web.POST("/password/start/:provider", limitBody(), server.auth.middleware(), server.auth.passwordSetupStart)
+	web.POST("/password", limitBody(), server.auth.middleware(), server.auth.createPassword)
 
 	protected := v1.Group("")
 	protected.Use(server.auth.middleware())
@@ -131,7 +136,6 @@ func newRouter(server *apiServer, cfg appconfig.Config) (*gin.Engine, error) {
 	protected.POST("/auth/sessions/:id/revoke", server.auth.revokeSession)
 	protected.POST("/auth/logout-all", server.auth.logoutAll)
 	protected.GET("/auth/password", server.auth.passwordStatus)
-	protected.POST("/auth/password", limitBody(), rateLimitMiddleware(authLimiter), server.auth.createPassword)
 	protected.PATCH("/auth/password", limitBody(), rateLimitMiddleware(authLimiter), server.auth.changePassword)
 	protected.POST("/auth/web/handoff", limitBody(), noStore(), rateLimitMiddleware(authLimiter), server.auth.webHandoffCreate)
 	protected.POST("/clients/register", limitBody(), server.registerClient)
@@ -263,6 +267,12 @@ func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
 		allowed[origin] = struct{}{}
 	}
 	return func(c *gin.Context) {
+		// Apple returns a top-level form POST from its own origin. The OAuth
+		// state and provider checks authenticate this callback.
+		if c.Request.Method == http.MethodPost && c.FullPath() == "/v1"+appleSSOCallbackPath {
+			c.Next()
+			return
+		}
 		origin := c.GetHeader("Origin")
 		if origin != "" {
 			_, exact := allowed[origin]

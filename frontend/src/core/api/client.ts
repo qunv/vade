@@ -17,7 +17,7 @@ export function createApiClient({
   fetchImpl = (input, init) => fetch(input, init),
 }: {
   baseUrl: string;
-  auth: AuthSession;
+  auth: Pick<AuthSession, "getAccessToken" | "refresh">;
   fetchImpl?: FetchLike;
 }): ApiClient {
   const base = baseUrl.replace(/\/+$/, "");

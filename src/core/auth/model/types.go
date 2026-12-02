@@ -84,6 +84,8 @@ type OAuthAttempt struct {
 	CodeVerifier      string
 	Nonce             string
 	ClientRedirectURI string
+	ExchangeChallenge string
+	SetupSessionID    *uuid.UUID
 	CreatedAt         time.Time
 	ExpiresAt         time.Time
 	UsedAt            *time.Time
@@ -111,10 +113,19 @@ type WebHandoffCode struct {
 }
 
 type SSOExchangeCode struct {
-	CodeHash  string
-	UserID    uuid.UUID
-	Provider  string
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	UsedAt    *time.Time
+	CodeHash          string
+	UserID            uuid.UUID
+	Provider          string
+	Audience          string
+	ExchangeChallenge string
+	SetupSessionID    *uuid.UUID
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+	UsedAt            *time.Time
 }
+
+const (
+	SSOAudienceWeb       = "web"
+	SSOAudienceExtension = "extension"
+	SSOAudiencePassword  = "password"
+)

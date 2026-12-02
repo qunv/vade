@@ -1,13 +1,15 @@
 // Manual capture and the "save selection" context menu, ported from extension/chrome/service-worker.js.
 // Smart Capture (content script, selection bubble) arrives in the next slice.
 import type { ApiClient } from "../../../core/api/client";
+import { ApiError } from "../../../core/api/errors";
 import { applyCapturePrivacy, buildCapturePayload } from "../../../core/capture/capture";
 import { enqueueCapture } from "../../../core/capture/capture-outbox";
 import { createCaptureService, type CaptureService } from "../../../core/capture/capture-service";
 import type { ExtensionSettings } from "../../../core/extension/settings";
 import type { I18n } from "../../../core/i18n/types";
 import type { StorageArea } from "../../../core/storage-area";
-import { INSTALLATION_ID_KEY } from "../auth";
+import type { ExtensionAccount } from "../auth";
+import { installationIdFor } from "./registration";
 import type { WorkerOutbox } from "./outbox";
 
 export const MENU_CAPTURE_SELECTION = "vade-capture-selection";
@@ -40,40 +42,44 @@ export function extractSelectionContext(): SelectionContext | null {
 
 const isScriptableURL = (url = "") => url.startsWith("http://") || url.startsWith("https://");
 
-async function installationId(local: StorageArea): Promise<string | null> {
-  const stored = (await local.get(INSTALLATION_ID_KEY))[INSTALLATION_ID_KEY];
-  return typeof stored === "string" && stored ? stored : null;
+async function requireCaptureAccount(
+  currentAccount: () => Promise<ExtensionAccount | null>,
+): Promise<ExtensionAccount> {
+  const account = await currentAccount();
+  if (!account) throw new ApiError({ status: 401, code: "CLIENT_AUTH_REQUIRED" });
+  return account;
 }
 
-/** `capture.manual` and `capture.senses.preview`. The outbox is chrome.storage.local itself, unprefixed. */
+/** `capture.manual` and `capture.senses.preview`. */
 export function createManualCapture({
   api,
   local,
+  currentAccount,
   getSettings,
   outbox,
   version,
 }: {
-  api: ApiClient;
+  api: (account: ExtensionAccount) => ApiClient;
   local: StorageArea;
+  currentAccount: () => Promise<ExtensionAccount | null>;
   getSettings: () => Promise<ExtensionSettings>;
-  outbox: Pick<WorkerOutbox, "updateBadge">;
+  outbox: Pick<WorkerOutbox, "storage" | "updateBadge">;
   version: string;
 }) {
   // The service reads languages synchronously, so it is built per call from fresh settings.
   async function service(): Promise<CaptureService> {
+    const account = await requireCaptureAccount(currentAccount);
     const settings = await getSettings();
-    const installation = await local.get(INSTALLATION_ID_KEY);
-    const installationId = installation[INSTALLATION_ID_KEY];
     return createCaptureService({
-      api,
-      outboxStorage: local,
+      api: api(account),
+      outboxStorage: outbox.storage(account),
       languages: () => ({
         sourceLanguage: settings.sourceLanguage,
         translationLanguage: settings.translationLanguage,
       }),
       appVersion: version,
       manualClient: {
-        installationId: typeof installationId === "string" ? installationId : null,
+        installationId: await installationIdFor(local, account),
         metadata: { extension_version: version },
       },
     });
@@ -92,18 +98,21 @@ export function createManualCapture({
 
 export function createSelectionCapture({
   local,
+  currentAccount,
   scripting,
   getSettings,
   outbox,
   version,
 }: {
   local: StorageArea;
+  currentAccount: () => Promise<ExtensionAccount | null>;
   scripting: Pick<typeof chrome.scripting, "executeScript">;
   getSettings: () => Promise<ExtensionSettings>;
-  outbox: Pick<WorkerOutbox, "flushAll" | "updateBadge">;
+  outbox: Pick<WorkerOutbox, "storage" | "flushAll" | "updateBadge">;
   version: string;
 }) {
   return async function captureFromSelection(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) {
+    const account = await requireCaptureAccount(currentAccount);
     const settings = await getSettings();
     let page: Record<string, unknown> = {
       pageUrl: tab?.url ?? null,
@@ -128,7 +137,7 @@ export function createSelectionCapture({
       sourceLanguage: settings.sourceLanguage,
       translationLanguage: settings.translationLanguage,
       sourceType: "WEB",
-      installationId: await installationId(local),
+      installationId: await installationIdFor(local, account),
       pageUrl: retained.pageUrl,
       pageTitle: retained.pageTitle,
       contextSentence: retained.contextSentence,
@@ -137,7 +146,7 @@ export function createSelectionCapture({
       anchorData: retained.anchorData,
       metadata: { extension_version: version },
     });
-    await enqueueCapture(payload, local);
+    await enqueueCapture(payload, outbox.storage(account));
     await outbox.updateBadge();
     await outbox.flushAll();
   };

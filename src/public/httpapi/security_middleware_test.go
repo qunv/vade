@@ -9,6 +9,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func TestAppleFormPostReachesTheOAuthCallback(t *testing.T) {
+	router := webRouterForTest(t, webConfigForTest())
+	for path, want := range map[string]int{
+		"/v1" + appleSSOCallbackPath: http.StatusNotFound, // provider disabled in this router
+		"/v1/auth/web/sso/exchange":  http.StatusForbidden,
+	} {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req.Header.Set("Origin", "https://appleid.apple.com")
+		rec := serve(router, req)
+		if rec.Code != want || rec.Header().Get("Access-Control-Allow-Origin") != "" {
+			t.Fatalf("path=%s status=%d allow-origin=%q", path, rec.Code, rec.Header().Get("Access-Control-Allow-Origin"))
+		}
+	}
+}
+
 func TestCORSMiddlewareAllowsConfiguredOriginAndRejectsUnknown(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

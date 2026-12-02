@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { Field } from "../components/Field";
 import { Icon } from "../components/Icon";
 import { useI18n } from "../i18n";
+import { usePlatform } from "../PlatformContext";
 import { UserFacingError, type PopupActions } from "./feedback";
 import { usePopupHost } from "./host";
 import styles from "./Popup.module.css";
@@ -39,6 +40,7 @@ function ToggleRow({
  */
 export function SettingsPanel({ actions, onDone }: { actions: PopupActions; onDone: () => void }) {
   const { t } = useI18n();
+  const { auth } = usePlatform();
   const host = usePopupHost();
   const { busy, run, notify } = actions;
   const [form, setForm] = useState(() => host.settings.get());
@@ -64,7 +66,8 @@ export function SettingsPanel({ actions, onDone }: { actions: PopupActions; onDo
       if (form.smartCaptureEnabled && !(await host.requestOrigins(SMART_CAPTURE_ORIGINS))) {
         throw new UserFacingError(t("settings.permissionSelection"));
       }
-      await host.settings.save({
+      const previousBase = host.settings.get().apiBaseUrl;
+      const saved = await host.settings.save({
         apiBaseUrl: form.apiBaseUrl,
         sourceLanguage: form.sourceLanguage,
         translationLanguage: form.translationLanguage,
@@ -73,6 +76,7 @@ export function SettingsPanel({ actions, onDone }: { actions: PopupActions; onDo
         saveContext: form.saveContext,
         smartCaptureEnabled: form.smartCaptureEnabled,
       });
+      if (saved.apiBaseUrl !== previousBase) await auth.restore();
       notify(t("settings.saved"), "success");
     });
   }

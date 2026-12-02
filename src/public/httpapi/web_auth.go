@@ -180,12 +180,15 @@ func (a *authAPI) webHandoffExchange(c *gin.Context) {
 }
 
 func (a *authAPI) webSSOExchange(c *gin.Context) {
-	var req webCodeRequest
+	var req struct {
+		webCodeRequest
+		Verifier string `json:"verifier" binding:"required,len=43"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		writeError(c, http.StatusBadRequest, "Invalid SSO exchange")
 		return
 	}
-	user, err := a.consumeSSOExchangeCode(c, strings.TrimSpace(req.Code))
+	user, err := a.consumeSSOExchangeCode(c, req.Code, req.Verifier, authmodel.SSOAudienceWeb)
 	if err != nil {
 		writeError(c, http.StatusUnauthorized, "Invalid or expired SSO exchange")
 		return

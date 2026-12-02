@@ -34,25 +34,23 @@ The migration keeps `auth.users.email` and nullable `auth.users.password_hash` a
 
 Provider subject is authoritative once linked.
 
-For a provider subject Vade has never seen:
-1. require a provider-verified email;
-2. if the active email already belongs to a Vade user, mark it verified and attach the provider identity to that account;
-3. otherwise create a new user with a verified email and no password credential;
-4. never auto-link an unverified email.
+For a new provider subject, Vade requires provider-verified email and creates a new account only if that address is available. An address already on an account triggers a conflict and the existing sign-in method remains in effect. Google is authoritative for verified Gmail and Google Workspace addresses. Previously enrolled subjects sign in using their immutable provider subject.
 
-This prevents a provider response containing only an arbitrary email string from taking over an existing account.
+An SSO account can create its first password in web Settings. The learner confirms with their enrolled provider, then submits the password with a short-lived, single-use proof tied to the current session.
 
 ## Browser SSO protocol
 
 The Chrome extension uses `chrome.identity.launchWebAuthFlow` and `chrome.identity.getRedirectURL("vade-sso")`.
 
-1. `POST /v1/auth/sso/start/:provider` with the Chrome identity redirect URI.
-2. Vade creates short-lived server-side OAuth state, nonce, and a Google PKCE verifier. Only the SHA-256 state hash is persisted.
-3. The extension opens the returned provider authorization URL.
+1. The extension generates a verifier from 32 random bytes encoded as unpadded base64url. It posts the Chrome identity redirect URI and the lowercase hex SHA-256 hash of the verifier as `challenge` to `/v1/auth/sso/start/:provider`.
+2. Vade creates short-lived server-side OAuth state, nonce, and a Google PKCE verifier. It stores the hash of the state and the client's exchange challenge.
+3. The extension opens the returned provider authorization URL while keeping the exchange verifier in its worker.
 4. Google returns to `GET /v1/auth/sso/google/callback`; Apple uses form-post to `POST /v1/auth/sso/apple/callback`.
 5. Vade consumes the state once, exchanges the provider authorization code server-side, verifies the signed ID token, checks issuer/audience/expiry/nonce, then resolves the provider subject.
 6. Vade redirects to the initiating `https://<extension-id>.chromiumapp.org/vade-sso` callback with only a short-lived one-time Vade exchange code.
-7. `POST /v1/auth/sso/exchange` consumes that code once and issues the same access/refresh session pair used by email/password login.
+7. `POST /v1/auth/sso/exchange` accepts the code and `verifier`, consumes the code once and issues the same access/refresh session pair used by email/password login.
+
+The web app keeps its exchange verifier in the initiating tab's session storage. The callback receives the code in the fragment and redeems it at `/v1/auth/web/sso/exchange`. Web and extension codes have distinct audiences.
 
 Vade access/refresh tokens never appear in the browser redirect URL. Refresh tokens continue to use server-side SHA-256 session hashes, rotation, replay detection, and revocation.
 
