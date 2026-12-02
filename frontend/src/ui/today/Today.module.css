@@ -77,7 +77,21 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.secondaryStudy {
+  display: flex;
+  margin-top: 4px;
+}
+
+.gameLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-link);
 }
 
 .numbers {

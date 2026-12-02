@@ -87,6 +87,7 @@ Giữ các route hiện có và tổ chức lại cách trình bày, tránh tạ
 | Reading · `#/reading` | Khám phá nội dung và cách dùng từ trong ngữ cảnh | Đọc bài được chọn; lưu expression sau khi chủ động chọn |
 | Grammar · `#/grammar` | Chọn bài, hiểu điểm phân biệt, luyện rồi dừng | Tiếp tục bài / Bắt đầu bài |
 | IPA · `#/ipa` | Khám phá âm, luyện phát âm/nghe/nói | Nghe mẫu / Thực hành theo mode hiện tại |
+| Play to learn · `/play` (web) | Luyện nhớ từ với Vade Orbit | Cất cánh / Tiếp tục / Chơi thử, theo trạng thái thực |
 | Library · `#/library` | Tìm và quản lý từ đã lưu | Tìm kiếm là control chính; không ép thêm CTA |
 | Word Detail · `#/library/:id` | Hiểu từ, ghi nhớ cá nhân, xem lịch hoặc luyện | Theo tab `word`, `learning`, `practice` |
 | Progress · `#/progress` | Hiểu tiến độ và khối lượng sắp tới | Xem phần cần chú ý, ở mức phụ |
@@ -96,9 +97,9 @@ Giữ các route hiện có và tổ chức lại cách trình bày, tránh tạ
 | Popup | Lưu nhanh mà không mất mạch đọc | Lưu từ |
 | Smart Capture | Xem/lưu từ ngay cạnh vùng chọn | Lưu / mở từ đã lưu |
 
-Desktop sidebar có ba nhóm: **Hằng ngày** (Today, Reading), **Học & luyện** (Grammar, IPA), **Từ của bạn** (Library). Progress, Mistakes và Settings nằm ở khu vực tiện ích; Mistakes còn được dẫn từ gợi ý Today và kết quả bài luyện. Không thêm Study thành mục menu ngang hàng.
+Desktop sidebar có ba nhóm: **Hằng ngày** (Today, Reading), **Học & luyện** (Grammar, IPA, Play to learn trên web), **Từ của bạn** (Library). Progress, Mistakes và Settings nằm ở khu vực tiện ích; Mistakes còn được dẫn từ gợi ý Today và kết quả bài luyện. Không thêm Study thành mục menu ngang hàng.
 
-Màn hẹp dùng năm mục có icon và nhãn ngắn: **Hôm nay / Đọc / Ngữ pháp / Âm / Từ vựng**; EN: **Today / Reading / Grammar / IPA / Library**. Progress, Mistakes và Settings ở menu tiện ích trên cùng. Mục Âm vẫn có tiêu đề trang “IPA & phát âm”. Không đổi route hoặc khóa dữ liệu chỉ để rút ngắn nhãn.
+Màn hẹp dùng năm mục có icon và nhãn ngắn: **Hôm nay / Đọc / Ngữ pháp / Âm / Từ vựng**; EN: **Today / Reading / Grammar / IPA / Library**. Progress, Mistakes, Settings và Play to learn trên web ở menu tiện ích trên cùng. Mục Âm vẫn có tiêu đề trang “IPA & phát âm”. Không đổi route hoặc khóa dữ liệu chỉ để rút ngắn nhãn.
 
 ### Today: thứ tự ưu tiên
 
@@ -250,6 +251,7 @@ Motion phục vụ phản hồi: hover/focus 120–160ms, đổi trạng thái 1
 | Reading | Bố cục editorial, heading/source rõ; expression highlight vừa phải; drawer chọn expression rồi lưu; saved state đồng bộ trên các vị trí của cùng bài | Giả như có toàn văn, lưu từ tự động, tạo thêm review queue, ảnh nặng làm chậm nội dung |
 | Grammar | Index coral nhạt; một bài tiếp tục/đề xuất có lý do; lesson theo đoạn ngắn “ý chính → ví dụ → thử → giải thích → điểm dừng” | Mở mọi phần nâng cao mặc định, biến sơ đồ môn học thành hành trình game bắt buộc |
 | IPA / nghe / nói | Lavender ở cấp nhóm; bảng âm và transcript nền sạch; cặp âm rõ, nghe lại dễ; input/recording có trạng thái | Diễn giải khả năng speech/audio như chấm điểm tự động nếu chưa có dữ liệu; xin micro trước lúc cần |
+| Play to learn / Vade Orbit | Tiêu đề, thẻ bắt đầu, điều khiển và kết quả theo theme Warm Study Notebook. Minh họa tĩnh ở màn đầu. Sân chơi lấp vùng nội dung bên phải sidebar. Đồ họa bay và phản hồi theo từng phím nằm trong sân chơi. Tùy chọn Hiệu ứng Orbit nằm trong Cài đặt → Giao diện & ngôn ngữ. Trên desktop, gõ trực tiếp trong sân chơi có vòng focus. Trên thiết bị cảm ứng, hiện ô gõ để dùng bàn phím ảo. Nút toàn màn hình chỉ hiện trong sân chơi và giữ nguyên lượt khi đổi chế độ. Khi kết thúc đợt, kết quả hiện trong bố cục thường | Nền arcade phủ ngoài sân chơi, hiệu ứng chờ tự chạy, hoặc dùng chuỗi điểm để gây áp lực |
 | Progress / Mistakes | Tối đa bốn số chính; chart có label/định nghĩa và dữ liệu tương đương dạng text; lỗi dẫn về đúng bài luyện | Đồng nhất Practice accuracy với FSRS retention, cổ vũ streak bằng cảm giác tội lỗi |
 | Settings / auth | Nhóm Account, Appearance & language, Learning, Notifications & capture, Advanced. Save bar chỉ khi dirty; signed-out vẫn có bố cục hoàn chỉnh | Mọi mục là một card riêng, form mất dữ liệu khi lỗi, banner thành công dai dẳng |
 

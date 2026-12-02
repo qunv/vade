@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
+import { NavLink, Outlet, ScrollRestoration, useLocation, useMatch } from "react-router";
 import brandMarkUrl from "../assets/brand-mark.svg";
 import { Icon, type IconName } from "../components/Icon";
 import { useI18n } from "../i18n";
@@ -13,9 +13,17 @@ interface NavItem {
   subject?: string;
 }
 
-function ShellLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+function ShellLink({
+  item,
+  className = "",
+  onNavigate,
+}: {
+  item: NavItem;
+  className?: string;
+  onNavigate?: () => void;
+}) {
   return (
-    <NavLink to={item.to} className={`${styles.navLink} ${item.subject ?? ""}`} onClick={onNavigate}>
+    <NavLink to={item.to} className={`${styles.navLink} ${item.subject ?? ""} ${className}`} onClick={onNavigate}>
       <Icon name={item.icon} />
       {item.shortLabel ? (
         <>
@@ -44,7 +52,9 @@ export function AppShell() {
   const mainRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDetailsElement>(null);
   const location = useLocation();
+  const isPlayPage = useMatch("/play") !== null;
   const closeMenu = () => menuRef.current?.removeAttribute("open");
+  const play: NavItem = { to: "/play", icon: "gamepad", label: t("nav.play") };
 
   const daily: NavItem[] = [
     { to: "/home", icon: "home", label: t("nav.today"), subject: styles.subjectHome },
@@ -112,6 +122,7 @@ export function AppShell() {
               {learn.map((item) => (
                 <ShellLink key={item.to} item={item} />
               ))}
+              <ShellLink item={play} className={styles.desktopPlay} />
             </NavGroup>
             <NavGroup title={t("nav.yourWords")}>
               {words.map((item) => (
@@ -130,18 +141,35 @@ export function AppShell() {
             <img src={brandMarkUrl} width={28} height={28} alt="" />
             <strong>Vade</strong>
           </NavLink>
-          <details className={styles.mobileMenu} ref={menuRef} key={location.pathname}>
+          <details
+            className={styles.mobileMenu}
+            ref={menuRef}
+            key={location.pathname}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && event.currentTarget.open) {
+                event.preventDefault();
+                closeMenu();
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+          >
             <summary aria-label={t("nav.utilities")}>
               <Icon name="more-horizontal" />
             </summary>
             <nav aria-label={t("nav.utilities")}>
+              <ShellLink item={play} onNavigate={closeMenu} />
               {utilities.map((item) => (
                 <ShellLink key={item.to} item={item} onNavigate={closeMenu} />
               ))}
             </nav>
           </details>
         </header>
-        <main id="main" className={styles.main} ref={mainRef} tabIndex={-1}>
+        <main
+          id="main"
+          className={isPlayPage ? `${styles.main} ${styles.mainPlay}` : styles.main}
+          ref={mainRef}
+          tabIndex={-1}
+        >
           <Outlet />
         </main>
         {/* Restores scroll on Back (e.g. Library → word → Library). */}

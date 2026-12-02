@@ -74,6 +74,11 @@ export function TodayScreen() {
     ? i18n.plural("home.aboutMinutes", model.commitment.minutes, { count: model.commitment.minutes })
     : "";
   const commitment = model.commitment ? renderText(i18n, model.commitment.text, { time }) : null;
+  const orbitLink = (
+    <Link to="/play?mode=review&source=today" className={styles.gameLink}>
+      {t("game.entry")}
+    </Link>
+  );
   const readingPick = selectCoachReadingPick(reading.data ?? null);
   const plan = buildDailyFocus({
     home: home.data,
@@ -117,8 +122,8 @@ export function TodayScreen() {
             <p>{renderText(i18n, model.focusCopy)}</p>
             {commitment && !learningNew ? <div className={styles.commitment}>{commitment}</div> : null}
           </div>
-          {model.primaryAction ? (
-            <div className={styles.actions}>
+          <div className={styles.actions}>
+            {model.primaryAction ? (
               <Button
                 variant="primary"
                 busyLabel={starting ? t("common.opening") : null}
@@ -126,8 +131,9 @@ export function TodayScreen() {
               >
                 {renderText(i18n, model.primaryAction.label)}
               </Button>
-            </div>
-          ) : null}
+            ) : null}
+            {learningNew ? null : orbitLink}
+          </div>
         </div>
         {model.metrics.length ? (
           <div className={styles.numbers} aria-label={t("home.availabilityA11y")}>
@@ -140,6 +146,7 @@ export function TodayScreen() {
           </div>
         ) : null}
       </section>
+      {learningNew ? <div className={styles.secondaryStudy}>{orbitLink}</div> : null}
       <DailyCoach cards={plan} mode={model.mode} />
       <section className={styles.recent}>
         <div className={styles.recentHead}>

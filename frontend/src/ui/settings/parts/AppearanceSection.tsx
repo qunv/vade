@@ -2,6 +2,7 @@ import type { LocalePreference } from "../../../core/i18n/types";
 import type { ThemeMode } from "../../../core/theme/theme";
 import { Card } from "../../components/Card";
 import { Icon, type IconName } from "../../components/Icon";
+import { useGameMotion } from "../../game/useGameMotion";
 import { useI18n } from "../../i18n";
 import { useSettings } from "../../settings";
 import styles from "../Settings.module.css";
@@ -21,6 +22,7 @@ const LANGUAGES: readonly { locale: LocalePreference; key: string }[] = [
 export function AppearanceSection() {
   const { t } = useI18n();
   const [settings, save] = useSettings();
+  const motion = useGameMotion();
   return (
     <Card id="settings-appearance" className={styles.section} tabIndex={-1} aria-labelledby="settings-appearance-title">
       <div className={styles.sectionHead}>
@@ -72,6 +74,34 @@ export function AppearanceSection() {
             ))}
           </select>
         </label>
+      </div>
+      <div className={styles.row}>
+        <div>
+          <h3>
+            <label htmlFor="settings-orbit-effects">{t("game.effects")}</label>
+          </h3>
+          <p id="settings-orbit-effects-description">{t("game.effectsCopy")}</p>
+          {motion.mode === "system" && (
+            <p id="settings-orbit-effects-status">
+              {t(motion.reduced ? "game.effectsSystemOff" : "game.effectsSystemOn")}
+            </p>
+          )}
+        </div>
+        <select
+          id="settings-orbit-effects"
+          className={styles.select}
+          aria-describedby={
+            motion.mode === "system"
+              ? "settings-orbit-effects-description settings-orbit-effects-status"
+              : "settings-orbit-effects-description"
+          }
+          value={motion.mode}
+          onChange={(event) => motion.select(event.currentTarget.value)}
+        >
+          <option value="system">{t("game.effectsSystem")}</option>
+          <option value="on">{t("game.effectsOn")}</option>
+          <option value="off">{t("game.effectsOff")}</option>
+        </select>
       </div>
     </Card>
   );
