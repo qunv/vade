@@ -101,7 +101,6 @@ export function LibraryScreen() {
     <>
       <header className={styles.head}>
         <div>
-          <span className={`eyebrow ${styles.eyebrowChip}`}>{t("library.title")}</span>
           <h1>{t("library.headerTitle")}</h1>
           <p className="muted">{t("library.headerCopy")}</p>
         </div>
@@ -153,7 +152,9 @@ export function LibraryScreen() {
             <details ref={moreRef} className={`${styles.more} ${stateFilterActive ? styles.moreActive : ""}`}>
               <summary>
                 <span>{t("library.filters")}</span>
-                {stateFilterActive ? <small>{filterLabel(i18n, view.filter)}</small> : null}
+                {stateFilterActive ? (
+                  <small className={styles.activeFilterLabel}>{filterLabel(i18n, view.filter)}</small>
+                ) : null}
                 <Icon name="chevron-down" size="sm" />
               </summary>
               <div className={styles.panel}>
@@ -182,7 +183,7 @@ export function LibraryScreen() {
               </div>
             </details>
             <label className={styles.sort}>
-              <span>{t("library.sortLabel")}</span>
+              <span className={styles.sortLabel}>{t("library.sortLabel")}</span>
               <select
                 aria-label={t("library.sortA11y")}
                 value={view.sort}

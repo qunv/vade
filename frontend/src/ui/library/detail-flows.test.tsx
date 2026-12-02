@@ -40,7 +40,7 @@ const detailFixture = (extra: Json = {}): Json => ({
   contexts: [
     {
       id: "c1",
-      context_sentence: "The economy stayed resilient.",
+      context_sentence: "The team acted resiliently. Resilient was the word they used.",
       page_title: "Daily News",
       captured_at: "2026-01-02T10:00:00Z",
     },
@@ -94,7 +94,10 @@ describe("Word detail", () => {
     expect(screen.getByText("/rɪˈzɪliənt/")).toBeInTheDocument();
     expect(screen.getByText("kiên cường")).toBeInTheDocument();
     expect(screen.getByText("đàn hồi")).toBeInTheDocument();
-    expect(screen.getByText("The economy stayed resilient.")).toBeInTheDocument();
+    const highlighted = screen.getByText("Resilient", { selector: "mark" });
+    expect(highlighted.parentElement).toHaveTextContent(
+      "The team acted resiliently. Resilient was the word they used.",
+    );
     fireEvent.click(screen.getByRole("tab", { name: t("word.tabLearning") }));
     await waitFor(() => expect(router.state.location.search).toBe("?tab=learning"));
     expect(await screen.findByText(t("learning.whenBack"))).toBeInTheDocument();

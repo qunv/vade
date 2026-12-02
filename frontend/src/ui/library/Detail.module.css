@@ -36,10 +36,8 @@
   border-radius: 999px;
   color: var(--color-muted);
   background: var(--color-surface-subtle);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   font-size: 0.8125rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .badgePending {
@@ -274,8 +272,6 @@
   margin-bottom: 7px;
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .meaningCopy p {
@@ -308,9 +304,7 @@
   color: var(--color-primary);
   background: var(--color-primary-soft);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
 }
 
 .synonyms {
@@ -324,9 +318,7 @@
 .synonymsLabel {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 600;
 }
 
 .synonymChip {
@@ -704,8 +696,6 @@
 .metric small {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .explainer {
@@ -838,9 +828,7 @@
   color: var(--color-success);
   background: var(--color-success-soft);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
 }
 
 .modes {
@@ -1088,8 +1076,27 @@
     font-size: 2.25rem;
   }
 
+  .top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .title {
+    display: contents;
+  }
+
+  .title > :global(.eyebrow),
+  .title h1 {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+  }
+
   .headerActions {
-    padding-top: 14px;
+    gap: 8px;
+    padding-top: 0;
   }
 
   .sub {

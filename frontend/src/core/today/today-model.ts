@@ -19,7 +19,7 @@ export interface TodayModel {
   readonly headline: Text;
   readonly supporting: Text;
   readonly focusEyebrow: Text;
-  readonly focusTitle: Text;
+  readonly focusTitle: Text | null;
   readonly focusCopy: Text;
   /** Null when there is nothing to start (mode "complete"). */
   readonly primaryAction: {
@@ -90,12 +90,9 @@ export function buildTodayModel(
             ...(newAvailable > 0 ? [{ value: String(newAvailable), label: { key: "home.newAfterReviews" } }] : []),
           ]
         : mode === "new"
-          ? [
-              { value: String(newAvailable), label: { key: "home.newAvailable" } },
-              ...(dailyLimit > 0
-                ? [{ value: `${introducedToday}/${dailyLimit}`, label: { key: "home.newStudiedToday" } }]
-                : []),
-            ]
+          ? dailyLimit > 0
+            ? [{ value: `${introducedToday}/${dailyLimit}`, label: { key: "home.newStudiedToday" } }]
+            : []
           : introducedToday > 0
             ? [{ value: String(introducedToday), label: { key: "home.newStudiedToday" } }]
             : [];
@@ -107,7 +104,7 @@ export function buildTodayModel(
       : due
         ? { key: "home.dueReady", count: due }
         : newAvailable
-          ? { key: "home.newReady", count: newAvailable }
+          ? { key: "home.today" }
           : { key: "home.caughtUp" };
   const supporting: Text = active
     ? { key: "home.resumeSupport", params: { done, total } }
@@ -115,17 +112,18 @@ export function buildTodayModel(
   const focusEyebrow: Text = {
     key: firstUse ? "home.firstEyebrow" : mode === "complete" ? "home.completeEyebrow" : "home.nextStep",
   };
-  const focusTitle: Text = {
-    key: firstUse
-      ? "home.firstTitle"
-      : mode === "resume"
-        ? "home.resumeTitle"
-        : mode === "complete"
-          ? "home.completeTitle"
-          : mode === "new"
-            ? "home.newCoreTitle"
-            : "home.studyWhatMatters",
-  };
+  const focusTitle: Text | null =
+    mode === "new"
+      ? null
+      : {
+          key: firstUse
+            ? "home.firstTitle"
+            : mode === "resume"
+              ? "home.resumeTitle"
+              : mode === "complete"
+                ? "home.completeTitle"
+                : "home.studyWhatMatters",
+        };
   const focusCopy: Text = firstUse
     ? { key: "home.firstCopy" }
     : mode === "resume"

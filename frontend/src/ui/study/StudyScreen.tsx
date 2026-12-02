@@ -19,6 +19,7 @@ import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
 import { useI18n } from "../i18n";
 import { usePlatform } from "../PlatformContext";
+import { MarkedSentence } from "../words/MarkedSentence";
 import { SessionStatus } from "../screens/SessionStatus";
 import styles from "./Study.module.css";
 import { useStudyService } from "./useStudyService";
@@ -35,10 +36,10 @@ interface Feedback {
 }
 
 const RATINGS = [
-  { value: 1, key: "rating.again", tone: "again" },
-  { value: 2, key: "rating.hard", tone: "hard" },
-  { value: 3, key: "rating.good", tone: "good" },
-  { value: 4, key: "rating.easy", tone: "easy" },
+  { value: 1, key: "rating.again" },
+  { value: 2, key: "rating.hard" },
+  { value: 3, key: "rating.good" },
+  { value: 4, key: "rating.easy" },
 ] as const;
 
 const holdReceipt = () =>
@@ -367,7 +368,11 @@ export function StudyScreen() {
               <p>{presentation.answer}</p>
               {card.example_sentence || card.example_translation ? (
                 <div className={styles.answerContext}>
-                  {card.example_sentence ? <p className={styles.example}>{card.example_sentence}</p> : null}
+                  {card.example_sentence ? (
+                    <p className={styles.example}>
+                      <MarkedSentence text={card.example_sentence} term={card.display_text} />
+                    </p>
+                  ) : null}
                   {card.example_translation ? (
                     <p className={`${styles.example} ${styles.translation}`}>{card.example_translation}</p>
                   ) : null}
@@ -409,7 +414,7 @@ export function StudyScreen() {
                     <button
                       key={rating.value}
                       type="button"
-                      className={`${styles.rating} ${styles[rating.tone]} ${selected === rating.value ? styles.selected : ""}`}
+                      className={`${styles.rating} ${selected === rating.value ? styles.selected : ""}`}
                       disabled={busy}
                       aria-keyshortcuts={String(rating.value)}
                       onClick={() => void rate(rating.value)}

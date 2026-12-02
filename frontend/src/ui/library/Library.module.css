@@ -21,19 +21,11 @@
   font-size: 0.875rem;
 }
 
-.eyebrowChip {
-  width: fit-content;
-  padding: 4px 10px;
-  border-radius: 8px;
-  color: var(--color-text);
-  background: var(--subject-vocabulary);
-}
-
 .controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  margin: 0 0 18px;
+  gap: 8px;
+  margin: 0 0 16px;
 }
 
 .search {
@@ -92,26 +84,26 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .primaryFilters,
 .actions {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .chip {
   min-width: 44px;
   min-height: 44px;
-  padding: 8px 13px;
+  padding: 8px 12px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
+  border-radius: 10px;
   color: var(--color-muted);
   background: var(--color-surface);
   font-size: 0.8125rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .chip:hover {
@@ -143,15 +135,15 @@
   min-height: 44px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 11px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--color-border);
   border-radius: 12px;
   color: var(--color-muted);
   background: var(--color-surface);
   list-style: none;
   font-size: 0.8125rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .more > summary::-webkit-details-marker {
@@ -183,7 +175,7 @@
   right: 0;
   width: min(330px, calc(100vw - 32px));
   display: grid;
-  gap: 10px;
+  gap: 8px;
   padding: 14px;
   border: 1px solid var(--color-border);
   border-radius: 14px;
@@ -194,9 +186,7 @@
 .panelLabel {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 .stateChips {
@@ -213,7 +203,7 @@
   color: var(--color-muted);
   background: transparent;
   font-size: 0.8125rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .archived:hover,
@@ -227,7 +217,7 @@
   gap: 6px;
   color: var(--color-muted);
   font-size: 0.8125rem;
-  font-weight: 800;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -291,10 +281,8 @@
 .skeletonRow i {
   display: block;
   height: 10px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--color-surface-subtle), var(--color-surface), var(--color-surface-subtle));
-  background-size: 220% 100%;
-  animation: shimmer 1.2s ease-in-out infinite;
+  border-radius: 4px;
+  background: var(--color-surface-subtle);
 }
 
 .skeletonRow i:nth-child(1) {
@@ -324,15 +312,6 @@
   margin-top: 14px;
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: -100% 0;
-  }
-}
-
 @media (max-width: 680px) {
   .toolbar {
     flex-wrap: wrap;
@@ -340,12 +319,25 @@
 
   .actions {
     width: 100%;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .sortLabel {
+    display: none;
   }
 
   .sort select {
+    width: 100%;
     min-width: 0;
+  }
+
+  .activeFilterLabel {
+    min-width: 0;
+  }
+
+  .more > summary :global(.ui-icon) {
+    flex-shrink: 0;
   }
 
   /* The Filters button sits at the left edge here, so open the panel rightwards. */
