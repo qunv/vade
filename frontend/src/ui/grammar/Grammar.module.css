@@ -17,19 +17,13 @@
 .head {
   max-width: 760px;
 }
-.head :global(.eyebrow) {
-  width: fit-content;
-  padding: 4px 10px;
-  border-radius: 8px;
-  color: var(--color-text);
-  background: var(--subject-grammar);
-}
 .head h1 {
   max-width: 700px;
   font-size: 2rem;
   line-height: 1.25;
 }
 .head :global(.muted) {
+  margin-bottom: 0;
   max-width: 720px;
   font-size: 1rem;
 }
@@ -685,9 +679,7 @@
 .heroFormula span {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-weight: 600;
 }
 .heroFormula code {
   color: var(--color-primary);
@@ -745,9 +737,7 @@
 .formCard > span {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.055em;
+  font-weight: 600;
 }
 .formCard > code {
   color: var(--color-primary);
@@ -847,8 +837,6 @@
 .compareSides strong {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.045em;
 }
 .compareSides code {
   color: var(--color-text);
@@ -885,9 +873,7 @@
 .mistakeCard span {
   width: max-content;
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.055em;
+  font-weight: 600;
 }
 .wrong {
   color: var(--color-danger);
@@ -997,9 +983,7 @@
 .feedback > span {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.055em;
+  font-weight: 600;
 }
 .quickFeedback > strong {
   font-size: 1rem;
@@ -1060,9 +1044,7 @@
 .stopAnchor span {
   color: var(--color-subtle);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 600;
 }
 .stopAnchor code {
   color: var(--color-primary);
@@ -1186,9 +1168,7 @@
   gap: 8px;
   color: var(--color-primary);
   font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.055em;
+  font-weight: 600;
 }
 .practiceContext small {
   padding: 4px 7px;

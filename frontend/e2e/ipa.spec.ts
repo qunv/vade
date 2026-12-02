@@ -16,7 +16,7 @@ test("explore a sound, practise contrasts and listening without touching reviews
     );
 
   await page.goto("/ipa");
-  await expect(page.getByRole("heading", { level: 1, name: /Hear the sound/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "IPA & pronunciation" })).toBeVisible();
   const sound = page.getByRole("button", { name: /^Open \/θ\// });
   await sound.click();
   await expect(sound).toHaveAttribute("aria-pressed", "true");

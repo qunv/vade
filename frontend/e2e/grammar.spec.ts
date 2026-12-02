@@ -9,7 +9,7 @@ test("browse a grammar group, read a lesson and practise it without touching rev
   });
 
   await page.goto("/grammar");
-  await expect(page.getByRole("heading", { level: 1, name: /Understand English grammar/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /English grammar/ })).toBeVisible();
 
   // Index → group → topic, each a real URL.
   await page.locator('a[href^="/grammar/group/"]').first().click();

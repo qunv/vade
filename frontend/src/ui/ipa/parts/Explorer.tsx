@@ -34,7 +34,6 @@ export function Explorer({ audio }: { audio: AudioControls }) {
     <section className={styles.explorer} aria-labelledby="ipa-map-title">
       <header className={styles.sectionHead}>
         <div>
-          <span className="eyebrow">{t("ipa.mapEyebrow")}</span>
           <h2 id="ipa-map-title">{t("ipa.mapTitle")}</h2>
           <p>{t("ipa.mapCopy")}</p>
         </div>

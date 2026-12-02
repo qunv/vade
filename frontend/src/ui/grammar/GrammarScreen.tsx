@@ -73,7 +73,6 @@ export function GrammarScreen() {
     <div className={`${styles.page} ${nested ? styles.pageNested : ""}`}>
       {nested ? null : (
         <header className={styles.head}>
-          <span className="eyebrow">{t("grammar.eyebrow")}</span>
           <h1>{t("grammar.title")}</h1>
           <p className="muted">{t("grammar.description")}</p>
         </header>

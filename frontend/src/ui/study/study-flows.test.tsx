@@ -171,16 +171,19 @@ describe("Study", () => {
             card_type: "RECALL_TERM",
             primary_meaning: "kiên cường",
             phonetic: "/rɪˈzɪliənt/",
+            example_sentence: "They were resilient.",
           }),
         ],
       }),
     );
     expect(await screen.findByRole("heading", { level: 1, name: "kiên cường" })).toBeInTheDocument();
     expect(screen.queryByText("resilient")).toBeNull();
+    expect(screen.queryByText("resilient", { selector: "mark" })).toBeNull();
     expect(screen.queryByText("/rɪˈzɪliənt/")).toBeNull();
     expect(screen.queryByRole("button", { name: t("review.pronounceA11y") })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /reveal answer/i }));
-    expect(screen.getByText("resilient")).toBeInTheDocument();
+    expect(screen.getByText("resilient", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("resilient", { selector: "mark" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t("review.pronounceA11y") })).toBeInTheDocument();
   });
 

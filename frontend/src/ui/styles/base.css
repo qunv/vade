@@ -47,6 +47,12 @@ h2 {
   line-height: 1.65;
 }
 
+mark {
+  color: inherit;
+  background: linear-gradient(transparent 55%, var(--color-warning-soft) 55%);
+  box-decoration-break: clone;
+}
+
 @media (max-width: 780px) {
   h1 {
     font-size: 2rem;

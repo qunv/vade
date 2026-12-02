@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon";
 import { useToast } from "../../components/Toast";
 import { useI18n } from "../../i18n";
 import { usePlatform } from "../../PlatformContext";
+import { MarkedSentence } from "../../words/MarkedSentence";
 import styles from "../Detail.module.css";
 import { statusLabel } from "./labels";
 import { SynonymChips } from "./SynonymChips";
@@ -165,7 +166,12 @@ function ContextCard({ detail }: { detail: VocabularyDetail }) {
       {detail.contexts.length ? (
         detail.contexts.map((context) => (
           <article key={context.id} className={styles.contextCard}>
-            <p>{context.context_sentence || context.captured_text}</p>
+            <p>
+              <MarkedSentence
+                text={context.context_sentence || context.captured_text || ""}
+                term={context.captured_text || detail.item.display_text}
+              />
+            </p>
             <small>
               {[context.page_title, context.captured_at ? i18n.formatDate(context.captured_at) : ""]
                 .filter(Boolean)

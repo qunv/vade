@@ -34,7 +34,6 @@ export function IpaScreen() {
   return (
     <div className={styles.page}>
       <header className={styles.head}>
-        <span className="eyebrow">{t("ipa.eyebrow")}</span>
         <h1>{t("ipa.title")}</h1>
         <p className="muted">{t("ipa.description")}</p>
       </header>

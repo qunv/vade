@@ -91,8 +91,7 @@ function ReadingDigestView({ digest }: { digest: ReadingDigest }) {
 
   const topicLabel = readingTopicLabel(selectedLabel);
   const all = selectedTopic === "all";
-  const startEyebrow = all ? t("reading.bestPicks") : t("reading.bestInTopic", { topic: topicLabel });
-  const startCopy = all ? t("reading.bestPicksCopy") : t("reading.bestInTopicCopy");
+  const startHeading = all ? t("reading.bestPicks") : t("reading.bestInTopic", { topic: topicLabel });
   const secondaryHeading = all ? t("reading.twoMore") : t("reading.moreInTopic", { topic: topicLabel });
   const pickLabel = all ? t("reading.pickOfDay") : t("reading.topicPick");
   const storyCount = plural("reading.storyCount", articles.length, { count: articles.length });
@@ -139,7 +138,6 @@ function ReadingDigestView({ digest }: { digest: ReadingDigest }) {
   return (
     <>
       <header className={styles.head}>
-        <span className="eyebrow">{t("reading.eyebrow")}</span>
         <h1>{t("reading.title")}</h1>
         <p className="muted">{t("reading.description")}</p>
         <div className={styles.headContext}>
@@ -177,8 +175,7 @@ function ReadingDigestView({ digest }: { digest: ReadingDigest }) {
               <section className={`${styles.section} ${styles.start}`}>
                 <div className={`${styles.startGrid} ${secondary.length ? "" : styles.single}`}>
                   <div className={styles.startPrimaryHead}>
-                    <span className="eyebrow">{startEyebrow}</span>
-                    <h2>{startCopy}</h2>
+                    <h2>{startHeading}</h2>
                   </div>
                   {secondary.length ? (
                     <div className={styles.secondaryHeading}>

@@ -69,9 +69,11 @@ export function TodayScreen() {
   if (!home.data || !sessionState.data) return <SessionStatus message={t("common.loading")} />;
 
   const model = buildTodayModel(home.data, sessionState.data.session, sessionState.data.summary);
+  const learningNew = model.mode === "new";
   const time = model.commitment?.minutes
     ? i18n.plural("home.aboutMinutes", model.commitment.minutes, { count: model.commitment.minutes })
     : "";
+  const commitment = model.commitment ? renderText(i18n, model.commitment.text, { time }) : null;
   const readingPick = selectCoachReadingPick(reading.data ?? null);
   const plan = buildDailyFocus({
     home: home.data,
@@ -100,19 +102,20 @@ export function TodayScreen() {
   return (
     <>
       <header className={styles.head}>
-        <span className="eyebrow">{t("home.today")}</span>
+        {learningNew ? null : <span className="eyebrow">{t("home.today")}</span>}
         <h1>{renderText(i18n, model.headline)}</h1>
         {model.mode === "complete" ? <p className="muted">{renderText(i18n, model.supporting)}</p> : null}
       </header>
-      <section className={`${styles.focus} ${model.primaryAction ? "" : styles.caughtUp}`} data-core-mode={model.mode}>
+      <section
+        className={`${styles.focus} ${model.primaryAction ? "" : styles.caughtUp} ${learningNew ? styles.learningNew : ""}`}
+        data-core-mode={model.mode}
+      >
         <div className={styles.focusMain}>
           <div className={styles.focusCopy}>
-            <span className="eyebrow">{renderText(i18n, model.focusEyebrow)}</span>
-            <h2>{renderText(i18n, model.focusTitle)}</h2>
+            {learningNew ? null : <span className="eyebrow">{renderText(i18n, model.focusEyebrow)}</span>}
+            <h2>{model.focusTitle ? renderText(i18n, model.focusTitle) : commitment}</h2>
             <p>{renderText(i18n, model.focusCopy)}</p>
-            {model.commitment ? (
-              <div className={styles.commitment}>{renderText(i18n, model.commitment.text, { time })}</div>
-            ) : null}
+            {commitment && !learningNew ? <div className={styles.commitment}>{commitment}</div> : null}
           </div>
           {model.primaryAction ? (
             <div className={styles.actions}>
