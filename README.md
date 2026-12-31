@@ -111,3 +111,10 @@ VADE_RELEASE_API_URL=https://api.example.com make release
 See `src/docs/PRODUCTION_RUNBOOK.md` for production environment variables, container contract, forward-only migration/baseline rules, probes, backup/restore, deploy, and rollback procedures.
 
 A production-oriented `Dockerfile` is included. `make test-container` validates its non-root/scratch/healthcheck contract and performs a real image build/inspect whenever a Docker daemon is available.
+
+## Licence
+
+Vade is released under the [MIT licence](LICENSE), except for these parts, which keep their own terms:
+
+- The Wiktionary data in `src/adapter/lexicon/wiktionary/data/` is CC BY-SA 4.0. See its [notice](src/adapter/lexicon/wiktionary/data/NOTICE.md).
+- The Be Vietnam Pro fonts in `frontend/src/ui/styles/fonts/` are under the [SIL Open Font License 1.1](frontend/src/ui/styles/fonts/OFL.txt).
